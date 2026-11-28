@@ -3,9 +3,9 @@
 //! # Why this exists
 //!
 //! The floor has understood a stated sex, a gender identity, a sex at birth, an address and
-//! a name's use since db/011 to db/014, and an ethnicity since #1224. No command could write them: `patient-register`
-//! records a name, a date of birth and identifiers, and `assert-observed-evidence` can only
-//! say that a clinician LOOKED at the patient. A registrar could not record where a patient
+//! a name's use since db/011 to db/014, and an ethnicity since #1224. No command could write
+//! them: `patient-register` records a name, a date of birth and identifiers, and
+//! `assert-observed-evidence` can only say that a clinician LOOKED at the patient. A registrar could not record where a patient
 //! lives, or what the patient says their sex is. On a paper front sheet those are two lines.
 //!
 //! # What it is
@@ -186,6 +186,31 @@ pub fn parse_coding(s: &str) -> Result<Coding, String> {
     }
 }
 
+/// The §4.1 provenance ladder's terms, as `cairn_provenance_rank` (db/011) spells them.
+/// Used only to catch a near-miss spelling; the ladder itself stays open.
+const LADDER: [&str; 8] = [
+    "fact-proven",
+    "document-verified",
+    "patient-stated",
+    "third-party-stated",
+    "clinician-observed",
+    "imported",
+    "unknown",
+    "inferred",
+];
+
+/// The ladder term `provenance` looks like but is not spelt as, if any. **Pure.**
+///
+/// The floor ranks an unknown term lowest, which is right for a genuinely new term and
+/// wrong for a slip: `Patient-stated` would rank below `imported`, so a later import would
+/// displace the patient's own answer (ADR-0116) without anyone being told.
+fn near_miss(provenance: &str) -> Option<&'static str> {
+    let folded = provenance.trim().to_lowercase().replace([' ', '_'], "-");
+    LADDER
+        .into_iter()
+        .find(|term| *term == folded && *term != provenance)
+}
+
 /// Why this set of facts cannot be recorded, or `None` if it can. **Pure.**
 ///
 /// Checked before anything is signed, so a refusal costs no HLC tick and writes nothing.
@@ -201,6 +226,12 @@ pub fn refusal(facts: &[DemographicFact], provenance: &str) -> Option<String> {
              document-verified, third-party-stated, clinician-observed, imported or unknown"
                 .into(),
         );
+    }
+    if let Some(term) = near_miss(provenance) {
+        return Some(format!(
+            "--provenance \"{provenance}\" is not a term the record knows; did you mean \"{term}\"? \
+             (it is matched exactly, and an unknown term ranks below every known source)"
+        ));
     }
     facts.iter().find(|f| f.text().trim().is_empty()).map(|f| {
         format!(
@@ -452,6 +483,38 @@ mod tests {
         // An open vocabulary: a term the ladder does not know is the floor's to rank (it
         // ranks last, db/011), never this function's to refuse.
         assert_eq!(refusal(&[sex("F")], "registrar-entered"), None);
+    }
+
+    #[test]
+    fn the_ladder_here_is_the_one_db_011_ranks() {
+        // A hand-kept copy is safe only while a test derives the truth independently.
+        let sql = include_str!("../../../../db/011_demographics_fields.sql");
+        let start = sql.find("FUNCTION cairn_provenance_rank").unwrap();
+        let body = &sql[start..start + sql[start..].find("END;").unwrap()];
+        let ranked: Vec<&str> = body
+            .split("WHEN '")
+            .skip(1)
+            .map(|rest| &rest[..rest.find('\'').unwrap()])
+            .collect();
+        assert_eq!(ranked, LADDER);
+    }
+
+    #[test]
+    fn a_misspelt_ladder_term_is_refused_and_names_the_term_it_meant() {
+        // The projection matches `patient-stated` exactly (db/013, ADR-0116). A slip that
+        // looks like it would be stored at the lowest rank, where a later import displaces
+        // the patient's own answer, in silence. So it is refused, with the spelling to use.
+        for slip in [
+            "Patient-stated",
+            "patient stated",
+            "patient_stated",
+            " patient-stated",
+        ] {
+            let why = refusal(&[sex("F")], slip).expect("a near-miss is refused");
+            assert!(why.contains("\"patient-stated\""), "{slip}: {why}");
+        }
+        let why = refusal(&[sex("F")], "Document Verified").unwrap();
+        assert!(why.contains("\"document-verified\""), "{why}");
     }
 
     #[test]

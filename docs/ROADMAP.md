@@ -505,7 +505,7 @@ designed + as built, with its plan under `docs/superpowers/plans/` and its §1.2
   #1208 (results), #1209 (problem list), #1210 (received documents); #1211, #1212, #1213 alongside.
   #1211 slice 1 built the same day: `cairn-node patient-demographics` (sex, gender, address line, name use) and
   the importer's use of it. #1217 fixed (a database that is not UTF8 is refused before any migration).
-  #1224 built 2026-11-29 (ADR-0116, PR #1246): `patient-demographics --ethnicity` (+ repeatable
+  #1224 built 2026-11-29 (ADR-0116; pushed to main directly, review fixes in a follow-up PR): `patient-demographics --ethnicity` (+ repeatable
   `--ethnicity-coding system|code|display`), a `self-identified` projection read by advisory actors
   (ReportTriage's eGFR limit). Open: the window field; #1245 (gender identity's ordering).
 

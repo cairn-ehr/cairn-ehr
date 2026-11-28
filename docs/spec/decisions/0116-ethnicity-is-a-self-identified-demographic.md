@@ -87,8 +87,14 @@ not null, it must be an array. Each element must be an object with a non-empty s
 - **A node built before this does not project the field.** It carries an ethnicity assertion and shows
   its twin, but holds no `patient_demographic` row for it (the ADR-0012 degrade for an unknown field).
 - **It was added by in-place edits of db/013 and db/014 (ADR-0080),** so it brings no schema-generation
-  bump and no re-projection. That is safe only because nothing wrote an ethnicity event before this
-  build. A later change that has to re-project existing rows needs a generation bump.
+  bump and no re-projection. Nothing in this tree wrote an ethnicity event before this build, but the
+  floor has accepted any field name since db/011, so another front-end or a newer peer could have. Such
+  an event stays unprojected until an operator runs `cairn-node reproject --prefix demographic.field`.
+- **The codings check tightens a field name the floor used to leave open.** An ethnicity event with
+  malformed codings, accepted by a node built before this, is refused here when it arrives by sync.
+- **The door refuses a near-miss of a ladder term** (`Patient-stated`, `patient stated`), because the
+  projection matches `patient-stated` exactly. A term the ladder does not know at all is still accepted
+  and ranks lowest. A raw-SQL writer is not protected by this.
 - **No value set is shipped.** A rule keyed to a code is only as good as the site's consistency in
   coding.
 

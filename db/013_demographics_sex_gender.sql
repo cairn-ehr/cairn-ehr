@@ -13,7 +13,9 @@
 --
 -- #1224 (ADR-0116) adds a third ordering, `self-identified`, for ethnicity: a patient-stated
 -- answer outranks every other provenance and the newest wins within each tier. Edited in
--- place (ADR-0080): no node held an ethnicity event before this, so no re-projection is owed.
+-- place (ADR-0080), so no generation bump and no heal: nothing in this tree wrote an ethnicity
+-- event before this. One written by another front-end or peer stays unprojected until an
+-- operator runs `cairn-node reproject --prefix demographic.field`.
 
 BEGIN;
 
