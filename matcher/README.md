@@ -106,7 +106,7 @@ comparisons across compound-key changes.
 ## Running the duplicate check
 
 `cairn-matcher watch` is the commit-time worker: it drains the database's queue of identity changes and
-writes `match_proposal` rows. It never links. Run it as a role holding `cairn_agent`:
+writes `match_proposal` rows. It never links. Run it as a role holding `cairn_matcher` (db/089):
 
 ```bash
 uv run --extra pipeline cairn-matcher watch    # PG* environment, or --dsn

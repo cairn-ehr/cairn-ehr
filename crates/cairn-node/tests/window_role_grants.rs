@@ -319,6 +319,22 @@ async fn the_windows_link_judgements_run_under_its_own_login() {
     .await;
     assert_not_denied("duplicate_review::record_different_people", &r);
     r.expect("the judgement is recorded");
+    // #1227: the window moves the proposal only through cairn_match_proposal_settle; this
+    // proves the door ran under the window's login and read the unlink's direction.
+    let (lo, hi) = canonical_pair(b, x);
+    let status: String = owner
+        .query_one(
+            "SELECT status FROM match_proposal \
+              WHERE patient_low = $1::text::uuid AND patient_high = $2::text::uuid",
+            &[&lo.to_string(), &hi.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        status, "rejected",
+        "the judgement settled the open proposal"
+    );
 }
 
 /// The medication chart's writes: sign off the list, hold a line, release the hold, stop it.

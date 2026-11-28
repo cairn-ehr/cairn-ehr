@@ -170,8 +170,9 @@ BEGIN
     END IF;
 END $$;
 
--- Advisory writer. cairn_agent is the NOLOGIN role (db/004) the matcher's login role is
--- granted into. Retraction is a status UPDATE ('pending' -> 'retracted'), never a DELETE:
--- the advisory row's history is preserved (append-only-friendly), so UPDATE suffices and
--- no DELETE is granted.
-GRANT SELECT, INSERT, UPDATE ON match_proposal TO cairn_agent;
+-- Readers. cairn_agent (db/004) reads the worklist; it WRITES nothing here since #1227: every
+-- window login inherits cairn_agent, so the matcher's INSERT/UPDATE belong to cairn_matcher
+-- (db/089, which also revokes them from a database loaded before it), and the window moves a
+-- proposal only through db/089's settle door. Retraction is a status UPDATE ('pending' ->
+-- 'retracted'), never a DELETE: the advisory row's history is preserved, so no DELETE is granted.
+GRANT SELECT ON match_proposal TO cairn_agent;

@@ -552,6 +552,12 @@ const SCHEMA: &[(&str, &str)] = &[
         "088_synthetic_patient",
         include_str!("../../../db/088_synthetic_patient.sql"),
     ),
+    // db/089 (#1227, ADR-0117): the matcher's table writes are cairn_matcher's, never
+    // cairn_agent's (every window login inherits it); the window's proposal doors.
+    (
+        "089_matcher_role",
+        include_str!("../../../db/089_matcher_role.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.

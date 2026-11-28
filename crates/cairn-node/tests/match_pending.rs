@@ -346,25 +346,41 @@ async fn the_worker_role_can_do_exactly_its_job() {
         return;
     };
     let p = Uuid::now_v7();
+    // #1227: the advisory-actor role alone (which every window login inherits) writes none of
+    // the matcher's tables; the worker's own role, cairn_matcher, does.
     c.batch_execute("SET ROLE cairn_agent").await.unwrap();
+    let refused = c
+        .execute(
+            "INSERT INTO match_pending (patient_id, reason) VALUES ($1::text::uuid, 'config')",
+            &[&p.to_string()],
+        )
+        .await
+        .expect_err("cairn_agent alone may not queue a notice");
+    assert_eq!(
+        refused.code(),
+        Some(&tokio_postgres::error::SqlState::INSUFFICIENT_PRIVILEGE)
+    );
+    c.batch_execute("RESET ROLE; SET ROLE cairn_matcher")
+        .await
+        .unwrap();
     c.execute(
         "INSERT INTO match_pending (patient_id, reason) VALUES ($1::text::uuid, 'config')",
         &[&p.to_string()],
     )
     .await
-    .expect("cairn_agent queues a config re-check");
+    .expect("cairn_matcher queues a config re-check");
     c.execute(
         "DELETE FROM match_pending WHERE patient_id = $1::text::uuid",
         &[&p.to_string()],
     )
     .await
-    .expect("cairn_agent clears notices");
+    .expect("cairn_matcher clears notices");
     c.batch_execute(
         "INSERT INTO match_worker_state (matcher_version) VALUES ('v') \
          ON CONFLICT (singleton) DO UPDATE SET last_drained_at = clock_timestamp()",
     )
     .await
-    .expect("cairn_agent stamps the worker state");
+    .expect("cairn_matcher stamps the worker state");
     c.batch_execute("RESET ROLE; SET ROLE cairn_node")
         .await
         .unwrap();

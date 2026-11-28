@@ -207,8 +207,8 @@ async fn the_floor_is_stamped_and_read_only_for_its_own_generation() {
     assert_eq!(
         floor(db::read_schema_stamp(&c).await.unwrap()),
         Some(db::WindowFloor {
-            floor: 85,
-            reason: Some("this node's update notices".into())
+            floor: 89,
+            reason: Some("recording a link or a \"different people\" judgement".into())
         }),
         "a replay stamps the floor for its own generation"
     );
