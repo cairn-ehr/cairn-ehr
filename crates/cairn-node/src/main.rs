@@ -1946,6 +1946,11 @@ enum Cmd {
         /// Why the chart is identity-pending — §4.1 value-open.
         #[arg(long, default_value = "unidentified patient, no ID")]
         basis: String,
+        /// Register an INVENTED unidentified patient, for training or testing (ADR-0115).
+        /// The chart is marked synthetic for its whole life: this cannot be changed, and it
+        /// can never be linked to a real patient's chart. Never use it for a real person.
+        #[arg(long)]
+        synthetic: bool,
     },
 
     /// Search this node's charts before creating one (§5.8 item 1). Advisory: it ranks
@@ -4634,7 +4639,12 @@ async fn run() -> anyhow::Result<()> {
                 anyhow::bail!("{verdict}");
             }
         }
-        Cmd::RegisterJohnDoe { class, site, basis } => {
+        Cmd::RegisterJohnDoe {
+            class,
+            site,
+            basis,
+            synthetic,
+        } => {
             // Fail cheap, before any key I/O or DB round trip — the same discipline
             // `patient-register` applies to `--birth-date`, and the SAME function the
             // orchestrator below calls internally, so the CLI edge and the library call
@@ -4654,22 +4664,40 @@ async fn run() -> anyhow::Result<()> {
             // This does not enrol it — nothing on a write path does, since #654. `init`
             // provisions; `cairn-node enroll-device-actor` is the remedy the refusal names.
             cairn_node::actor_enrolment::require_device_actor(&db, &kid).await?;
-            let recorded = cairn_node::john_doe::register_john_doe_returning_event(
-                &mut db,
-                &sk,
-                &kid,
-                &id.node_id_hex,
-                &class,
-                &site,
-                &date,
-                &basis,
-            )
-            .await?;
+            // Two named functions, never one with a flag passed through: see
+            // `register_synthetic_john_doe_returning_event` for why.
+            let recorded = if synthetic {
+                cairn_node::john_doe::register_synthetic_john_doe_returning_event(
+                    &mut db,
+                    &sk,
+                    &kid,
+                    &id.node_id_hex,
+                    &class,
+                    &site,
+                    &date,
+                    &basis,
+                )
+                .await?
+            } else {
+                cairn_node::john_doe::register_john_doe_returning_event(
+                    &mut db,
+                    &sk,
+                    &kid,
+                    &id.node_id_hex,
+                    &class,
+                    &site,
+                    &date,
+                    &basis,
+                )
+                .await?
+            };
             let (pid, call, ordinal) = recorded.value;
-            println!(
-                "{}",
-                cairn_node::john_doe::registered_john_doe_lines(pid, recorded.event_id, &call)
-            );
+            let lines = if synthetic {
+                cairn_node::john_doe::registered_synthetic_john_doe_lines
+            } else {
+                cairn_node::john_doe::registered_john_doe_lines
+            };
+            println!("{}", lines(pid, recorded.event_id, &call));
             // NOT `?`: the chart is committed; a failed display read must not read as a
             // failed registration, or the retry mints a second chart (#817 review).
             match ordinal {

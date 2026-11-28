@@ -500,3 +500,67 @@ async fn returns_the_registration_event_id_a_lost_commit_names() {
         .get(0);
     assert_eq!(got.event_id.to_string(), recorded);
 }
+
+/// ADR-0115: an invented unidentified patient, for training the John Doe pathway. The mark is
+/// on the registration event, so the floor answers 'synthetic' for the chart; the ordinary
+/// door goes on registering real people.
+#[tokio::test]
+async fn a_synthetic_john_doe_is_marked_and_an_ordinary_one_is_not() {
+    let Some(base) = cs() else { return };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let (sk, kid) = common::setup(&c, &OVERLAY_TABLES).await;
+
+    let invented = john_doe::register_synthetic_john_doe_returning_event(
+        &mut c,
+        &sk,
+        &kid,
+        "n",
+        "ED",
+        "site1",
+        "2026-11-28",
+        "training scenario: unconscious arrival",
+    )
+    .await
+    .expect("a synthetic John Doe is accepted by the floor");
+    let (person, _call, _ord) = john_doe::register_john_doe(
+        &mut c,
+        &sk,
+        &kid,
+        "n",
+        "ED",
+        "site1",
+        "2026-11-28",
+        "unconscious ED arrival, no ID",
+    )
+    .await
+    .unwrap();
+
+    async fn kind(c: &tokio_postgres::Client, patient: uuid::Uuid) -> String {
+        c.query_one(
+            "SELECT cairn_chart_synthetic($1::text::uuid)",
+            &[&patient.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0)
+    }
+    assert_eq!(kind(&c, invented.value.0).await, "synthetic");
+    assert_eq!(kind(&c, person).await, "real");
+
+    // It is a John Doe in every other respect: identity-pending, with a callsign.
+    let trust: String = c
+        .query_one(
+            "SELECT trust_state FROM chart_trust WHERE patient_id = $1::text::uuid",
+            &[&invented.value.0.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(trust, "unconfirmed");
+    assert!(
+        invented.value.1.starts_with("Unknown-ed-site1-"),
+        "{}",
+        invented.value.1
+    );
+}

@@ -175,7 +175,11 @@ Tests first. The page decides nothing; the wording and the mark are built in Rus
       id from them; the mark is a THIRD line, `SYNTHETIC patient: not a real person. This cannot be
       changed.` It is a function of its own beside the ordinary registration, not a `bool` argument,
       so no call site can pass the wrong one.
-- [ ] `register-john-doe --synthetic`. Not built.
+- [x] `register-john-doe --synthetic` (built): an invented unidentified patient, a John Doe in every
+      other respect (callsign, identity-pending), so the pathway can be rehearsed. Same shape as
+      `patient-register --synthetic`: a named function of its own
+      (`register_synthetic_john_doe_returning_event`), the ordinary output lines unchanged, the mark
+      as one more line. The terminal service's John Doe door still registers real people only.
 - [ ] The window: a separate act, **Register a training patient**, not a tick box beside Register. A
       tick box is one mis-click from marking a real patient, and that mark cannot be unmade. The form
       shows the band from the moment it opens.
