@@ -7,6 +7,9 @@
   winner ordering beside `provenance-first` and `recency-first`), [§4.2](../demographics.md#42-per-field-projection-policy)
 - **Issues:** [#1224](https://github.com/cairn-ehr/cairn-ehr/issues/1224) (this decision and its build),
   [#1245](https://github.com/cairn-ehr/cairn-ehr/issues/1245) (gender identity's ordering, filed from it)
+- **Errata:** **E1** (2026-11-29), appended by the review in PR
+  [#1248](https://github.com/cairn-ehr/cairn-ehr/pull/1248): the no-re-projection consequence, and two
+  consequences it left unstated
 
 ## Context
 
@@ -89,6 +92,19 @@ not null, it must be an array. Each element must be an object with a non-empty s
 - **It was added by in-place edits of db/013 and db/014 (ADR-0080),** so it brings no schema-generation
   bump and no re-projection. That is safe only because nothing wrote an ethnicity event before this
   build. A later change that has to re-project existing rows needs a generation bump.
+
+  > [!NOTE]
+  > **Erratum E1 (2026-11-29) — factual; the decision is unchanged.** *"Nothing wrote an ethnicity event
+  > before this build"* is true only of this tree. The floor has accepted any field name since db/011, so
+  > another front-end or a newer peer could have written one. Such an event stays unprojected until an
+  > operator runs `cairn-node reproject --prefix demographic.field`. Two consequences were also left
+  > unstated. The codings check tightens a field name the floor used to leave open, so an ethnicity event
+  > with malformed codings, accepted by a node built before this, is refused here when it arrives by sync.
+  > And the review in PR [#1248](https://github.com/cairn-ehr/cairn-ehr/pull/1248) made
+  > `patient-demographics` refuse a case, spacing or punctuation variant of a ladder term
+  > (`Patient-stated`, `patient stated`), because the projection matches `patient-stated` exactly. A term
+  > the ladder does not know at all is still accepted and ranks lowest. A raw-SQL writer is not protected
+  > by this.
 - **No value set is shipped.** A rule keyed to a code is only as good as the site's consistency in
   coding.
 

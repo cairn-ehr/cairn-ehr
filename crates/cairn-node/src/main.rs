@@ -2001,9 +2001,9 @@ enum Cmd {
     },
 
     /// Record demographics a registration does not: the patient's sex, gender, ethnicity,
-    /// address, or a further name with its use (#1211, #1224). Each fact is one additive event on an EXISTING
-    /// chart; nothing is edited, so a new address or a corrected sex is simply recorded again
-    /// and the chart shows the one that stands.
+    /// address, or a further name with its use (#1211, #1224). Each fact is one additive event
+    /// on an EXISTING chart; nothing is edited, so a new address or a corrected sex is simply
+    /// recorded again and the chart shows the one that stands.
     ///
     /// Everything is recorded as typed. Sex and gender are open text (intersex, unknown and
     /// declined are all recordable), and an address is one readable line.
@@ -2011,9 +2011,13 @@ enum Cmd {
         /// The chart to record on (printed by `patient-register` and `patient-search`).
         patient: Uuid,
         /// Where these facts came from: patient-stated, document-verified,
-        /// third-party-stated, clinician-observed, imported or unknown. Required, because
-        /// no default is honest for every caller. A stronger source is not displaced by a
-        /// weaker one recorded later.
+        /// third-party-stated, clinician-observed, imported or unknown, spelt exactly (a case,
+        /// spacing or punctuation variant such as "Patient-stated" is refused). Required,
+        /// because no default is honest for every caller. One value covers every fact in the
+        /// call. What it decides differs by fact: a sex keeps its strongest source, a gender
+        /// identity shows the newest, and an ethnicity the patient stated is never displaced
+        /// by another source. So record a patient's own ethnicity answer in a call of its
+        /// own, as patient-stated.
         #[arg(long)]
         provenance: String,
         /// A further name, recorded verbatim.
