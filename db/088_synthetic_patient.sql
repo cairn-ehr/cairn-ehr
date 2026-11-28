@@ -10,6 +10,7 @@
 --   3. cairn_match_veto          (db/016), re-declared with one more row
 --   4. cairn_person_charts       (db/054), re-declared so a set never crosses the line
 --   5. match_proposal            (db/017), which never holds an open proposal across it
+--   6. match_proposal_open       (db/057), re-declared so the worklist never shows one
 --
 -- ONE HOME EACH. No door, view or Rust function reads `patient_registration.synthetic` for
 -- itself. Two spellings of "is this chart invented" is the mirror-list defect this repo keeps
@@ -193,5 +194,41 @@ DROP TRIGGER IF EXISTS match_proposal_stays_on_one_side ON match_proposal;
 CREATE TRIGGER match_proposal_stays_on_one_side
     BEFORE INSERT OR UPDATE ON match_proposal
     FOR EACH ROW EXECUTE FUNCTION cairn_match_proposal_stays_on_one_side();
+
+-- 6. The worklist view never shows a proposal across the line (supersedes db/057's view).
+--
+--    Section 5 keeps a NEW row across the line out of the table. This is the row that was
+--    already there: proposed while one chart's registration was in transit, and found to
+--    cross when it arrived. The matcher retracts it at its next check of either chart, which
+--    may be hours away on a node whose matcher is not running. Until then it would sit on the
+--    duplicate banner and the worklist (both read this view and nothing else), offering a
+--    clinician a pair the link door refuses, with an invented chart beside a real patient's.
+--    So the view stops showing it the moment the registration lands, with no matcher run.
+--
+--    The body is db/057's, unchanged, plus the last predicate. Re-declared here and not edited
+--    there for the reason given at the top of this file: a view's body is validated when it is
+--    created, and db/057 loads before the function exists. The guard test holds the two in step.
+--
+--    Same explicit column list as db/057, so CREATE OR REPLACE is a no-op on the view's shape,
+--    and db/057's GRANT to cairn_agent survives (a replaced view keeps its privileges).
+CREATE OR REPLACE VIEW match_proposal_open AS
+SELECT mp.patient_low, mp.patient_high, mp.score_total, mp.band, mp.veto_findings,
+       mp.evidence, mp.matcher_version, mp.status, mp.created_at, mp.updated_at
+  FROM match_proposal mp
+ WHERE mp.status IN ('pending', 'accepted', 'review')
+   AND NOT EXISTS (
+         SELECT 1
+           FROM person_member a
+           JOIN person_member b ON b.person_id = a.person_id
+          WHERE a.patient_id = mp.patient_low
+            AND b.patient_id = mp.patient_high)
+   AND NOT EXISTS (
+         SELECT 1
+           FROM patient_link pl
+          WHERE pl.low = mp.patient_low
+            AND pl.high = mp.patient_high
+            AND pl.state = 'unlink'
+            AND pl.attested)
+   AND NOT cairn_charts_straddle_synthetic_line(mp.patient_low, mp.patient_high);
 
 COMMIT;

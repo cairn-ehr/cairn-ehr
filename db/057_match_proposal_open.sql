@@ -26,6 +26,10 @@
 -- An explicit column list, never mp.*: every db/*.sql replays on every connect, so an expanded
 -- * would silently widen this view the day match_proposal gains a column. Its shape changes
 -- only when this file says so, never as a side effect of a table ALTER.
+-- SUPERSEDED ON EVERY REPLAY by db/088 (section 6), which re-declares this view with one more
+-- predicate: no pair across the line between a synthetic patient's chart and a real one's
+-- (ADR-0115). A change to the body below must be made in db/088 too;
+-- tests/synthetic_veto_and_chart_set_have_one_live_definition.rs fails until it is.
 CREATE OR REPLACE VIEW match_proposal_open AS
 SELECT mp.patient_low, mp.patient_high, mp.score_total, mp.band, mp.veto_findings,
        mp.evidence, mp.matcher_version, mp.status, mp.created_at, mp.updated_at
