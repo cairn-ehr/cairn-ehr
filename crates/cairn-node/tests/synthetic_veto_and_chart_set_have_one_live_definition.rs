@@ -1,4 +1,5 @@
-//! db/088 re-declares two functions that db/016 and db/054 define first (ADR-0115).
+//! db/088 re-declares two functions and a view that db/016, db/054 and db/057 define first
+//! (ADR-0115).
 //!
 //! `cairn_match_veto` and `cairn_person_charts` are `LANGUAGE sql`, whose bodies Postgres
 //! validates at CREATE time, and the rule ADR-0115 adds to each calls a function that only
@@ -77,6 +78,55 @@ fn the_live_chart_set_is_the_original_plus_one_predicate() {
         original,
         "with that predicate removed, db/088's cairn_person_charts must equal db/054's"
     );
+}
+
+/// The `CREATE OR REPLACE VIEW <view> AS … ;` statement's SELECT in `sql`, comments dropped and
+/// whitespace collapsed (the counterpart of [`body_of`] for a view, which has no `$$`).
+fn view_of(sql: &str, view: &str) -> String {
+    let head = format!("CREATE OR REPLACE VIEW {view} AS");
+    let start = sql
+        .find(&head)
+        .unwrap_or_else(|| panic!("{view} is defined"))
+        + head.len();
+    let uncommented: String = sql[start..]
+        .lines()
+        .map(|line| line.split("--").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let end = uncommented.find(';').expect("the view statement ends");
+    uncommented[..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `match_proposal_open` is the ONE "still needs a human" predicate (db/057). db/088
+/// re-declares it with one more condition, for the same reason as the two functions above.
+#[test]
+fn the_live_open_proposals_view_is_the_original_plus_one_predicate() {
+    let original = view_of(
+        &db_file("057_match_proposal_open.sql"),
+        "match_proposal_open",
+    );
+    let live = view_of(&db_file("088_synthetic_patient.sql"), "match_proposal_open");
+    let predicate =
+        " AND NOT cairn_charts_straddle_synthetic_line(mp.patient_low, mp.patient_high)";
+
+    assert!(
+        live.ends_with(predicate),
+        "db/088's view ends with the line predicate: {live}"
+    );
+    assert_eq!(
+        &live[..live.len() - predicate.len()],
+        original,
+        "with that predicate removed, db/088's match_proposal_open must equal db/057's"
+    );
+}
+
+#[test]
+fn the_view_extractor_reads_a_view_and_drops_comments() {
+    let sql = "CREATE OR REPLACE VIEW v AS\nSELECT 1  -- one; not the end\n  FROM t;\nGRANT x;";
+    assert_eq!(view_of(sql, "v"), "SELECT 1 FROM t");
 }
 
 /// The guard's own parser, checked against a known string: a guard that silently extracts

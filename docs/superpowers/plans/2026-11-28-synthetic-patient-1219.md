@@ -162,9 +162,11 @@ Tests first, in `matcher/tests` and `tests/match_proposal*.rs`.
 - [x] The duplicate sweep's yield (its miss-rate metric, ADR-0014) is reported with and without
       synthetic pairs (ADR-0115 decision 8): `SweepResult.synthetic_generated`,
       `.synthetic_auto_candidate`, `.synthetic_review`, `.real_yield()`, and the worker's sweep log line.
-- [ ] **Not done:** `match_proposal_open` (db/057) still shows a row that came to cross the line until
-      the matcher's next check of either chart retracts it. The human who opens it is refused at the
-      link door with the reason. Hiding it in the view needs db/057's view re-declared in db/088.
+- [x] `match_proposal_open` (the one predicate behind the duplicate banner and the worklist) no
+      longer shows a row that came to cross the line: db/088 section 6 re-declares db/057's view with
+      one more predicate, so the row leaves the worklist when the registration arrives, with no
+      matcher run. The matcher still retracts the row itself at its next check. Cost: one function
+      call per open row (two index reads); not measured on a large backlog.
 
 ## Task 4 — the doors that set the mark (CLI, the window's funnel, the terminal service)
 
