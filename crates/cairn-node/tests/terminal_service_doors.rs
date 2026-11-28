@@ -561,3 +561,134 @@ async fn a_failure_row_goes_when_its_draft_goes() {
     .unwrap();
     assert!(failed(&window, patient).await.is_empty());
 }
+
+// ---------------------------------------------------------------------------------------------
+// db/089 — the door for a TRAINING patient (ADR-0115, #1219).
+// ---------------------------------------------------------------------------------------------
+
+/// The window's submit through the training door, with the same fixed search as [`submit`].
+async fn submit_training(
+    window: &Client,
+    id: Uuid,
+    name: &str,
+) -> Result<String, tokio_postgres::Error> {
+    window
+        .query_one(
+            "SELECT cairn_registration_submit_synthetic($1::text::uuid, $2, $3::text::jsonb, \
+             $4::text::jsonb, $5)",
+            &[
+                &id.to_string(),
+                &Some(name),
+                &r#"{"family":"Nguyen"}"#,
+                &"[]",
+                &"2026-11-17",
+            ],
+        )
+        .await
+        .map(|r| r.get(0))
+}
+
+/// What the claim that carries the mark returned: (request, synthetic), zero or one.
+async fn claim_marked(c: &Client) -> Vec<(Uuid, bool)> {
+    c.query(
+        "SELECT request_id::text, synthetic FROM cairn_registration_claim_marked()",
+        &[],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .map(|r| (uuid_at_0(r), r.get(1)))
+    .collect()
+}
+
+/// The mark travels from the door the window pressed to the claim the service makes, and a
+/// request through the ordinary door is claimed as NOT synthetic.
+#[tokio::test]
+async fn the_training_door_carries_the_mark_to_the_claim() {
+    let Some((_g, _base, _owner, window, svc)) = rig().await else {
+        return;
+    };
+    let (training, ordinary) = (Uuid::now_v7(), Uuid::now_v7());
+    assert_eq!(
+        submit_training(&window, training, "Ann Nguyen")
+            .await
+            .unwrap(),
+        "pending"
+    );
+    assert_eq!(
+        claim_marked(&svc).await,
+        [(training, true)],
+        "the training request is claimed with its mark"
+    );
+    settle_registered(&svc, training).await.unwrap();
+
+    assert_eq!(
+        submit(&window, ordinary, "Ann Nguyen").await.unwrap(),
+        "pending"
+    );
+    assert_eq!(claim_marked(&svc).await, [(ordinary, false)]);
+}
+
+/// A terminal service built BEFORE the mark calls `cairn_registration_claim()` and would
+/// register whatever it returned as a real patient. A wrong mark cannot be repaired, so that
+/// claim never returns a training request: it expires unserved, and the window says so.
+#[tokio::test]
+async fn the_claim_an_older_service_makes_never_returns_a_training_request() {
+    let Some((_g, _base, _owner, window, svc)) = rig().await else {
+        return;
+    };
+    let (training, ordinary) = (Uuid::now_v7(), Uuid::now_v7());
+    submit_training(&window, training, "Ann Nguyen")
+        .await
+        .unwrap();
+    assert!(
+        claim(&svc).await.is_empty(),
+        "the older claim must not see a training request, even the oldest in the queue"
+    );
+    submit(&window, ordinary, "Bo Nguyen").await.unwrap();
+    assert_eq!(claim(&svc).await, [ordinary]);
+}
+
+/// One id is one request, across BOTH doors: the same id cannot be a training request and an
+/// ordinary one.
+#[tokio::test]
+async fn a_request_id_cannot_be_reused_across_the_two_doors() {
+    let Some((_g, _base, _owner, window, _svc)) = rig().await else {
+        return;
+    };
+    let id = Uuid::now_v7();
+    assert_eq!(submit(&window, id, "Ann Nguyen").await.unwrap(), "pending");
+    let e = submit_training(&window, id, "Ann Nguyen")
+        .await
+        .expect_err("an ordinary request is never turned into a training one");
+    assert!(db_msg(&e).contains("different inputs"), "{}", db_msg(&e));
+    assert_eq!(code(&e), Some(&SqlState::RAISE_EXCEPTION), "a bare RAISE");
+
+    // A re-send through the same door is the first one's status, as db/083's is.
+    let again = Uuid::now_v7();
+    assert_eq!(
+        submit_training(&window, again, "Ann Nguyen").await.unwrap(),
+        "pending"
+    );
+    assert_eq!(
+        submit_training(&window, again, "Ann Nguyen").await.unwrap(),
+        "pending"
+    );
+    let e = submit_training(&window, again, "Somebody Else")
+        .await
+        .unwrap_err();
+    assert!(db_msg(&e).contains("different inputs"), "{}", db_msg(&e));
+}
+
+/// The claim that carries the mark is the service's, like every claim.
+#[tokio::test]
+async fn the_window_cannot_claim_a_marked_request() {
+    let Some((_g, _base, _owner, window, _svc)) = rig().await else {
+        return;
+    };
+    let e = window
+        .query("SELECT * FROM cairn_registration_claim_marked()", &[])
+        .await
+        .unwrap_err();
+    assert_eq!(code(&e), Some(&SqlState::INSUFFICIENT_PRIVILEGE));
+}

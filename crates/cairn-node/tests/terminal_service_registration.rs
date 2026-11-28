@@ -556,7 +556,7 @@ async fn a_dropped_transaction_leaves_the_request_pending() {
     r.owner
         .batch_execute(&format!(
             "CREATE ROLE {NO_CLOCK} NOLOGIN;
-             GRANT EXECUTE ON FUNCTION cairn_registration_claim(), cairn_registration_take_turn(boolean),
+             GRANT EXECUTE ON FUNCTION cairn_registration_claim_marked(), cairn_registration_take_turn(boolean),
                  cairn_registration_settle(uuid, text, uuid, uuid, text),
                  cairn_search_candidates(text[], text, jsonb) TO {NO_CLOCK};
              GRANT SELECT ON patient_identifier, patient_demographic, patient_name TO {NO_CLOCK};"
@@ -599,4 +599,56 @@ async fn a_dropped_transaction_leaves_the_request_pending() {
     assert_eq!(charts(&r.owner).await, 1);
     drop(broken);
     drop_no_clock(&r.owner).await;
+}
+
+/// ADR-0115: a request through the training door (db/089) is registered as a SYNTHETIC patient,
+/// through the node's own `submit_synthetic`, and one through the ordinary door as a real one.
+/// The mark is decided by the door the window pressed and by nothing the service infers.
+#[tokio::test]
+async fn a_training_request_registers_a_synthetic_chart_and_an_ordinary_one_a_real_chart() {
+    use cairn_node::patient::register_request::{submit_synthetic, RequestStatus};
+    let Some(mut r) = rig().await else { return };
+
+    let q = query("Tess Training");
+    let training = Uuid::now_v7();
+    let status = submit_synthetic(
+        &r.window,
+        training,
+        Some("Tess Training"),
+        &q,
+        &CandidateList::empty(),
+        TODAY,
+    )
+    .await
+    .unwrap();
+    assert_eq!(status, RequestStatus::Pending);
+    let Served::Registered { request, patient } =
+        serve_one(&mut r.service, &r.sk, NODE).await.unwrap()
+    else {
+        panic!("a training request registers");
+    };
+    assert_eq!(request, training);
+
+    let q2 = query("Rhea Real");
+    let ordinary = submit(&r.window, "Rhea Real", &q2, &CandidateList::empty()).await;
+    let Served::Registered {
+        request: served,
+        patient: person,
+    } = serve_one(&mut r.service, &r.sk, NODE).await.unwrap()
+    else {
+        panic!("an ordinary request registers");
+    };
+    assert_eq!(served, ordinary);
+
+    async fn kind(c: &Client, patient: Uuid) -> String {
+        c.query_one(
+            "SELECT cairn_chart_synthetic($1::text::uuid)",
+            &[&patient.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0)
+    }
+    assert_eq!(kind(&r.owner, patient).await, "synthetic");
+    assert_eq!(kind(&r.owner, person).await, "real");
 }

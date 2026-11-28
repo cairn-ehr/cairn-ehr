@@ -39,17 +39,17 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/088_synthetic_patient.sql` → 88).
+/// (`db/089_training_registration.sql` → 89).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 88;
+pub const SCHEMA_GENERATION: i32 = 89;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
 /// A window built at generation G keeps working against a database stamped at any generation
 /// whose floor is <= G. Raise it ONLY when a change would make an old window misbehave, and
 /// record the raise in [`WINDOW_FLOOR_LEDGER`] in the same commit (the tests enforce this).
-pub const WINDOW_FLOOR_GENERATION: i32 = 85;
+pub const WINDOW_FLOOR_GENERATION: i32 = 89;
 
 /// One row of the floor ledger: at `generation`, the floor stood at `floor`, and why.
 pub struct FloorEntry {
@@ -88,6 +88,16 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
               newer window to move to. It is OWED a raise by the slice that gives the window \
               the band, because an older window shows a training patient as a real one",
         old_window_misses: None,
+    },
+    FloorEntry {
+        generation: 89,
+        floor: 89,
+        why: "the raise generation 88 owed (ADR-0115). The window now shows a synthetic \
+              patient's band and marks, and can register a training patient through db/089's \
+              door. A window built before this shows a training patient as a real person, \
+              with nothing on screen to say otherwise, so it is told to take its update \
+              before it opens another chart",
+        old_window_misses: Some("which patients are synthetic"),
     },
 ];
 
@@ -313,6 +323,6 @@ mod tests {
 
     #[test]
     fn the_latest_floor_reason_is_the_raise_that_set_todays_floor() {
-        assert_eq!(latest_floor_reason(), Some("this node's update notices"));
+        assert_eq!(latest_floor_reason(), Some("which patients are synthetic"));
     }
 }

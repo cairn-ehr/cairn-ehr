@@ -148,6 +148,11 @@ $$;
 -- holds is skipped, never waited for. The lock is the claim, and it lasts until the CALLER's
 -- transaction ends (a row lock is transaction-scoped, even taken inside a function), so the
 -- service registers and settles inside that same transaction; a crash rolls the claim back.
+--
+-- SUPERSEDED ON EVERY REPLAY by db/089, which re-declares this claim with one more predicate
+-- (it never returns a training request, ADR-0115) and adds cairn_registration_claim_marked()
+-- for the service to call instead. A change to the body below must be made in db/089 too;
+-- tests/synthetic_veto_and_chart_set_have_one_live_definition.rs fails until it is.
 CREATE OR REPLACE FUNCTION cairn_registration_claim()
 RETURNS SETOF registration_request
 LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
