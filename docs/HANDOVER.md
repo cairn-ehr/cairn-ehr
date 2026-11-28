@@ -177,7 +177,8 @@
 > **Gap, stated:** `match_proposal_open` (db/057) still shows a stale cross-line row until the matcher's next check
 > retracts it; the view was not changed.
 > **⇒ next on this thread, in the plan's order:** the window half of Task 4 with Task 5 (the band, the row marks, and the
-> **window-floor raise** owed since generation 88). `register-john-doe --synthetic` is not built. Nothing in the
+> **window-floor raise** owed since generation 88). `register-john-doe --synthetic` is built (2026-11-28, CLI only; the
+> terminal service's John Doe door registers real people only). Nothing in the
 > window SHOWS the mark yet. **`patient-search` and `patient-register` do** (2026-11-28, third PR of the
 > day): a search candidate carries `kind` (`synthetic` / `real` / `unknown`, default `unknown` so an older build's
 > candidate is never read as real), and the CLI's row leads its name cell with `[SYNTHETIC]` or `[unregistered here]`.

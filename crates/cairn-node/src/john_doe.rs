@@ -219,6 +219,60 @@ pub async fn register_john_doe_returning_event(
     date: &str,
     basis: &str,
 ) -> anyhow::Result<Committed<(Uuid, String, anyhow::Result<i64>)>> {
+    register_with_mark(
+        client,
+        sk,
+        kid,
+        node_origin,
+        class,
+        site,
+        date,
+        basis,
+        false,
+    )
+    .await
+}
+
+/// Register an INVENTED unidentified patient (ADR-0115): a John Doe for training or testing,
+/// who is not a real person.
+///
+/// A function of its own beside [`register_john_doe_returning_event`], not a `bool` argument
+/// on it, for the reason `patient::register::register_synthetic_patient_returning_event` gives:
+/// the mark is fixed for the chart's life and cannot yet be repaired, so no call site should be
+/// able to pass the wrong literal. Every existing caller keeps registering real people without
+/// being edited.
+///
+/// The chart is a John Doe in every other respect (callsign, identity-pending marker), so the
+/// whole unidentified-patient pathway can be rehearsed on it. The floor will not link it to a
+/// real patient's chart (db/018), and the matcher will not propose that.
+#[allow(clippy::too_many_arguments)] // as `register_john_doe`
+pub async fn register_synthetic_john_doe_returning_event(
+    client: &mut Client,
+    sk: &SigningKey,
+    kid: &str,
+    node_origin: &str,
+    class: &str,
+    site: &str,
+    date: &str,
+    basis: &str,
+) -> anyhow::Result<Committed<(Uuid, String, anyhow::Result<i64>)>> {
+    register_with_mark(client, sk, kid, node_origin, class, site, date, basis, true).await
+}
+
+/// The one body behind both public registrations above. PRIVATE, so `synthetic` is only ever
+/// one of the two literals written a few lines up.
+#[allow(clippy::too_many_arguments)] // as `register_john_doe`, plus the mark
+async fn register_with_mark(
+    client: &mut Client,
+    sk: &SigningKey,
+    kid: &str,
+    node_origin: &str,
+    class: &str,
+    site: &str,
+    date: &str,
+    basis: &str,
+    synthetic: bool,
+) -> anyhow::Result<Committed<(Uuid, String, anyhow::Result<i64>)>> {
     // Refuse a blank basis with ZERO side effects — before a UUID is minted, before any
     // HLC is ticked. The db/045 floor is still the enforcement point (principle 12: this is
     // a client-side courtesy, not the guarantee); this only stops the wasted mint. Same
@@ -253,9 +307,8 @@ pub async fn register_john_doe_returning_event(
         registration_event_id,
         patient_id,
         RegistrationClass::Unidentified,
-        // Not synthetic. An invented John Doe for training is ADR-0115's to add here
-        // (plan Task 4); today this door registers real unidentified patients only.
-        false,
+        // ADR-0115: true only through `register_synthetic_john_doe_returning_event`.
+        synthetic,
         Some(basis),
         None,
         kid,
@@ -334,9 +387,31 @@ pub fn registered_john_doe_lines(chart: Uuid, event: Uuid, callsign: &str) -> St
     format!("registered John Doe {chart}\nregistration event {event}\ncallsign {callsign}")
 }
 
+/// The success lines for a SYNTHETIC John Doe (ADR-0115): [`registered_john_doe_lines`],
+/// unchanged, so anything that reads the chart id or callsign from them goes on working, then
+/// one more line saying what was just made. The wording is `patient-register --synthetic`'s.
+pub fn registered_synthetic_john_doe_lines(chart: Uuid, event: Uuid, callsign: &str) -> String {
+    format!(
+        "{}\nSYNTHETIC patient: not a real person. This cannot be changed.",
+        registered_john_doe_lines(chart, event, callsign)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR-0115: the synthetic John Doe's lines are the ordinary ones plus the mark, last.
+    #[test]
+    fn a_synthetic_john_doe_says_so_after_the_ordinary_lines() {
+        let (eid, pid) = ids();
+        let out = registered_synthetic_john_doe_lines(pid, eid, "ED-s-1");
+        let ordinary = registered_john_doe_lines(pid, eid, "ED-s-1");
+        assert_eq!(
+            out.strip_prefix(ordinary.as_str()),
+            Some("\nSYNTHETIC patient: not a real person. This cannot be changed.")
+        );
+    }
 
     fn ids() -> (Uuid, Uuid) {
         let eid = Uuid::parse_str("22222222-0000-0000-0000-000000000000").unwrap();
