@@ -325,7 +325,9 @@ async fn record_of(client: &(impl GenericClient + Sync), chart: Uuid) -> Result<
 
 /// The worklist: every entry grouped, the newest `limit` read in full (both records).
 ///
-/// Cost, in order: ONE row query over `match_proposal_open` (no per-row function call), the
+/// Cost, in order: ONE row query over `match_proposal_open` (this query adds no per-row function
+/// call of its own; the VIEW has made one per open row since db/088, two index reads of
+/// `patient_registration` to keep a pair across the synthetic line off the list, ADR-0115), the
 /// grouping (pure), ONE flags statement for the shown entries' pairs, then two record reads per
 /// shown entry. The flags' cost therefore grows with `limit`, not with the backlog.
 ///

@@ -174,8 +174,8 @@
 > and `SweepResult` counts its yield with and without pairs between two synthetic charts. A chart of UNKNOWN kind
 > pairs with both sides. Under it, a trigger on `match_proposal` (db/088 section 5, in place, no new generation)
 > refuses such a row from any client and lets an existing one only be closed (`retracted`/`rejected`/`review`).
-> **Gap, stated:** `match_proposal_open` (db/057) still shows a stale cross-line row until the matcher's next check
-> retracts it; the view was not changed.
+> `match_proposal_open` (db/057, re-declared in db/088 section 6) hides a row that came to cross the line as soon as
+> the registration arrives; the matcher retracts the row itself at its next check.
 > **⇒ next on this thread, in the plan's order:** the window half of Task 4 with Task 5 (the band, the row marks, and the
 > **window-floor raise** owed since generation 88). `register-john-doe --synthetic` is built (2026-11-28, CLI only; the
 > terminal service's John Doe door registers real people only). Nothing in the

@@ -544,6 +544,65 @@ async fn a_proposal_found_to_cross_the_line_can_be_closed_and_never_advanced() {
     c.batch_execute("TRUNCATE match_proposal").await.unwrap();
 }
 
+/// How many rows `match_proposal_open` (db/057, the one "still needs a human" predicate behind
+/// the duplicate banner and the worklist) holds for the pair.
+async fn open_proposals(c: &Client, a: Uuid, b: Uuid) -> i64 {
+    let (a, b) = (a.to_string(), b.to_string());
+    c.query_one(
+        "SELECT count(*) FROM match_proposal_open \
+          WHERE patient_low = LEAST($1::text::uuid, $2::text::uuid) \
+            AND patient_high = GREATEST($1::text::uuid, $2::text::uuid)",
+        &[&a, &b],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+/// The row above stays in the table until the matcher's next check retracts it. It must not
+/// stay on a clinician's worklist for that long: the moment the registration arrives, the pair
+/// is one nobody can link, and showing it puts an invented chart beside a real patient's.
+#[tokio::test]
+async fn a_proposal_found_to_cross_the_line_leaves_the_worklist_at_once() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let c = open(&base).await;
+    c.batch_execute("TRUNCATE match_proposal").await.unwrap();
+    let (sk_a, kid_a, _sk_h, _kid_h) = setup(&c).await;
+    let person = register(&c, &sk_a, &kid_a, false).await;
+    let other_person = register(&c, &sk_a, &kid_a, false).await;
+    let late = Uuid::now_v7();
+
+    assert_eq!(insert_proposal(&c, late, person).await.unwrap(), 1);
+    assert_eq!(insert_proposal(&c, other_person, person).await.unwrap(), 1);
+    // Unknown kind is not a reason to hide: the pair may well be one person.
+    assert_eq!(open_proposals(&c, late, person).await, 1);
+
+    let signed = registration(&sk_a, &kid_a, late, true, 50, |_| {});
+    c.execute("SELECT apply_remote_event($1)", &[&signed])
+        .await
+        .unwrap();
+
+    assert_eq!(
+        open_proposals(&c, late, person).await,
+        0,
+        "no matcher run happened, and the row is already off the worklist"
+    );
+    // Still in the table, pending: the view hides it, the matcher's next check retracts it.
+    let status: String = c
+        .query_one(
+            "SELECT status FROM match_proposal WHERE $1::text::uuid IN (patient_low, patient_high)",
+            &[&late.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(status, "pending");
+    // A pair on one side of the line is untouched.
+    assert_eq!(open_proposals(&c, other_person, person).await, 1);
+    c.batch_execute("TRUNCATE match_proposal").await.unwrap();
+}
+
 /// Duplicate-repair training needs two invented charts that can be linked. The lazy
 /// implementation refuses anything synthetic; this is the test that it does not.
 #[tokio::test]
