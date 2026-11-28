@@ -5,8 +5,9 @@
 //! The floor has understood a stated sex, a gender identity, a sex at birth, an address and
 //! a name's use since db/011 to db/014, and an ethnicity since #1224. No command could write
 //! them: `patient-register` records a name, a date of birth and identifiers, and
-//! `assert-observed-evidence` can only say that a clinician LOOKED at the patient. A registrar could not record where a patient
-//! lives, or what the patient says their sex is. On a paper front sheet those are two lines.
+//! `assert-observed-evidence` can only say that a clinician LOOKED at the patient. A
+//! registrar could not record where a patient lives, or what the patient says their sex is.
+//! On a paper front sheet those are two lines.
 //!
 //! # What it is
 //!
@@ -204,11 +205,21 @@ const LADDER: [&str; 8] = [
 /// The floor ranks an unknown term lowest, which is right for a genuinely new term and
 /// wrong for a slip: `Patient-stated` would rank below `imported`, so a later import would
 /// displace the patient's own answer (ADR-0116) without anyone being told.
+///
+/// A slip here is a case, spacing or punctuation variant (a pasted en dash, `patientstated`),
+/// so both sides are compared with everything but letters and digits dropped. A misspelt
+/// word (`patient-sated`) is not caught.
 fn near_miss(provenance: &str) -> Option<&'static str> {
-    let folded = provenance.trim().to_lowercase().replace([' ', '_'], "-");
+    let fold = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let folded = fold(provenance);
     LADDER
         .into_iter()
-        .find(|term| *term == folded && *term != provenance)
+        .find(|term| fold(term) == folded && *term != provenance)
 }
 
 /// Why this set of facts cannot be recorded, or `None` if it can. **Pure.**
@@ -497,6 +508,23 @@ mod tests {
             .map(|rest| &rest[..rest.find('\'').unwrap()])
             .collect();
         assert_eq!(ranked, LADDER);
+
+        // Every db/*.sql file replays on connect, so a later redefinition would win in the
+        // database while this test kept reading the stale db/011.
+        let db = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../db");
+        let mut definers: Vec<String> = std::fs::read_dir(&db)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "sql"))
+            .filter(|p| {
+                std::fs::read_to_string(p)
+                    .unwrap()
+                    .contains("FUNCTION cairn_provenance_rank")
+            })
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        definers.sort();
+        assert_eq!(definers, ["011_demographics_fields.sql"]);
     }
 
     #[test]
@@ -509,6 +537,10 @@ mod tests {
             "patient stated",
             "patient_stated",
             " patient-stated",
+            "patient\u{2013}stated",
+            "patient  stated",
+            "patientstated",
+            "PATIENT-STATED\t",
         ] {
             let why = refusal(&[sex("F")], slip).expect("a near-miss is refused");
             assert!(why.contains("\"patient-stated\""), "{slip}: {why}");

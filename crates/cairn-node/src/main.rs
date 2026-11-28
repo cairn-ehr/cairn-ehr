@@ -2006,12 +2006,13 @@ enum Cmd {
         /// The chart to record on (printed by `patient-register` and `patient-search`).
         patient: Uuid,
         /// Where these facts came from: patient-stated, document-verified,
-        /// third-party-stated, clinician-observed, imported or unknown, spelt exactly (a
-        /// near-miss such as "Patient-stated" is refused). Required, because no default is
-        /// honest for every caller. One value covers every fact in the call. What it decides
-        /// differs by fact: a sex keeps its strongest source, a gender identity shows the
-        /// newest, and an ethnicity the patient stated is never displaced by another source.
-        /// So record a patient's own ethnicity answer in a call of its own, as patient-stated.
+        /// third-party-stated, clinician-observed, imported or unknown, spelt exactly (a case,
+        /// spacing or punctuation variant such as "Patient-stated" is refused). Required,
+        /// because no default is honest for every caller. One value covers every fact in the
+        /// call. What it decides differs by fact: a sex keeps its strongest source, a gender
+        /// identity shows the newest, and an ethnicity the patient stated is never displaced
+        /// by another source. So record a patient's own ethnicity answer in a call of its
+        /// own, as patient-stated.
         #[arg(long)]
         provenance: String,
         /// A further name, recorded verbatim.
