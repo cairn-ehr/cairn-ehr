@@ -106,6 +106,46 @@ pub fn gender_identity_assertion_body(value: &str, provenance: &str) -> Value {
     demographic_field_body("gender-identity", value, None, provenance)
 }
 
+/// One coded term in an ethnicity answer (#1224, ADR-0116): `{system, code, display}`.
+///
+/// `system` is open text naming whose list the code comes from. No list is
+/// international (there is no ISO one), so the core holds none and checks no value
+/// against one; a reader that keys a rule on ethnicity keys it on `system` + `code`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Coding {
+    pub system: String,
+    pub code: String,
+    pub display: String,
+}
+
+/// One §4.2 ethnicity assertion (#1224, ADR-0116). It is the patient's WHOLE answer,
+/// not one ethnicity: "Aboriginal and Torres Strait Islander; Greek" is one assertion,
+/// and only a newer answer supersedes it. That is what lets a wrongly recorded value
+/// be corrected — a value-per-assertion set could never lose one.
+///
+/// `value` is the answer in plain words (an answer with no codings, such as
+/// "Declined to say", is still an answer). `codings` go in `facets.codings`, in the
+/// order given; the facets bag is omitted entirely when there are none, so the floor
+/// sees exactly what was asserted. The projection (db/013) is `self-identified`: a
+/// patient-stated answer is never displaced by another source.
+pub fn ethnicity_assertion_body(value: &str, codings: &[Coding], provenance: &str) -> Value {
+    let facets = (!codings.is_empty()).then(|| {
+        let list: Vec<Value> = codings
+            .iter()
+            .map(|c| json!({ "system": c.system, "code": c.code, "display": c.display }))
+            .collect();
+        json!({ "codings": list })
+    });
+    demographic_field_body("ethnicity", value, facets, provenance)
+}
+
+/// Render the §4.5 legibility twin for an ethnicity answer:
+/// `"Ethnicity (<provenance>): <value>"`. The plain-words `value` is the value-core;
+/// the codings are for rules, not for reading, so they stay out of the twin.
+pub fn render_ethnicity_twin(value: &str, provenance: &str) -> String {
+    format!("Ethnicity ({provenance}): {value}")
+}
+
 /// One §4.2 name assertion. `value` is the authored display string, carried
 /// verbatim ("田中 太郎", a mononym, a patronymic — culture-neutral as-authored;
 /// the core never parses or normalises it). `use_` is the recommended-but-open
@@ -385,6 +425,54 @@ mod tests {
         assert!(
             !obj.contains_key("facets"),
             "gender-identity carries no facets bag"
+        );
+    }
+
+    fn coding(system: &str, code: &str, display: &str) -> Coding {
+        Coding {
+            system: system.into(),
+            code: code.into(),
+            display: display.into(),
+        }
+    }
+
+    #[test]
+    fn ethnicity_body_carries_value_and_codings_in_order() {
+        let codings = [
+            coding(
+                "example-system",
+                "e1",
+                "Aboriginal and Torres Strait Islander",
+            ),
+            coding("example-system", "e2", "Greek"),
+        ];
+        let v = ethnicity_assertion_body(
+            "Aboriginal and Torres Strait Islander; Greek",
+            &codings,
+            "patient-stated",
+        );
+        assert_eq!(v["field"], "ethnicity");
+        assert_eq!(v["value"], "Aboriginal and Torres Strait Islander; Greek");
+        assert_eq!(v["provenance"], "patient-stated");
+        assert_eq!(v["facets"]["codings"][0]["system"], "example-system");
+        assert_eq!(v["facets"]["codings"][0]["code"], "e1");
+        assert_eq!(v["facets"]["codings"][1]["display"], "Greek");
+    }
+
+    #[test]
+    fn ethnicity_body_without_codings_has_no_facets() {
+        let v = ethnicity_assertion_body("Declined to say", &[], "patient-stated");
+        assert!(
+            v.get("facets").is_none(),
+            "an answer with no codings carries no facets bag"
+        );
+    }
+
+    #[test]
+    fn ethnicity_twin_reads_in_plain_words() {
+        assert_eq!(
+            render_ethnicity_twin("Declined to say", "patient-stated"),
+            "Ethnicity (patient-stated): Declined to say"
         );
     }
 

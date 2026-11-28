@@ -10,6 +10,10 @@
 -- marker an unverified claim must not displace). A single IMMUTABLE classifier is the
 -- source of truth for BOTH the projection gate and the winner ordering, so every node
 -- converges identically. Matching (§5.2) is a separate, later subsystem.
+--
+-- #1224 (ADR-0116) adds a third ordering, `self-identified`, for ethnicity: a patient-stated
+-- answer outranks every other provenance and the newest wins within each tier. Edited in
+-- place (ADR-0080): no node held an ethnicity event before this, so no re-projection is owed.
 
 BEGIN;
 
@@ -26,6 +30,7 @@ RETURNS text LANGUAGE sql IMMUTABLE AS $$
         WHEN 'sex-at-birth'       THEN 'provenance-first'
         WHEN 'administrative-sex' THEN 'provenance-first'
         WHEN 'gender-identity'    THEN 'recency-first'
+        WHEN 'ethnicity'          THEN 'self-identified'
         ELSE NULL
     END;
 $$;
@@ -71,6 +76,10 @@ BEGIN
     --     recency breaks equal-provenance ties (dob, sex-at-birth, administrative-sex).
     --   recency-first:    HLC leads  -> newest wins REGARDLESS of provenance, provenance
     --     then origin break equal-HLC ties (gender-identity).
+    --   self-identified:  "is it patient-stated?" leads, then HLC -> a patient-stated
+    --     answer is never displaced by another source, document-verified included; the
+    --     newest wins within each tier (ethnicity, #1224 / ADR-0116). The patient bears the
+    --     consequences of the stratification their stated answer triggers.
     -- pd.field == EXCLUDED.field (the PK), so the policy is identical on both sides.
     ON CONFLICT (patient_id, field) DO UPDATE SET
         value              = EXCLUDED.value,
@@ -93,6 +102,15 @@ BEGIN
     -- provenance_rank). bytea byte-order, unique per distinct event; a NULL incumbent
     -- (pre-#194 row) keeps the incumbent — legacy ties only, every new write stamps it.
     WHERE CASE cairn_demographic_field_policy(pd.field)
+        WHEN 'self-identified' THEN
+            ((EXCLUDED.provenance = 'patient-stated'), EXCLUDED.asserted_hlc_wall,
+             EXCLUDED.asserted_hlc_count, EXCLUDED.provenance_rank,
+             EXCLUDED.asserted_origin COLLATE "C", EXCLUDED.value COLLATE "C",
+             EXCLUDED.content_address)
+          > ((pd.provenance = 'patient-stated'), pd.asserted_hlc_wall,
+             pd.asserted_hlc_count, pd.provenance_rank,
+             pd.asserted_origin COLLATE "C", pd.value COLLATE "C",
+             pd.content_address)
         WHEN 'recency-first' THEN
             (EXCLUDED.asserted_hlc_wall, EXCLUDED.asserted_hlc_count,
              EXCLUDED.provenance_rank, EXCLUDED.asserted_origin COLLATE "C", EXCLUDED.value COLLATE "C",

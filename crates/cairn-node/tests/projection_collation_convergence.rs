@@ -194,8 +194,9 @@ async fn demographic_value_tiebreak_is_collation_independent_both_branches() {
     let c = db::connect_and_load_schema(&base).await.unwrap();
     assert!(locale_flips(&c, "B", "a").await);
 
-    // ("dob", ...) exercises the provenance-first branch; ("gender-identity", ...) the recency-first.
-    for field in ["dob", "gender-identity"] {
+    // ("dob", ...) exercises the provenance-first branch; ("gender-identity", ...) the recency-first;
+    // ("ethnicity", ...) the self-identified (#1224).
+    for field in ["dob", "gender-identity", "ethnicity"] {
         for (first, second) in [("B", "a"), ("a", "B")] {
             let (sk, kid) = setup(&c).await;
             let p = Uuid::now_v7();

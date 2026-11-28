@@ -2000,8 +2000,8 @@ enum Cmd {
         synthetic: bool,
     },
 
-    /// Record demographics a registration does not: the patient's sex, gender, address, or a
-    /// further name with its use (#1211). Each fact is one additive event on an EXISTING
+    /// Record demographics a registration does not: the patient's sex, gender, ethnicity,
+    /// address, or a further name with its use (#1211, #1224). Each fact is one additive event on an EXISTING
     /// chart; nothing is edited, so a new address or a corrected sex is simply recorded again
     /// and the chart shows the one that stands.
     ///
@@ -2031,6 +2031,16 @@ enum Cmd {
         /// The gender the patient states.
         #[arg(long)]
         gender_identity: Option<String>,
+        /// The patient's ethnicity, as their whole answer in their own words: several
+        /// ethnicities go in one answer ("Aboriginal and Torres Strait Islander; Greek"), and
+        /// "Declined to say" is an answer. A patient-stated answer is never displaced by
+        /// another source (#1224).
+        #[arg(long)]
+        ethnicity: Option<String>,
+        /// A coding of --ethnicity as system|code|display, from whatever list the site uses;
+        /// repeat it for each ethnicity in the answer. A rule that keys on ethnicity reads these.
+        #[arg(long = "ethnicity-coding")]
+        ethnicity_coding: Vec<String>,
         /// The whole address as one line, e.g. "197 Kurrajong Place, SOLDIERS HILL VIC 3350".
         #[arg(long)]
         address: Option<String>,
@@ -4851,6 +4861,8 @@ async fn run() -> anyhow::Result<()> {
             administrative_sex,
             sex_at_birth,
             gender_identity,
+            ethnicity,
+            ethnicity_coding,
             address,
             address_use,
         } => {
@@ -4863,6 +4875,8 @@ async fn run() -> anyhow::Result<()> {
                 administrative_sex,
                 sex_at_birth,
                 gender_identity,
+                ethnicity,
+                ethnicity_codings: ethnicity_coding,
                 address,
                 address_use,
             })
