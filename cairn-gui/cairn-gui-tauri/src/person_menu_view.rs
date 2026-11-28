@@ -195,10 +195,13 @@ where
     Tz::Offset: std::fmt::Display,
 {
     let today = now.with_timezone(tz).date_naive();
+    // The name carries the chart's kind, as every list row in the window does (ADR-0115,
+    // `funnel::view::candidate_view`): a training patient's work is never listed as a person's.
     let patient = patients
         .get(&item.chart)
-        .map_or(UNNAMED_PATIENT, |c| c.display_name.as_str())
-        .to_string();
+        .map_or(UNNAMED_PATIENT.to_string(), |c| {
+            cairn_node::patient::candidate_text::name_with_kind(c.kind, &c.display_name)
+        });
     let when = instant(item.when, tz, today);
     let (what, focus, open) = match &item.why {
         Why::Draft { draft_id, .. } => (DRAFT_NOTE, format!("draft:{draft_id}"), OPEN_NOTE),

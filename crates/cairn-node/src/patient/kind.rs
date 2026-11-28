@@ -56,9 +56,56 @@ pub fn kind_banner(kind: PatientKind) -> Option<&'static str> {
     }
 }
 
+/// The band the WINDOW keeps above an open chart for as long as it is open, or `None` for a
+/// chart of a real person. **Pure.**
+///
+/// The same three answers as [`kind_banner`], worded for a band and not for a line of command
+/// output: capitals carry the one word that must be read from across a room, and there is no
+/// full stop because it is a label, not a sentence in a transcript. It lives here, beside the
+/// CLI's wording, so the two surfaces cannot come to say different things about one chart; the
+/// window's page draws it and words nothing itself.
+///
+/// `Unknown` is a band too, never nothing (ADR-0115 decision 7, principle 4): a chart whose
+/// registration this node does not hold may be a training chart, and an empty space where the
+/// band would be reads as "a real person".
+pub fn kind_band(kind: PatientKind) -> Option<&'static str> {
+    match kind {
+        PatientKind::Synthetic => Some("SYNTHETIC PATIENT — not a real person"),
+        PatientKind::Unknown => Some(
+            "Registration not yet received — this node cannot say whether this is a real person",
+        ),
+        PatientKind::Real => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_windows_band_names_a_synthetic_chart_and_an_unknown_one_and_no_real_one() {
+        assert_eq!(
+            kind_band(PatientKind::Synthetic),
+            Some("SYNTHETIC PATIENT — not a real person")
+        );
+        let unknown = kind_band(PatientKind::Unknown).expect("unknown is never silent");
+        assert!(unknown.starts_with("Registration not yet received"));
+        assert!(!unknown.contains("SYNTHETIC"), "{unknown}");
+        assert_eq!(kind_band(PatientKind::Real), None);
+    }
+
+    /// The band and the banner are one statement in two registers: where one speaks, so does
+    /// the other.
+    #[test]
+    fn the_band_and_the_banner_speak_for_the_same_kinds() {
+        for kind in [
+            PatientKind::Synthetic,
+            PatientKind::Real,
+            PatientKind::Unknown,
+        ] {
+            assert_eq!(kind_band(kind).is_some(), kind_banner(kind).is_some());
+        }
+    }
 
     #[test]
     fn a_synthetic_chart_and_an_unknown_one_each_say_so_and_a_real_one_says_nothing() {

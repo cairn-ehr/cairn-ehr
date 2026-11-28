@@ -383,6 +383,7 @@ async function onRegister(event) {
 // ---- Opening and closing a chart ---------------------------------------------------------
 
 function showIdentity(header) {
+  showKindBand(header.band);
   el("patient-heading").textContent = header.name;
   el("identity-born").textContent = header.born;
   el("identity-trust").textContent = "Identity: " + header.trust;

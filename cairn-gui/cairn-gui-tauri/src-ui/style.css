@@ -365,6 +365,17 @@ tr[data-flag="true"] td {
   margin-bottom: 1rem;
 }
 
+/* The band over a chart that is not known to be a real person's (ADR-0115). Marked by a heavy
+   border and bold text as well as by position, never by colour alone. It wraps: a long line
+   is shown in full, never cut or hidden. */
+#kind-band {
+  border: 3px solid currentColor;
+  font-weight: bold;
+  margin: 0 0 0.5rem;
+  padding: 0.4rem 0.6rem;
+  overflow-wrap: anywhere;
+}
+
 #provisioning {
   font-weight: bold;
 }

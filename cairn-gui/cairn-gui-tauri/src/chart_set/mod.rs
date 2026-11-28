@@ -273,6 +273,15 @@ pub struct ChartPane {
     /// Set when the stat orders could not be read (`chart_stat::STAT_NOT_READ`), so no line
     /// shows whether it was given; the window draws it above the list.
     pub stat_error: Option<String>,
+    /// The band over the chart, as the node answers NOW (ADR-0115): `Some("")` for a chart of a
+    /// real person (the page hides the band), `Some(words)` for a synthetic patient or a chart
+    /// whose registration this node does not hold, worded by
+    /// `cairn_node::patient::kind::kind_band`. `None` when it was NOT read (no database, or the
+    /// read failed): the page then leaves standing the band the chart was opened with, because
+    /// "not read" must never take a synthetic chart's band down. Filled by `med_list_impl`
+    /// ([`read_band`]), so it is re-read with the list, and a chart opened before its
+    /// registration arrived says what it is as soon as the node knows.
+    pub band: Option<String>,
 }
 
 /// The row sentence on a hazard line whose Withhold and Stop [`chart_pane`] did not draw (#841):
@@ -385,6 +394,8 @@ pub fn chart_pane(
         allergy_check_failed,
         versions_error: None,
         stat_error: None,
+        // Read by the caller (`med_list_impl`), after this pure assembly.
+        band: None,
     }
 }
 
@@ -405,6 +416,26 @@ pub async fn linked_members(
         return Ok(vec![]);
     }
     chart_identities(state, charts.members()).await
+}
+
+/// What kind of chart `patient` is, as the band's words ([`ChartPane::band`]): asked of the
+/// node afresh on every read of the chart.
+///
+/// `None` for "not read", never an error: this must not fail the medication list's read
+/// (availability over consistency), and the page keeps the band it already shows. No database
+/// (fixture mode) is `None` too: a fixture chart's band is whatever it was opened with.
+pub async fn read_band(state: &AppState, patient: Uuid) -> Option<String> {
+    let db = state.db.as_ref()?;
+    let db = db.lock().await.ok()?;
+    match cairn_node::patient::kind::chart_kind(&*db, patient).await {
+        Ok(kind) => Some(crate::funnel::view::band_text(kind)),
+        Err(e) => {
+            // Passed through `explain` like every read on this connection, so a dropped link
+            // is noticed here as anywhere; the words themselves are not shown for this read.
+            let _ = db.explain(e);
+            None
+        }
+    }
 }
 
 /// Each named chart's own identity line, read BY ID — the reader [`linked_members`] uses for
