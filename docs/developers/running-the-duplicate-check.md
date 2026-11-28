@@ -33,14 +33,17 @@ chart after a rebuild or restore, and nothing ever clears them.
 
 ## The database role
 
-The worker connects as a role that holds `cairn_agent`. Grant it to the login role you use:
+The worker connects as a role that holds `cairn_matcher`. Grant it to the login role you use:
 
 ```sql
-GRANT cairn_agent TO matcher_login;   -- the login role the worker connects as
+GRANT cairn_matcher TO matcher_login;   -- the login role the worker connects as
 ```
 
-`cairn_agent` is the advisory-actor role (ADR-0030): db/056 grants it the queue and worker-state
-tables the worker writes, alongside the matcher's own proposal tables.
+`cairn_matcher` (db/089) holds `cairn_agent`, the advisory-actor role (ADR-0030), plus the writes on
+`match_proposal`, `match_pending` and `match_worker_state`. `cairn_agent` alone only reads those
+tables: every window login inherits it, and before #1227 that let a terminal forge a proposal.
+**Upgrading a node loaded before generation 89:** a worker whose login holds only `cairn_agent` is
+refused its first write ("permission denied for table match_pending"); run the `GRANT` above.
 
 If you give the login role a `statement_timeout`, make it comfortably longer than the worker's longest
 query: **at least 30 s**, and more on a Raspberry Pi until it has been measured there (#728). The largest

@@ -200,9 +200,9 @@ pub async fn serve_one(
     }
     let Some(row) = tx
         .query_opt(
-            // db/089's claim, not db/083's: it returns requests of BOTH kinds with their mark.
+            // db/090's claim, not db/083's: it returns requests of BOTH kinds with their mark.
             // db/083's `cairn_registration_claim()` is kept for a service built before the
-            // mark, and never returns a training request (see db/089, "WHY (3)").
+            // mark, and never returns a training request (see db/090, "WHY (3)").
             "SELECT request_id::text, name, query::text, displayed::text, today, synthetic \
                FROM cairn_registration_claim_marked()",
             &[],
@@ -293,7 +293,7 @@ async fn register_on_savepoint(
         .await
         .context("opening the registration savepoint")?;
     let kid = NodeKey::Full(sk).kid();
-    // `synthetic` is the claimed request's mark (db/089): which of the window's two doors the
+    // `synthetic` is the claimed request's mark (db/090): which of the window's two doors the
     // clerk's press went through. The search, the attestation and every refusal are the same
     // for both kinds; only the registration event's `synthetic` field differs.
     let registered =

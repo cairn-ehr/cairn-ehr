@@ -65,6 +65,10 @@ fn the_view_lists_exactly_chart_links_open_statuses() {
         .collect();
     let expected = format!("mp.status IN ({})", quoted.join(", "));
     assert!(sql.contains(&expected), "db/057 must contain `{expected}`");
+    // #1227: the judgement writer is db/089's settle door; it must move exactly these.
+    let door = include_str!("../../../db/089_matcher_role.sql");
+    let expected = format!("AND status IN ({});", quoted.join(", "));
+    assert!(door.contains(&expected), "db/089 must contain `{expected}`");
 }
 
 #[tokio::test]

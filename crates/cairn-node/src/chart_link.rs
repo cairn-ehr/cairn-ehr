@@ -72,15 +72,6 @@ impl LinkVerb {
             LinkVerb::Unlink => "unlink",
         }
     }
-
-    /// The `match_proposal.status` an OPEN proposal for the pair moves to when a human
-    /// decides it this way.
-    pub fn resolved_status(self) -> &'static str {
-        match self {
-            LinkVerb::Link => "applied",
-            LinkVerb::Unlink => "rejected",
-        }
-    }
 }
 
 /// `(least, greatest)` — the order `patient_link` and `match_proposal` store a pair in, so
@@ -190,9 +181,9 @@ pub struct Asserted {
 /// `pending` — its own `retracted`, and an `auto_applied` whose link an un-attested unlink has
 /// overruled, ADR-0078 — see `upsert_proposal` in the matcher's `pipeline/db.py`.)
 ///
-/// db/057's view `match_proposal_open` lists exactly these, so the banner and
-/// `assert_link_in_tx`'s status move agree on what "open" means (`tests/match_proposal_open.rs`
-/// pins the composed SQL).
+/// db/057's view `match_proposal_open` and db/089's settle door (the status move a judgement
+/// makes: a link → `applied`, an unlink → `rejected`, #1227) list exactly these, so the banner
+/// and the judgement agree on what "open" means (`tests/match_proposal_open.rs` pins both).
 pub const OPEN_PROPOSAL_STATUSES: [&str; 3] = ["pending", "accepted", "review"];
 
 /// The one fact a third-chart filing ([`FiledUnder::RecordOf`]) rests on — `opened`'s record
@@ -303,9 +294,11 @@ pub async fn assert_link_in_tx(
     // below leaves it unchanged. When the caller (e.g.
     // `apply_accepted_proposal`) already holds the row FOR UPDATE from its own earlier
     // read, re-locking it here in the SAME transaction is a harmless no-op re-acquire.
-    tx.query_opt(
-        "SELECT 1 FROM match_proposal \
-         WHERE patient_low = $1::text::uuid AND patient_high = $2::text::uuid FOR UPDATE",
+    //
+    // Through db/089's door, not a bare `SELECT … FOR UPDATE`: that needs UPDATE on the table,
+    // which no window login holds since #1227.
+    tx.execute(
+        "SELECT cairn_match_proposal_lock($1::text::uuid, $2::text::uuid)",
         &[&low.to_string(), &high.to_string()],
     )
     .await
@@ -342,32 +335,18 @@ pub async fn assert_link_in_tx(
     .await
     .map_err(|e| LocalDbFault::new("submitting the judgement through the floor", e))?;
 
-    // Move an OPEN proposal for the pair. A link records its event (db/019: applied ⇔
-    // applied_event_id set); a rejection records none.
-    let applied_event: Option<String> = match verb {
-        LinkVerb::Link => Some(event_id.to_string()),
-        LinkVerb::Unlink => None,
-    };
-    let open: Vec<String> = OPEN_PROPOSAL_STATUSES
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let moved = tx
-        .execute(
-            "UPDATE match_proposal \
-                SET status = $3, applied_event_id = $4::text::uuid, updated_at = clock_timestamp() \
-              WHERE patient_low = $1::text::uuid AND patient_high = $2::text::uuid \
-                AND status = ANY($5::text[])",
-            &[
-                &low.to_string(),
-                &high.to_string(),
-                &verb.resolved_status(),
-                &applied_event,
-                &open,
-            ],
+    // Move an OPEN proposal for the pair (OPEN_PROPOSAL_STATUSES). db/089's settle door does
+    // it: it reads the pair and the direction from the judgement just submitted (a link →
+    // 'applied' with its event, db/019's applied ⇔ applied_event_id; an unlink → 'rejected'), so
+    // a window login can record only what a human decided in this transaction (#1227).
+    let moved: i32 = tx
+        .query_one(
+            "SELECT cairn_match_proposal_settle($1::text::uuid)",
+            &[&event_id.to_string()],
         )
         .await
-        .map_err(|e| LocalDbFault::new("resolving the pair's open match proposal", e))?;
+        .map_err(|e| LocalDbFault::new("resolving the pair's open match proposal", e))?
+        .get(0);
 
     // Does the record now say what the human said? Read inside this transaction, so it sees
     // our own event.
@@ -414,8 +393,6 @@ mod tests {
         assert_eq!(LinkVerb::Unlink.schema_version(), "identity.unlink/1");
         assert_eq!(LinkVerb::Link.state(), "link");
         assert_eq!(LinkVerb::Unlink.state(), "unlink");
-        assert_eq!(LinkVerb::Link.resolved_status(), "applied");
-        assert_eq!(LinkVerb::Unlink.resolved_status(), "rejected");
     }
 
     #[test]

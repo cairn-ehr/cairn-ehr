@@ -1,4 +1,4 @@
--- db/089 — the window registers a TRAINING patient (ADR-0115, #1219 plan Task 4).
+-- db/090 — the window registers a TRAINING patient (ADR-0115, #1219 plan Task 4).
 --
 -- WHAT THIS FILE IS. db/083 gives the window one way to ask for a registration,
 -- `cairn_registration_submit`, and it cannot say "this patient is invented". This file adds a

@@ -57,7 +57,7 @@ impl PatientRegistration for LiveData {
         self.register_through(Door::Person, attested, name).await
     }
 
-    /// The training act (ADR-0115): the same walk through db/089's door, so the terminal
+    /// The training act (ADR-0115): the same walk through db/090's door, so the terminal
     /// service registers a SYNTHETIC patient. Everything after the submit (the poll, the
     /// deadline, the unknown outcome) is `register`'s, unchanged.
     async fn register_training(
@@ -76,7 +76,7 @@ impl PatientRegistration for LiveData {
 enum Door {
     /// db/083's `cairn_registration_submit`: a real person.
     Person,
-    /// db/089's `cairn_registration_submit_synthetic`: a training patient (ADR-0115).
+    /// db/090's `cairn_registration_submit_synthetic`: a training patient (ADR-0115).
     TrainingPatient,
 }
 

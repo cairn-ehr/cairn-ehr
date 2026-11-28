@@ -19,9 +19,9 @@
 --   link?" must therefore test `applied_event_id IS NOT NULL`, NOT `status='applied'`
 --   alone (which silently misses every auto-applied link).
 --
--- Additive: no event-format change, no submit_event change, no new event type. The
--- existing GRANT ... UPDATE ON match_proposal TO cairn_agent (db/017) already permits
--- the mark-applied write; no new grant is needed.
+-- Additive: no event-format change, no submit_event change, no new event type. Both
+-- writers run as the owner; a window's judgement marks a row applied only through db/089's
+-- settle door (#1227).
 
 ALTER TABLE match_proposal ADD COLUMN IF NOT EXISTS applied_event_id UUID;
 

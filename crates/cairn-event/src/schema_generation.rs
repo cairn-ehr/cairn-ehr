@@ -39,17 +39,17 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/089_training_registration.sql` → 89).
+/// (`db/090_training_registration.sql` → 90).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 89;
+pub const SCHEMA_GENERATION: i32 = 90;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
 /// A window built at generation G keeps working against a database stamped at any generation
 /// whose floor is <= G. Raise it ONLY when a change would make an old window misbehave, and
 /// record the raise in [`WINDOW_FLOOR_LEDGER`] in the same commit (the tests enforce this).
-pub const WINDOW_FLOOR_GENERATION: i32 = 89;
+pub const WINDOW_FLOOR_GENERATION: i32 = 90;
 
 /// One row of the floor ledger: at `generation`, the floor stood at `floor`, and why.
 pub struct FloorEntry {
@@ -92,8 +92,18 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
     FloorEntry {
         generation: 89,
         floor: 89,
+        why: "moves the matcher's table writes off cairn_agent to cairn_matcher (#1227); a window \
+              settles a match proposal only through db/089's doors, and an older window, which \
+              updates the table directly, would have every link judgement refused. Generation \
+              88's owed raise (the synthetic band) is NOT paid by this one: no window shows the \
+              band yet",
+        old_window_misses: Some("recording a link or a \"different people\" judgement"),
+    },
+    FloorEntry {
+        generation: 90,
+        floor: 90,
         why: "the raise generation 88 owed (ADR-0115). The window now shows a synthetic \
-              patient's band and marks, and can register a training patient through db/089's \
+              patient's band and marks, and can register a training patient through db/090's \
               door. A window built before this shows a training patient as a real person, \
               with nothing on screen to say otherwise, so it is told to take its update \
               before it opens another chart",

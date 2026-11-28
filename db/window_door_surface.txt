@@ -779,6 +779,8 @@ fn cairn_json_list_or_raise(jsonb,text,text) -> jsonb
 fn cairn_key_confirmation(text) -> text
 fn cairn_learn_attachment_refs(jsonb) -> void
 fn cairn_link_overlay_wins(boolean,bigint,integer,text,bytea,boolean,bigint,integer,text,bytea) -> boolean
+fn cairn_match_proposal_lock(uuid,uuid) -> void
+fn cairn_match_proposal_settle(uuid) -> integer
 fn cairn_match_veto(uuid,uuid) -> TABLE(veto_kind text, severity text, subject text, detail text)
 fn cairn_max_component_size() -> integer
 fn cairn_max_event_bytes() -> integer
@@ -900,3 +902,7 @@ fn node_event_is_append_only() -> trigger
 fn node_hlc_tick() -> TABLE(wall bigint, counter integer)
 fn recall_overlay_is_append_only() -> trigger
 fn submit_event(bytea,bytea,bytea,bytea) -> uuid
+ins ui_gesture_timing
+upd ui_gesture_timing.n
+upd ui_gesture_timing.p50_ms
+upd ui_gesture_timing.p95_ms

@@ -563,7 +563,7 @@ async fn a_failure_row_goes_when_its_draft_goes() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// db/089 — the door for a TRAINING patient (ADR-0115, #1219).
+// db/090 — the door for a TRAINING patient (ADR-0115, #1219).
 // ---------------------------------------------------------------------------------------------
 
 /// The window's submit through the training door, with the same fixed search as [`submit`].

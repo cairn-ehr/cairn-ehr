@@ -39,7 +39,7 @@ pub fn grant_verdict(can_claim: bool) -> Result<(), String> {
     )
 }
 
-/// Whether the connected login may run the claim door the service calls: db/089's
+/// Whether the connected login may run the claim door the service calls: db/090's
 /// `cairn_registration_claim_marked()`, which returns requests of both kinds with their mark
 /// (ADR-0115). Asked about that one, not db/083's older claim, so a login granted only the
 /// older claim is refused at startup with the step to take, not at its first poll.

@@ -129,7 +129,7 @@ fn the_view_extractor_reads_a_view_and_drops_comments() {
     assert_eq!(view_of(sql, "v"), "SELECT 1 FROM t");
 }
 
-/// db/089 narrows db/083's claim so a terminal service built before the mark never registers a
+/// db/090 narrows db/083's claim so a terminal service built before the mark never registers a
 /// training request as a real patient. Same arrangement, same guard: the live body is db/083's
 /// plus exactly one predicate.
 #[test]
@@ -139,19 +139,19 @@ fn the_live_claim_is_the_original_plus_one_predicate() {
         "cairn_registration_claim",
     );
     let live = body_of(
-        &db_file("089_training_registration.sql"),
+        &db_file("090_training_registration.sql"),
         "cairn_registration_claim",
     );
     let predicate = " AND NOT q.synthetic";
     assert_eq!(
         live.matches(predicate.trim()).count(),
         1,
-        "db/089's claim carries the predicate exactly once: {live}"
+        "db/090's claim carries the predicate exactly once: {live}"
     );
     assert_eq!(
         live.replacen(predicate, "", 1),
         original,
-        "with that predicate removed, db/089's cairn_registration_claim must equal db/083's"
+        "with that predicate removed, db/090's cairn_registration_claim must equal db/083's"
     );
 }
 

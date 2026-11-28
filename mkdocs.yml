@@ -245,6 +245,7 @@ nav:
       - ADR-0114 · A node says at genesis that its data is invented: spec/decisions/0114-a-node-says-at-genesis-that-its-data-is-invented.md
       - ADR-0115 · A patient is marked synthetic at registration: spec/decisions/0115-a-patient-is-marked-synthetic-at-registration.md
       - ADR-0116 · Ethnicity is a self-identified demographic: spec/decisions/0116-ethnicity-is-a-self-identified-demographic.md
+      - ADR-0117 · The matcher's writes are its own role's: spec/decisions/0117-the-matchers-writes-are-its-own-roles.md
   - Spikes (build-prep):
       - spikes/README.md
       - Spike 0001 · Walking skeleton, WAN-sync & Pi cost: spikes/0001-walking-skeleton-wan-sync-and-pi-cost.md

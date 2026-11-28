@@ -199,11 +199,10 @@ AS $$
         (SELECT count(DISTINCT patient_id) FROM match_pending WHERE reason = 'change')
 $$;
 
--- The worker (cairn_agent) reads and clears notices, queues a 'config' re-check, and keeps its
--- state row. The node's runtime role only reads.
-GRANT SELECT, INSERT, DELETE ON match_pending TO cairn_agent;
-GRANT USAGE, SELECT ON SEQUENCE match_pending_id_seq TO cairn_agent;
-GRANT SELECT, INSERT, UPDATE ON match_worker_state TO cairn_agent;
+-- The worker reads and clears notices, queues a 'config' re-check, and keeps its state row; since
+-- #1227 those writes are cairn_matcher's (db/089), because every window login inherits
+-- cairn_agent. cairn_agent and the node's runtime role only read.
+GRANT SELECT ON match_pending, match_worker_state TO cairn_agent;
 GRANT SELECT ON match_pending, match_worker_state TO cairn_node;
 REVOKE EXECUTE ON FUNCTION cairn_chart_check_pending(uuid) FROM PUBLIC;   -- a definer: see above
 GRANT EXECUTE ON FUNCTION cairn_chart_check_pending(uuid) TO cairn_agent, cairn_node;

@@ -601,7 +601,7 @@ async fn a_dropped_transaction_leaves_the_request_pending() {
     drop_no_clock(&r.owner).await;
 }
 
-/// ADR-0115: a request through the training door (db/089) is registered as a SYNTHETIC patient,
+/// ADR-0115: a request through the training door (db/090) is registered as a SYNTHETIC patient,
 /// through the node's own `submit_synthetic`, and one through the ordinary door as a real one.
 /// The mark is decided by the door the window pressed and by nothing the service infers.
 #[tokio::test]

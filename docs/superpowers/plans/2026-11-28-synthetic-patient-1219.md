@@ -189,7 +189,7 @@ Tests first. The page decides nothing; the wording and the mark are built in Rus
       registration and every reset of the front door. `register_training` is a command of its own;
       the page invokes it from one place.
 - [x] The request to the terminal service carries the mark through an ADDITIVE door (built):
-      `cairn_registration_submit_synthetic` in **db/089**, beside db/083's, with its row in
+      `cairn_registration_submit_synthetic` in **db/090**, beside db/083's, with its row in
       `db/window_door_surface.txt`. The service claims through `cairn_registration_claim_marked()`
       and reads the mark from the row. **Not in this line as first written:** db/083's own
       `cairn_registration_claim()` is re-declared to never return a training request, because a
@@ -227,7 +227,7 @@ Tests first: pure tests on the text and row builders; golden tests where a colum
       (`ChartFacts`). On a chart of a real person none of these can name a synthetic chart (the
       read cut and the link refusal keep them apart), so what is missing is the mark on a
       synthetic chart's OWN linked synthetic charts, under a header that already carries the band.
-- [x] **The window floor is raised to 89** (ADR-0111) with
+- [x] **The window floor is raised to 90** (ADR-0111) with
       `old_window_misses: Some("which patients are synthetic")`, in the PR that gives the window the
       band. An older window is told to take its update before it opens another chart.
 - [ ] A source-level guard, in the manner of the existing inventory tests, that fails when a new

@@ -127,7 +127,7 @@ pub async fn submit(
 ///
 /// A function of its own, never a `bool` on [`submit`]: the mark is fixed for the chart's life
 /// and cannot yet be repaired, so the choice is made once, by which function a caller names,
-/// and no call site can pass the wrong literal. It goes through db/089's door, a separate SQL
+/// and no call site can pass the wrong literal. It goes through db/090's door, a separate SQL
 /// function beside db/083's, for the same reason one level down.
 pub async fn submit_synthetic(
     client: &impl GenericClient,
@@ -151,7 +151,7 @@ pub async fn submit_synthetic(
 
 /// db/083's door: a registration of a real patient.
 const SUBMIT_DOOR: &str = "cairn_registration_submit";
-/// db/089's door: a registration of a synthetic (training) patient.
+/// db/090's door: a registration of a synthetic (training) patient.
 const SUBMIT_SYNTHETIC_DOOR: &str = "cairn_registration_submit_synthetic";
 
 /// The one body behind [`submit`] and [`submit_synthetic`]. PRIVATE, and `door` is only ever
@@ -271,14 +271,14 @@ mod tests {
         assert_eq!(DEADLINE, Duration::from_secs(10));
     }
 
-    /// db/089's training door carries its own copy of that deadline: the window waits the same
+    /// db/090's training door carries its own copy of that deadline: the window waits the same
     /// [`DEADLINE`] whichever door it pressed.
     #[test]
-    fn deadline_matches_db_089() {
-        let sql = include_str!("../../../../db/089_training_registration.sql");
+    fn deadline_matches_db_090() {
+        let sql = include_str!("../../../../db/090_training_registration.sql");
         assert!(
             sql.contains("now() + interval '10 seconds'"),
-            "db/089's submit deadline changed: change DEADLINE and db/083 with it"
+            "db/090's submit deadline changed: change DEADLINE and db/083 with it"
         );
     }
 

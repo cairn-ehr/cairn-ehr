@@ -4991,7 +4991,7 @@ person at the window, and registering one must take a deliberate act. This is al
 slice's paper-parity benchmark owes: the paper counterpart is a blank chart stamped TRAINING on its
 cover. **Not yet run by a human; every box below is open.**
 
-Needs a node at generation 89 with its terminal service running, and a window built from the same
+Needs a node at generation 90 with its terminal service running, and a window built from the same
 commit.
 
 - [ ] On the front door, **Register a training patient instead…** stands above the registration
@@ -5014,7 +5014,7 @@ commit.
       It is refused, and the words say an attestation does not help.
 - [ ] On the node: `cairn-node medication-list --patient <training chart>` begins `SYNTHETIC patient:
       not a real person.`
-- [ ] With a window built BEFORE generation 89 against this node: it is told to take its update and
+- [ ] With a window built BEFORE generation 90 against this node: it is told to take its update and
       opens no further chart.
 - [ ] Time to recognise a training chart from a cold look at the open chart: ____ s. Budget: under
       1 s, with no click.
