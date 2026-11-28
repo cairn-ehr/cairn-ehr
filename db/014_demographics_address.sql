@@ -111,6 +111,38 @@ BEGIN
                 RAISE EXCEPTION 'demographic field assertion: address geo.basis must be non-empty text';
             END IF;
         END IF;
+    -- ethnicity (#1224, ADR-0116): the patient's whole answer; `value` is its plain words.
+    -- codings, when present, is an array of {system, code, display}. Only the SHAPE is
+    -- checked: system, code and display are open text and no value is checked against any
+    -- list — there is no international one, and the core holds no country's.
+    ELSIF fld = 'ethnicity' THEN
+        IF (p -> 'facets' ? 'codings')
+           AND (p -> 'facets' -> 'codings') IS DISTINCT FROM 'null'::jsonb THEN
+            IF jsonb_typeof(p -> 'facets' -> 'codings') IS DISTINCT FROM 'array' THEN
+                RAISE EXCEPTION 'demographic field assertion: ethnicity facets.codings must be an array when present';
+            END IF;
+            FOR part IN
+                SELECT value AS v FROM jsonb_array_elements(p -> 'facets' -> 'codings')
+            LOOP
+                -- Two-step, as for geo above: Postgres does not promise a short-circuit OR,
+                -- so the object test runs before any key is read.
+                IF jsonb_typeof(part.v) IS DISTINCT FROM 'object' THEN
+                    RAISE EXCEPTION 'demographic field assertion: ethnicity coding must be an object with a non-empty display';
+                END IF;
+                IF jsonb_typeof(part.v -> 'display') IS DISTINCT FROM 'string'
+                   OR length(trim(part.v ->> 'display')) = 0 THEN
+                    RAISE EXCEPTION 'demographic field assertion: ethnicity coding must be an object with a non-empty display';
+                END IF;
+                IF ((part.v ? 'system') AND (part.v -> 'system') IS DISTINCT FROM 'null'::jsonb
+                        AND (jsonb_typeof(part.v -> 'system') IS DISTINCT FROM 'string'
+                             OR length(trim(part.v ->> 'system')) = 0))
+                   OR ((part.v ? 'code') AND (part.v -> 'code') IS DISTINCT FROM 'null'::jsonb
+                        AND (jsonb_typeof(part.v -> 'code') IS DISTINCT FROM 'string'
+                             OR length(trim(part.v ->> 'code')) = 0)) THEN
+                    RAISE EXCEPTION 'demographic field assertion: ethnicity coding system and code must be non-empty text when present';
+                END IF;
+            END LOOP;
+        END IF;
     END IF;
     -- unknown field: generic checks only — carried, legible, not projected.
 END;
