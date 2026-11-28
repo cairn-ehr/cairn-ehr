@@ -51,6 +51,11 @@ pub struct FixturePatient {
     pub birth_date: String,
     pub identifiers: Vec<(String, String)>,
     pub trust: TrustState,
+    /// Whether this is a real person's chart or a synthetic (training) patient's (ADR-0115).
+    /// Every built-in fixture is `Real`, so the mock's lists look as an ordinary node's do; a
+    /// chart registered through `register_training` is `Synthetic`. No fixture is `Unknown`:
+    /// the mock holds every chart it lists.
+    pub kind: cairn_patient_search::PatientKind,
 }
 
 /// The id the single-patient mock has always used. Unchanged on purpose: the demographics
@@ -79,6 +84,7 @@ fn patient(
             .map(|(s, v)| (s.to_string(), v.to_string()))
             .collect(),
         trust,
+        kind: cairn_patient_search::PatientKind::Real,
     }
 }
 

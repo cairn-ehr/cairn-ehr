@@ -249,6 +249,21 @@ pub trait PatientRegistration {
         attested: AttestedSearch,
         name: Option<&str>,
     ) -> impl std::future::Future<Output = Result<uuid::Uuid, (DataError, AttestedSearch)>> + Send;
+
+    /// Register an INVENTED patient (ADR-0115): a training or test chart, never a real person,
+    /// marked synthetic for its whole life. [`register`](Self::register) in every other
+    /// respect: the same attested search, the same name rule, the same linear use of the
+    /// attestation and the same cancellation-unsafety.
+    ///
+    /// A METHOD OF ITS OWN, never a flag on `register`. The mark cannot be changed once made
+    /// and a wrong one cannot yet be repaired, so which act this is must be chosen by which
+    /// method a caller names. A `bool` argument would let one mistyped literal mark a real
+    /// patient's chart as a training chart, or the reverse.
+    fn register_training(
+        &self,
+        attested: AttestedSearch,
+        name: Option<&str>,
+    ) -> impl std::future::Future<Output = Result<uuid::Uuid, (DataError, AttestedSearch)>> + Send;
 }
 
 #[cfg(test)]

@@ -306,6 +306,7 @@ fn main() -> anyhow::Result<()> {
             funnel::commands::browse,
             funnel::commands::prompt_search,
             funnel::commands::register,
+            funnel::commands::register_training,
             funnel::commands::open_chart,
             funnel::commands::close_chart,
             link::same_person::compare_records,

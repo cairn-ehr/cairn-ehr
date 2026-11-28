@@ -176,10 +176,18 @@
 > refuses such a row from any client and lets an existing one only be closed (`retracted`/`rejected`/`review`).
 > `match_proposal_open` (db/057, re-declared in db/088 section 6) hides a row that came to cross the line as soon as
 > the registration arrives; the matcher retracts the row itself at its next check.
-> **⇒ next on this thread, in the plan's order:** the window half of Task 4 with Task 5 (the band, the row marks, and the
-> **window-floor raise** owed since generation 88). `register-john-doe --synthetic` is built (2026-11-28, CLI only; the
-> terminal service's John Doe door registers real people only). Nothing in the
-> window SHOWS the mark yet. **`patient-search` and `patient-register` do** (2026-11-28, third PR of the
+> **The window half is built (2026-11-28, generation 89, `db/089`, window floor RAISED to 89):** a band over an open
+> chart (`SYNTHETIC PATIENT — not a real person`, or `Registration not yet received — …`), re-read with every read of
+> the chart; the kind in the name of every list row built from a search candidate and in the person menu; and a
+> separate act, **Register a training patient**, that turns the registration form into a training form with the band
+> showing. It goes through a new door, `cairn_registration_submit_synthetic`, and the terminal service claims through
+> `cairn_registration_claim_marked()`; db/083's older claim never returns a training request. `register-john-doe
+> --synthetic` is built (CLI only; the terminal service's John Doe door registers real people only).
+> **⇒ next on this thread:** the rows that are NOT yet marked (linked-chart member lines, record-link lines, the
+> compare panel: they come from reads that do not carry the kind), the inventory guard for new patient-row builders,
+> the kind in `medication-list --json`, RUNBOOK section 42's measurement (owed by a human at the window), and
+> reattribution, the only repair for a wrong mark.
+> **`patient-search` and `patient-register` show the mark too** (2026-11-28, third PR of the
 > day): a search candidate carries `kind` (`synthetic` / `real` / `unknown`, default `unknown` so an older build's
 > candidate is never read as real), and the CLI's row leads its name cell with `[SYNTHETIC]` or `[unregistered here]`.
 > The one-patient commands (`medication-list`, `patient-sensitivity`, `patient-safety`, `duplicate-check

@@ -227,6 +227,17 @@
         <ul id="browse-list" aria-label="Existing charts matching this search"></ul>
 
         <h2 id="register-heading">Not on file? Register a new patient</h2>
+        <!-- Registering a TRAINING patient (ADR-0115) is an act of its own, entered here and
+             never a tick box beside Register: a tick box is one stray click from marking a real
+             patient's chart as invented, and that mark cannot be changed. Pressing the first
+             button turns the form below into the training form: the band appears above it and
+             stays for as long as the form is the training form, and the Register button says
+             what it will make. The second button turns it back. funnel.js wires both. -->
+        <button id="training-start" type="button">Register a training patient instead…</button>
+        <div id="training-form-band" hidden>
+          <p id="training-band" role="status">SYNTHETIC PATIENT — not a real person. This form now registers a training patient. That cannot be changed afterwards, and the chart can never be linked to a real patient's.</p>
+          <button id="training-stop" type="button">Back to registering a real patient</button>
+        </div>
         <form id="register-form" aria-labelledby="register-heading" autocomplete="off">
           <!-- ONE free name field: no given/family split, which is one culture's name model
                (ADR-0014). The same typed string is searched and registered. -->
