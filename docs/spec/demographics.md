@@ -18,6 +18,7 @@ Each change is an immutable **assertion event**: *source S asserts at HLC t that
 | Identifiers (national ID, insurance, program IDs) | Multi-valued set keyed by issuing system; representation per [§4.4](#44-identifiers-representation) | Set union, never LWW | Same-system different-value = **very strong evidence against link** (a hard veto; keys on the [§4.4](#44-identifiers-representation) normalized form, degrades honestly) |
 | Phone | Volatile | Recency (HLC) wins; history retained | Nearly meaningless |
 | Address | Multi-valued, volatile, `use`-scoped (§4.3) | Per `use`: displayed current = **most-recent** assertion within the use (recency-first — addresses are volatile; provenance/origin break ties; [ADR-0038](decisions/0038-demographic-address-winner-per-use-recency.md)); full history retained; supersession is an explicit assertion, never an overwrite | Weak evidence (culture-aware via the profile comparator; tight `geo` or exact structured match is mild positive evidence, weighted by `accuracy_m`) |
+| Ethnicity | One answer, possibly several ethnicities (Indigenous identity included), with open `{system, code, display}` codings | **Self-identified**: a patient-stated answer beats every other provenance; newest wins within each tier, so a patient's later decline displaces their earlier answer ([ADR-0116](decisions/0116-ethnicity-is-a-self-identified-demographic.md)) | Never evidence for or against a link |
 | Deceased status | Safety-asymmetric | Sets easily, never auto-clears; reversal = explicit human event | Strong evidence against link |
 | Photo | Optional; powerful in low-ID settings | Append-only gallery, newest displayed | Human-reviewable evidence |
 
@@ -32,6 +33,11 @@ Notes:
   sex) is a distinct fact with its own field, never asserted as a sex-at-birth value
   (the AIS/Swyer case records two facts, not one overwriting the other)
   ([ADR-0037](decisions/0037-demographic-administrative-sex-and-per-field-winner-policy.md)).
+- Ethnicity is one assertion per **whole answer**, never one per ethnicity: a wrongly recorded
+  value must be removable by the next answer. There is no international list, so `system` names
+  whichever list a site uses and the core checks no value against any. "Declined to say" is an
+  answer; "not asked" is the absence of one
+  ([ADR-0116](decisions/0116-ethnicity-is-a-self-identified-demographic.md)).
 
 ## 4.3 Address: the three-facet value
 
