@@ -49,6 +49,58 @@ async fn field_of(c: &Client, patient: Uuid, field: &str) -> Option<(String, Str
     .map(|r| (r.get(0), r.get(1)))
 }
 
+/// #1224: an ethnicity answer, with its codings, reaches the projection an advisory actor reads.
+#[tokio::test]
+async fn an_ethnicity_with_codings_lands_on_the_chart() {
+    let Some(base) = cs() else { return };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut db = db::connect_and_load_schema(&base).await.unwrap();
+    let (sk, kid, patient) = setup(&db).await;
+
+    let coding = |code: &str, display: &str| cairn_event::demographics::Coding {
+        system: "example-system".into(),
+        code: code.into(),
+        display: display.into(),
+    };
+    let facts = [DemographicFact::Ethnicity {
+        value: "Aboriginal and Torres Strait Islander; Greek".into(),
+        codings: vec![
+            coding("e1", "Aboriginal and Torres Strait Islander"),
+            coding("e2", "Greek"),
+        ],
+    }];
+    demographic::assert_demographics(
+        &mut db,
+        &sk,
+        &kid,
+        "test-node",
+        patient,
+        &facts,
+        "patient-stated",
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        field_of(&db, patient, "ethnicity").await,
+        Some((
+            "Aboriginal and Torres Strait Islander; Greek".into(),
+            "patient-stated".into()
+        ))
+    );
+    let codes: String = db
+        .query_one(
+            "SELECT string_agg(c ->> 'code', ',') FROM patient_demographic, \
+             jsonb_array_elements(facets -> 'codings') c \
+             WHERE patient_id = $1::text::uuid AND field = 'ethnicity'",
+            &[&patient.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(codes, "e1,e2");
+}
+
 #[tokio::test]
 async fn a_stated_sex_and_an_address_land_on_the_chart_in_one_act() {
     let Some(base) = cs() else { return };

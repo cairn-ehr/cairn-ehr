@@ -3,7 +3,7 @@
 //! # Why this exists
 //!
 //! The floor has understood a stated sex, a gender identity, a sex at birth, an address and
-//! a name's use since db/011 to db/014. No command could write them: `patient-register`
+//! a name's use since db/011 to db/014, and an ethnicity since #1224. No command could write them: `patient-register`
 //! records a name, a date of birth and identifiers, and `assert-observed-evidence` can only
 //! say that a clinician LOOKED at the patient. A registrar could not record where a patient
 //! lives, or what the patient says their sex is. On a paper front sheet those are two lines.
@@ -22,7 +22,9 @@
 //!   `display` line only: structured parts need a locale profile (ADR-0032) and none exists
 //!   yet, so this slice writes the part of an address that is legible everywhere.
 //! * **It closes no vocabulary.** Sex and gender are open strings (principle 4: intersex,
-//!   indeterminate, unknown and declined must all be recordable).
+//!   indeterminate, unknown and declined must all be recordable). An ethnicity is the
+//!   patient's whole answer in their words, with optional `system|code|display` codings
+//!   whose system is whatever list the site uses: there is no international one.
 //! * **It chooses no provenance.** The caller states where the facts came from. There is no
 //!   good default: `patient-stated` would be a lie for an import, and `unknown` would throw
 //!   away what a registrar at the desk knows.
@@ -30,11 +32,12 @@
 //! Split as `evidence.rs` is: pure body assembly (unit-tested, no database) and the async
 //! [`assert_demographics`], one transaction so the facts land together or not at all.
 
+pub use cairn_event::demographics::Coding;
 use cairn_event::demographics::{
-    address_assertion_body, administrative_sex_assertion_body, gender_identity_assertion_body,
-    name_assertion_body, render_address_twin, render_administrative_sex_twin,
-    render_gender_identity_twin, render_name_twin, render_sex_at_birth_twin,
-    sex_at_birth_assertion_body, AddressAssertion,
+    address_assertion_body, administrative_sex_assertion_body, ethnicity_assertion_body,
+    gender_identity_assertion_body, name_assertion_body, render_address_twin,
+    render_administrative_sex_twin, render_ethnicity_twin, render_gender_identity_twin,
+    render_name_twin, render_sex_at_birth_twin, sex_at_birth_assertion_body, AddressAssertion,
 };
 use cairn_event::{sign, EventBody, Hlc, SigningKey};
 use serde_json::Value;
@@ -57,6 +60,9 @@ pub enum DemographicFact {
     SexAtBirth { value: String },
     /// The gender the patient states.
     GenderIdentity { value: String },
+    /// The patient's whole ethnicity answer in plain words (several ethnicities in one
+    /// answer; "Declined to say" is an answer), with any codings of it (#1224, ADR-0116).
+    Ethnicity { value: String, codings: Vec<Coding> },
     /// The whole address as one readable line, with its use (`residential`, `postal`, …).
     Address {
         display: String,
@@ -72,6 +78,7 @@ impl DemographicFact {
             DemographicFact::AdministrativeSex { .. } => "administrative sex",
             DemographicFact::SexAtBirth { .. } => "sex at birth",
             DemographicFact::GenderIdentity { .. } => "gender identity",
+            DemographicFact::Ethnicity { .. } => "ethnicity",
             DemographicFact::Address { .. } => "address",
         }
     }
@@ -82,7 +89,8 @@ impl DemographicFact {
             DemographicFact::Name { value, .. }
             | DemographicFact::AdministrativeSex { value }
             | DemographicFact::SexAtBirth { value }
-            | DemographicFact::GenderIdentity { value } => value,
+            | DemographicFact::GenderIdentity { value }
+            | DemographicFact::Ethnicity { value, .. } => value,
             DemographicFact::Address { display, .. } => display,
         }
     }
@@ -98,11 +106,15 @@ pub struct Stated {
     pub administrative_sex: Option<String>,
     pub sex_at_birth: Option<String>,
     pub gender_identity: Option<String>,
+    pub ethnicity: Option<String>,
+    /// Each as typed, `system|code|display`; parsed by [`facts_from`].
+    pub ethnicity_codings: Vec<String>,
     pub address: Option<String>,
     pub address_use: Option<String>,
 }
 
-/// Turn what was stated into facts, in a fixed order (name, sexes, gender, address).
+/// Turn what was stated into facts, in a fixed order (name, sexes, gender, ethnicity,
+/// address).
 /// **Pure.**
 ///
 /// A use with nothing to describe is refused, not dropped: `--address-use postal` with no
@@ -117,6 +129,14 @@ pub fn facts_from(stated: Stated) -> Result<Vec<DemographicFact>, String> {
             "--address-use says what an address is used for; give the --address too".into(),
         );
     }
+    if !stated.ethnicity_codings.is_empty() && stated.ethnicity.is_none() {
+        return Err("--ethnicity-coding codes an answer; give the --ethnicity in words too".into());
+    }
+    let codings = stated
+        .ethnicity_codings
+        .iter()
+        .map(|s| parse_coding(s))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut facts = Vec::new();
     if let Some(value) = stated.name {
         facts.push(DemographicFact::Name {
@@ -133,6 +153,9 @@ pub fn facts_from(stated: Stated) -> Result<Vec<DemographicFact>, String> {
     if let Some(value) = stated.gender_identity {
         facts.push(DemographicFact::GenderIdentity { value });
     }
+    if let Some(value) = stated.ethnicity {
+        facts.push(DemographicFact::Ethnicity { value, codings });
+    }
     if let Some(display) = stated.address {
         facts.push(DemographicFact::Address {
             display,
@@ -140,6 +163,27 @@ pub fn facts_from(stated: Stated) -> Result<Vec<DemographicFact>, String> {
         });
     }
     Ok(facts)
+}
+
+/// Read one `--ethnicity-coding` as `system|code|display`. **Pure.**
+///
+/// Split at the first two bars only, so a display may itself contain one. Every part must
+/// be non-empty: a coding a rule cannot key on (no system or no code) is no coding at all,
+/// and the answer in words already carries what a reader needs.
+pub fn parse_coding(s: &str) -> Result<Coding, String> {
+    let parts: Vec<&str> = s.splitn(3, '|').map(str::trim).collect();
+    match parts[..] {
+        [system, code, display] if ![system, code, display].iter().any(|p| p.is_empty()) => {
+            Ok(Coding {
+                system: system.into(),
+                code: code.into(),
+                display: display.into(),
+            })
+        }
+        _ => Err(format!(
+            "--ethnicity-coding is system|code|display, each part non-empty; got \"{s}\""
+        )),
+    }
 }
 
 /// Why this set of facts cannot be recorded, or `None` if it can. **Pure.**
@@ -184,6 +228,10 @@ fn payload_and_twin(fact: &DemographicFact, provenance: &str) -> (Value, String)
         DemographicFact::GenderIdentity { value } => (
             gender_identity_assertion_body(value, provenance),
             render_gender_identity_twin(value, provenance),
+        ),
+        DemographicFact::Ethnicity { value, codings } => (
+            ethnicity_assertion_body(value, codings, provenance),
+            render_ethnicity_twin(value, provenance),
         ),
         DemographicFact::Address { display, use_ } => {
             let a = AddressAssertion {
@@ -436,6 +484,63 @@ mod tests {
             ..Stated::default()
         });
         assert!(forgotten.unwrap_err().contains("--name"));
+    }
+
+    #[test]
+    fn a_coding_display_keeps_everything_after_the_second_bar() {
+        assert_eq!(
+            parse_coding("example-system|e1|A | B").unwrap(),
+            Coding {
+                system: "example-system".into(),
+                code: "e1".into(),
+                display: "A | B".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn a_coding_missing_a_part_is_refused() {
+        for bad in ["s|c", "s||d", "|c|d", "s|c| "] {
+            let why = parse_coding(bad).unwrap_err();
+            assert!(why.contains("system|code|display"), "{bad}: {why}");
+        }
+    }
+
+    #[test]
+    fn a_coding_without_an_ethnicity_is_refused() {
+        let lone = facts_from(Stated {
+            ethnicity_codings: vec!["s|c|d".into()],
+            ..Stated::default()
+        });
+        assert!(lone.unwrap_err().contains("--ethnicity"));
+    }
+
+    #[test]
+    fn ethnicity_is_recorded_after_gender_and_before_address_with_its_codings() {
+        let facts = facts_from(Stated {
+            gender_identity: Some("woman".into()),
+            ethnicity: Some("Aboriginal; Greek".into()),
+            ethnicity_codings: vec!["s|e1|Aboriginal".into(), "s|e2|Greek".into()],
+            address: Some("1 High St".into()),
+            ..Stated::default()
+        })
+        .unwrap();
+        let labels: Vec<_> = facts.iter().map(|f| f.label()).collect();
+        assert_eq!(labels, ["gender identity", "ethnicity", "address"]);
+        let body = build_demographic_event(
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+            &facts[1],
+            "patient-stated",
+            "k",
+            hlc(),
+        );
+        assert_eq!(body.payload["field"], "ethnicity");
+        assert_eq!(body.payload["facets"]["codings"][1]["code"], "e2");
+        assert_eq!(
+            body.plaintext_twin.as_deref(),
+            Some("Ethnicity (patient-stated): Aboriginal; Greek")
+        );
     }
 
     #[test]
