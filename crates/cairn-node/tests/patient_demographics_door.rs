@@ -291,3 +291,36 @@ async fn an_unregistered_chart_is_refused_and_nothing_is_written() {
         .get(0);
     assert_eq!(n, 0, "the facts commit together or not at all");
 }
+
+/// A near-miss of a ladder term is refused by the library door itself, not only by the CLI,
+/// so a caller that skips `main.rs` cannot store `Patient-stated` at the lowest rank, where a
+/// later import would displace the patient's own answer (ADR-0116 E1). Nothing is written.
+#[tokio::test]
+async fn a_near_miss_provenance_is_refused_by_the_door_and_nothing_is_written() {
+    let Some(base) = cs() else { return };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut db = db::connect_and_load_schema(&base).await.unwrap();
+    let (sk, kid, patient) = setup(&db).await;
+    let p = patient.to_string();
+    let events = "SELECT count(*) FROM event_log WHERE patient_id = $1::text::uuid";
+    let before: i64 = db.query_one(events, &[&p]).await.unwrap().get(0);
+
+    let facts = [DemographicFact::AdministrativeSex { value: "F".into() }];
+    let why = demographic::assert_demographics(
+        &mut db,
+        &sk,
+        &kid,
+        "test-node",
+        patient,
+        &facts,
+        "Patient-stated",
+    )
+    .await
+    .expect_err("a near-miss provenance must be refused")
+    .to_string();
+    assert!(why.contains("\"patient-stated\""), "{why}");
+
+    let after: i64 = db.query_one(events, &[&p]).await.unwrap().get(0);
+    assert_eq!(after, before, "a refused call writes nothing");
+    assert_eq!(field_of(&db, patient, "administrative-sex").await, None);
+}
