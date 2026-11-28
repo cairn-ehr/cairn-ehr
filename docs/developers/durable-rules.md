@@ -10,6 +10,23 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #1227 — THE MATCHER'S WRITES ARE `cairn_matcher`'s (db/089, ADR-0117) — do not undo.**
+- **`cairn_agent` writes none of `match_proposal`, `match_pending`, `match_worker_state`.** Every window login
+  inherits `cairn_agent` (db/062). **Tempting wrong fix:** a new matcher feature that "just needs" a write on one of
+  them granted to `cairn_agent` (the role the worker used to run as). Grant it to `cairn_matcher`. Pins:
+  `window_match_writes.rs` (a window login is refused each write; a replay of db/089 takes an older node's grants
+  back), `match_pending.rs::the_worker_role_can_do_exactly_its_job`, `matcher/tests/test_check_chart.py::
+  test_the_worker_role_suffices`.
+- **A window moves a proposal only through `cairn_match_proposal_settle(judgement)`**, which reads the pair and the
+  direction from an attested link/unlink written by the SAME transaction. **Tempting wrong fix:** a column grant
+  `UPDATE (status, applied_event_id, updated_at)` "because that is all chart_link.rs writes": it lets a terminal
+  reopen a rejected auto-candidate for the owner's auto-apply, or close a live proposal. Pins:
+  `window_match_writes.rs::the_settle_door_refuses_anything_but_this_transactions_attested_judgement`,
+  `window_role_grants.rs::the_windows_link_judgements_run_under_its_own_login` (the settle ran),
+  `match_proposal_open.rs::the_view_lists_exactly_chart_links_open_statuses` (the door's open list).
+- **The door-surface snapshot lists the window's writes** (`ins`/`del`/`trunc`/`upd`). A new line there is a write
+  every terminal holds: review it as one. Pin: `window_door_surface.rs`.
+
 **⇒ #1021 — THE NOTE READS' COST (db/087; the keep rule is PR #1025's) — do not undo.**
 - **The note reads ask db/087's set door ONCE per read, never db/065's door once per part.** `notes_sql!`'s `parts`
   CTE runs the WHERE, and `base` joins `cairn_note_vouched_attesters((SELECT array_agg(event_id) FROM parts))`.

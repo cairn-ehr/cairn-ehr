@@ -17,7 +17,12 @@
 //!
 //! The snapshot has a `# generation N` header, then one sorted line per entry:
 //!   `fn <regprocedure> -> <result type>` for each `public` function `cairn_window` may EXECUTE;
-//!   `col <relation>.<column>` for each `public` column `cairn_window` may SELECT.
+//!   `col <relation>.<column>` for each `public` column `cairn_window` may SELECT;
+//!   `ins <relation>`, `del <relation>`, `trunc <relation>` for each `public` relation it may
+//!   INSERT into, DELETE from or TRUNCATE, and `upd <relation>.<column>` for each column it may
+//!   UPDATE (#1227: a write inherited through `cairn_agent` reached every window unseen, because
+//!   this snapshot listed only EXECUTE and SELECT). A new write grant therefore shows in review
+//!   as a snapshot diff, and a write that vanishes is held to the same floor rule as a door.
 //! Extension-owned objects (a `pg_depend` row of `deptype = 'e'`, e.g. everything `cairn_pgx`
 //! installs) are EXCLUDED: their surface moves with the extension's own version, not with
 //! `db/*.sql`, and would make the snapshot differ between machines with different builds.
@@ -168,6 +173,34 @@ async fn the_windows_doors_never_vanish_within_the_floor() {
               WHERE n.nspname = 'public' AND cl.relkind IN ('r','v','m','p','f')
                 AND a.attnum > 0 AND NOT a.attisdropped
                 AND has_column_privilege('cairn_window', a.attrelid, a.attnum, 'SELECT')
+                AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = cl.oid
+                                  AND d.classid = 'pg_class'::regclass AND d.deptype = 'e')",
+            &[],
+        )
+        .await
+        .unwrap()
+    {
+        catalogue.insert(r.get::<_, String>(0));
+    }
+
+    // The window's WRITES (#1227). Whole-relation privileges first, then column UPDATE, which
+    // `has_column_privilege` answers for a table-level grant too.
+    for r in c
+        .query(
+            "SELECT p.tag || ' ' || cl.relname
+               FROM pg_class cl JOIN pg_namespace n ON n.oid = cl.relnamespace,
+                    (VALUES ('ins', 'INSERT'), ('del', 'DELETE'), ('trunc', 'TRUNCATE')) p(tag, priv)
+              WHERE n.nspname = 'public' AND cl.relkind IN ('r','v','m','p','f')
+                AND has_table_privilege('cairn_window', cl.oid, p.priv)
+                AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = cl.oid
+                                  AND d.classid = 'pg_class'::regclass AND d.deptype = 'e')
+             UNION ALL
+             SELECT 'upd ' || cl.relname || '.' || a.attname
+               FROM pg_attribute a JOIN pg_class cl ON cl.oid = a.attrelid
+               JOIN pg_namespace n ON n.oid = cl.relnamespace
+              WHERE n.nspname = 'public' AND cl.relkind IN ('r','v','m','p','f')
+                AND a.attnum > 0 AND NOT a.attisdropped
+                AND has_column_privilege('cairn_window', a.attrelid, a.attnum, 'UPDATE')
                 AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = cl.oid
                                   AND d.classid = 'pg_class'::regclass AND d.deptype = 'e')",
             &[],

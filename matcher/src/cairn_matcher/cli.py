@@ -2,8 +2,8 @@
 """`cairn-matcher` — the advisory matcher's command line (repair path R4).
 
 `cairn-matcher watch` runs the commit-time duplicate check: it drains db/056's notices and writes
-match_proposal rows. It never links. Connect it as a role holding cairn_agent; with no --dsn the
-standard libpq environment (PGHOST, PGPORT, PGUSER, PGDATABASE, …) is used.
+match_proposal rows. It never links. Connect it as a role holding cairn_matcher (db/089); with no
+--dsn the standard libpq environment (PGHOST, PGPORT, PGUSER, PGDATABASE, …) is used.
 """
 
 import argparse

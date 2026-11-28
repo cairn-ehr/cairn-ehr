@@ -268,13 +268,13 @@ def test_the_worker_role_suffices(pg_conn, monkeypatch):
     monkeypatch.setattr(runner, "persist", as_worker("persist", runner.persist))
     monkeypatch.setattr(queue_db, "clear_notices", as_worker("clear", queue_db.clear_notices))
     with pg_conn.cursor() as cur:
-        cur.execute("SET ROLE cairn_agent")
+        cur.execute("SET ROLE cairn_matcher")   # #1227: the worker's own role, not cairn_agent
     pg_conn.commit()          # a committed session SET survives the rollbacks inside check_chart
     check_chart(pg_conn, B, Settings())
     with pg_conn.cursor() as cur:
         cur.execute("RESET ROLE")
     pg_conn.commit()
-    assert seen == {"assess": "cairn_agent", "persist": "cairn_agent", "clear": "cairn_agent"}
+    assert seen == {"assess": "cairn_matcher", "persist": "cairn_matcher", "clear": "cairn_matcher"}
     assert _count(pg_conn, "SELECT count(*) FROM match_proposal") == 1
 
 
