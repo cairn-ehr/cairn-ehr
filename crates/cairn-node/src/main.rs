@@ -2265,9 +2265,10 @@ enum Cmd {
     ///
     /// This build moves only YOUR OWN notes (every part signed or vouched for by you), recorded
     /// in the last 24 hours, between two charts on the same side of the training line, with no
-    /// dispute open on either. Anything else needs countersignatures, which are not built yet,
-    /// and is refused with the reason. Medication, allergy and demographic entries cannot be
-    /// moved yet, and the window does not yet mark a moved note.
+    /// dispute open on either. Anything else needs a countersignature from one colleague (the
+    /// two-person rule, ADR-0119), which is not built yet, and is refused with the reason.
+    /// Medication, allergy and demographic entries cannot be moved yet, and the window does not yet
+    /// mark a moved note.
     ///
     /// Moving a note shows it to everyone who can read the destination chart, and it takes that
     /// chart's chart-wide sensitivity grade in place of the one it leaves.

@@ -99,7 +99,8 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   makes this live work). #79 (B2 Minors) is matcher-side.
 - **Identity C5+.** `reattribute` (§5.5) — **slice 2 BUILT 2026-11-30 (PR #1261, `db/091`, generation 91,
   window floor 90):** [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md) (spec
-  v0.120; design PR #1257, spikes PR #1257/#1260, retired in PR #1261). A note moves whole, by its author, within
+  v0.120; design PR #1257, spikes PR #1257/#1260, retired in PR #1261; Tier 3 = one countersignature,
+  [ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), spec v0.121). A note moves whole, by its author, within
   24 h, by `cairn-node note-reattribute`; one function names the chart an event is projected under, called by every
   invocation site; a move re-folds both charts' streams; the direct readers a note move reaches read the effective
   chart; a per-chart lock. Rules: `developers/durable-rules.md`'s #1219/#1226 block. Next slices:

@@ -11,7 +11,8 @@
 //!
 //! It is an identity-plane event, so it travels in the clear (ADR-0052 §2): `from`, `to`, the
 //! moved event ids, a free-text `reason`, a closed-vocabulary `basis`, and `needs`, the number
-//! of countersignatures the move waits for (0, 1 or 2; ADR-0118 decision 9).
+//! of countersignatures the move waits for (0 or 1: ADR-0118 decision 9 as amended by ADR-0119, the
+//! two-person rule).
 use serde_json::{json, Value};
 
 pub const REATTRIBUTE_EVENT_TYPE: &str = "identity.reattribute.asserted";
@@ -66,7 +67,7 @@ pub struct ReattributionAssertion<'a> {
     /// Why, in the mover's words. Required.
     pub reason: &'a str,
     pub basis: Basis,
-    /// Countersignatures the move waits for: 0, 1 or 2.
+    /// Countersignatures the move waits for: 0 or 1 (ADR-0119).
     pub needs: u8,
 }
 
@@ -86,7 +87,7 @@ impl std::fmt::Display for ReattributionShapeError {
             Self::NoEvents => write!(f, "a reattribution must name at least one event"),
             Self::NoReason => write!(f, "a reattribution needs a reason"),
             Self::SameChart => write!(f, "the destination is the chart the events are on"),
-            Self::NeedsOutOfRange(n) => write!(f, "needs must be 0, 1 or 2, not {n}"),
+            Self::NeedsOutOfRange(n) => write!(f, "needs must be 0 or 1, not {n}"),
         }
     }
 }
@@ -106,7 +107,7 @@ pub fn reattribution_assertion_body(
     if a.from == a.to {
         return Err(ReattributionShapeError::SameChart);
     }
-    if a.needs > 2 {
+    if a.needs > 1 {
         return Err(ReattributionShapeError::NeedsOutOfRange(a.needs));
     }
     Ok(json!({
@@ -166,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_set_an_empty_reason_one_chart_and_needs_above_two_are_refused() {
+    fn an_empty_set_an_empty_reason_one_chart_and_needs_above_one_are_refused() {
         let none: Vec<String> = vec![];
         assert_eq!(
             reattribution_assertion_body(&sample(&none)),
@@ -189,15 +190,18 @@ mod tests {
             reattribution_assertion_body(&same),
             Err(ReattributionShapeError::SameChart)
         );
-        let three = ReattributionAssertion {
-            needs: 3,
-            ..sample(&e)
-        };
-        assert_eq!(
-            reattribution_assertion_body(&three),
-            Err(ReattributionShapeError::NeedsOutOfRange(3))
-        );
-        for needs in 0..=2 {
+        // ADR-0119: at most one countersignature, so `needs` 2 is refused like 3.
+        for needs in [2, 3] {
+            let over = ReattributionAssertion {
+                needs,
+                ..sample(&e)
+            };
+            assert_eq!(
+                reattribution_assertion_body(&over),
+                Err(ReattributionShapeError::NeedsOutOfRange(needs))
+            );
+        }
+        for needs in 0..=1 {
             assert!(reattribution_assertion_body(&ReattributionAssertion {
                 needs,
                 ..sample(&e)

@@ -38,6 +38,9 @@ of these by name in this slice, never silently.
   peer-move tests exercise. The spikes retired: the premises file deleted, the mechanism file ported to
   `reattribution_other_streams.rs`.
 
+- **Amended by ADR-0119 (maintainer, 2026-11-30):** a move needs at most one countersignature, so `needs` is 0 or 1
+  (slice 3 builds `needs` 1), not the "1/2" this plan names below.
+
 ## Premises, and how each was established
 
 | # | Premise | How known |

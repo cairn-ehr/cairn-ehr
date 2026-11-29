@@ -270,7 +270,8 @@ async fn an_unregistered_destination_is_refused() {
 }
 
 /// The event states what it needs; this build takes no countersignature, so `needs` 1 is refused
-/// even where the move would qualify for 0 (and identity theft always needs two).
+/// even where the move would qualify for 0, identity theft always needs one, and `needs` 2 is not a
+/// value at all (ADR-0119: the two-person rule).
 #[tokio::test]
 async fn a_move_stating_countersignatures_or_identity_theft_is_refused() {
     let Some(base) = cs() else { return };
@@ -305,10 +306,12 @@ async fn a_move_stating_countersignatures_or_identity_theft_is_refused() {
             Basis::Misfiled,
             "a move that waits for countersignatures is not built yet (needs 1)",
         ),
+        // ADR-0119: at most one countersignature; 2 is refused by the structural floor (both doors).
+        (2, Basis::Misfiled, "needs must be 0 or 1"),
         (
             0,
             Basis::IdentityTheft,
-            "a move for identity theft needs two countersignatures",
+            "a move for identity theft needs a countersignature",
         ),
     ] {
         let hlc = db::next_hlc(&c, ORIGIN).await.unwrap();

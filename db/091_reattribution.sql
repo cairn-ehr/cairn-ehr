@@ -31,7 +31,8 @@ ON CONFLICT (event_type) DO NOTHING;
 
 -- 2. The structural floor, run at BOTH doors (a peer's event must be well-formed too): `from` and
 --    `to` are different chart uuids, `events` a non-empty array of distinct uuids, `reason` non-empty,
---    `basis` one of the five words, `needs` 0, 1 or 2. The payload keys are frozen
+--    `basis` one of the five words, `needs` 0 or 1 (ADR-0119: at most one countersignature, the
+--    two-person rule). The payload keys are frozen
 --    (`cairn_event::reattribution`). The local door's rules are section 5's, called from here.
 CREATE OR REPLACE FUNCTION cairn_check_reattribution_assertion(p_type text, b jsonb)
 RETURNS void LANGUAGE plpgsql
@@ -72,8 +73,8 @@ BEGIN
         RAISE EXCEPTION 'reattribution: basis must be misfiled, wrong-chart, wrong-mark, identity-theft or other';
     END IF;
     IF jsonb_typeof(p -> 'needs') IS DISTINCT FROM 'number'
-       OR (p ->> 'needs') NOT IN ('0', '1', '2') THEN
-        RAISE EXCEPTION 'reattribution: needs must be 0, 1 or 2';
+       OR (p ->> 'needs') NOT IN ('0', '1') THEN
+        RAISE EXCEPTION 'reattribution: needs must be 0 or 1';
     END IF;
     -- A peer's event is admitted as stated (ADR-0118 decision 9; ADR-0061 decision 3's
     -- strict-submit, lenient-apply): only this node's own door judges who may move what.
@@ -349,16 +350,17 @@ BEGIN
         RAISE EXCEPTION 'reattribution: chart % is not registered on this node', p_to;
     END IF;
 
-    -- (c) The tier-2 conditions this slice can see (decision 9): each needs two countersignatures.
+    -- (c) The Tier-3 conditions this slice can see (ADR-0118 decision 9): each needs a countersignature
+    --     (ADR-0119, the two-person rule) and, in slice 3, the adjudication queue.
     IF cairn_chart_synthetic(p_from) IS DISTINCT FROM cairn_chart_synthetic(p_to) THEN
-        RAISE EXCEPTION 'reattribution: the move crosses the line between a training chart and a real one, so it needs two countersignatures, which this build cannot take yet';
+        RAISE EXCEPTION 'reattribution: the move crosses the line between a training chart and a real one, so it needs a countersignature, which this build cannot take yet';
     END IF;
     IF EXISTS (SELECT 1 FROM chart_dispute d
                 WHERE d.subject IN (p_from, p_to) AND d.state = 'open') THEN
-        RAISE EXCEPTION 'reattribution: a dispute is open on one of the charts, so the move needs two countersignatures, which this build cannot take yet';
+        RAISE EXCEPTION 'reattribution: a dispute is open on one of the charts, so the move needs a countersignature, which this build cannot take yet';
     END IF;
     IF p ->> 'basis' = 'identity-theft' THEN
-        RAISE EXCEPTION 'reattribution: a move for identity theft needs two countersignatures, which this build cannot take yet';
+        RAISE EXCEPTION 'reattribution: a move for identity theft needs a countersignature, which this build cannot take yet';
     END IF;
 
     -- (d) Each event: held, on the "from" chart NOW, and a part of a note or a vouch of one.

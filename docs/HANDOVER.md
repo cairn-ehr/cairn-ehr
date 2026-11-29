@@ -156,13 +156,14 @@
 > those a note move reaches read `cairn_effective_chart`; a sensitivity grade NAMING a note follows the note. Rules:
 > the #1219/#1226 block in `developers/durable-rules.md`. The spikes retired (premises deleted; the mechanism's
 > demographics and medication tests now run through a peer's move, `reattribution_other_streams.rs`).
-> **⇒ next on this thread: slice 3 (countersignatures, `needs` 1/2, the synthetic line)**, then 4 (medication,
+> **⇒ next on this thread: slice 3 (ONE countersignature, `needs` 1, the synthetic line)**, then 4 (medication,
 > allergy, demographics: their readers are marked "other streams" in the inventory; a peer's move of a statement whose
 > re-fold closure holds `medication_group_member` RAISES and is penned), 5 (window), 6 (the wrong-mark repair).
 > **Not tested:** the safety and attachment-flag lists and the shred's tombstone filing (no fixture builds a note
-> with a safety signal or a flag); the restore-rig test is #1262; review residuals #1263. **Maintainer to confirm:** tier 3 is
-> two countersignatures, so three people with the mover, not §5.5's two-person rule (ADR-0118 says so). Filed on the
-> way earlier: **#1258**. Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
+> with a safety signal or a flag); the restore-rig test is #1262; review residuals #1263. **Ruled 2026-11-30
+> ([ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), spec v0.121):** Tier 3 is §5.5's
+> two-person rule, one countersignature (a third signatory is impractical at remote sites); `needs` is 0 or 1. Open
+> for slice 3's design: must a Tier-3 countersigner hold a role? Filed on the way earlier: **#1258**. Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
 
 > [!NOTE]
 > **Merged 2026-10-18 → 10-31** (PRs #802 → #895; ROADMAP has each, durable-rules their blocks; ADR-0081, ADR-0082).
@@ -341,7 +342,7 @@ Critical). The milestone-scoped review 2026-11-15 filed #1128–#1139.
 ---
 
 **Session date:** 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
-**Spec:** **v0.120** (newest ADR-0118, reattribution, nothing built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **91**, window floor **90** (`db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
+**Spec:** **v0.121** (newest ADR-0119, reattribution's Tier 3 is the two-person rule; ADR-0118's notes slice built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **91**, window floor **90** (`db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
 a banner on the chart shows each one for a human to judge, a tray at the front door lists them all, and a
