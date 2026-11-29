@@ -1,7 +1,9 @@
 # Reattribution (§5.5) — design draft
 
-**Status: the six decisions are the maintainer's, given 2026-11-29. Nothing is built, and the premises
-have not been run.** Next: run the premises, then the ADR and the slice plan.
+**Status: the six decisions are the maintainer's, given 2026-11-29. Nothing is built. The premises
+were RUN the same day and three of them are FALSE as first stated**: see
+[Premises: what running them showed](#premises-what-running-them-showed). The mechanism below is
+revised for that. Next: the ADR and the slice plan, with the revised mechanism spiked again in slice 1.
 Drafted 2026-11-29 for #1219, where ADR-0115 decision 6 names reattribution as the only repair for a
 wrong synthetic mark. Six questions in [Decisions for the maintainer](#decisions-for-the-maintainer)
 were answered before this becomes an ADR and a slice plan. **All six are answered.** Five went as
@@ -100,20 +102,28 @@ live in the event's own check function.
 
 ### How it takes effect
 
+> [!WARNING]
+> Three bullets below were written before the premises were run and are **wrong as stated**. They
+> are kept, struck through in effect by the notes beside them, so the record shows what was
+> believed and what was found. The corrected mechanism is in
+> [Premises: what running them showed](#premises-what-running-them-showed).
+
 - A standing table, `event_reattribution`, holds for each moved event the chart it now reads under and
   the overlay that says so. Where several overlays name one event, the latest by HLC wins, with the
   content address as the tiebreak (the #115 rule). A *pending* overlay (countersignatures outstanding)
   moves nothing.
 - **The dispatcher substitutes the effective chart** (F2). `cairn_projection_dispatch` hands each
-  projection function the event row with `patient_id` replaced by the effective chart. One change, in
-  the one place every projection is reached, so no projection function is edited and a new stream is
-  covered without knowing it.
+  projection function the event row with `patient_id` replaced by the effective chart. ~~One change, in
+  the one place every projection is reached~~ **FALSE: there are three places** (finding 1 below). No
+  projection function is edited; that part held.
 - **When an overlay takes effect on an event already held**, its rows are removed from every
   projection by `content_address` and the event is dispatched again, now under B (F5 is the template;
-  F4 is why a replay alone would not do).
+  F4 is why a replay alone would not do). **INSUFFICIENT: this loses the source chart's own standing
+  value, and cannot find a name or an address at all** (findings 2 and 3 below).
 - **Order of arrival does not matter.** Overlay first, event later: the dispatcher already finds the
-  standing row. Event first: the overlay's own applier does the remove-and-redispatch. The same holds
-  under `cairn_reproject`, which goes through the same dispatcher.
+  standing row (**run, holds**). Event first: the overlay's own applier does the remove-and-redispatch.
+  ~~The same holds under `cairn_reproject`, which goes through the same dispatcher.~~ **FALSE:
+  reprojection does not go through the dispatcher, and puts a moved row back** (finding 1 below).
 - **The seven direct readers** (F3) read through one view, `event_log_effective`, and an inventory
   test lists every reader of `event_log.patient_id` with its reason.
 
@@ -254,20 +264,66 @@ Each is a PR of its own, tests first.
    charts; the marks on both charts. A window-floor raise.
 6. **Across the line and the emptied chart:** the wrong-mark repair, end to end, on a synthetic cohort.
 
-## Premises to run first
+## Premises: what running them showed
 
-Read, not run. Each becomes a test in slice 1, and the design is revised if one fails.
+Run 2026-11-29 in `crates/cairn-node/tests/reattribution_premises.rs`, a spike: it installs the
+proposed mechanism in the test database by hand and looks at what the real projections and the real
+reads do with real signed events. Six tests, all passing; where a premise is false the test asserts
+the false result and says so, so the file records what is true of the tree.
 
-| # | Premise | How it will be run |
+| # | Premise | Result |
 |---|---|---|
-| P1 | A projection function handed an event row with a substituted `patient_id` writes exactly the rows it would have written had the event been signed under that chart | For each of note, medication statement and allergy: apply under A; apply a copy under B through the function; compare with an event really signed under B |
-| P2 | Removing an event's rows by `content_address` and dispatching it again leaves the same projection state as never having applied it under A | Round trip on a chart with other events present; compare table contents with a control database |
-| P3 | That holds in either arrival order, and under `cairn_reproject` in heal and rebuild modes | Overlay then event, event then overlay, then reproject both ways |
-| P4 | The readers of `event_log.patient_id` are the seven in F3 and no others | The inventory test, written first, against the tree as it is |
-| P5 | A node on the previous build admits the new type as deferred and is otherwise undisturbed | The existing unknown-type test, with this type |
-| P6 | A note compound moved whole keeps its sign-off on B: the vouches count | Move root, chain and vouches; read B's note with its vouch state |
-| P7 | A medication thread moved whole raises none of the wrong-chart flags on either chart | Move a thread with a dose change and a hold; read both lists; assert `patient_conflict` and `elsewhere` are empty |
-| P8 | A demographic assertion moved to B projects on B by the ordinary per-field rule, and a name repudiated on A does not become current on B | Move a name, a date of birth and an identifier; read B's current demographics; then the same with one name repudiated on A |
+| P1, P2, P7 | A medication thread moved whole reads on the destination only, with no wrong-chart signal on either chart | **HOLDS.** A statement and a hold moved from A to B: every row follows, A lists nothing, B lists the line withheld, `medication_patient_conflict_flag` and `medication_thread_stray_chart` are empty, no `elsewhere`, no missing group. It ran in the ordinary posture: the medication guard did not need the remote-apply posture |
+| P3 | An event that arrives after its move projects straight onto the destination | **HOLDS**, through the strict door: signed under A, admitted under A, projected on B, and `event_log` still says A |
+| P3 | The same holds under reprojection | **FALSE.** Finding 1 |
+| P2 | Remove-by-content-address then re-dispatch restores the source chart | **FALSE** for any projection that keeps only the winning assertion. Finding 2 |
+| P8 | A demographic assertion moves with no special case | **FALSE** for names and addresses. Finding 3 |
+| P6 | A note moved with its sign-off keeps it; moved alone it loses it | **HOLDS, both ways.** This is decision 1 shown: the part moved alone reads on B with no sign-off, because its vouch is still filed under A |
+| P4 | The direct readers of an event's chart are the seven listed | **NOT RUN.** A grep is not a proof; the inventory test is slice 1's first test |
+| P5 | An older node admits the new type as deferred | **NOT RUN for this type.** The general rule is pinned by `deferred_admission.rs::unknown_type_is_admitted_and_marked_deferred` |
+| P8 | A name repudiated on A does not become current on B | **NOT RUN.** It needs the rule built first, and finding 3 changes how names move |
+
+### Finding 1 — projection functions are invoked from three places, not one
+
+The dispatcher trigger (db/005) is one. `cairn_reproject` (db/039) calls the functions in a loop of its
+own, and so does the per-event heal runner (db/005, used when a deferred event is promoted and when a
+key arrives late). With the substitution made only in the dispatcher, a heal-mode reprojection left the
+moved row on B **and re-created it on A** (a duplicate); a rebuild put it back on A alone.
+
+**Revision:** the substitution lives in ONE function, "this event as it is to be projected", called by
+all three, and a source-level inventory test fails when a fourth site that invokes a projection
+function appears without it.
+
+### Finding 2 — moving a winning assertion leaves a hole, not the value it displaced
+
+`patient_demographic` keeps one row per field: the winner. A's administrative sex was asserted "male",
+then "female". Moving the second to B removed A's row and re-applied nothing, so A read **no sex at
+all**, where it should read "male" again. Re-dispatching what is still A's restored it (the test shows
+this working).
+
+**Revision:** a move re-folds the SOURCE chart for the affected streams: after the moved events' rows
+are removed, the source chart's remaining events of those types are dispatched again. The erasure
+shred already does this for the same reason (#863). The cost is the number of that chart's events in
+that stream, paid once per move.
+
+### Finding 3 — a name or an address cannot be found by the event that asserted it
+
+`patient_name` and `patient_address` carry no `content_address` (asked of the database, and then
+tested): a moved name arrived on B and **stayed on A**. Two events asserting the same name fold into
+one row there, so even adding the column would not say which rows are whose.
+
+**Revision:** finding 2's re-fold covers it, if for these two tables the source chart's rows are
+removed by chart and rebuilt from its remaining events. So decision 5 stands, and "no special case" does
+not: names and addresses move by re-fold, never by content address.
+
+### What this does to the plan
+
+- Nothing a decision rested on has moved. Decisions 1 to 6 stand.
+- The mechanism is "substitute in one function used by three callers; on a move, remove and re-fold
+  the source chart's stream, then dispatch the moved events on the destination". That is a larger
+  first slice than "one line in the dispatcher".
+- The revised mechanism has **not** been run. Slice 1 spikes it again before anything else is built on
+  it, with the reprojection and winner cases above turned from findings into requirements.
 
 ## Paper-parity benchmark (§1.2)
 
