@@ -81,7 +81,7 @@ fn matches(patient: &FixturePatient, query: &SearchQuery) -> bool {
 /// Total: every fixture yields a candidate. Nothing here can drop a row.
 fn as_candidate(patient: &FixturePatient, today: &str) -> Candidate {
     Candidate {
-        kind: cairn_patient_search::PatientKind::Real,
+        kind: patient.kind,
         // Infallible: `FixturePatient.uuid` is a parsed `Uuid`. It used to be a String parsed
         // here, and the `Option` that produced let a typo'd fixture DROP OUT of a candidate
         // list that still called itself complete — a silently-missing chart on the one screen
@@ -133,7 +133,15 @@ impl MockData {
     }
 
     /// The registration, computed synchronously. Same no-guard-across-await reason.
-    fn register_now(&self, attested: &AttestedSearch, name: Option<&str>) -> Uuid {
+    ///
+    /// `kind` is `Real` for [`PatientRegistration::register`] and `Synthetic` for
+    /// [`PatientRegistration::register_training`]: the only two callers, each with its literal.
+    fn register_now(
+        &self,
+        attested: &AttestedSearch,
+        name: Option<&str>,
+        kind: cairn_patient_search::PatientKind,
+    ) -> Uuid {
         let id = Uuid::now_v7();
         let query = attested.query();
         // Blank-after-trim is "nothing supplied", the same rule `register_patient` applies —
@@ -170,6 +178,7 @@ impl MockData {
                 // `Unconfirmed` here, and the window's header then showed a trust state the
                 // real node never records (PR #674 review).
                 trust: cairn_patient_search::TrustState::Confirmed,
+                kind,
             });
         self.attested_displays
             .lock()
@@ -218,7 +227,24 @@ impl PatientRegistration for MockData {
         // and #660 belong to the same slice.
         match self.armed_failure() {
             Some(e) => Err((e, attested)),
-            None => Ok(self.register_now(&attested, name)),
+            None => Ok(self.register_now(&attested, name, cairn_patient_search::PatientKind::Real)),
+        }
+    }
+
+    /// The training act (ADR-0115): the same walk, and the chart it adds to the fixture
+    /// population is a synthetic patient's, so the next search shows it marked.
+    async fn register_training(
+        &self,
+        attested: AttestedSearch,
+        name: Option<&str>,
+    ) -> Result<Uuid, (DataError, AttestedSearch)> {
+        match self.armed_failure() {
+            Some(e) => Err((e, attested)),
+            None => Ok(self.register_now(
+                &attested,
+                name,
+                cairn_patient_search::PatientKind::Synthetic,
+            )),
         }
     }
 }

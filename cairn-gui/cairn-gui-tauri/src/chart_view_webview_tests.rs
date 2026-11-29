@@ -315,3 +315,51 @@ fn an_interrupted_sign_off_or_cease_is_never_said_to_have_failed() {
         "{cease}"
     );
 }
+
+/// ADR-0115. The band saying a chart is of a synthetic patient is set when the chart opens and
+/// on every read, by ONE function, and nothing else in the page can take it down: not a list
+/// that fails to draw, not a read that did not include it, not another script.
+#[test]
+fn the_kind_band_is_drawn_outside_the_lists_guard_and_only_one_function_touches_it() {
+    let render = js_fn(MAIN_JS, "render");
+    let band_at = position(render, "if (pane.band !== null) showKindBand(pane.band);");
+    assert!(
+        band_at < position(render, "try {"),
+        "the band is drawn before, and outside, the list's guard: {render}"
+    );
+
+    let show = js_fn(MAIN_JS, "showKindBand");
+    assert!(show.contains("band.textContent = words;"), "{show}");
+    assert!(show.contains("band.hidden = words === \"\";"), "{show}");
+
+    // A chart says what it is from the moment it opens, before any read.
+    let funnel = include_str!("../src-ui/funnel.js");
+    let identity = js_fn(funnel, "showIdentity");
+    assert!(
+        identity.contains("showKindBand(header.band);"),
+        "{identity}"
+    );
+
+    // The element is named in exactly one place in all of the page's scripts.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src-ui");
+    let mut touching = Vec::new();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "js") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            let n = text.matches("\"kind-band\"").count();
+            if n > 0 {
+                touching.push((path.file_name().unwrap().to_string_lossy().into_owned(), n));
+            }
+        }
+    }
+    assert_eq!(touching, [("main.js".to_string(), 1)]);
+
+    // And it has no control of its own: a band is not a dialog to dismiss.
+    let html = include_str!("../src-ui/index.html");
+    let at = position(html, "<p id=\"kind-band\" role=\"status\" hidden></p>");
+    assert!(
+        at < position(html, "<h1 id=\"patient-heading\">"),
+        "the band stands above the name it qualifies"
+    );
+}

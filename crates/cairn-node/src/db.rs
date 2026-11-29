@@ -558,6 +558,13 @@ const SCHEMA: &[(&str, &str)] = &[
         "089_matcher_role",
         include_str!("../../../db/089_matcher_role.sql"),
     ),
+    // db/090 (#1219, ADR-0115): the window's door for registering a TRAINING patient, and the
+    // claim that carries its mark to the terminal service. db/083's own claim is narrowed so a
+    // service built before the mark never registers a training request as a real patient.
+    (
+        "090_training_registration",
+        include_str!("../../../db/090_training_registration.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.

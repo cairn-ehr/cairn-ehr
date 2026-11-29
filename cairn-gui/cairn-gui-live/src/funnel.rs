@@ -54,6 +54,40 @@ impl PatientRegistration for LiveData {
         attested: AttestedSearch,
         name: Option<&str>,
     ) -> Result<Uuid, (DataError, AttestedSearch)> {
+        self.register_through(Door::Person, attested, name).await
+    }
+
+    /// The training act (ADR-0115): the same walk through db/090's door, so the terminal
+    /// service registers a SYNTHETIC patient. Everything after the submit (the poll, the
+    /// deadline, the unknown outcome) is `register`'s, unchanged.
+    async fn register_training(
+        &self,
+        attested: AttestedSearch,
+        name: Option<&str>,
+    ) -> Result<Uuid, (DataError, AttestedSearch)> {
+        self.register_through(Door::TrainingPatient, attested, name)
+            .await
+    }
+}
+
+/// Which of the node's two registration doors a request goes through. PRIVATE: outside this
+/// file the choice is made only by naming `register` or `register_training`.
+#[derive(Clone, Copy)]
+enum Door {
+    /// db/083's `cairn_registration_submit`: a real person.
+    Person,
+    /// db/090's `cairn_registration_submit_synthetic`: a training patient (ADR-0115).
+    TrainingPatient,
+}
+
+impl LiveData {
+    /// The one body behind `register` and `register_training`.
+    async fn register_through(
+        &self,
+        door: Door,
+        attested: AttestedSearch,
+        name: Option<&str>,
+    ) -> Result<Uuid, (DataError, AttestedSearch)> {
         // The query and the list come out of ONE value that has no public constructor, so this
         // call cannot be handed a pair that were never together — which is the whole reason
         // `AttestedSearch` exists (see `cairn_gui_funnel::token`). They are submitted as is:
@@ -74,7 +108,7 @@ impl PatientRegistration for LiveData {
         // clerk re-search, which is the design's *"Register fails. The form keeps its
         // values."* broken — and it strands the token store in-flight, which latches it closed
         // until the window reloads.
-        let submitted = match self.submit_request(request, &attested, name).await {
+        let submitted = match self.submit_request(door, request, &attested, name).await {
             Ok(status) => status,
             Err(e) => return Err((e, attested)),
         };
@@ -102,22 +136,23 @@ impl LiveData {
     /// the service re-runs the search as of it.
     async fn submit_request(
         &self,
+        door: Door,
         request: Uuid,
         attested: &AttestedSearch,
         name: Option<&str>,
     ) -> Result<RequestStatus, DataError> {
         let today = self.today().await?;
         let db = self.db.lock().await?;
-        request_door::submit(
-            &*db,
-            request,
-            name,
-            attested.query(),
-            attested.displayed(),
-            &today,
-        )
-        .await
-        .map_err(|e| {
+        let (query, displayed) = (attested.query(), attested.displayed());
+        let submitted = match door {
+            Door::Person => {
+                request_door::submit(&*db, request, name, query, displayed, &today).await
+            }
+            Door::TrainingPatient => {
+                request_door::submit_synthetic(&*db, request, name, query, displayed, &today).await
+            }
+        };
+        submitted.map_err(|e| {
             let answered = cairn_node::db_diagnosis::answered_with_error(&e);
             submit_failure(request, data_error_from(&db.explain(e)), answered)
         })

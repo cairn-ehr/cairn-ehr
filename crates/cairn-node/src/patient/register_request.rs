@@ -119,10 +119,55 @@ pub async fn submit(
     displayed: &CandidateList,
     today: &str,
 ) -> anyhow::Result<RequestStatus> {
+    submit_through(client, SUBMIT_DOOR, request, name, query, displayed, today).await
+}
+
+/// Ask the terminal service to register an INVENTED patient (ADR-0115): a training or test
+/// chart, never a real person. [`submit`] in every other respect.
+///
+/// A function of its own, never a `bool` on [`submit`]: the mark is fixed for the chart's life
+/// and cannot yet be repaired, so the choice is made once, by which function a caller names,
+/// and no call site can pass the wrong literal. It goes through db/090's door, a separate SQL
+/// function beside db/083's, for the same reason one level down.
+pub async fn submit_synthetic(
+    client: &impl GenericClient,
+    request: Uuid,
+    name: Option<&str>,
+    query: &SearchQuery,
+    displayed: &CandidateList,
+    today: &str,
+) -> anyhow::Result<RequestStatus> {
+    submit_through(
+        client,
+        SUBMIT_SYNTHETIC_DOOR,
+        request,
+        name,
+        query,
+        displayed,
+        today,
+    )
+    .await
+}
+
+/// db/083's door: a registration of a real patient.
+const SUBMIT_DOOR: &str = "cairn_registration_submit";
+/// db/090's door: a registration of a synthetic (training) patient.
+const SUBMIT_SYNTHETIC_DOOR: &str = "cairn_registration_submit_synthetic";
+
+/// The one body behind [`submit`] and [`submit_synthetic`]. PRIVATE, and `door` is only ever
+/// one of the two constants above, so the SQL is never built from anything a caller supplies.
+async fn submit_through(
+    client: &impl GenericClient,
+    door: &'static str,
+    request: Uuid,
+    name: Option<&str>,
+    query: &SearchQuery,
+    displayed: &CandidateList,
+    today: &str,
+) -> anyhow::Result<RequestStatus> {
     let row = client
         .query_one(
-            "SELECT cairn_registration_submit($1::text::uuid, $2, $3::text::jsonb, \
-             $4::text::jsonb, $5)",
+            &format!("SELECT {door}($1::text::uuid, $2, $3::text::jsonb, $4::text::jsonb, $5)"),
             &[
                 &request.to_string(),
                 &name,
@@ -224,6 +269,17 @@ mod tests {
             "db/083's submit deadline changed: change DEADLINE with it"
         );
         assert_eq!(DEADLINE, Duration::from_secs(10));
+    }
+
+    /// db/090's training door carries its own copy of that deadline: the window waits the same
+    /// [`DEADLINE`] whichever door it pressed.
+    #[test]
+    fn deadline_matches_db_090() {
+        let sql = include_str!("../../../../db/090_training_registration.sql");
+        assert!(
+            sql.contains("now() + interval '10 seconds'"),
+            "db/090's submit deadline changed: change DEADLINE and db/083 with it"
+        );
     }
 
     #[test]

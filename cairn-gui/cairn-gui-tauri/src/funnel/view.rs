@@ -429,10 +429,18 @@ fn age_label(c: &Candidate) -> String {
     )
 }
 
+/// One chart as a list row shows it.
+///
+/// The NAME carries the chart's kind (ADR-0115 decision 7: shown wherever the patient is
+/// shown): `[SYNTHETIC] ` leads a training patient's name and `[unregistered here] ` a chart
+/// whose registration this node does not hold; a real person's name is unmarked. The mark is
+/// put in the name, with the CLI's own function and so its own words, because every list in the
+/// window draws this one field: the funnel's browse and prompt rows, the link panel's search,
+/// the duplicate worklist. A new list that draws a `CandidateView` is marked without knowing it.
 pub fn candidate_view(c: &Candidate) -> CandidateView {
     CandidateView {
         patient_id: c.patient_id.to_string(),
-        name: c.display_name.clone(),
+        name: cairn_node::patient::candidate_text::name_with_kind(c.kind, &c.display_name),
         age: age_label(c),
         trust: c.trust.as_str().to_string(),
     }
@@ -449,6 +457,27 @@ pub struct ChartHeaderView {
     pub name: String,
     pub born: String,
     pub trust: String,
+    /// The band over the chart for as long as it is open (ADR-0115): what KIND of chart this
+    /// is, when it is not known to be a real person's. Empty for a real person, and then the
+    /// page hides the band. Worded by [`cairn_node::patient::kind::kind_band`], or by
+    /// [`KIND_NOT_READ_BAND`] when nothing has been read yet. It is what was known when the
+    /// chart was opened; each read of the chart then replaces it with what the node says now
+    /// (`ChartPane::band`).
+    pub band: String,
+}
+
+/// The band over a chart opened by id at launch, before any read: this window has not yet
+/// asked the node what kind of chart it is. Not [`cairn_node::patient::kind::kind_band`]'s
+/// "registration not yet received", which is a statement about the NODE and would be untrue
+/// here. The first read of the chart replaces it.
+pub const KIND_NOT_READ_BAND: &str =
+    "Not yet read whether this chart is of a real person or a synthetic patient";
+
+/// The band for a chart of `kind`: the node's words, or empty for a real person. **Pure.**
+pub fn band_text(kind: cairn_patient_search::PatientKind) -> String {
+    cairn_node::patient::kind::kind_band(kind)
+        .unwrap_or("")
+        .to_string()
 }
 
 /// The header for a chart picked from a list: exactly what that list row showed.
@@ -458,6 +487,7 @@ pub fn header_from_candidate(c: &Candidate) -> ChartHeaderView {
         name: c.display_name.clone(),
         born: age_label(c),
         trust: c.trust.as_str().to_string(),
+        band: band_text(c.kind),
     }
 }
 
@@ -486,6 +516,23 @@ pub fn header_from_registration(
             None => "date of birth not recorded".to_string(),
         },
         trust: TrustState::Confirmed.as_str().to_string(),
+        // The ordinary Register act registers a real person (db/083's door).
+        band: String::new(),
+    }
+}
+
+/// The header for a TRAINING patient just registered (ADR-0115): [`header_from_registration`]
+/// with the synthetic band, so the chart says what it is from the moment it opens, before any
+/// read. A function of its own for the reason the registration itself is: the two acts are
+/// never one call with a flag.
+pub fn header_from_training_registration(
+    id: Uuid,
+    raw_name: &str,
+    birth_date: Option<&str>,
+) -> ChartHeaderView {
+    ChartHeaderView {
+        band: band_text(cairn_patient_search::PatientKind::Synthetic),
+        ..header_from_registration(id, raw_name, birth_date)
     }
 }
 
@@ -500,6 +547,7 @@ pub fn header_opened_by_id(id: Uuid) -> ChartHeaderView {
         name: "(opened by chart id at launch — name not read)".to_string(),
         born: "not read".to_string(),
         trust: "not read".to_string(),
+        band: KIND_NOT_READ_BAND.to_string(),
     }
 }
 

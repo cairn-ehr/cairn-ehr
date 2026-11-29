@@ -19,9 +19,10 @@
 //! ```
 use crate::funnel::rows::{person_row_view, PersonRowView};
 use crate::funnel::view::{
-    browse_summary, header_from_candidate, header_from_registration, prompt_summary,
-    register_behind_open_chart_view, register_error_view, registered_behind_open_chart_view,
-    search_error_view, token_error_view, waiting_sentence, ChartHeaderView, ErrorView, Retry,
+    browse_summary, header_from_candidate, header_from_registration,
+    header_from_training_registration, prompt_summary, register_behind_open_chart_view,
+    register_error_view, registered_behind_open_chart_view, search_error_view, token_error_view,
+    waiting_sentence, ChartHeaderView, ErrorView, Retry,
 };
 use crate::funnel::window::OpenChart;
 use crate::state::AppState;
@@ -256,6 +257,40 @@ pub async fn register_impl(
     state: &AppState,
     token: SearchToken,
 ) -> Result<ChartHeaderView, ErrorView> {
+    register_as(state, token, Act::Person).await
+}
+
+/// "Register a training patient" (ADR-0115): [`register_impl`] in every step and every guard,
+/// for an INVENTED patient. The chart is marked synthetic for its whole life and opens with
+/// its band.
+///
+/// A command of its own, never a flag on `register`: the page reaches it only from the
+/// training form, which shows the band from the moment it opens, so marking a chart synthetic
+/// takes a deliberate act and cannot be one stray tick beside Register.
+///
+/// ⚠️ Cancellation-unsafe, as `register_impl` is.
+pub async fn register_training_impl(
+    state: &AppState,
+    token: SearchToken,
+) -> Result<ChartHeaderView, ErrorView> {
+    register_as(state, token, Act::TrainingPatient).await
+}
+
+/// Which registration the clerk asked for. PRIVATE: outside this file the choice is made only
+/// by naming `register_impl` or `register_training_impl`.
+#[derive(Clone, Copy)]
+enum Act {
+    Person,
+    TrainingPatient,
+}
+
+/// The one body behind both acts. They differ in exactly two places, each a `match` on `act`:
+/// which port method writes, and which header the new chart opens with.
+async fn register_as(
+    state: &AppState,
+    token: SearchToken,
+    act: Act,
+) -> Result<ChartHeaderView, ErrorView> {
     crate::update::refuse_another_chart(state, None)
         .await
         .map_err(|text| ErrorView {
@@ -278,14 +313,21 @@ pub async fn register_impl(
         .map_err(token_error_view)?;
     let name = taken.raw_name().to_string();
     let birth_date = taken.query().birth_date.clone();
-    let outcome = state.funnel_backend.register(taken).await;
+    let outcome = match act {
+        Act::Person => state.funnel_backend.register(taken).await,
+        Act::TrainingPatient => state.funnel_backend.register_training(taken).await,
+    };
     // `settle` itself spends the search when the outcome is unknown (#815,
     // `RegistrationFailure`): the chart may exist, so a restored search would let the next press
     // register the same person a second time.
     let settled = state.funnel.lock().await.settle(outcome);
     match settled {
         Ok(patient) => {
-            let header = header_from_registration(patient, &name, birth_date.as_deref());
+            let born = birth_date.as_deref();
+            let header = match act {
+                Act::Person => header_from_registration(patient, &name, born),
+                Act::TrainingPatient => header_from_training_registration(patient, &name, born),
+            };
             open_after_registering(state, patient, header).await
         }
         Err((error, restored)) => Err(register_error_view(&error, restored)),
@@ -368,6 +410,14 @@ pub async fn register(
     token: SearchToken,
 ) -> Result<ChartHeaderView, ErrorView> {
     register_impl(&state, token).await
+}
+
+#[tauri::command]
+pub async fn register_training(
+    state: tauri::State<'_, AppState>,
+    token: SearchToken,
+) -> Result<ChartHeaderView, ErrorView> {
+    register_training_impl(&state, token).await
 }
 
 #[tauri::command]

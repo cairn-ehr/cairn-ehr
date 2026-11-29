@@ -224,12 +224,26 @@ function renderRow(row) {
 }
 
 /**
+ * The band over the chart: what kind of chart it is (ADR-0115). `words` come from Rust; an
+ * empty string is a real person's chart, and the band is hidden. Nothing else hides it:
+ * only this function touches the band, called when a chart opens (funnel.js) and on each read.
+ */
+function showKindBand(words) {
+  const band = el("kind-band");
+  band.textContent = words;
+  band.hidden = words === "";
+}
+
+/**
  * Draw a `med_list` answer in two parts, each under its own guard, so a fault drawing one never
  * leaves the other partial nor is misreported by `refresh` as a failed READ: the list (`drawList`;
  * #801), then the banner (`drawDuplicates` says its fault on the banner). The banner comes second
  * because it reads `renderedPatient` to decide whether Review is offered: only over a drawn list.
  */
 function render(pane, patient) {
+  // The band first and outside the guard: what kind of chart this is must not depend on the
+  // list drawing. `null` is "not read": the band the chart was opened with stays up.
+  if (pane.band !== null) showKindBand(pane.band);
   try {
     drawList(pane, patient);
   } catch (failure) {

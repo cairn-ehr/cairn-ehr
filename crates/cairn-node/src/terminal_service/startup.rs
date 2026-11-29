@@ -33,17 +33,20 @@ pub fn grant_verdict(can_claim: bool) -> Result<(), String> {
     }
     Err(
         "This login cannot serve registration requests (it has no EXECUTE on \
-         cairn_registration_claim()). At the node, run cairn-node provision-terminal-service-role \
+         cairn_registration_claim_marked()). At the node, run cairn-node provision-terminal-service-role \
          with the owner's connection, and start the terminal service as the login it makes."
             .to_string(),
     )
 }
 
-/// Whether the connected login may run db/083's claim door.
+/// Whether the connected login may run the claim door the service calls: db/090's
+/// `cairn_registration_claim_marked()`, which returns requests of both kinds with their mark
+/// (ADR-0115). Asked about that one, not db/083's older claim, so a login granted only the
+/// older claim is refused at startup with the step to take, not at its first poll.
 pub async fn can_claim(db: &Client) -> anyhow::Result<bool> {
     let row = db
         .query_one(
-            "SELECT has_function_privilege('cairn_registration_claim()', 'execute')",
+            "SELECT has_function_privilege('cairn_registration_claim_marked()', 'execute')",
             &[],
         )
         .await?;

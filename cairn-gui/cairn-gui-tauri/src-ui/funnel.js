@@ -212,6 +212,28 @@ function registerForm() {
   };
 }
 
+/**
+ * Whether the form is the TRAINING form (ADR-0115): what it registers is a synthetic patient.
+ * Entered and left only by `setTraining`, from the two buttons above the form. Never carried
+ * over: a registration, and every reset of the front door, puts it back to a real patient.
+ */
+let training = false;
+
+/** Turn the form into the training form, or back. The band is on screen exactly while it is. */
+function setTraining(on) {
+  training = on;
+  el("training-form-band").hidden = !on;
+  el("training-start").hidden = on;
+  // A search held for the other kind of registration is dropped with everything it showed: the
+  // next press of Register searches again, under the band the clerk now sees (or no longer sees).
+  onRegisterEdited();
+}
+
+/** The Register button's words when no search is held. */
+function plainRegisterLabel() {
+  return training ? "Register training patient" : "Register new patient";
+}
+
 function setRegisterButton(label, enabled) {
   const button = el("register");
   button.textContent = label;
@@ -239,7 +261,7 @@ function onRegisterEdited() {
     // button disabled (a click would do nothing) and say so when the save lands.
     editedDuringSave = true;
   } else {
-    setRegisterButton("Register new patient", true);
+    setRegisterButton(plainRegisterLabel(), true);
   }
   invoke("form_edited", { revision: registerRevision }).catch((failure) => {
     // Safe to continue — the token above is already forgotten, and the backend's revision floor
@@ -278,7 +300,8 @@ function renderPrompt(prompt) {
 
 /** What the Register button means while a search is held: "none of these", or plain register. */
 function registerLabel() {
-  return promptHadRows ? "None of these — register a new patient" : "Register new patient";
+  if (!promptHadRows) return plainRegisterLabel();
+  return training ? "None of these — register a training patient" : "None of these — register a new patient";
 }
 
 async function runPrompt(force) {
@@ -328,12 +351,16 @@ async function onRegister(event) {
     return;
   }
   const sent = heldToken;
+  const asTraining = training; // read once: the two buttons that change it do nothing while saving
   registering = true;
   editedDuringSave = false;
   setRegisterButton("Saving…", false);
   setCandidatesEnabled(false);
   try {
-    const header = await invoke("register", { token: sent });
+    // Which act this is was fixed when Register was pressed (`asTraining`, below the guard).
+    const header = asTraining
+      ? await invoke("register_training", { token: sent })
+      : await invoke("register", { token: sent });
     heldToken = null;
     // The form this registration consumed is gone: a prompt answer still in flight for it must
     // be dropped as stale, not set a token on the hidden front door (#675 item 4).
@@ -343,6 +370,10 @@ async function onRegister(event) {
     // ignore the line.
     setMessage(el("provisioning"), mockNote);
     const lostEdit = editedDuringSave;
+    // The training form never outlives its registration: the next one is a real patient's
+    // unless the clerk asks again. AFTER `lostEdit` is read: `setTraining` resets the form
+    // through `onRegisterEdited`, which would otherwise read as the clerk's own edit.
+    if (asTraining) setTraining(false);
     enterChart(header);
     if (lostEdit) {
       say(
@@ -372,7 +403,7 @@ async function onRegister(event) {
     }
     if (failure && failure.retry === "after_operator") setMessage(el("provisioning"), failure.text);
     // A kept search still means what its prompt said ("none of these"); say so again.
-    setRegisterButton(heldToken === null ? "Register new patient" : registerLabel(), true);
+    setRegisterButton(heldToken === null ? plainRegisterLabel() : registerLabel(), true);
   } finally {
     registering = false;
     editedDuringSave = false;
@@ -383,6 +414,7 @@ async function onRegister(event) {
 // ---- Opening and closing a chart ---------------------------------------------------------
 
 function showIdentity(header) {
+  showKindBand(header.band);
   el("patient-heading").textContent = header.name;
   el("identity-born").textContent = header.born;
   el("identity-trust").textContent = "Identity: " + header.trust;
@@ -423,6 +455,7 @@ async function openChart(patientId, statusId) {
 }
 
 function resetFrontDoor() {
+  if (training) setTraining(false); // the front door always reopens on a real patient's form
   for (const id of ["browse-name", "browse-dob", "reg-name", "reg-dob"]) el(id).value = "";
   browseRevision += 1;
   el("browse-list").replaceChildren();
@@ -469,5 +502,11 @@ el("browse-form").addEventListener("submit", (event) => {
 });
 el("register-form").addEventListener("input", onRegisterEdited);
 el("register-form").addEventListener("submit", onRegister);
+el("training-start").addEventListener("click", () => {
+  if (!registering) setTraining(true);
+});
+el("training-stop").addEventListener("click", () => {
+  if (!registering) setTraining(false);
+});
 
 void boot();

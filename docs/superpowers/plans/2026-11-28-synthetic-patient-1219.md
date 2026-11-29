@@ -182,14 +182,20 @@ Tests first. The page decides nothing; the wording and the mark are built in Rus
       `patient-register --synthetic`: a named function of its own
       (`register_synthetic_john_doe_returning_event`), the ordinary output lines unchanged, the mark
       as one more line. The terminal service's John Doe door still registers real people only.
-- [ ] The window: a separate act, **Register a training patient**, not a tick box beside Register. A
-      tick box is one mis-click from marking a real patient, and that mark cannot be unmade. The form
-      shows the band from the moment it opens.
-- [ ] The request to the terminal service carries the mark through an ADDITIVE door (premise 7): a new
-      function beside `cairn_registration_submit`, never a changed argument list, with its row in
-      `db/window_door_surface.txt` and the window-floor ledger (ADR-0111). An older window keeps
-      registering real patients and cannot register a synthetic one.
-- [ ] The search that precedes a registration shows candidates with their marks (Task 5), and a
+- [x] The window: a separate act, **Register a training patient**, not a tick box beside Register
+      (built). A button above the registration form turns it into the training form: the band
+      appears and stays while it is the training form, the Register button says what it will make,
+      and a second button turns it back. The form returns to a real patient's after every
+      registration and every reset of the front door. `register_training` is a command of its own;
+      the page invokes it from one place.
+- [x] The request to the terminal service carries the mark through an ADDITIVE door (built):
+      `cairn_registration_submit_synthetic` in **db/090**, beside db/083's, with its row in
+      `db/window_door_surface.txt`. The service claims through `cairn_registration_claim_marked()`
+      and reads the mark from the row. **Not in this line as first written:** db/083's own
+      `cairn_registration_claim()` is re-declared to never return a training request, because a
+      terminal service built before the mark would register one as a real patient, and a wrong mark
+      cannot be repaired. Such a request expires and the window says nothing was registered.
+- [x] The search that precedes a registration shows candidates with their marks (Task 5), and a
       synthetic registration attests the displayed list like any other.
 
 ## Task 5 — it is shown wherever the patient is shown (`cairn-patient-search`, `cairn-gui`, CLI text)
@@ -202,22 +208,28 @@ Tests first: pure tests on the text and row builders; golden tests where a colum
 - [x] `candidate_text.rs`: a leading mark in the NAME cell, inside the ellipsized width, so no column
       moves and the mark is never the part that is cut. `[SYNTHETIC] ` spelled out (12 of 28
       characters), and `[unregistered here] ` for a chart of unknown kind.
-- [ ] The chart: a permanent band, `SYNTHETIC PATIENT — not a real person`, above everything else on
-      every tab. It cannot be dismissed. A chart whose registration is not held shows
-      `Registration not yet received` in the same place, never nothing.
+- [x] The chart: a permanent band, `SYNTHETIC PATIENT — not a real person`, first in the identity
+      header and above the name (built). It has no control of its own and one page function touches
+      it. A chart whose registration is not held shows `Registration not yet received — …` in the
+      same place; a chart opened by id before any read says its kind was not yet read. **Differs
+      from this line as first written:** "on every tab" assumed tabs; the chart is one surface with
+      one header, and the band is in it. The band is re-read with every read of the chart, so it
+      corrects itself when a late registration arrives.
 - [x] **CLI, built:** `medication-list`, `patient-sensitivity`, `patient-safety` and `duplicate-check
       --patient` print one banner line first, from `patient/kind.rs`. `medication-list --json` puts it
       on stderr only, which a machine reader does not see: still owed in the JSON itself.
-- [ ] Every other row that names a patient carries the mark (the window's; listed below). Enumerate them by search, not from
-      memory, and list them in the PR: the person menu (ADR-0095), the funnel's prompts, the
-      medication list's combined-read header, `medication-list`, `patient-sensitivity`,
-      `patient-safety`, the duplicate-review worklist.
-- [ ] **Raise the window floor** (ADR-0111) in the commit that gives the window the band, with
-      `old_window_misses: Some("which patients are synthetic")`. An older window shows a training
-      patient as a real one, which is exactly the misbehaviour the floor exists to stop: below the
-      floor a terminal is told it needs its update and may open no further chart. This is the one
-      place ADR-0115's "an older build shows it as real" CAN be closed, and only for the window; a
-      node on an older build is still as ADR-0115 says.
+- [x] Rows built from a search candidate carry the mark in the name (built), through the one
+      builder `candidate_view`: the funnel's browse and prompt rows, the link panel's search, the
+      duplicate worklist's sides and headings; and the person menu's rows.
+- [ ] **Not marked yet**, because they are built from reads that do not carry the kind: the
+      linked-chart member lines under the header (`member_line`), the duplicate banner and the
+      record-link lines built from them, the set-change sentence, and the compare panel
+      (`ChartFacts`). On a chart of a real person none of these can name a synthetic chart (the
+      read cut and the link refusal keep them apart), so what is missing is the mark on a
+      synthetic chart's OWN linked synthetic charts, under a header that already carries the band.
+- [x] **The window floor is raised to 90** (ADR-0111) with
+      `old_window_misses: Some("which patients are synthetic")`, in the PR that gives the window the
+      band. An older window is told to take its update before it opens another chart.
 - [ ] A source-level guard, in the manner of the existing inventory tests, that fails when a new
       builder of a patient row does not read `Candidate.synthetic` or `cairn_chart_synthetic`. Without
       it decision 7 holds only until the next surface is added.

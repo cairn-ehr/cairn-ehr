@@ -57,6 +57,21 @@ impl FunnelBackend {
         }
     }
 
+    /// [`register`](Self::register) for a TRAINING patient (ADR-0115): the port's
+    /// `register_training`, chosen by name, never by a flag.
+    ///
+    /// ⚠️ Cancellation-unsafe, as `register` is.
+    pub async fn register_training(
+        &self,
+        taken: NamedAttestation,
+    ) -> Result<Uuid, (DataError, AttestedSearch)> {
+        let (attested, name) = taken.into_parts();
+        match self {
+            FunnelBackend::Mock(mock) => mock.register_training(attested, Some(&name)).await,
+            FunnelBackend::Live(live) => live.register_training(attested, Some(&name)).await,
+        }
+    }
+
     /// Refuse, naming the remedy, unless this node may write (#665). The mock always may — it
     /// writes to nothing — unless a test armed a `NotProvisioned`, which is how the order of
     /// this check against taking the search is tested.

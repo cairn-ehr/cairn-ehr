@@ -200,8 +200,11 @@ pub async fn serve_one(
     }
     let Some(row) = tx
         .query_opt(
-            "SELECT request_id::text, name, query::text, displayed::text, today \
-               FROM cairn_registration_claim()",
+            // db/090's claim, not db/083's: it returns requests of BOTH kinds with their mark.
+            // db/083's `cairn_registration_claim()` is kept for a service built before the
+            // mark, and never returns a training request (see db/090, "WHY (3)").
+            "SELECT request_id::text, name, query::text, displayed::text, today, synthetic \
+               FROM cairn_registration_claim_marked()",
             &[],
         )
         .await
@@ -215,6 +218,9 @@ pub async fn serve_one(
     let request: Uuid = row.get::<_, String>(0).parse()?;
     let name: Option<String> = row.get(1);
     let today: String = row.get(4);
+    // ADR-0115: true only for a request the window sent through its TRAINING door. Read from
+    // the claimed row and passed straight to the registration; nothing here infers it.
+    let synthetic: bool = row.get(5);
 
     let outcome = match decode_request(name.as_deref(), row.get(2), row.get(3)) {
         Err(reason) => Outcome::Refused(reason),
@@ -232,8 +238,16 @@ pub async fn serve_one(
             // clerk's search again shows the warning, and that registration attests it.
             let falsely_complete = fresh.incomplete && !displayed.incomplete;
             if unseen_candidates(prompt.as_list(), &displayed).is_empty() && !falsely_complete {
-                register_on_savepoint(&tx, sk, node_origin, name.as_deref(), &query, &displayed)
-                    .await?
+                register_on_savepoint(
+                    &tx,
+                    sk,
+                    node_origin,
+                    name.as_deref(),
+                    &query,
+                    &displayed,
+                    synthetic,
+                )
+                .await?
             } else {
                 Outcome::Refused(NEW_MATCH_REFUSAL.to_string())
             }
@@ -273,15 +287,18 @@ async fn register_on_savepoint(
     name: Option<&str>,
     query: &SearchQuery,
     displayed: &CandidateList,
+    synthetic: bool,
 ) -> anyhow::Result<Outcome> {
     tx.batch_execute("SAVEPOINT registration")
         .await
         .context("opening the registration savepoint")?;
     let kid = NodeKey::Full(sk).kid();
-    // `false`: the window's registration door (`cairn_registration_submit`, db/083) has no way
-    // to carry ADR-0115's mark, so the service registers real patients only. A training
-    // patient from the window needs a new, additive door (plan Task 4, ADR-0111).
-    match register_patient_in_tx(tx, sk, &kid, node_origin, name, query, displayed, false).await {
+    // `synthetic` is the claimed request's mark (db/090): which of the window's two doors the
+    // clerk's press went through. The search, the attestation and every refusal are the same
+    // for both kinds; only the registration event's `synthetic` field differs.
+    let registered =
+        register_patient_in_tx(tx, sk, &kid, node_origin, name, query, displayed, synthetic).await;
+    match registered {
         Ok(done) => {
             tx.batch_execute("RELEASE SAVEPOINT registration")
                 .await

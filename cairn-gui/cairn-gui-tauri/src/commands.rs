@@ -121,6 +121,9 @@ pub async fn med_list_impl(
         }
         Err(why) => pane.stat_error = Some(why),
     }
+    // What kind of chart this is, for the band over it (ADR-0115). Read last and never `?`:
+    // an unread kind leaves the band the chart was opened with (`ChartPane::band`).
+    pane.band = crate::chart_set::read_band(state, patient).await;
     Ok(pane)
 }
 

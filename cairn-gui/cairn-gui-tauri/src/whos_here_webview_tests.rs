@@ -461,6 +461,7 @@ fn whos_here_js_reads_no_field_the_backend_does_not_send() {
         name: "n".into(),
         born: "b".into(),
         trust: "t".into(),
+        band: String::new(),
     };
     let named = Claim::Named {
         staff_id: "s".into(),

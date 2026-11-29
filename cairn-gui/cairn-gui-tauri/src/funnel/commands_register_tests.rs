@@ -460,3 +460,135 @@ fn a_bare_incomplete_flag_reaches_the_browse_view() {
         v.summary
     );
 }
+
+/// ADR-0115: the training act registers a SYNTHETIC patient. The chart opens with its band, the
+/// next search marks its row, and reopening it from that row shows the band again. The ordinary
+/// act, on the same walk, makes a chart with neither.
+#[tokio::test]
+async fn the_training_walk_registers_a_synthetic_chart_that_says_so_everywhere() {
+    let state = AppState::mock(None);
+    let token = prompt_search_impl(&state, f(1, "Tess Training", "1980-01-01"), false)
+        .await
+        .unwrap()
+        .token
+        .expect("a searchable form mints a token");
+    let header = register_training_impl(&state, token).await.unwrap();
+    assert_eq!(header.name, "Tess Training");
+    assert_eq!(header.band, "SYNTHETIC PATIENT — not a real person");
+    close_chart_impl(&state).await;
+
+    let found = browse_impl(&state, f(2, "tess", "")).await.unwrap();
+    let row = found
+        .people
+        .iter()
+        .flat_map(|r| &r.members)
+        .find(|c| c.patient_id == header.patient_id)
+        .expect("the next search finds the training chart");
+    assert_eq!(row.name, "[SYNTHETIC] Tess Training");
+    let reopened = open_chart_impl(&state, &header.patient_id).await.unwrap();
+    assert_eq!(reopened.band, header.band);
+    assert_eq!(
+        reopened.name, "Tess Training",
+        "the heading is the name, unmarked"
+    );
+    close_chart_impl(&state).await;
+
+    // The ordinary act beside it: no band, no mark.
+    let token = prompt_search_impl(&state, f(3, "Rhea Real", "1981-02-02"), false)
+        .await
+        .unwrap()
+        .token
+        .unwrap();
+    let person = register_impl(&state, token).await.unwrap();
+    assert_eq!(person.band, "");
+    close_chart_impl(&state).await;
+    let found = browse_impl(&state, f(4, "rhea", "")).await.unwrap();
+    assert!(found
+        .people
+        .iter()
+        .flat_map(|r| &r.members)
+        .any(|c| c.name == "Rhea Real"));
+}
+
+/// The training act is `register` in every guard: a refusal withholds the retry the same way.
+#[tokio::test]
+async fn a_refused_training_registration_is_worded_and_guarded_as_any_registration() {
+    let state = AppState::mock(None);
+    let t = prompt_search_impl(&state, f(1, "Ada Byron", "1815"), false)
+        .await
+        .unwrap()
+        .token
+        .unwrap();
+    state
+        .mock_data()
+        .unwrap()
+        .fail_next(DataError::Refused("bad date".into()));
+    let err = register_training_impl(&state, t).await.unwrap_err();
+    assert_eq!(err.retry, Retry::Never);
+    assert!(err.text.contains("bad date"));
+}
+
+/// ADR-0115, the page's half. Marking a chart synthetic cannot be undone, so the page must not
+/// be able to do it by accident: the training command is invoked from exactly one place, only
+/// when the form IS the training form, and that state is entered and left only by `setTraining`,
+/// which shows the band for exactly as long as it holds.
+#[test]
+fn the_page_registers_a_training_patient_only_from_the_training_form() {
+    use crate::source_guard::{js_fn, position};
+    let funnel = include_str!("../../src-ui/funnel.js");
+    assert_eq!(funnel.matches("invoke(\"register_training\"").count(), 1);
+    assert_eq!(
+        funnel.matches("training = ").count(),
+        2,
+        "`let training = false;` and the one assignment in setTraining"
+    );
+
+    let set = js_fn(funnel, "setTraining");
+    assert!(set.contains("training = on;"), "{set}");
+    assert!(
+        set.contains("el(\"training-form-band\").hidden = !on;"),
+        "the band is on screen exactly while the form is the training form: {set}"
+    );
+    assert!(
+        set.contains("onRegisterEdited();"),
+        "a search held for the other kind of registration is dropped: {set}"
+    );
+
+    let register = js_fn(funnel, "onRegister");
+    // The act is fixed once, when Register is pressed, and the two invokes hang on it alone.
+    assert!(
+        register.contains("const asTraining = training;"),
+        "{register}"
+    );
+    let chosen = position(register, "const header = asTraining");
+    assert!(
+        position(
+            register,
+            "? await invoke(\"register_training\", { token: sent })"
+        ) > chosen
+            && position(register, ": await invoke(\"register\", { token: sent });") > chosen,
+        "{register}"
+    );
+    // It never outlives its registration, and leaving it is not read as the clerk's edit.
+    assert!(
+        position(register, "const lostEdit = editedDuringSave;")
+            < position(register, "if (asTraining) setTraining(false);"),
+        "{register}"
+    );
+    let reset = js_fn(funnel, "resetFrontDoor");
+    assert!(
+        reset.contains("if (training) setTraining(false);"),
+        "{reset}"
+    );
+
+    // The page: an act of its own above the form, the band hidden until it is taken.
+    let html = include_str!("../../src-ui/index.html");
+    let start = position(html, "<button id=\"training-start\" type=\"button\">");
+    let band = position(html, "<div id=\"training-form-band\" hidden>");
+    let form = position(html, "<form id=\"register-form\"");
+    assert!(start < band && band < form);
+    assert!(
+        !html.contains("type=\"checkbox\" id=\"training"),
+        "never a tick box"
+    );
+}

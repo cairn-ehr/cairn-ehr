@@ -4983,3 +4983,38 @@ psql "$CONN" -c "DELETE FROM release_artifact; DELETE FROM release_bundle; DELET
   The privilege drop itself is untested: the tests cannot drop from root.
 
 `TEMPLATE.md` carries a matching block (*A terminal follows its node*).
+
+## 42. A training patient at the window: the band, the marks, the separate act (#1219, ADR-0115)
+
+**What this section is for.** A synthetic (training) patient must be impossible to mistake for a real
+person at the window, and registering one must take a deliberate act. This is also the measurement the
+slice's paper-parity benchmark owes: the paper counterpart is a blank chart stamped TRAINING on its
+cover. **Not yet run by a human; every box below is open.**
+
+Needs a node at generation 90 with its terminal service running, and a window built from the same
+commit.
+
+- [ ] On the front door, **Register a training patient instead…** stands above the registration
+      form. Pressing it shows the band `SYNTHETIC PATIENT — not a real person. This form now
+      registers a training patient…` above the form, and the Register button reads `Register
+      training patient`. Nothing was registered by pressing it.
+- [ ] **Back to registering a real patient** takes the band down and the button reads `Register new
+      patient` again. A search shown before the switch is gone in both directions: Register searches
+      again first.
+- [ ] As the training form: type a name, press Register (the search shows), press it again. The
+      chart opens with the band `SYNTHETIC PATIENT — not a real person` above the name. There is no
+      way to dismiss it. Time from the first key to the open chart: ____ s; the same registration as a
+      real patient: ____ s. Budget: no measurable difference.
+- [ ] Leave the chart. The front door is the ordinary form again (no band), without being asked.
+- [ ] Search for the training patient by name. Its row reads `[SYNTHETIC] <name>`; a real patient
+      of a similar name beside it carries no mark. At the narrowest supported window width the mark
+      is fully visible and the row wraps or scrolls, never cut.
+- [ ] Open a real patient's chart: no band, and no empty space where one would be.
+- [ ] Open the training patient, press **Same person as…**, and try to link it to the real patient.
+      It is refused, and the words say an attestation does not help.
+- [ ] On the node: `cairn-node medication-list --patient <training chart>` begins `SYNTHETIC patient:
+      not a real person.`
+- [ ] With a window built BEFORE generation 90 against this node: it is told to take its update and
+      opens no further chart.
+- [ ] Time to recognise a training chart from a cold look at the open chart: ____ s. Budget: under
+      1 s, with no click.

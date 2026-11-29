@@ -451,3 +451,74 @@ fn the_provisioning_line_says_an_outage_without_a_press() {
          refused."
     );
 }
+
+// ---- ADR-0115: a chart's kind is shown wherever the patient is shown -----------------------
+
+fn candidate_of(kind: cairn_patient_search::PatientKind) -> Candidate {
+    Candidate {
+        kind,
+        ..sample_candidate()
+    }
+}
+
+#[test]
+fn a_list_row_marks_a_synthetic_chart_and_an_unregistered_one_in_its_name() {
+    use cairn_patient_search::PatientKind;
+    assert_eq!(
+        candidate_view(&candidate_of(PatientKind::Synthetic)).name,
+        "[SYNTHETIC] Samantha Example"
+    );
+    assert_eq!(
+        candidate_view(&candidate_of(PatientKind::Unknown)).name,
+        "[unregistered here] Samantha Example"
+    );
+    // A real person's row is exactly as it was: a mark that is always there is not read.
+    assert_eq!(
+        candidate_view(&candidate_of(PatientKind::Real)).name,
+        "Samantha Example"
+    );
+}
+
+#[test]
+fn an_opened_chart_carries_its_band_and_a_real_persons_carries_none() {
+    use cairn_patient_search::PatientKind;
+    let synthetic = header_from_candidate(&candidate_of(PatientKind::Synthetic));
+    assert_eq!(synthetic.band, "SYNTHETIC PATIENT — not a real person");
+    // The band says it; the heading stays the patient's own name, unmarked.
+    assert_eq!(synthetic.name, "Samantha Example");
+
+    let unknown = header_from_candidate(&candidate_of(PatientKind::Unknown));
+    assert!(
+        unknown.band.starts_with("Registration not yet received"),
+        "{}",
+        unknown.band
+    );
+    assert_eq!(
+        header_from_candidate(&candidate_of(PatientKind::Real)).band,
+        ""
+    );
+}
+
+#[test]
+fn a_registration_opens_with_the_band_of_the_act_that_made_it() {
+    let id = uuid::Uuid::from_u128(9);
+    assert_eq!(header_from_registration(id, "Ann Nguyen", None).band, "");
+    let training = header_from_training_registration(id, "Ann Nguyen", None);
+    assert_eq!(training.band, "SYNTHETIC PATIENT — not a real person");
+    // Otherwise the same header: only the band differs between the two acts.
+    assert_eq!(
+        ChartHeaderView {
+            band: String::new(),
+            ..training
+        },
+        header_from_registration(id, "Ann Nguyen", None)
+    );
+}
+
+#[test]
+fn a_chart_opened_by_id_says_its_kind_was_not_read_and_claims_nothing_about_the_node() {
+    let header = header_opened_by_id(uuid::Uuid::from_u128(9));
+    assert_eq!(header.band, KIND_NOT_READ_BAND);
+    assert!(!header.band.contains("Registration"), "{}", header.band);
+    assert!(!header.band.is_empty(), "never nothing");
+}
