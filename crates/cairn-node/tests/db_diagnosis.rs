@@ -125,8 +125,9 @@ async fn a_database_that_is_not_utf8_is_refused_before_any_migration() {
     let admin = db::connect(&base).await.unwrap();
     admin
         .batch_execute(&format!(
-            "CREATE DATABASE {name} ENCODING 'SQL_ASCII' LC_COLLATE 'C' LC_CTYPE 'C' \
-             TEMPLATE template0"
+            // LOCALE_PROVIDER libc: a cluster initialised with ICU refuses SQL_ASCII otherwise.
+            "CREATE DATABASE {name} ENCODING 'SQL_ASCII' LOCALE_PROVIDER libc \
+             LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0"
         ))
         .await
         .unwrap();

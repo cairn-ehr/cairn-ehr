@@ -74,6 +74,35 @@ fn a_stale_vouch_says_so() {
     );
 }
 
+/// #1230: a sign-off by a key repudiated since says so in ADR-0093's words, never "out of
+/// date", and wins over a stale member of the same group.
+#[test]
+fn a_repudiated_vouch_counts_as_unsigned() {
+    let rows = vec![row(
+        1,
+        MedicationStatus::Active,
+        vec![
+            member(
+                1,
+                VouchState::Stale {
+                    by: "1111111111111111".into(),
+                },
+            ),
+            member(
+                2,
+                VouchState::Repudiated {
+                    by: "abcdef0123456789".into(),
+                },
+            ),
+        ],
+    )];
+    let view = build_view(&chart(rows));
+    assert_eq!(
+        view.rows[0].vouch_label,
+        "signed by abcdef01 (key had been repudiated) — counts as unsigned"
+    );
+}
+
 #[test]
 fn a_ceased_row_is_shown_marked_and_never_targeted() {
     let rows = vec![row(

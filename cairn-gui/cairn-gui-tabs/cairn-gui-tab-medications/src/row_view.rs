@@ -329,6 +329,18 @@ fn vouch_label(row: &MedicationRow) -> String {
         // unsigned member has never been vouched by anyone.
         return "not signed".to_string();
     }
+    // #1230: a repudiated key's signature counts as unsigned (ADR-0093's words), which is
+    // worse than "out of date", so it wins the summary over a stale member.
+    let repudiated = row.members.iter().find_map(|m| match &m.vouch {
+        VouchState::Repudiated { by } => Some(by.as_str()),
+        _ => None,
+    });
+    if let Some(by) = repudiated {
+        return format!(
+            "signed by {} (key had been repudiated) — counts as unsigned",
+            short_kid(by)
+        );
+    }
     if let Some(by) = stale.first() {
         return format!("signed by {} — out of date", short_kid(by));
     }
