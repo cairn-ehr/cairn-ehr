@@ -10,6 +10,46 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #1219 / #1226 — REATTRIBUTION SLICE 2: A NOTE MOVED BY OVERLAY (db/091; db/005, db/039, db/020, db/048,
+db/049, db/050, db/064, db/071 in place; ADR-0118) — do not undo.**
+- **Every projection invocation passes the row through `cairn_event_as_projected` (db/005)**: the trigger
+  dispatcher, the per-event heal runner, `cairn_reproject`'s scan (db/039) and the re-fold (db/091). db/055's direct
+  `patient_link_apply` is the one exception (link events never move). **Tempting wrong fix:** a new replay loop that
+  calls an applier with the raw `event_log` row. Pin: `projection_invocation_sites.rs` (fails on an unlisted
+  dispatch or direct applier call). Each routed site has a mutation a test catches: `reattribution_notes.rs`.
+- **The overlay table and the function live in db/005, not db/091**, because cairn-sync's loader carries db/005 and
+  not db/091. **Tempting wrong fix:** "tidy" them into db/091 with the rest: a cairn-sync-only database then fails
+  every insert. `cairn_effective_chart` and `cairn_event_charts` stay there for the same reason (db/048 reads them).
+- **The overlay is an ordinary, truncatable projection, and its applier re-folds on EVERY application.** A full
+  rebuild replays `clinical.*` before `identity.*`, so the notes first land on their signed charts and the
+  reattribution's re-fold then moves them (premise 5). **Tempting wrong fix:** skip the re-fold when the overlay
+  upsert changed nothing: a full rebuild then leaves every moved note on its signed chart. Pin:
+  `reattribution_notes.rs::a_full_rebuild_keeps_a_moved_note_on_its_destination`.
+- **The re-fold restores the caller's `cairn.remote_apply`** (trap 9): it runs lenient, and a strict door that applied
+  a move must stay strict afterwards. It takes `cairn_lock_erasure_heal(true)`, as `cairn_reproject` does.
+- **A query reading `event_log` directly is counted per file** (`event_chart_readers.rs`), each with what it decides:
+  the chart an event reads under now (`cairn_effective_chart`: where content is shown, filed, graded; rule 6a; vouch
+  filing; the shred's tombstone; the safety and attachment-flag lists) or the signed one (how it was admitted: the
+  first-event rule). A changed count is a new reader: classify it before updating the number.
+- **A sensitivity grade that NAMES an event follows the event** (`followed` in db/048 section 11, over
+  `cairn_event_charts`), and the mis-target arm (db/048, mirrored in db/049, #404) asks "has read under this chart".
+  Chart-wide grades follow the chart (ADR-0118). **Tempting wrong fix:** read only the effective chart's standing
+  rows: a graded note moved to an ungraded chart reads `routine` (the disclosure direction). Pins:
+  `reattribution_readers.rs::an_event_grade_is_not_stripped_by_a_move` and
+  `grades_follow_the_chart_except_a_grade_that_names_the_note`.
+- **The local door's window is `recorded_at` against `clock_timestamp()`, never the part's HLC**, which may run ahead
+  of the clock by up to the drift ceiling. Pin: `reattribution_door.rs::a_part_older_than_the_window_needs_a_countersignature`.
+- **The chart lock (`cairn_lock_chart`, db/005)**: doors take it SHARED at step 3a on the chart a new event will read
+  under; a move takes both its charts EXCLUSIVE, lower uuid first. Skipped under `cairn.reprojecting`. Today a node's
+  own authoring already queues behind a move on the `hlc_state` row (`node_hlc_tick` runs inside the writer's
+  transaction), so for local writers the lock is belt and braces; it is load-bearing for a writer whose HLC was minted
+  earlier. **Tempting wrong fix:** remove it as redundant "because no race test fails without it". One does. Pin:
+  `reattribution_race.rs::a_sign_off_filed_while_its_part_moves_waits_and_is_refused` (mints its HLC first).
+- **The local door refuses by name what slice 3 or 4 will lift** (countersignatures, the synthetic line, an open
+  dispute, identity theft, a discard record, other streams). A peer's move is admitted as stated, any stream; a peer's
+  move of a statement whose re-fold closure holds a table with neither `patient_id` nor `content_address`
+  (`medication_group_member`) RAISES, and the puller pens it: slice 4 owes that.
+
 **⇒ #1230 — A REPUDIATED KEY'S MEDICATION SIGN-OFF COUNTS AS UNSIGNED (db/034 in place; ADR-0093 applied to the
 list) — do not undo.**
 - **db/034's `stale` holds the safety answer**: it is true for a standing vouch whose `attester_kid` is
