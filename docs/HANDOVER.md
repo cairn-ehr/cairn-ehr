@@ -183,8 +183,9 @@
 > showing. It goes through a new door, `cairn_registration_submit_synthetic`, and the terminal service claims through
 > `cairn_registration_claim_marked()`; db/083's older claim never returns a training request. `register-john-doe
 > --synthetic` is built (CLI only; the terminal service's John Doe door registers real people only).
-> **⇒ next on this thread:** the rows that are NOT yet marked (linked-chart member lines, record-link lines, the
-> compare panel: they come from reads that do not carry the kind), the inventory guard for new patient-row builders,
+> The linked-chart member lines, and the duplicate banner, record-link lines and set-change sentence built from them,
+> are marked too (`ChartIdentity.kind`).
+> **⇒ next on this thread:** the compare panel (`ChartFacts` does not carry the kind), the inventory guard for new patient-row builders,
 > the kind in `medication-list --json`, RUNBOOK section 42's measurement (owed by a human at the window), and
 > reattribution, the only repair for a wrong mark.
 > **`patient-search` and `patient-register` show the mark too** (2026-11-28, third PR of the

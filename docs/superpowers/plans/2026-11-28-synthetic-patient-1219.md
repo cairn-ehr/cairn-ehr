@@ -221,12 +221,15 @@ Tests first: pure tests on the text and row builders; golden tests where a colum
 - [x] Rows built from a search candidate carry the mark in the name (built), through the one
       builder `candidate_view`: the funnel's browse and prompt rows, the link panel's search, the
       duplicate worklist's sides and headings; and the person menu's rows.
-- [ ] **Not marked yet**, because they are built from reads that do not carry the kind: the
-      linked-chart member lines under the header (`member_line`), the duplicate banner and the
-      record-link lines built from them, the set-change sentence, and the compare panel
-      (`ChartFacts`). On a chart of a real person none of these can name a synthetic chart (the
-      read cut and the link refusal keep them apart), so what is missing is the mark on a
-      synthetic chart's OWN linked synthetic charts, under a header that already carries the band.
+- [x] The linked-chart member lines carry the mark (built): `ChartIdentity` now carries the chart's
+      kind, read through the same floor function, and `member_line` leads the name with it. The
+      duplicate banner, the record-link lines and the set-change sentence are built from those
+      lines and are marked with them. `medication-list`'s combined header says `[SYNTHETIC
+      patient]` on a synthetic member's line. A member this node does not hold is not marked
+      twice: its line already ends "registration not yet received on this node".
+- [ ] **Not marked yet:** the compare panel (`ChartFacts`), whose read does not carry the kind. It
+      opens over a chart whose header carries the band, and the floor refuses the link it would
+      lead to if the two charts are of different kinds.
 - [x] **The window floor is raised to 90** (ADR-0111) with
       `old_window_misses: Some("which patients are synthetic")`, in the PR that gives the window the
       band. An older window is told to take its update before it opens another chart.

@@ -97,7 +97,18 @@ pub fn member_lines(members: &[ChartIdentity]) -> Vec<String> {
             } else {
                 " (registration not yet received on this node)"
             };
-            format!("  chart {}: identity {}{not_held}", m.patient_id, m.trust)
+            // ADR-0115: a member that is a synthetic patient's chart says so on its own line.
+            // Only that kind: "unknown" is already said by `not_held`, and a real chart's
+            // line is unmarked, as its row in `patient-search` is.
+            let synthetic = if m.kind == cairn_patient_search::PatientKind::Synthetic {
+                " [SYNTHETIC patient]"
+            } else {
+                ""
+            };
+            format!(
+                "  chart {}: identity {}{not_held}{synthetic}",
+                m.patient_id, m.trust
+            )
         })
         .collect()
 }
