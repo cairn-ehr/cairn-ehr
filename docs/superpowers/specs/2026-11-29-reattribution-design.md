@@ -3,7 +3,7 @@
 **Status: DRAFT for the maintainer's review. Nothing here is decided and nothing is built.**
 Drafted 2026-11-29 for #1219, where ADR-0115 decision 6 names reattribution as the only repair for a
 wrong synthetic mark. Six questions in [Decisions for the maintainer](#decisions-for-the-maintainer)
-need an answer before this becomes an ADR and a slice plan.
+need an answer before this becomes an ADR and a slice plan. **Answered so far: 1. Open: 2 to 6.**
 
 ## Intent
 
@@ -52,7 +52,8 @@ run, and was withdrawn the same day.
 
 ## Where this draft departs from the spec text
 
-1. **The unit that moves is a whole clinical statement, not any single event** (F6, F7). A medication
+1. **The unit that moves is a whole clinical statement, not any single event** (F6, F7; decided,
+   see decision 1). A medication
    thread moves entire, with its doses, holds, attestations and given records. A note moves as its
    compound: the root part, its addendum chain and their vouches. The door refuses a set that is not
    closed under these, and names what is missing. §5.5 says "event-granular (a single note,
@@ -190,11 +191,11 @@ its mark, and a history of what left.
 
 ## Decisions for the maintainer
 
-Each has my recommendation first. These are yours; none is settled.
+Each has my recommendation first. These are yours. Decision 1 is settled; 2 to 6 are open.
 
-1. **The unit is a whole statement, not a single event.** *Recommended: yes.* The alternative is to
-   relax "a medication thread belongs to one chart for life" (F6), which the medication floor is built
-   on.
+1. **The unit is a whole statement, not a single event.** **DECIDED by the maintainer, 2026-11-29:
+   yes.** A medication thread moves entire and a note moves as its compound; "a medication thread
+   belongs to one chart for life" (F6) stands unrelaxed. The alternative, relaxing it, is rejected.
 2. **Tiers 1 and 2 are a pending overlay plus separate countersign events.** *Recommended: yes.* The
    alternative is a new door with slots for several attesters, which every other event would then
    also have to reason about.
