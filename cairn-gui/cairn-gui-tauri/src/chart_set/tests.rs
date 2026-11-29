@@ -84,6 +84,7 @@ fn a_member_line_names_every_fact_and_the_chart() {
         name: Some("SMYTHE, Jo".into()),
         birth_date: Some("1970-03-04".into()),
         trust: "confirmed".into(),
+        kind: cairn_patient_search::PatientKind::Real,
     });
     assert_eq!(line.patient_id, id.to_string());
     assert_eq!(
@@ -103,6 +104,7 @@ fn a_member_line_names_what_was_never_recorded() {
         name: None,
         birth_date: None,
         trust: "unconfirmed".into(),
+        kind: cairn_patient_search::PatientKind::Real,
     });
     assert_eq!(
         line.text,
@@ -123,6 +125,7 @@ fn a_member_name_carries_the_absence_word() {
         name: None,
         birth_date: None,
         trust: "unknown".into(),
+        kind: cairn_patient_search::PatientKind::Real,
     };
     assert_eq!(member_line(&mk(true)).name, "(no name recorded)");
     assert_eq!(member_line(&mk(false)).name, "(name unknown)");
@@ -140,6 +143,7 @@ fn a_member_line_says_when_the_chart_is_not_held_here() {
         name: None,
         birth_date: None,
         trust: "unknown".into(),
+        kind: cairn_patient_search::PatientKind::Real,
     });
     assert_eq!(
         line.text,
@@ -172,6 +176,7 @@ fn a_member_line_keeps_a_name_that_arrived_before_the_registration() {
         name: Some("Jo BLOGGS".into()),
         birth_date: None,
         trust: "unknown".into(),
+        kind: cairn_patient_search::PatientKind::Real,
     });
     assert!(
         line.text.starts_with("Jo BLOGGS · "),
@@ -483,4 +488,65 @@ fn release_is_offered_only_where_it_can_write() {
     // "no record on the chart you opened" — would be false there and is not said.
     assert!(rows[0].can_withhold && rows[0].can_cease);
     assert!(!rows[0].flags.contains(&NOT_ON_OPENED_CHART.to_string()));
+}
+
+// ---- ADR-0115: a member line says what kind of chart it names ------------------------------
+
+fn member_of(kind: cairn_patient_search::PatientKind, held: bool) -> ChartIdentity {
+    ChartIdentity {
+        patient_id: Uuid::from_u128(21),
+        held,
+        name: Some("Tess Training".into()),
+        birth_date: None,
+        trust: "confirmed".into(),
+        kind,
+    }
+}
+
+#[test]
+fn a_synthetic_member_is_marked_in_its_name_and_in_its_line() {
+    let line = member_line(&member_of(
+        cairn_patient_search::PatientKind::Synthetic,
+        true,
+    ));
+    assert_eq!(line.name, "[SYNTHETIC] Tess Training");
+    // Fixed words on failure, never the line itself: a member line carries a name and a
+    // date of birth, and CodeQL (rightly) reads an assertion message as a log.
+    assert!(
+        line.text.starts_with("[SYNTHETIC] Tess Training · "),
+        "the line must lead with the mark and the name"
+    );
+}
+
+#[test]
+fn a_real_members_line_is_exactly_as_it_was() {
+    let line = member_line(&member_of(cairn_patient_search::PatientKind::Real, true));
+    assert_eq!(line.name, "Tess Training");
+    assert!(!line.text.contains('['), "a real member's line is unmarked");
+}
+
+/// A chart this node holds (an older event type made its row) but has no registration for is
+/// of unknown kind, and nothing else on its line says so.
+#[test]
+fn a_held_member_of_unknown_kind_says_it_is_unregistered_here() {
+    let line = member_line(&member_of(cairn_patient_search::PatientKind::Unknown, true));
+    assert_eq!(line.name, "[unregistered here] Tess Training");
+}
+
+/// A chart NOT held already ends "registration not yet received on this node": said once.
+#[test]
+fn a_member_not_held_says_its_registration_is_missing_once_not_twice() {
+    let line = member_line(&member_of(
+        cairn_patient_search::PatientKind::Unknown,
+        false,
+    ));
+    assert_eq!(line.name, "Tess Training");
+    assert_eq!(
+        line.text.matches("regist").count(),
+        1,
+        "the missing registration is said once"
+    );
+    assert!(line
+        .text
+        .contains("registration not yet received on this node"));
 }

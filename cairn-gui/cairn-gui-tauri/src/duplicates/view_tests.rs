@@ -395,6 +395,7 @@ fn a_not_held_chart_heads_its_entry_with_its_absences_and_its_id() {
         name: None,
         birth_date: None,
         trust: "unknown".into(),
+        kind: cairn_patient_search::PatientKind::Real,
     });
     let e = entry_view(
         id(9),

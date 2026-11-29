@@ -52,6 +52,7 @@ fn member_lines_name_each_charts_identity_state() {
         name: Some("never printed".into()),
         birth_date: None,
         trust: trust.into(),
+        kind: cairn_patient_search::PatientKind::Real,
     };
     let lines = member_lines(&[member(1, true, "under-review"), member(2, false, "unknown")]);
     assert_eq!(
@@ -330,4 +331,29 @@ fn a_signed_outside_set_row_keeps_its_remedy_without_a_signing_claim() {
     let text = row_hazard_lines(&row, &BTreeMap::new()).join("\n");
     assert!(text.contains(SEPARATION_INSTRUCTION), "{text}");
     assert!(!text.contains("CANNOT be signed"), "{text}");
+}
+
+/// ADR-0115: a member that is a synthetic patient's chart says so on its own line; a real
+/// one's line is unchanged.
+#[test]
+fn a_synthetic_member_line_says_so() {
+    let member = |n: u128, kind| ChartIdentity {
+        patient_id: u(n),
+        held: true,
+        name: None,
+        birth_date: None,
+        trust: "confirmed".into(),
+        kind,
+    };
+    let lines = member_lines(&[
+        member(1, cairn_patient_search::PatientKind::Synthetic),
+        member(2, cairn_patient_search::PatientKind::Real),
+    ]);
+    assert_eq!(
+        lines,
+        vec![
+            format!("  chart {}: identity confirmed [SYNTHETIC patient]", u(1)),
+            format!("  chart {}: identity confirmed", u(2)),
+        ]
+    );
 }

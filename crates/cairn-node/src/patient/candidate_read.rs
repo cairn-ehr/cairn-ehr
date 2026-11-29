@@ -213,7 +213,7 @@ async fn read_dob<C: GenericClient + Sync>(
 /// that answers it (`cairn_chart_synthetic`, db/088); this module never reads the
 /// registration's column for itself. One round trip for the whole list, like every other
 /// display read here, so the search stays inside its latency budget (§5.11).
-async fn read_kinds<C: GenericClient + Sync>(
+pub(crate) async fn read_kinds<C: GenericClient + Sync>(
     client: &C,
     ids: &[Uuid],
 ) -> anyhow::Result<HashMap<Uuid, PatientKind>> {
