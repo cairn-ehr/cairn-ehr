@@ -185,16 +185,18 @@
 > --synthetic` is built (CLI only; the terminal service's John Doe door registers real people only).
 > The linked-chart member lines, and the duplicate banner, record-link lines and set-change sentence built from them,
 > are marked too (`ChartIdentity.kind`).
-> **⇒ next on this thread:** the compare panel (`ChartFacts` does not carry the kind), the inventory guard for new patient-row builders,
-> the kind in `medication-list --json`, RUNBOOK section 42's measurement (owed by a human at the window), and
-> reattribution, the only repair for a wrong mark.
+> The compare panel's headings are marked (`ChartFacts.kind`); `medication-list --json` carries `.patient_kind`; and
+> `patient_name_inventory_tests.rs` fails the window's build when a new read of a patient's `display_name` is not
+> classified (marked, under the band, or not a patient).
+> **⇒ next on this thread:** RUNBOOK section 42's measurement (owed by a human at the window), and reattribution, the
+> only repair for a wrong mark, which needs its own design. The terminal service has NO John Doe door, so there is no
+> window path to a synthetic John Doe (`register-john-doe --synthetic` is CLI only).
 > **`patient-search` and `patient-register` show the mark too** (2026-11-28, third PR of the
 > day): a search candidate carries `kind` (`synthetic` / `real` / `unknown`, default `unknown` so an older build's
 > candidate is never read as real), and the CLI's row leads its name cell with `[SYNTHETIC]` or `[unregistered here]`.
 > The one-patient commands (`medication-list`, `patient-sensitivity`, `patient-safety`, `duplicate-check
 > --patient`) print one line first, `SYNTHETIC patient: not a real person.`, or `Registration not received here: …`
 > for a chart of unknown kind, and nothing for a real chart (`patient/kind.rs`, one reader and one wording).
-> **Gap:** `medication-list --json` says it on stderr only; it is not in the JSON.
 > The #1207 plan is withdrawn (its file says so).
 
 > [!NOTE]

@@ -97,6 +97,8 @@ mod notes_fork_webview_tests;
 mod notes_sign_off_webview_tests;
 #[cfg(test)]
 mod notes_webview_tests;
+#[cfg(test)]
+mod patient_name_inventory_tests;
 mod person_menu;
 mod person_menu_view;
 #[cfg(test)]

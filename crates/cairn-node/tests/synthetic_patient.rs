@@ -738,3 +738,25 @@ async fn a_charts_identity_read_carries_its_kind() {
     assert_eq!(kind_of(person), PatientKind::Real);
     assert_eq!(kind_of(nowhere), PatientKind::Unknown);
 }
+
+/// The compare panel's read carries each chart's kind too (`ChartFacts`).
+#[tokio::test]
+async fn the_comparison_read_carries_each_charts_kind() {
+    use cairn_medication_view::ChartSet;
+    use cairn_node::patient::compare::chart_facts;
+    use cairn_patient_search::PatientKind;
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let c = open(&base).await;
+    let (sk_a, kid_a, _sk_h, _kid_h) = setup(&c).await;
+    let invented = register(&c, &sk_a, &kid_a, true).await;
+    let person = register(&c, &sk_a, &kid_a, false).await;
+    let nowhere = Uuid::now_v7();
+
+    let set = ChartSet::new([invented, person, nowhere]).unwrap();
+    let read = chart_facts(&c, &set).await.unwrap();
+    let kind_of = |id: Uuid| read.iter().find(|f| f.patient_id == id).unwrap().kind;
+    assert_eq!(kind_of(invented), PatientKind::Synthetic);
+    assert_eq!(kind_of(person), PatientKind::Real);
+    assert_eq!(kind_of(nowhere), PatientKind::Unknown);
+}

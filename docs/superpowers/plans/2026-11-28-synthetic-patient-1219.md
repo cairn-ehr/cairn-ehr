@@ -216,8 +216,9 @@ Tests first: pure tests on the text and row builders; golden tests where a colum
       one header, and the band is in it. The band is re-read with every read of the chart, so it
       corrects itself when a late registration arrives.
 - [x] **CLI, built:** `medication-list`, `patient-sensitivity`, `patient-safety` and `duplicate-check
-      --patient` print one banner line first, from `patient/kind.rs`. `medication-list --json` puts it
-      on stderr only, which a machine reader does not see: still owed in the JSON itself.
+      --patient` print one banner line first, from `patient/kind.rs`. `medication-list --json` says it
+      on stderr AND in the payload, as `.patient_kind` (`synthetic` / `real` / `unknown`, always
+      present).
 - [x] Rows built from a search candidate carry the mark in the name (built), through the one
       builder `candidate_view`: the funnel's browse and prompt rows, the link panel's search, the
       duplicate worklist's sides and headings; and the person menu's rows.
@@ -227,15 +228,17 @@ Tests first: pure tests on the text and row builders; golden tests where a colum
       lines and are marked with them. `medication-list`'s combined header says `[SYNTHETIC
       patient]` on a synthetic member's line. A member this node does not hold is not marked
       twice: its line already ends "registration not yet received on this node".
-- [ ] **Not marked yet:** the compare panel (`ChartFacts`), whose read does not carry the kind. It
-      opens over a chart whose header carries the band, and the floor refuses the link it would
-      lead to if the two charts are of different kinds.
+- [x] The compare panel's column headings carry the mark (built): `ChartFacts.kind`, read through
+      the same floor function. In `--mock` the fixture column is unmarked (no floor to ask).
 - [x] **The window floor is raised to 90** (ADR-0111) with
       `old_window_misses: Some("which patients are synthetic")`, in the PR that gives the window the
       band. An older window is told to take its update before it opens another chart.
-- [ ] A source-level guard, in the manner of the existing inventory tests, that fails when a new
-      builder of a patient row does not read `Candidate.synthetic` or `cairn_chart_synthetic`. Without
-      it decision 7 holds only until the next surface is added.
+- [x] A source-level guard (built): `cairn-gui-tauri/src/patient_name_inventory_tests.rs` counts the
+      reads of `.display_name` in each of the window's source files against an inventory in which
+      every file states why its reads are safe (marked, under the band, or not a patient). A new
+      read fails the build until someone classifies it. **Differs from this line as first written:**
+      it watches the NAME reaching the screen, not a read of `Candidate.kind`, because the name is
+      what a new list would draw; and it covers the window only, not the CLI's text builders.
 
 ## Task 6 — the loader and the sibling (`scripts/import_synthetic_cohort.py`, ReportTriage)
 
