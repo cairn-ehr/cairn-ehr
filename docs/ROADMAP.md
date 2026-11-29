@@ -97,8 +97,14 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   decision, so it cannot be picked up as routine tech debt) and [#172](https://github.com/cairn-ehr/cairn-ehr/issues/172) (the future actor-write doors —
   rotate-key/`supersede`, actor-event sync apply — must mirror BOTH enroll collision checks; ADR-0054
   makes this live work). #79 (B2 Minors) is matcher-side.
-- **Identity C5+.** `reattribute` (§5.5 event-granular strike-through) — the note surface it waited on exists
-  since slice 3a, so it is now **#1226** (Critical in the 2026-11-28 review: wrong-chart entry has no repair); a
+- **Identity C5+.** `reattribute` (§5.5) — **DESIGNED 2026-11-29, nothing built:**
+  [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md) (spec v0.120; design PR #1257, its
+  premises run twice: `tests/reattribution_premises.rs`, then the revised mechanism in
+  `tests/reattribution_mechanism.rs`). Whole statements move by an overlay; one function names the chart an event is
+  projected under, called by all three invocation sites; a move re-folds both charts' streams. Slices: 2 notes
+  (needs 0; plan [`2026-11-29-reattribution-slice-2-notes.md`](superpowers/plans/2026-11-29-reattribution-slice-2-notes.md))
+  → 3 countersign → 4 medication/allergy/demographics → 5 window → 6 the wrong-mark repair. It answers the
+  misfiled-note half of **#1226** (Critical; a note wrong for every patient still cannot be retracted); a
   reversal / de-repudiation event; a chart-history VIEW rendering struck names (data already present); an
   accept-at-cap boundary test; the §5.2 coherence feedback loop; contamination cascade on dispute; person-level
   trust aggregation. The §5.12 push-alert is the non-structural John-Doe remainder.
@@ -510,7 +516,8 @@ designed + as built, with its plan under `docs/superpowers/plans/` and its §1.2
 - **Synthetic cohort as a periodic test** (tracking [#1214](https://github.com/cairn-ehr/cairn-ehr/issues/1214)).
   Step 1 built 2026-11-28: `scripts/import_synthetic_cohort.py` loads a SyntheticHealthData cohort's patients and
   medicines through `cairn-node`'s verbs and counts what has no door. Next, in order: #1206 (a decision) and #1219 (a synthetic PATIENT is marked at registration, ADR-0115; all six tasks
-  built 2026-11-28 (the window half in PR #1252, generation and floor 90); the node-level #1207 / ADR-0114 was withdrawn),
+  built 2026-11-28 (the window half in PR #1252, generation and floor 90); the node-level #1207 / ADR-0114 was withdrawn;
+  its one repair, reattribution, is ADR-0118, unbuilt; #1258 two comments that disagree with their code),
   #1208 (results), #1209 (problem list), #1210 (received documents); #1211, #1212, #1213 alongside.
   #1211 slice 1 built the same day: `cairn-node patient-demographics` (sex, gender, address line, name use) and
   the importer's use of it. #1217 fixed (a database that is not UTF8 is refused before any migration).

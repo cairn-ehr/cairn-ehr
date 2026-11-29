@@ -60,6 +60,14 @@ Registrations created during a partition are tagged and go to the **head of the 
 
 ## 5.5 Reattribution — one primitive, tiered workflows
 
+> [!NOTE]
+> **Refined by [ADR-0118](decisions/0118-reattribution-moves-whole-statements-by-overlay.md)** (not yet built).
+> The unit that moves is a whole statement (a medication thread, a note with its addenda and vouches, one
+> demographic assertion), not any single event; a second or third sign-off is a separate countersign event, and the
+> move stands *pending* until it arrives; the "everyone who viewed it" notification and the disclosure-scope query
+> below are **not delivered**, because nothing records viewing; Tier 1's care-context condition is dropped until an
+> encounter record exists; a move across the synthetic line (ADR-0115) is always Tier 3.
+
 The **reattribution event** — "event set E belongs to UUID-B, not UUID-A" — is an immutable overlay all projections respect (digital strike-through: originals stay in place, excluded from the source chart's projection, visible in its chart-history view). It is **event-granular** (a single note, observation set, or order can move). Granularity lives in the primitive; *risk control lives in the workflow tier*:
 
 | Tier | Use case | Conditions (enforced automatically) | Adjudication |

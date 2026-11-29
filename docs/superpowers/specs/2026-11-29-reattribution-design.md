@@ -1,13 +1,16 @@
 # Reattribution (§5.5) — design draft
 
-**Status: the six decisions are the maintainer's, given 2026-11-29. Nothing is built. The premises
-were RUN the same day and three of them are FALSE as first stated**: see
-[Premises: what running them showed](#premises-what-running-them-showed). The mechanism below is
-revised for that. Next: the ADR and the slice plan, with the revised mechanism spiked again in slice 1.
-Drafted 2026-11-29 for #1219, where ADR-0115 decision 6 names reattribution as the only repair for a
-wrong synthetic mark. Six questions in [Decisions for the maintainer](#decisions-for-the-maintainer)
-were answered before this becomes an ADR and a slice plan. **All six are answered.** Five went as
-recommended; decision 5 went the other way (demographics MOVE), and the design below is revised for it.
+**Status: ACCEPTED as
+[ADR-0118](../../spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md) (2026-11-29).
+Nothing is built.** The six decisions are the maintainer's. The premises were run twice: the first run
+found three FALSE ([Premises: what running them showed](#premises-what-running-them-showed)); the revised
+mechanism was then run as spike 2 and holds ([Spike 2](#spike-2-the-revised-mechanism-run)). Two further rulings
+the same day: §5.5's tier-1 care-context condition is dropped until an encounter record exists, and the re-fold
+serves every stream, notes included. Next: slice 2, planned in
+[`plans/2026-11-29-reattribution-slice-2-notes.md`](../plans/2026-11-29-reattribution-slice-2-notes.md).
+Drafted 2026-11-29 for #1219, where ADR-0115 decision 6 names reattribution as the only repair for a wrong
+synthetic mark. Five decisions went as recommended; decision 5 went the other way (demographics MOVE), and the
+design below is revised for it.
 
 ## Intent
 
@@ -78,7 +81,8 @@ premise read and never run, and was withdrawn the same day.
    of its own, with privacy weight, and should not arrive as a side effect of this one.
 5. **The tier conditions differ from §5.5's table.** *Needs 0* (§5.5's tier 1) drops its "destination
    patient in author's active care context" condition, which nothing in the tree records. *Needs 2*
-   adds the synthetic line (decision 4). The first is **not yet a decision**; the ADR settles it.
+   adds the synthetic line (decision 4). The first was **ruled 2026-11-29: dropped** until an encounter
+   record exists (ADR-0118 decision 9).
 
 ## Proposed design
 
@@ -347,9 +351,37 @@ not: names and addresses move by re-fold, never by content address.
 - The mechanism is "substitute in one function used by three callers; on a move, remove and re-fold
   the source chart's stream, then dispatch the moved events on the destination". That is a larger
   first slice than "one line in the dispatcher".
-- The revised mechanism has **not** been run. It is spiked again (slice 1, second run) before
-  anything else is built on it, with the reprojection and winner cases above turned from findings
-  into requirements.
+- The revised mechanism was run as spike 2, next.
+
+### Spike 2: the revised mechanism, run
+
+`crates/cairn-node/tests/reattribution_mechanism.rs`, 2026-11-29. It rewrites all three invocation sites to call
+one function, "this event as it is to be projected", and makes a move re-fold BOTH charts' affected streams: the
+closure of projection tables the moved types write, both charts' rows deleted (by `patient_id`, or by the two
+charts' events' content addresses where a table has none), then every replay-eligible event now reading under
+either chart dispatched again. The requirement is convergence: a heal reprojection, a first projection through
+the heal runner (a late key's path) and a full rebuild each leave the tables exactly as the move did, and moving
+back restores the tables from before the move. Three tests, all passing:
+
+- a note compound (unsigned root, an addendum to it, a sign-off of the root) onto a chart with a note of its own:
+  A lists nothing, B keeps its own note, the root keeps its sign-off, the addendum still names its root;
+- demographics: A's later "female" moves and A reads "male" again (finding 2 answered); a name and an address
+  leave A (finding 3 answered); B holds both names;
+- a medication thread (statement + hold) and an allergy line together.
+
+**Each part of the mechanism is load-bearing:** four mutations were run and each went red: not routing
+`cairn_reproject` (all three tests), not routing the heal runner (all three), deleting and re-dispatching only
+the moved events (demographics; notes, where B lost its own note), and removing by content address only
+(demographics). Without the re-fold, notes and the medication case still converged: no note table keeps only a
+winner. The re-fold is kept for every stream anyway (ruling, 2026-11-29): one mechanism.
+
+**Also found:** `medication_group_member` has neither `patient_id` nor `content_address`, so a thread in a
+reconciliation group cannot be re-folded, which agrees with refusing it until separated (slice 4). Fixtures
+truncate `event_log` but not every projection table, so a test database holds projection rows whose events are
+gone; a rebuild drops them, and the spike rebuilds before taking its baseline.
+
+**Not run:** concurrency (a move against a write to either chart, or a shred), the cost on a large chart, P4
+(the direct readers; slice 2's first test), P5, P8 (the repudiated-name refusal; slice 4).
 
 ## Paper-parity benchmark (§1.2)
 

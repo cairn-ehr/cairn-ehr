@@ -123,81 +123,42 @@
 > > back-off itself is #903).
 
 > [!NOTE]
-> **Synthetic cohort import, 2026-11-28 (tracking #1214; NOT part of the GUI milestone).** SyntheticHealthData (a
-> sibling repository) writes an invented general-practice cohort as `cohort.sqlite`.
-> `scripts/import_synthetic_cohort.py` loads what has a door today (patients, medicines) through `cairn-node`'s own
-> verbs and reports what it left in the file; its header is the runbook. Measured on the 300-patient, seed 1 cohort
-> against a PG18 node: 300 patients and 421 medicines written, 0.2 s per registration, a second run writes nothing.
-> What it found: **the funnel showed existing charts for 34 of 300 registrations** (a shared name, a name that is the
-> start of another, or a shared date of birth alone), so a scripted load needs `--register-past-candidates`;
-> **`cairn-node`'s clinical verbs run only as the database owner** (`cairn_node` may not search, `cairn_agent` may not
-> read `local_node` or `actor_event`; #1216). No door or no stream for the rest: #1206 (an author not enrolled here) ·
-> #1207 (**nothing marks a chart or node as synthetic: never peer a node this script wrote to**) · #1208 (results) ·
-> #1209 (problem list) · #1210 (received documents) · #1211 (address, sex) · #1212 (notes and allergies outside the
-> window, bulk registration) · #1213 (ADR-0035 entities). The generator's own limits are SyntheticHealthData #18–#20.
+> **Synthetic cohort + synthetic patients (#1214, #1219; NOT part of the GUI milestone).**
+> `scripts/import_synthetic_cohort.py` loads a SyntheticHealthData `cohort.sqlite` (patients, medicines, sex,
+> address, ethnicity) through `cairn-node`'s own verbs; its header is the runbook. 300 patients load as 300
+> **synthetic** charts in ~0.2 s each, a re-run writes nothing; a scripted load needs `--register-past-candidates`
+> (the funnel showed existing charts for 34 of 300). No door yet: #1206 (an author not enrolled here) · #1208
+> (results) · #1209 (problem list) · #1210 (received documents) · #1211 (the window's fields, a read-back verb, an
+> AU address profile; slice 1, `patient-demographics`, is built) · #1212 (notes/allergies outside the window, bulk
+> registration) · #1213 (ADR-0035 entities) · #1216 (the clinical verbs run only as the database owner). #1217 is
+> fixed (`cairn-sync init` still has no UTF8 check). Generator limits: SyntheticHealthData #18–#20.
 >
-> **Follow-on, same day (PR pending on `claude/trusting-dijkstra-7eaeul`):** `cairn-node patient-demographics` records a
-> stated sex, gender identity, sex at birth, an address (its display line only) and a further name with its use, with
-> a REQUIRED `--provenance` (#1211 slice 1; plan
-> [`superpowers/plans/2026-11-28-demographics-door-1211-slice-1.md`](superpowers/plans/2026-11-28-demographics-door-1211-slice-1.md)).
-> The importer now loads sex and address as `imported`. **Still open on #1211:** the window has no fields for them, no
-> CLI verb reads them back, and there is no Australian address profile. `connect_and_load_schema` now refuses a
-> database that is not UTF8 before replaying anything (#1217; `cairn-sync init` has no such check). Filed and not
-> started: #1216 (the clinical CLI verbs run only as the database owner).
+> **Synthetic patients ([ADR-0115](spec/decisions/0115-a-patient-is-marked-synthetic-at-registration.md), built
+> 2026-11-28/29, PRs #1222–#1256, `db/088` + `db/090`, generation and window floor 90).** The PATIENT is marked at
+> registration, fixed for the chart's life; nothing is barred from sync (`cairn-sync serve` ships clinical events to
+> ANY puller — do not rebuild a design on "only admitted peers are served", read
+> `an_unadmitted_puller_replicates_events_but_gains_no_custody` first; ADR-0114 died of that premise, #1207/#1220
+> withdrawn). `cairn_chart_synthetic` answers synthetic / real / unknown; the floor refuses a link across the line;
+> the matcher never proposes across it (`pipeline/synthetic_line.py`, split BEFORE the block cap) and db/088 refuses
+> such a proposal row; the window shows a band, marks every row naming the patient (`ChartIdentity.kind`,
+> `ChartFacts.kind`; `patient_name_inventory_tests.rs` fails a new unclassified `display_name` read) and has
+> **Register a training patient**; the CLI marks `patient-search`/`-register` rows and the one-patient commands;
+> `medication-list --json` carries `.patient_kind`; `register-john-doe --synthetic` is CLI only (the terminal service
+> has no John Doe door). **Accepted as not guaranteed:** an older build shows a synthetic chart as real; charts the
+> importer loaded before the mark are unmarked; a wrong mark has no repair until reattribution is built.
 >
-> **Synthetic patients: DECIDED 2026-11-28; BUILT (the window half in PR #1252) — [ADR-0115](spec/decisions/0115-a-patient-is-marked-synthetic-at-registration.md),
-> which SUPERSEDES ADR-0114 wholly** (#1219 is the build; #1207 and #1220 are the withdrawn node-level approach). The
-> maintainer's ruling: synthetic data tests an isolated node or trains staff, so nothing is barred from sync and the
-> PATIENT is marked, at registration, fixed for the chart's life; everything on the chart is synthetic by
-> derivation. The floor refuses a link between a synthetic and a non-synthetic chart (a refusal, not a
-> forced human decision). The mark shows on the chart and on every row that names the patient.
-> **What ended ADR-0114:** its premise was false. `cairn-sync serve` ships clinical-plane events to ANY puller and
-> withholds only custody (deliberate; `an_unadmitted_puller_replicates_events_but_gains_no_custody`). Do not rebuild
-> a design on "a peer is served only if admitted" without reading that test.
-> **Not guaranteed, and the maintainer accepted each:** an older build shows a synthetic chart as real; a wrong mark
-> cannot be repaired until reattribution (§5.5) is built; charts already loaded by the cohort importer are unmarked.
-> **Plan:** [`superpowers/plans/2026-11-28-synthetic-patient-1219.md`](superpowers/plans/2026-11-28-synthetic-patient-1219.md).
-> It lists each premise with HOW it is known. Two were RUN before the plan was written
-> (`tests/registration_tolerates_an_unknown_field.rs`: both doors admit a registration with a field the build does not
-> know, register the chart and keep the field, so an older build shows a synthetic chart as real and marks it on
-> upgrade + reproject). The other five were run or checked in Task 0 (2026-11-28): all hold, each already pinned by a
-> test in the tree, named in the plan's table. **Built (2026-11-28):** Tasks 1–2 (PR #1222, `db/088`, generation 88: the
-> mark, `cairn_chart_synthetic` with its THREE answers, no link across the line at the local door, the read cut at
-> read time) and the CLI half of Task 4 with Task 6 (`patient-register --synthetic`; the cohort importer registers
-> every patient with it, checks the node SAID so, and holds a chart an earlier run left unmarked; its
-> "node holds nobody else" guard is gone). Measured: the 300-patient cohort loads as 300 synthetic charts.
-> **Task 3 is built (2026-11-28, fifth PR of the day):** the matcher never proposes a pair across the line and
-> still proposes two synthetic charts to each other. `matcher/.../pipeline/synthetic_line.py` is the one home:
-> every blocking group is split along the line BEFORE the block-size cap (so a loaded cohort cannot push a group of
-> real patients over the cap and cost them their duplicate check), `runner.assess` gives no band to a pair the
-> floor's veto says crosses (which also retracts a proposal written while one chart's registration was in transit),
-> and `SweepResult` counts its yield with and without pairs between two synthetic charts. A chart of UNKNOWN kind
-> pairs with both sides. Under it, a trigger on `match_proposal` (db/088 section 5, in place, no new generation)
-> refuses such a row from any client and lets an existing one only be closed (`retracted`/`rejected`/`review`).
-> `match_proposal_open` (db/057, re-declared in db/088 section 6) hides a row that came to cross the line as soon as
-> the registration arrives; the matcher retracts the row itself at its next check.
-> **The window half is built (2026-11-28, generation 90, `db/090` — renumbered from 089 on merging #1251, window floor RAISED to 90):** a band over an open
-> chart (`SYNTHETIC PATIENT — not a real person`, or `Registration not yet received — …`), re-read with every read of
-> the chart; the kind in the name of every list row built from a search candidate and in the person menu; and a
-> separate act, **Register a training patient**, that turns the registration form into a training form with the band
-> showing. It goes through a new door, `cairn_registration_submit_synthetic`, and the terminal service claims through
-> `cairn_registration_claim_marked()`; db/083's older claim never returns a training request. `register-john-doe
-> --synthetic` is built (CLI only; the terminal service's John Doe door registers real people only).
-> The linked-chart member lines, and the duplicate banner, record-link lines and set-change sentence built from them,
-> are marked too (`ChartIdentity.kind`).
-> The compare panel's headings are marked (`ChartFacts.kind`); `medication-list --json` carries `.patient_kind`; and
-> `patient_name_inventory_tests.rs` fails the window's build when a new read of a patient's `display_name` is not
-> classified (marked, under the band, or not a patient).
-> **⇒ next on this thread:** RUNBOOK section 42's measurement (owed by a human at the window), and reattribution, the
-> only repair for a wrong mark, which needs its own design. The terminal service has NO John Doe door, so there is no
-> window path to a synthetic John Doe (`register-john-doe --synthetic` is CLI only).
-> **`patient-search` and `patient-register` show the mark too** (2026-11-28, third PR of the
-> day): a search candidate carries `kind` (`synthetic` / `real` / `unknown`, default `unknown` so an older build's
-> candidate is never read as real), and the CLI's row leads its name cell with `[SYNTHETIC]` or `[unregistered here]`.
-> The one-patient commands (`medication-list`, `patient-sensitivity`, `patient-safety`, `duplicate-check
-> --patient`) print one line first, `SYNTHETIC patient: not a real person.`, or `Registration not received here: …`
-> for a chart of unknown kind, and nothing for a real chart (`patient/kind.rs`, one reader and one wording).
-> The #1207 plan is withdrawn (its file says so).
+> **Reattribution (§5.5) — DESIGNED, nothing built
+> ([ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md), spec v0.120, 2026-11-29).**
+> Design PR #1257 (six maintainer decisions; premises run, three false). This session: the revised mechanism run as
+> spike 2 (`tests/reattribution_mechanism.rs`: one "event as projected" function routed through the trigger, the heal
+> runner and `cairn_reproject`; a move re-folds both charts' streams; heal, a first heal-runner projection and a
+> prefix rebuild converge, the move back restores the prior state; four mutations each caught), two rulings (tier 1's
+> care-context condition dropped; the re-fold serves every stream), ADR-0118, and the slice-2 plan
+> [`superpowers/plans/2026-11-29-reattribution-slice-2-notes.md`](superpowers/plans/2026-11-29-reattribution-slice-2-notes.md).
+> **⇒ next on this thread: build slice 2** (notes, needs 0, CLI). Its premise 5 is SUSPECT: a full
+> `cairn_reproject('', true)` replays `clinical.*` before `identity.*`, so a truncated overlay would put moved notes
+> back. Write that test first. No per-chart lock exists; the plan's Task 5 adds one. Filed on the way: **#1258** (two
+> comments, db/048 and db/025, contradict their code). Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
 
 > [!NOTE]
 > **Merged 2026-10-18 → 10-31** (PRs #802 → #895; ROADMAP has each, durable-rules their blocks; ADR-0081, ADR-0082).
@@ -212,103 +173,45 @@
 >
 > **⇒ NEXT, in order:**
 > 0. Check `gh pr list` before trusting this list (house rule 8).
-> 1. **The whole-milestone review is DONE (2026-11-15)** —
->    [`code_reviews/2026-11-15-gui-milestone-review.md`](code_reviews/2026-11-15-gui-milestone-review.md), five seam
->    passes. **Fixed on PR [#1140](https://github.com/cairn-ehr/cairn-ehr/pull/1140):** #1128 (a held key signed for someone other than the person named — key-hold terminals),
->    #1129 (the vault and supervision doors were the advisory role's; [ADR-0108](spec/decisions/0108-the-human-doors-are-the-windows-role.md)),
->    #1131 (a hand tick held past a worse account of the same allergen). **Rulings owed by the maintainer:** **#1132**
->    (a student's timer-committed part escapes its co-sign — an ADR-0094 amendment), **#1141** (does an equal-severity
->    newer account unsettle a hand tick? today it does, the safe direction), **#1133** (an unsigned medication
->    list can be stranded), **#1134** (no log-out gesture: Lock keeps the claim and the editor), **#1135** (medication
->    co-sign for a supervisee; allergies' no-draft rule). **#1130 + #1137 MERGED 2026-11-15** in PR
->    [#1142](https://github.com/cairn-ehr/cairn-ehr/pull/1142) (`leave_chart.js`; durable-rules block; link/unlink still read the strip
->    outside the set — #1002, #709). Its finalcheck fixed an allergy press settling as "said nothing" (it now hands
->    back the words it said) and filed **#1143** (a press refused because another act is in flight says nothing — a
->    UI decision: disable the controls or say it beside them) and **#1144** (a refused close-time note flush loses the
->    text without a word; pre-existing). **#1139 + #1136 MERGED 2026-11-15** in PR
->    [#1145](https://github.com/cairn-ehr/cairn-ehr/pull/1145): `med_chart` deleted, its walks moved to `med_list_signed_db_tests.rs`;
->    `command_registry_tests.rs` now fails on a registered command the webview never calls (it reads `invoke("`,
->    `sendJudgement("`, `superuserAct("`, and fails on a call or row it cannot read); the CLI's `--help` says it checks no allergies (the medium fix — signing
->    `warning_override` from the CLI — is not built). **#1138 MERGED 2026-11-16** in PR
->    [#1148](https://github.com/cairn-ehr/cairn-ehr/pull/1148): items 1, 2, 4, 7, 8 built; 5 accepted (ADR-0098 d21);
->    9 commented on #1077. **Rulings owed: #1146** (item 3, a hold release past a new allergy) and **#1147** (item 6,
->    no audit trail on site policy). #1109 widened. **#909 slice A MERGED 2026-11-18 in PR #1152**
->    ([ADR-0109](spec/decisions/0109-the-terminal-service-and-the-keyless-window.md)): no window holds the node key;
->    `cairn-node terminal-service` registers from a queue (re-running the search against the BOUNDED prompt) and runs
->    the commit tick; filed **#1153**–**#1159** (#1159: the re-search guards only the queue). Final review and finalcheck
->    done and fixed. **Time-sensitive:** RUSTSEC-2026-0543 (chrono unmaintained) is ignored in both `deny.toml` trees until
->    2027-02-18 (**#1160**, migrate off chrono); **#389**'s glib ignore was re-decided 2026-11-20 to the same date (its exit
->    condition moved: gtk 0.19 + webkit2gtk 3 exist on glib 0.22; no tauri uses them yet).
->    **#909 slice B (the pinned gateway) MERGED 2026-11-23 in PR #1163** (plan PR #1162;
->    [ADR-0110](spec/decisions/0110-the-pinned-terminal-gateway.md), spec **v0.112**, `db/084`, generation **84**): a
->    remote window reaches the database only through `terminal-service --gateway-listen`, TLS 1.3 pinned both ways;
->    `gateway-setup`, `admit-terminal`, `revoke-terminal` (final; ends sessions, cancels statements), `list-terminals`;
->    the registration lock is the `registration_turn` row lock. Final review and finalcheck done and fixed (ADR-0110
->    and its durable-rules block carry them). Filed **#1164** (`connection.rs` is 650 lines: a verbatim split), **#1165**–**#1170** (no per-terminal
->    session cap · one host can hold all 128 pre-startup slots · no SCRAM test through the gateway · no cut-off-reopen
->    test · rustls close_notify log noise · a typed not-admitted marker), **#1171** (key-file mode unchecked off Unix;
->    `close_gently`'s unbounded shutdown), **#1172** (low-rated end-to-end test pins).
->    **#909 slice C1 (the rollout) MERGED 2026-11-24 in PR [#1176](https://github.com/cairn-ehr/cairn-ehr/pull/1176)**
->    (design/plan PR #1174, begun in PR #1173; [ADR-0111](spec/decisions/0111-an-older-window-works-above-a-floor.md),
->    spec **v0.113**, `db/085`, generation **85**): an older window works above a stamped floor and restarts into a
->    fitting install when idle or at Update now; the replay runs under a 2 s `lock_timeout`; the terminal service exits
->    75 on a new stamp. Filed #1175 (db/043 swallowed the re-adjudication's lock timeout; fixed with #912) and **#1177** (the idle
->    re-lock closes a chart whose Sign settled badly — a decision).
->    **#909 slice C2 (a terminal follows its node) MERGED 2026-11-25 in PR
->    [#1181](https://github.com/cairn-ehr/cairn-ehr/pull/1181)** (on design/plan PR #1180; design
->    `superpowers/specs/2026-11-25-909-slice-c2-signed-release-design.md`, plan
->    `superpowers/plans/2026-11-25-909-slice-c2-signed-release.md`, 11 tasks by SDD;
->    [ADR-0112](spec/decisions/0112-a-terminal-follows-its-node.md), spec **v0.114**, `db/086`, `SCHEMA_GENERATION`
->    **86**): the steward signs window releases offline (`cairn-release`); `cairn-node release-intake` verifies and
->    stores them; the window fetches a fitting one through the gateway; a root-owned installer
->    (`cairn-terminal-install`) re-verifies it against the terminal's own pin and swaps it in. Filed **#1182** (the
->    genesis ceremony, a human act: no default pin until then), **#1183** (a node restored to an older release),
->    **#1184** (the installer's crash window after the swap), **#1185** (unknown artifact kinds never pruned), **#1186**
->    (the staging folder has no quota), **#1187** (co-signer floors on release load, ADR-0055 d6); the final review
->    filed **#1188** (after a release-signer rotation the node offers a kept release no terminal accepts), **#1189**
->    (terminal-wide refusals cost three downloads per session), **#1190** (three node outages give a release up until
->    restart), **#1191** (`a_press_waits_at_most_one_chunk` failed once under load; DB-gated, CI never runs it); the
->    finalcheck filed **#1192** (a withheld trust-root rotation keeps a rotated-out release key alive; **ruled
->    2026-11-26: accepted, no expiry, ADR-0055 d2 + d6, stated in security §7.6** — a terminal keeps a new root only
->    on installing a release signed under it; the clockless guard is #1199) and **#1193** (low-severity
->    installer/intake robustness items).
->    **⇒ NEXT: the genesis ceremony (#1182, a human act — no release channel exists until it does).**
->    **The whole-project review is DONE (2026-11-28)** —
->    [`code_reviews/2026-11-28-whole-project-review.md`](code_reviews/2026-11-28-whole-project-review.md), PR #1242.
->    **Two Critical, both gating any pilot:** **#1226** (wrong-chart entry has no repair: reattribute unbuilt, a note
->    cannot be retracted; still open) and **#1227, FIXED 2026-11-29** ([ADR-0117](spec/decisions/0117-the-matchers-writes-are-its-own-roles.md),
->    `db/089`, PR #1251: the matcher's writes are `cairn_matcher`'s, a window settles a proposal only through db/089's
->    doors, floor 89; **a worker login needs `GRANT cairn_matcher`**; filed **#1250**, auto-apply enrols an unseen
->    matcher version). Important: **#1228** (same-generation older binary undoes an
->    in-place floor fix) · **#1229** (lock-then-read doors trust the caller's isolation; extends #1196) · **#1230**
->    (medication sign-off by a repudiated key reads signed; **FIXED 2026-11-29**, db/034 in place, durable-rules
->    block; the line's own author is **#1254**, a decision) · **#1231**, **#1232** (allergy uncertainty: decisions) ·
->    **#1233** (twin never checked against body) · **#1234** (revoke vs a LAN-listening Postgres) · **#1235**,
->    **#1236** (a terminal cannot reach its own fix) · **#1237**, **#1238** (decisions) · **#1239** (a peer's
->    human-signed events are penned — multi-node pilots) · **#1240**; minors **#1241**; #905 widened (~27 files).
->    The remaining decided ones with a small or medium fix (**#1229**, #1228, #1234, #1240) are the natural next
->    build; #1241 item 1 is done for `cairn_window` only.
->    **Slice B must not ship to a site until #1182 is done** (C1 + C2 are merged). RUNBOOK §38, §39 (two machines), §40 and §41 (a node
->    and a Pi) are owed by a human. **Otherwise:** sign-in
->    **slice 4** (the emergency key, design §5.6, brainstorm first); **#1021**'s obligations projection and
->    Pi figures (ROADMAP has the Mac figures; the Pi refused this Mac's SSH key on 2026-11-27). Design §10's findings 1–2 are decided
->    (ADR-0088), 3 is deferred (#979), 4–5 are **#965**, **#964**. Slice 3's design:
->    [`superpowers/specs/2026-11-03-sign-in-slice-3-notes-drafts-and-whos-here-design.md`](superpowers/specs/2026-11-03-sign-in-slice-3-notes-drafts-and-whos-here-design.md)
->    (PR #930; it also carries the per-note "unconfirmed" marker and #918's display half).
->    Owed by a human: switch the measurement cluster to `scram-sha-256` before the next RUNBOOK run (§0); **RUNBOOK
->    §16** (sign ≤ 3 s, next-nurse switch, VoiceOver/keyboard on the strip, the terminal lock), **§17**, **§18**, **§19**, **§20**, **§21**, **§22**, **§23**, **§24**, **§25**, **§26**, **§27**, **§28**, **§29** (allergies), **§30**, **§31** (charting), **§32** (the de-label offer), **§33** (From: and set-aside versions), **§34** (restore and checked), **§35** (the warning threshold), **§36** (a stat dose given and entered in error), **§37** (drug names in the pick), **§38** (the terminal service: the round trip it adds to Register ≤ 0.5 s median), **§39** (the pinned gateway, two machines: chart open and Sign ≤ 0.2 s slower remote, a revoke ≤ 2 s, `gateway-setup`'s success path), **§40** (the rollout: Update now ≤ 10 s, the service's restart ≤ 5 s on a remote window, no press past 15 s under an upgrade, the heal's longest lock), **§41** (a terminal follows its node, on a Pi: intake, download, a press ≤ ~200 ms behind a download, the swap, the refusals on screen, the rehearsed ceremony); #838's
->    **§15** (incl. #861's current-line check); **§14** (c) (the cause on screen; a refused reopen offers no retry; the
->    front door's top line clears) and (d) (no waiting bar on an ordinary press; a locked `medication_statement` →
->    "Waiting…", cut off by 15 s, and since #893 the outcome says the window cut it off). **#894** needs the satellite
->    rig; #891 needs a brainstorm before any build. Decisions owed: **#870** (the wrong-chart warning names the dose) ·
->    **#871** (a current line's angioedema shows only on hover — paper-parity) · **#866** (an earlier-shredded plaintext
->    event comes back on a heal or re-fold) · **#867** (should a failed re-fold block the erasure) · **#825** (where the
->    window's operator diagnostics live) · **#850** (acknowledging a dealt-with report) · **#837** item 3 (shredding a
->    release brings its hold back; items 1–2 done) · #834 (its shape). **#858** (a peer release on a sibling thread is
->    shown nowhere). An idempotent re-send of a registration (`submit_event` is a no-op on a repeated `event_id`) is
->    possible now that the window reopens a lost connection (#807), with #649. **#728** (the Pi re-measure) can run
->    beside. #699 stays open until the maintainer closes it.
-> 2. **Decided in the #797 brainstorm (2026-10-17):** #803 (slice A PR #831, slice B PR #838, both merged; follow-ups #833 ward-level
+> 1. **Gating any pilot: the 2026-11-28 whole-project review**
+>    ([`code_reviews/2026-11-28-whole-project-review.md`](code_reviews/2026-11-28-whole-project-review.md), PR #1242).
+>    Critical: **#1226** (wrong-chart entry has no repair: reattribution is designed, ADR-0118, slice 2 next; a note
+>    wrong for every patient still cannot be retracted). #1227 FIXED (ADR-0117, `db/089`; **a worker login needs
+>    `GRANT cairn_matcher`**; filed #1250, auto-apply enrols an unseen matcher version). #1230 FIXED (db/034 in place;
+>    its author half is **#1254**, a decision). Important, open: **#1228** (a same-generation older binary undoes an
+>    in-place floor fix) · **#1229** (lock-then-read doors trust the caller's isolation; extends #1196) · **#1231**,
+>    **#1232** (allergy uncertainty: decisions) · **#1233** (twin never checked against body) · **#1234** (revoke vs a
+>    LAN-listening Postgres) · **#1235**, **#1236** (a terminal cannot reach its own fix) · **#1237**, **#1238**
+>    (decisions) · **#1239** (a peer's human-signed events are penned) · **#1240**; minors **#1241** (item 1 done for
+>    `cairn_window` only); #905 widened (~27 files). The decided small or medium fixes (**#1229**, #1228, #1234,
+>    #1240) are the natural build beside reattribution.
+> 2. **The genesis ceremony (#1182, a human act):** no release channel exists until it does, and **#909 slice B
+>    must not ship to a site before it** (#909's slices A, B, C1, C2 are merged: ADR-0109 to ADR-0112, PRs #1152,
+>    #1163, #1176, #1181). Open from them: #1153–#1159 (#1159: the re-search guards only the queue) · #1164
+>    (`connection.rs` is 650 lines: a verbatim split) · #1165–#1172 · #1177 (a decision) · #1183–#1191 · #1193 ·
+>    #1194 · #1196–#1199. #1192 was ruled accepted (no expiry, ADR-0055 d2 + d6; the clockless guard is #1199).
+> 3. **The 2026-11-15 milestone review**
+>    ([`code_reviews/2026-11-15-gui-milestone-review.md`](code_reviews/2026-11-15-gui-milestone-review.md)), its
+>    fixes merged (PRs #1140, #1142, #1145, #1148). **Rulings owed:** **#1132** (a student's timer-committed part
+>    escapes its co-sign: an ADR-0094 amendment) · **#1141** (does an equal-severity newer account unsettle a hand
+>    tick?) · **#1133** (an unsigned medication list can be stranded) · **#1134** (no log-out gesture) · **#1135**
+>    (medication co-sign for a supervisee) · **#1146** (a hold release past a new allergy) · **#1147** (no audit
+>    trail on site policy). Open: #1143 (a UI decision) · #1144 · #1109 (widened) · #1002 + #709 (link and unlink
+>    still read the strip outside the set).
+> 4. **Time-sensitive:** RUSTSEC-2026-0543 (chrono unmaintained) is ignored in both `deny.toml` trees until
+>    2027-02-18 (**#1160**, migrate off chrono); **#389**'s glib ignore runs to the same date (gtk 0.19 +
+>    webkit2gtk 3 exist on glib 0.22; no tauri uses them yet).
+> 5. **Otherwise:** sign-in **slice 4** (the emergency key, design §5.6, brainstorm first); **#1021**'s obligations
+>    projection and Pi figures (the Pi refused this Mac's SSH key 2026-11-27); #965, #964 (design §10 findings 4–5;
+>    3 is deferred, #979). Slice 3's design:
+>    [`superpowers/specs/2026-11-03-sign-in-slice-3-notes-drafts-and-whos-here-design.md`](superpowers/specs/2026-11-03-sign-in-slice-3-notes-drafts-and-whos-here-design.md).
+> 6. **Owed by a human:** switch the measurement cluster to `scram-sha-256` before the next RUNBOOK run (§0); RUNBOOK
+>    **§14** (c)/(d), **§15** (#838, #861's check) and **§16–§41**, each section naming its budgets (the newest: §38
+>    the terminal service, §39 the gateway on two machines, §40 the rollout, §41 a terminal following its node on a
+>    Pi, §42 the synthetic band). **#894** needs the satellite rig; #891 a brainstorm first. **Decisions owed:**
+>    #870 · #871 · #866 · #867 · #825 · #850 · #837 item 3 · #834. Also #858; an idempotent registration re-send
+>    (#807, #649); #728 (the Pi re-measure). #699 stays open until the maintainer closes it.
+> 7. **Decided in the #797 brainstorm (2026-10-17):** #803 (slice A PR #831, slice B PR #838, both merged; follow-ups #833 ward-level
 >    list, #834 no marker for an undecryptable event) → **#804** (on link, show only where the two charts' medication
 >    lists DIFFER, with continue / discontinue / withhold per line; needs #803 and **#690**). From #797's reviews:
 >    **#812** (window type/test tightening) · **#808** (two outcome-line races) · **#809** (window tech debt).
@@ -318,7 +221,7 @@
 >    **#734**. Earlier: **#709** · **#710** · **#712** · **#714** · **#715** · **#718** · **#719** · **#720** ·
 >    **#699** · **#703** · **#705** · **#706** · from R1: #690 (a decision) · #691 · #692 · #693 · #694 · #695 · #696;
 >    #333, #220 and #335 gained comments.
-> 3. **Human acts still owed** — see *Four things still owed* below; the repair path adds a **linked chart's open**,
+> 8. **Human acts still owed** — see *Four things still owed* below; the repair path adds a **linked chart's open**,
 >    **runbook §10's unlink** (≤ 15 s), the **live Tauri-IPC + VoiceOver pass on a linked pair** (the #699 (a) third-chart
 >    unlink, a doubted pair's withheld lines, R3's person row), **RUNBOOK §11** (R5a: Review → judgement ≤ 20 s; a chart
 >    open with the banner ≤ the single-chart open; the banner's VoiceOver checks), **RUNBOOK §12** (R5b: tray →
@@ -326,7 +229,7 @@
 >    **RUNBOOK §13** (R6: confirm a doubted link and re-link a bridged separation ≤ 15 s each; the front door's doubted
 >    row; VoiceOver/keyboard — `TEMPLATE.md` has no §13 section yet), and R4's **running a supervised worker** on a real
 >    node per the runbook (launchd/systemd; one worker per node; its role's `statement_timeout` ≥ 30 s).
-> 4. **#620**, the only open item that can still change the wire (brainstorm first). Then **#769**, **#652 + #655**,
+> 9. **#620**, the only open item that can still change the wire (brainstorm first). Then **#769**, **#652 + #655**,
 >    the advisory-tier **#640**, **#641**, and **#683–#686** (#685 needs the maintainer's permission to clear
 >    `cairn_test`'s fixtures).
 >
@@ -433,12 +336,8 @@ Critical). The milestone-scoped review 2026-11-15 filed #1128–#1139.
 
 ---
 
-**Session date:** 2026-11-29 (#1230 fixed: a repudiated key's medication sign-off counts as unsigned, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, generation + floor 89, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (the whole-project review: five passes, #1226–#1241 filed, doc fixes in PR [#1242](https://github.com/cairn-ehr/cairn-ehr/pull/1242)) · 2026-11-27 (#1021's cheap levers: db/087's set attester door, generation **87**, floor 85; "Open note" reads the menu twice, not three times; ward-year pick behind the counts 352 → 290 ms on the Mac, worst case now under 1 s; PR [#1202](https://github.com/cairn-ehr/cairn-ehr/pull/1202)) · 2026-11-26 (#1180 + #1181 found merged; #912 + #1175 fixed: `cairn-sync run` re-adjudicates
-deferred events, db/043's pass a guarded definer granted to `cairn_node`, PR #1195; filed **#1194**, a deadlock still recorded as a refusal; its finalcheck serialized passes, named advisory-lock blockers, and filed **#1196** (caps + isolation level on the lenient definers) · **#1197** (one stuck lock starves the pass) · **#1198** (refused events re-run every busy cycle)) · 2026-11-25 (#909 slice C2 designed, PR #1180, then built by SDD, Tasks 1–11, draft PR #1181; #1182–#1187 filed, then #1188–#1191 by the final review) · 2026-11-24, second session (#909 slice C1 built by SDD, Tasks 1–8, PR #1176 on design/plan PR #1174; #1175 and #1177 filed) · 2026-11-24 (slice C brainstormed → C1 design) · 2026-11-20 → 11-22 (#909 slice B planned, PR #1162, then built by SDD, Tasks 1–10, draft PR [#1163](https://github.com/cairn-ehr/cairn-ehr/pull/1163); #1164 filed) · 2026-11-17/18 (#909 slice A, PR #1152, ADR-0109) · 2026-11-16 (#1145 found merged; #1138's nine minors: five built, two commented, two split out as #1146 + #1147; PR [#1148](https://github.com/cairn-ehr/cairn-ehr/pull/1148)) · 2026-11-15, fifth session (#1130 + #1137 built, PR [#1142](https://github.com/cairn-ehr/cairn-ehr/pull/1142); its finalcheck fixed the allergy-words gap and filed #1143 + #1144) · 2026-11-15, fourth session (#1126 found merged; the whole-milestone review → #1128–#1139 filed;
-#1128, #1129 (ADR-0108, spec v0.110) and #1131 fixed inline, PR [#1140](https://github.com/cairn-ehr/cairn-ehr/pull/1140)) · 2026-11-15, third session (#1124 found merged; HANDOVER condensed; #1125 fixed inline, PR [#1126](https://github.com/cairn-ehr/cairn-ehr/pull/1126) — db/052's restore door merges past an unstamped supervision row's fallback stamp and refuses a stamp on a non-supervision op; no ADR, no wire change, `SCHEMA_GENERATION` 82) · 2026-11-15, second session (#1121 found merged; #1014 planned → built inline, PR [#1124](https://github.com/cairn-ehr/cairn-ehr/pull/1124), ADR-0107) · 2026-11-15 (#1106 found merged; charting slice 3 (drug names) planned with rulings R1–R3 → built inline, PR [#1121](https://github.com/cairn-ehr/cairn-ehr/pull/1121); drugref#244 filed) · 2026-11-14, third session (#1101 found merged; charting slice 2 planned with rulings Q1–Q4 → SDD Tasks 1–7 + a whole-branch review on draft PR [#1106](https://github.com/cairn-ehr/cairn-ehr/pull/1106); #1107–#1112 filed) · 2026-11-14, second session (#1098 found merged; batch-charting slice 3 planned → built inline, PR [#1101](https://github.com/cairn-ehr/cairn-ehr/pull/1101); #1102 filed) · 2026-11-14 (#1088 merged; slice 2b planned → SDD Tasks 1–8, Tasks 1–3 merged mid-session in PR [#1096](https://github.com/cairn-ehr/cairn-ehr/pull/1096), Tasks 4–8 on draft PR [#1098](https://github.com/cairn-ehr/cairn-ehr/pull/1098); #1097 filed) · 2026-11-13 (#1086 merged; batch-charting slice 2's wire brainstormed → designed → slice 2a planned → built by SDD, PR [#1088](https://github.com/cairn-ehr/cairn-ehr/pull/1088); #1089 + #1090 filed; final check: #1091–#1095 filed) · 2026-11-12 (charting slice 1b brainstormed → designed → built, PR [#1086](https://github.com/cairn-ehr/cairn-ehr/pull/1086), merged the same day; #1084 + #1085 filed) · 2026-11-11 (batch charting slice 1's Task 7 after its merge: ADR-0100, spec v0.102, RUNBOOK §31, a whole-slice review; #1081 + #1082 filed; PR [#1083](https://github.com/cairn-ehr/cairn-ehr/pull/1083)) · 2026-11-11 (#1072 batch charting brainstormed → design approved → slice 1 planned, draft PR [#1078](https://github.com/cairn-ehr/cairn-ehr/pull/1078)) · 2026-11-11 (charting slice 1a plan → SDD, Tasks 1–7 + final fix wave on draft PR [#1066](https://github.com/cairn-ehr/cairn-ehr/pull/1066); #1067–#1073 filed) · 2026-11-10 (#1052 merged; #1065 + drugref#231 filed; charting-a-medication brainstorm) · 2026-11-08 (#1021 measured; key facts once per key; keep rule) · 2026-11-07 (3c-3c plan → SDD, 7 tasks + final fix wave, PR [#1019](https://github.com/cairn-ehr/cairn-ehr/pull/1019)) · 2026-11-07 (3c-3a plan → SDD, Tasks 1–9 + final fix wave, PR [#1013](https://github.com/cairn-ehr/cairn-ehr/pull/1013)) · 2026-11-07 (3c-3 design; 3c-3b, PR [#1006](https://github.com/cairn-ehr/cairn-ehr/pull/1006)) · 2026-11-06 (3c-2, PR [#1000](https://github.com/cairn-ehr/cairn-ehr/pull/1000)) · 2026-11-05 (3c-1, PR [#992](https://github.com/cairn-ehr/cairn-ehr/pull/992)) · 2026-11-04/05 (3b-2b, PR [#984](https://github.com/cairn-ehr/cairn-ehr/pull/984); 3b-2a, PR [#981](https://github.com/cairn-ehr/cairn-ehr/pull/981); 3b-1, PR [#966](https://github.com/cairn-ehr/cairn-ehr/pull/966)) · 2026-11-03 (slice 3a, PR [#931](https://github.com/cairn-ehr/cairn-ehr/pull/931); slice 3 design, PR [#930](https://github.com/cairn-ehr/cairn-ehr/pull/930)) · 2026-11-01/02 (slice 2, PRs #917 + #920; #926, PR #928; #898 + #899, PR #911) · 2026-10-31 (sign-in slice 1, PR #897) · earlier (PRs #724–#895, 2026-10-04 → 10-31; R1–R3, the funnel, DR): ROADMAP. ·
-**Spec:** **v0.119** (newest ADR-0117, the matcher's writes are its own role's, #1227, PR #1251, `db/089`; v0.118 ADR-0116, ethnicity is a self-identified demographic, #1224, pushed to main without a PR by mistake (9a843ca..5ce4c1e; PR #1246 held only its design and plan), review fixes in PR #1248, db/013 + db/014 in place; v0.117 ADR-0115, a patient is marked synthetic at registration, #1219, built except the window (PRs #1222–#1247, `db/088`), supersedes ADR-0114; v0.116 ADR-0114, withdrawn the day it was accepted, never built; v0.115 ADR-0113, identifier `system` spelling, PR #1204, no schema change; v0.114 ADR-0112, PR #1181, `db/086`; v0.113 ADR-0111, PR #1176, `db/085`; v0.112 ADR-0110, PR #1163, `db/084`; v0.111 ADR-0109, PR #1152, `db/083`; v0.110 ADR-0108, PR #1140, db/061 + db/062 + db/063 + db/072 in place; v0.109 ADR-0107, PR #1124, db/004 + db/052 + db/072 in place; #1125 needed no ADR — a db/052 fix in place, meeting ADR-0107 decision 4's stated purpose; v0.108 ADR-0106, PR #1121, `db/076` in place; v0.107 ADR-0105, PR #1106, `db/082`; v0.106 ADR-0104, PR #1101, `db/081`; v0.105 ADR-0103, PRs #1096/#1098, `db/080`; v0.104 ADR-0102, PR #1088, `db/079`; v0.103 ADR-0101, PR #1086, `db/075` in place, no new file; v0.102 ADR-0100, PR #1078, `db/078`; v0.101 ADR-0099, PR #1066, `db/077`; v0.100 ADR-0098, PR #1052, `db/076`; v0.99 ADR-0097, PR #1038, `db/075`; v0.98 ADR-0096, PR #1026, `db/074`; v0.97 ADR-0095, PR #1019, `db/073`; v0.96 ADR-0094, PR #1013, `db/072`; v0.95 ADR-0093, PR #1006, no SQL change; v0.94 ADR-0092, PR #1000; v0.93 ADR-0091, PR #992; v0.92 ADR-0090, PR #984; v0.91 ADR-0089, PR #981; v0.90 ADR-0088; v0.89 ADR-0087; v0.88 ADR-0086; v0.87 ADR-0085; v0.86 ADR-0084; v0.85 ADR-0083; #857 and #861 needed no ADR — a projection-side fix, no wire change;
-[ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation
-wording only) · **`SCHEMA_GENERATION`:** **90**, window floor **90** (`db/090`, #1219's window half, PR #1252, pays 88's owed raise; 89 `db/089`, #1227, PR #1251, floor 89; 88 `db/088`, PR #1222, floor 85; 87 `db/087`, PR #1202; 86 `db/086`, PR #1181; 85 `db/085`, PR #1176; 84 `db/084`, PR #1163; 83 `db/083`, PR #1152; 82 `db/082`, PR #1106, with db/005 + db/020 + db/031 + db/037 + db/039 + db/048 + db/060 + db/077 + db/079 + db/080 in place; 81 `db/081`, PR #1101; 80 `db/080`, PRs #1096/#1098, with db/031 + db/037 + db/048 + db/078 + db/079 in place; 79 `db/079`, PR #1088, with db/031 + db/037 + db/048 + db/077 + db/078 in place; 78 unchanged by PR #1086, whose `db/075` edit is in place; `db/078`, PR #1078; `db/077`, PR #1066, with db/031 + db/037 + db/044 in place and its search door in db/076 §5; `db/076`, PR #1052, with db/074 + db/041 + db/042 in place; `db/075`, PR #1038; `db/074`, PR #1026; `db/073`, PR #1019; `db/072`, PR #1013, which also edits db/004 and db/052 in place; `db/071`, PR #1000, which also edits db/037 and db/044 in place; `db/070`, PR #992, which also edits db/064 and db/065 in place; `db/068` + `db/069`, PR #984, which also edits db/037, db/044, db/065 and db/066 in place; `db/067`, PR #981, which also edits db/065 and db/066 in place; `db/066`, PR #966; `db/064` + `db/065`, PR #931, which also edits db/044 and db/037 in place; `db/063`, PRs #917/#920; `db/062`, PR #911; `db/061` PR #897; `db/060`, PR #860; R6 and R7 edit db/054, R7 db/056, in place) · **Phase:** architecture
+**Session date:** 2026-11-29, latest (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Spec:** **v0.120** (newest ADR-0118, reattribution, nothing built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **90**, window floor **90** (`db/090`, PR #1252; 89 `db/089`, PR #1251). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
 a banner on the chart shows each one for a human to judge, a tray at the front door lists them all, and a
@@ -467,6 +366,18 @@ tested but **not wired**.
 ROADMAP carries the per-slice narrative and every open issue number; this keeps only lessons that generalise (each
 slice's own rules are its block in `developers/durable-rules.md`). **Every session since 10-16 found HANDOVER stale on
 arrival** (a merged PR still "awaiting") — house rule 8's check is not optional.
+
+### 2026-11-29 (latest) — reattribution: spike 2, ADR-0118, the slice-2 plan
+- **⇒ A mechanism test that is green on its first run is untested until mutated.** Spike 2 passed at once; of
+  four mutations, one (the heal runner un-routed) left the notes test green, because note appliers ignore a row
+  they already hold. The check had to heal the event as a FIRST projection (a late key's path) to see anything.
+- **⇒ Fixtures truncate `event_log` but not every projection table**, so the shared test database holds rows whose
+  events are gone. A test comparing against a rebuild must rebuild its own baseline first.
+- **⇒ `cairn_reproject` replays types in `event_type` order** (`clinical.*` before `identity.*`). Anything other
+  projections read during a full rebuild (an overlay) must survive it or be rebuilt first.
+- **⇒ Undo an experiment by restoring the backup, never by an inverse substitution**: a reverse `perl s///` hit
+  the first match and swapped an anchor with its replacement. (`$TMPDIR` is not the scratchpad; say where a backup
+  lands.)
 
 ### 2026-11-29 — #1230, a repudiated key's medication sign-off counts as unsigned
 - **⇒ A view the window reads cannot gain a column cheaply**: not in place (a new window on an older database
@@ -508,49 +419,21 @@ arrival** (a merged PR still "awaiting") — house rule 8's check is not optiona
 - **⇒ A deferral without an issue number is invisible.** Reattribute sat in ROADMAP as "waits on a note surface"
   for a month after that surface existed (#1226).
 
-### 2026-11-27 — identifier `system` spelling (ADR-0113, #1203)
-- **⇒ A free-text key compared as exact text is a silent safety switch.** The hard veto keys on `system`, so
-  `medicare-au` vs `au-medicare` vs `Medicare` vs `medicare` turned it off without a sound, and the tree itself used all four
-  spellings. Convention now (maintainer): lowercase, region last as `-<iso 3166-1 alpha-2>` (`medicare-au`, `nhi-nz`,
-  `nhs-number-gb`); all fixtures aligned. Enforcement, a pick list, facility-scoped `mrn` and subdivisions are #1203.
-
-### 2026-11-27 — #1021, the menu reads' cheap levers (PR #1202)
-- **⇒ Measure a lever before building it.** Of the three levers #1021 listed, the profile showed that two (a narrower
-  column list, an index) could not pay, and that the cost was a lever nobody had listed: db/065's attester door, called
-  once per part on a node where no part has an attester.
-- **⇒ A door the window calls lands in a NEW file.** A window opens a database of its own generation whatever its
-  hash (ADR-0111 d2), so a door added in place gives a new window "function does not exist" on an older database.
-  This is now in CONTRIBUTING's migration checklist. Nothing tests it.
-- **⇒ The rig loads no schema**, and a fresh database needs `CREATE EXTENSION cairn_pgx` before `cairn-node init`.
-  To time a node seeded before a db/*.sql change, apply that file to it first.
-
-### 2026-11-26 — #912 + #1175, routine re-adjudication
-- **⇒ Before granting a definer to a runtime role, list ALL the session state it trusts.** Grep
-  `current_setting('cairn.` across the gates and appliers it reaches, and count the isolation level too. The first cut
-  pinned `cairn.remote_apply` but not `cairn.reprojecting` (which skips db/082's per-stop lock); the finalcheck then
-  found the two size caps and REPEATABLE READ still caller-chosen, on both doors as well (#1196). "A caller chooses
-  nothing" was claimed in five places before anyone ran the grep.
-- **⇒ Moving a call out from under a lock moves the lock's guarantees too.** Every pass used to run under
-  `SCHEMA_LOAD_LOCK`; the daemon's did not, so passes could overlap. Ask what the old caller's locks were silently
-  serializing.
-
-### 2026-11-25 — #909 slice C2, a terminal follows its node (SDD, PR #1181, merged)
-- **⇒ A root process reading what an unprivileged one wrote reads it as hostile** (`O_NOFOLLOW`, regular files only,
-  every read capped) **and acts on the bytes it verified in memory**, never on the file again: the start check runs
-  `<program>.new`, written from those bytes, because the staged file's owner could change it after the check.
-- **⇒ A "never again" keyed on an unverified field is a lock-out weapon.** `refused_release` first recorded any
-  refusal's release number; a forged meta naming the genuine release would have barred it. Only verdicts reached
-  after verification may stick (R23). **Count attempts, not failures**, or a deterministic refusal loops (R19).
-- **⇒ Delete by the key a row was written under, never by a content hash.** Pruning by digest deleted another
-  release's identical row (R15).
-
-### 2026-11-24 — #909 slice C1, the rollout (SDD, PR #1176)
-- **⇒ `pg_blocking_pids` is empty once a `lock_timeout` has fired**; naming a blocker afterwards takes a heuristic
-  ("may be holding it"). **⇒ Read the platform crate before promising a path** (Tauri caches it; on macOS a path
-  through a symlink, `/tmp` included, reads as none). **⇒ Act only on a fresh read**: a cached stamp let a restart
-  proceed into an outage. **⇒ Sample "is anything in flight" BEFORE an await.** **⇒ A plan-time premise is a claim
-  too** ("the upgrade drops no connection" was false for every remote window); check a door snapshot against a FRESH
-  database.
+### 2026-11-24 → 11-27 — #909 C1/C2, #912 + #1175, #1021's levers, identifier spelling (condensed 2026-11-29)
+- **⇒ A free-text key compared as exact text is a silent safety switch** (#1203, ADR-0113): the hard veto keys on
+  `system`; convention now lowercase, region last (`medicare-au`, `nhi-nz`, `nhs-number-gb`).
+- **⇒ Measure a lever before building it** (#1021, PR #1202: the cost was db/065's attester door, a lever nobody
+  listed). **A door the window calls lands in a NEW file** (ADR-0111 d2; CONTRIBUTING's checklist; nothing tests
+  it). The rig loads no schema; a fresh database needs `CREATE EXTENSION cairn_pgx` before `cairn-node init`.
+- **⇒ Before granting a definer to a runtime role, list ALL the session state it trusts** (#912: grep
+  `current_setting('cairn.` across the gates it reaches, and count the isolation level; #1196). **Moving a call out
+  from under a lock moves the lock's guarantees too.**
+- **⇒ A root process reads what an unprivileged one wrote as hostile** (`O_NOFOLLOW`, regular files, capped reads)
+  and acts on the bytes it verified in memory (C2, PR #1181). **A "never again" keyed on an unverified field is a
+  lock-out weapon** (R23); count attempts, not failures (R19); delete by the key a row was written under (R15).
+- **⇒ C1 (PR #1176):** `pg_blocking_pids` is empty once a `lock_timeout` fired; read the platform crate before
+  promising a path; act only on a fresh read; sample "is anything in flight" BEFORE an await; a plan-time premise
+  is a claim too.
 
 ### 2026-11-20 → 11-22 — #909 slice B, the pinned gateway (plan PR #1162, PR #1163), and 11-16, #1138
 - **⇒ At a protocol door, allow-list what passes**: Postgres applies every startup key as a setting AFTER the login
