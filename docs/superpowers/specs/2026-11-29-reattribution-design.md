@@ -1,9 +1,11 @@
 # Reattribution (§5.5) — design draft
 
-**Status: DRAFT for the maintainer's review. Nothing here is decided and nothing is built.**
+**Status: the six decisions are the maintainer's, given 2026-11-29. Nothing is built, and the premises
+have not been run.** Next: run the premises, then the ADR and the slice plan.
 Drafted 2026-11-29 for #1219, where ADR-0115 decision 6 names reattribution as the only repair for a
 wrong synthetic mark. Six questions in [Decisions for the maintainer](#decisions-for-the-maintainer)
-need an answer before this becomes an ADR and a slice plan. **Answered so far: 1. Open: 2 to 6.**
+were answered before this becomes an ADR and a slice plan. **All six are answered.** Five went as
+recommended; decision 5 went the other way (demographics MOVE), and the design below is revised for it.
 
 ## Intent
 
@@ -166,15 +168,41 @@ Repairing a wrong mark is then: register the patient correctly as chart B (an or
 with its own search); move A's clinical statements to B in one reattribution; A keeps its registration,
 its mark, and a history of what left.
 
-- **Demographics are not moved.** They are re-entered at B's registration. Demographic and identity
-  events take their subject from the payload, not the envelope, and re-asking a patient their details
-  at a corrected registration is what a clerk would do on paper.
+- **Demographics move with the record** (decision 5). B is registered first, because a chart's first
+  event must be its registration; A's demographic assertions are then moved to B like any other
+  statement. See [Demographics move](#demographics-move).
 - **A emptied this way says so.** A chart whose every clinical statement has been moved away reads
   *emptied: its record was moved to another chart* in search and on its header. This is derived from
   the overlays; no event flips A's state.
 - **An event that reaches A afterwards** (a terminal that was offline still holds A open) lands on A
   and raises a flag for a further move. The move covers an enumerated set, never "everything, from now
   on": a standing redirect would be a link across the line under another name.
+
+### Demographics move
+
+Decision 5. A demographic assertion (a name, a date of birth, a sex, an address, an identifier, an
+ethnicity) is a statement like any other and moves the same way. The first draft of this document said
+demographic events take their subject from the payload. **That was wrong, and checked since:** the four
+demographic projection functions key on the event's envelope chart (`e.patient_id`, db/010, db/011,
+db/012, db/014), so the dispatcher's substitution covers them with no special case.
+
+- **The unit** is one assertion event. Demographic assertions do not form threads.
+- **B's own registration stands beside what arrives.** B was registered with a name and perhaps a date
+  of birth; A's assertions then arrive too. Both are assertions on B and the per-field projection
+  picks the standing value by its ordinary rule (provenance, then recency). Nothing is merged or
+  overwritten.
+- **A's registration event does not move.** It is the act that created chart A and carries A's mark
+  and its search attestation. Moving it would leave A with no registration and give B two.
+- **Identity-algebra events do not move** in this design: link, unlink, dispute, pending, identify and
+  repudiate name their subject chart **in the payload** (db/018, db/023, db/024, db/025), so the
+  substitution does not reach them, and they are statements about chart A as a chart.
+- **The hazard this brings: a struck name can come back to life.** A name repudiated on A (a known
+  false name, §5.5(a)) is hidden by a rule keyed on *(chart A, that value)*. Moved to B, the same name
+  assertion is no longer covered by it and would show on B as a current name. So the door **refuses to
+  move a demographic assertion whose value is repudiated on its source chart**: it stays on A, struck,
+  where the repudiation that explains it also stays. P8 below runs this.
+- **The matcher sees B anew.** Moved identifiers and names change what B matches, so B is queued for
+  its duplicate check when a move lands, as any chart is when its demographics change.
 
 ## Not delivered by this design
 
@@ -191,25 +219,24 @@ its mark, and a history of what left.
 
 ## Decisions for the maintainer
 
-Each has my recommendation first. These are yours. Decision 1 is settled; 2 to 6 are open.
+All six were decided by the maintainer on 2026-11-29. Each records what was recommended and what was
+decided.
 
 1. **The unit is a whole statement, not a single event.** **DECIDED by the maintainer, 2026-11-29:
    yes.** A medication thread moves entire and a note moves as its compound; "a medication thread
    belongs to one chart for life" (F6) stands unrelaxed. The alternative, relaxing it, is rejected.
-2. **Tiers 1 and 2 are a pending overlay plus separate countersign events.** *Recommended: yes.* The
-   alternative is a new door with slots for several attesters, which every other event would then
-   also have to reason about.
-3. **The viewer cascade is left out and said so.** *Recommended: yes, and open an issue for a
-   view-audit decision.* The alternative is to design view recording here, which I think is too large
-   and too sensitive to ride along.
-4. **A move across the synthetic line is allowed with two countersignatures.** *Recommended: yes.* It
-   is the only repair for a wrong mark, and it is also the highest-risk move there is. The stricter
-   alternative: allow only synthetic → real when A's *whole* record moves, never a single statement,
-   so that training data can never be added piecemeal to a real chart.
-5. **Demographics are re-entered, not moved.** *Recommended: yes.*
-6. **First stream: notes.** *Recommended.* It is the frequent error and the simplest unit. But it does
-   not repair a wrong mark until medications and allergies follow, so if the wrong mark is what you
-   want closed first, the order below changes.
+2. **A second sign-off is a separate countersign event; the move stands pending until it arrives.**
+   **DECIDED: yes** (as recommended). Rejected: a door with slots for several attesters.
+3. **The viewer cascade is left out and said so.** **DECIDED: yes** (as recommended). A view-audit
+   decision is to be opened as an issue of its own. Rejected: designing view recording here.
+4. **A move across the synthetic line is allowed, with two countersignatures.** **DECIDED: yes** (as
+   recommended). The stricter alternative (synthetic to real only when the whole record moves) was
+   offered and not taken, so a single statement may cross, under the two-person rule.
+5. **Demographics are MOVED, not re-entered.** **DECIDED: move.** The recommendation was to re-enter
+   them at the corrected registration; the maintainer decided against re-entering. See
+   [Demographics move](#demographics-move) for what this changes and the one hazard it brings.
+6. **First stream: notes.** **DECIDED: notes first** (as recommended). A wrong mark is therefore not
+   repairable until the medication, allergy and demographic streams follow.
 
 ## Slices, if the above stands
 
@@ -220,8 +247,9 @@ Each is a PR of its own, tests first.
    remove-and-redispatch, `event_log_effective` and the inventory test; a CLI verb. A generation; a
    door-surface row.
 3. **Pending and countersign** (needs 1 and 2); `under-review` on both charts.
-4. **Medication threads and allergy lines**, including a thread in a reconciliation group (refused
-   until separated, or moved with its group) and the executed-effect rule.
+4. **Medication threads, allergy lines and demographic assertions**, including a thread in a
+   reconciliation group (refused until separated, or moved with its group), the executed-effect rule,
+   and the refusal to move a repudiated name.
 5. **The window:** *Move to the correct patient*, with the picker pre-filled from the author's open
    charts; the marks on both charts. A window-floor raise.
 6. **Across the line and the emptied chart:** the wrong-mark repair, end to end, on a synthetic cohort.
@@ -239,6 +267,7 @@ Read, not run. Each becomes a test in slice 1, and the design is revised if one 
 | P5 | A node on the previous build admits the new type as deferred and is otherwise undisturbed | The existing unknown-type test, with this type |
 | P6 | A note compound moved whole keeps its sign-off on B: the vouches count | Move root, chain and vouches; read B's note with its vouch state |
 | P7 | A medication thread moved whole raises none of the wrong-chart flags on either chart | Move a thread with a dose change and a hold; read both lists; assert `patient_conflict` and `elsewhere` are empty |
+| P8 | A demographic assertion moved to B projects on B by the ordinary per-field rule, and a name repudiated on A does not become current on B | Move a name, a date of birth and an identifier; read B's current demographics; then the same with one name repudiated on A |
 
 ## Paper-parity benchmark (§1.2)
 
