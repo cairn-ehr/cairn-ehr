@@ -289,14 +289,31 @@ CREATE TABLE IF NOT EXISTS event_reattribution (
     by_address     BYTEA   NOT NULL
 );
 
+-- Which events an overlay can move: the clinical statement streams (`clinical.*`, `demographic.*`),
+-- never a chart's registration or any other identity-plane event (ADR-0118 decision 5), nor a
+-- sensitivity grade, an erasure or a legacy type. Enforced HERE, where the overlay is read, rather
+-- than at a door: a peer's move is admitted as stated (ADR-0118 decision 9) and may name an event
+-- this node does not hold yet, so its type cannot be checked on arrival. A grade or a registration a
+-- peer names simply never moves. (PR #1261 review: without this a peer could detach a chart-wide
+-- grade from its chart, the disclosure direction.)
+CREATE OR REPLACE FUNCTION cairn_event_type_movable(p_type text)
+RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+    SELECT p_type LIKE 'clinical.%' OR p_type LIKE 'demographic.%'
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_event_type_movable(text) FROM PUBLIC;
+
 -- The event as projections must see it: the row with `patient_id` replaced by the overlay's chart
--- when one names it, unchanged otherwise. Called once per event per invocation, so it is one
--- primary-key probe and nothing else. Schema-qualified instead of a `SET search_path` clause (which
--- costs a GUC switch per call, on a 2M-row rebuild): every caller already pins its own path.
+-- when one names it and its type is movable, unchanged otherwise. Called once per event per
+-- invocation, so it is at most one primary-key probe. Schema-qualified instead of a `SET
+-- search_path` clause (which costs a GUC switch per call, on a 2M-row rebuild): every caller
+-- already pins its own path.
 CREATE OR REPLACE FUNCTION cairn_event_as_projected(e event_log)
 RETURNS event_log LANGUAGE plpgsql STABLE AS $$
 DECLARE v_to uuid;
 BEGIN
+    IF NOT public.cairn_event_type_movable(e.event_type) THEN
+        RETURN e;
+    END IF;
     SELECT r.to_patient INTO v_to FROM public.event_reattribution r WHERE r.event_id = e.event_id;
     IF FOUND THEN
         e.patient_id := v_to;
@@ -308,13 +325,29 @@ REVOKE EXECUTE ON FUNCTION cairn_event_as_projected(event_log) FROM PUBLIC;
 
 -- The same answer for a reader OUTSIDE the projections: the chart an event reads under now. A
 -- query that reads `event_log.patient_id` to decide where content is shown or filed reads this
--- instead (`event_chart_readers.rs` lists every such query and which chart it needs). LANGUAGE sql
--- so it inlines into the caller's scan; it resolves the table above at CREATE time.
+-- instead (`event_chart_readers.rs` lists every such query and which chart it needs).
+--
+-- Two spellings. `cairn_chart_of(event_id, signed chart)` is for a reader that runs with its
+-- CALLER's rights (db/048's cairn_effective_sensitivity, which the window calls as cairn_agent):
+-- it takes two columns, because a whole-row `event_log` reference needs SELECT on EVERY column and
+-- cairn_agent is deliberately refused `safety` (db/049 §8). It is a SECURITY DEFINER so the window
+-- needs no grant on the overlay. `cairn_effective_chart(e)` is the owner-side shorthand for doors
+-- and definers that already hold the row.
+CREATE OR REPLACE FUNCTION cairn_chart_of(p_event uuid, p_signed uuid)
+RETURNS uuid LANGUAGE sql STABLE
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+    SELECT COALESCE(
+        (SELECT r.to_patient FROM event_reattribution r JOIN event_log e USING (event_id)
+          WHERE r.event_id = p_event AND cairn_event_type_movable(e.event_type)),
+        p_signed)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_chart_of(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_chart_of(uuid, uuid) TO cairn_agent;
+
 CREATE OR REPLACE FUNCTION cairn_effective_chart(e event_log)
 RETURNS uuid LANGUAGE sql STABLE AS $$
-    SELECT COALESCE(
-        (SELECT r.to_patient FROM public.event_reattribution r WHERE r.event_id = e.event_id),
-        e.patient_id)
+    SELECT cairn_chart_of(e.event_id, e.patient_id)
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_effective_chart(event_log) FROM PUBLIC;
 
@@ -324,17 +357,23 @@ REVOKE EXECUTE ON FUNCTION cairn_effective_chart(event_log) FROM PUBLIC;
 -- move would quietly strip a note's protection (db/048 section 11 reads this). Deferred
 -- (unadjudicated) reattributions are left out, and a `to` that is not a uuid is skipped rather
 -- than cast: a peer's body this node never checked must not raise inside a read.
+--
+-- A SECURITY DEFINER for cairn_chart_of's reason: db/048 calls it with the window's rights, and it
+-- reads `event_deferred`, which the window is not granted. It returns chart ids only.
 CREATE OR REPLACE FUNCTION cairn_event_charts(p_event uuid)
-RETURNS SETOF uuid LANGUAGE sql STABLE AS $$
-    SELECT e.patient_id FROM public.event_log e WHERE e.event_id = p_event
+RETURNS SETOF uuid LANGUAGE sql STABLE
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+    SELECT e.patient_id FROM event_log e WHERE e.event_id = p_event
     UNION
-    SELECT (r.body ->> 'to')::uuid FROM public.event_log r
+    SELECT (r.body ->> 'to')::uuid FROM event_log r
      WHERE r.event_type = 'identity.reattribute.asserted' AND NOT r.sealed
        AND r.body -> 'events' ? p_event::text
        AND pg_input_is_valid(r.body ->> 'to', 'uuid')
-       AND NOT EXISTS (SELECT 1 FROM public.event_deferred d WHERE d.event_id = r.event_id)
+       AND NOT EXISTS (SELECT 1 FROM event_deferred d WHERE d.event_id = r.event_id)
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_event_charts(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_event_charts(uuid) TO cairn_agent;
 
 -- #1219 / ADR-0118 — one lock per chart, so a move and a write to either chart never interleave.
 --
@@ -390,6 +429,10 @@ BEGIN
     END IF;
     v_event  := (b ->> 'event_id')::uuid;
     v_signed := (b ->> 'patient_id')::uuid;
+    IF NOT cairn_event_type_movable(b ->> 'event_type') THEN
+        PERFORM cairn_lock_chart(v_signed, false);  -- an overlay never moves it
+        RETURN;
+    END IF;
     v_chart  := COALESCE((SELECT r.to_patient FROM event_reattribution r WHERE r.event_id = v_event),
                          v_signed);
     LOOP

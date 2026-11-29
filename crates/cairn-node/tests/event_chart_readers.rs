@@ -42,7 +42,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("crates/cairn-node/src/shred.rs", 1, "the tombstone's chart: cairn_effective_chart"),
     ("crates/cairn-sync/src/main.rs", 20, "wire shipping, fingerprints, the bench's note.added chart: signed"),
     ("db/001_envelope.sql", 1, "the first-event rule (#345): signed"),
-    ("db/005_submit.sql", 10, "no patient_id, plus cairn_event_charts (the signed chart and every reattribution's destination)"),
+    ("db/005_submit.sql", 11, "no patient_id, plus cairn_event_charts (the signed chart and every reattribution's destination) and cairn_chart_of's type check"),
     ("db/006_recall.sql", 1, "no patient_id"),
     ("db/015_globalise_twin.sql", 1, "no patient_id"),
     ("db/020_apply_remote_event.sql", 2, "no patient_id"),
@@ -68,7 +68,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("db/082_medication_given.sql", 2, "the stop a give completes, same transaction: signed"),
     ("db/087_note_vouched_attesters.sql", 1, "no patient_id"),
     ("db/089_matcher_role.sql", 1, "no patient_id"),
-    ("db/091_reattribution.sql", 6, "the move itself: every read goes through cairn_event_as_projected / cairn_effective_chart"),
+    ("db/091_reattribution.sql", 7, "the move itself: every read goes through cairn_event_as_projected / cairn_effective_chart"),
 ];
 
 /// How many times `text` reads the table `event_log` (`FROM`/`JOIN`, optionally `public.`).

@@ -178,7 +178,9 @@ BEGIN
             EXECUTE format(
                 'DELETE FROM %I WHERE content_address IN ('
                 '  SELECT el.content_address FROM event_log el'
-                '   WHERE (cairn_event_as_projected(el)).patient_id = ANY ($1))', v_tbl)
+                '   WHERE (el.patient_id = ANY ($1) OR el.event_id IN ('
+                '            SELECT r.event_id FROM event_reattribution r WHERE r.to_patient = ANY ($1)))'
+                '     AND (cairn_event_as_projected(el)).patient_id = ANY ($1))', v_tbl)
             USING p_charts;
         ELSE
             RAISE EXCEPTION
@@ -192,6 +194,11 @@ BEGIN
          WHERE el.event_type IN (SELECT a.event_type FROM cairn_projection_apply a
                                   WHERE a.projection_tables && v_tables)
            AND cairn_replay_eligible(el)
+           -- The index paths first (signed here, or moved here), then the deciding test: without
+           -- them a move reads every event of these types on the node (PR #1261 review).
+           AND (el.patient_id = ANY (p_charts)
+                OR el.event_id IN (SELECT r.event_id FROM event_reattribution r
+                                    WHERE r.to_patient = ANY (p_charts)))
            AND (cairn_event_as_projected(el)).patient_id = ANY (p_charts)
          ORDER BY el.hlc_wall, el.hlc_counter, el.node_origin, el.event_id
     LOOP
@@ -241,13 +248,18 @@ BEGIN
         UNION SELECT (cairn_event_as_projected(el)).patient_id
                 FROM event_log el WHERE el.event_id = ANY (v_ids)
     ) s(c) WHERE c IS NOT NULL;
+    -- Only a movable type re-folds (db/005's cairn_event_type_movable); an overlay row naming any
+    -- other held event is not written, and one naming an event not yet held is ignored by every
+    -- reader if it turns out not to be movable.
     SELECT array_agg(DISTINCT el.event_type) INTO v_types
-      FROM event_log el WHERE el.event_id = ANY (v_ids);
+      FROM event_log el WHERE el.event_id = ANY (v_ids) AND cairn_event_type_movable(el.event_type);
 
     INSERT INTO event_reattribution AS r
         (event_id, to_patient, by_event, by_hlc_wall, by_hlc_counter, by_origin, by_address)
     SELECT u, v_to, e.event_id, e.hlc_wall, e.hlc_counter, e.node_origin, e.content_address
       FROM unnest(v_ids) u
+     WHERE NOT EXISTS (SELECT 1 FROM event_log el
+                        WHERE el.event_id = u AND NOT cairn_event_type_movable(el.event_type))
     ON CONFLICT (event_id) DO UPDATE SET
         to_patient     = EXCLUDED.to_patient,
         by_event       = EXCLUDED.by_event,
@@ -399,6 +411,7 @@ BEGIN
              AND cairn_key_confirmation(v_ev.signer_key_id) IS DISTINCT FROM 'repudiated')
             OR EXISTS (SELECT 1 FROM clinical_note_attestation a
                         WHERE a.target = v_id
+                          AND a.target_address = v_ev.content_address  -- it names THIS version (ADR-0092)
                           AND cairn_note_keys_share_actor(a.signer_key_id, v_mover)
                           AND cairn_key_confirmation(a.signer_key_id) IS DISTINCT FROM 'repudiated')
         ) THEN

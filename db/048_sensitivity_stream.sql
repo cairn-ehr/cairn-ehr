@@ -758,7 +758,10 @@ LANGUAGE sql STABLE AS $$
     -- though: `followed` reads it from every other chart the event has read under, so a move
     -- never strips a note's own protection.
     WITH ev AS (
-        SELECT e.event_id, cairn_effective_chart(e) AS patient_id, e.event_type,
+        -- Two columns, never the whole row: this function runs with the caller's rights, and a
+        -- whole-row reference needs SELECT on `safety`, which cairn_agent is refused (db/005's
+        -- cairn_chart_of says why).
+        SELECT e.event_id, cairn_chart_of(e.event_id, e.patient_id) AS patient_id, e.event_type,
                cairn_event_thread(e.event_id) AS thread
         FROM event_log e WHERE e.event_id = p_event_id
     ),

@@ -474,3 +474,81 @@ async fn a_moved_medication_thread_and_allergy_converge_and_move_back() {
     assert_same(&snapshot(&c, &prefixes).await, &before, "moved back");
     assert_converged(&c, &prefixes, &moved, "medication + allergy moved back").await;
 }
+
+/// Only the statement streams move (db/005's `cairn_event_type_movable`; ADR-0118 decision 5). A
+/// peer's move naming a chart-wide sensitivity grade and the chart's registration is admitted as
+/// stated, and moves nothing: the grade still grades A and not B (moving it would strip A's
+/// protection: the disclosure direction), A is still registered, and no overlay row is written.
+#[tokio::test]
+async fn a_peers_move_of_a_grade_or_a_registration_moves_nothing() {
+    use cairn_event::sensitivity::SubjectKind;
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = two_charts(&c).await;
+    c.batch_execute("TRUNCATE event_reattribution")
+        .await
+        .unwrap();
+    let grade = cairn_node::sensitivity::assert_sensitivity(
+        &mut c,
+        &w.node_sk,
+        &w.node_kid,
+        "test-node",
+        w.a,
+        SubjectKind::Patient,
+        w.a,
+        "sequestered",
+        Some("fixture"),
+    )
+    .await
+    .unwrap();
+    let registration = |chart: Uuid| {
+        let c = &c;
+        async move {
+            c.query_one(
+                "SELECT event_id::text FROM event_log WHERE patient_id = $1::text::uuid \
+                   AND event_type = 'identity.registration.asserted'",
+                &[&chart.to_string()],
+            )
+            .await
+            .unwrap()
+            .get::<_, String>(0)
+            .parse::<Uuid>()
+            .unwrap()
+        }
+    };
+    let (reg_a, reg_b) = (registration(w.a).await, registration(w.b).await);
+    let grade_of = |event: Uuid| {
+        let c = &c;
+        async move {
+            c.query_one(
+                "SELECT grade FROM cairn_effective_sensitivity($1::text::uuid)",
+                &[&event.to_string()],
+            )
+            .await
+            .unwrap()
+            .get::<_, String>(0)
+        }
+    };
+    assert_eq!(grade_of(reg_a).await, "sequestered");
+
+    peer_move(&c, &w, w.a, &[grade, reg_a], w.b).await;
+
+    assert_eq!(grade_of(reg_a).await, "sequestered", "A lost its grade");
+    assert_eq!(grade_of(reg_b).await, "routine", "B took A's grade");
+    let reads_on: String = c
+        .query_one(
+            "SELECT cairn_chart_of($1::text::uuid, $2::text::uuid)::text",
+            &[&reg_a.to_string(), &w.a.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(reads_on, w.a.to_string(), "the registration moved");
+    let overlay: i64 = c
+        .query_one("SELECT count(*) FROM event_reattribution", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(overlay, 0, "an overlay row for an event that never moves");
+}
