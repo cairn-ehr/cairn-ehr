@@ -1,0 +1,173 @@
+//! ADR-0118 "Consequences", pinned: every query that reads `event_log` directly is counted, per
+//! file, so a NEW one fails here until someone decides which chart it needs. DB-free.
+//!
+//! # Why a count
+//!
+//! A reattribution moves an event to another chart by overlay; `event_log.patient_id` keeps the
+//! SIGNED chart forever. Projections are handed the moved chart (db/005's
+//! `cairn_event_as_projected`), but a query reading `event_log` itself sees the signed one. Most
+//! such reads never look at `patient_id`, and of those that do, some must see the chart the event
+//! reads under now (`cairn_effective_chart`: where content is shown, filed or graded) and some the
+//! signed one (how the event was admitted: the first-event rule). Which is a decision per query,
+//! so each file's count of `FROM`/`JOIN event_log` is pinned with the decisions already made in
+//! it. A changed count is a new or removed read: classify it, then update the number.
+//!
+//! Counted in `db/[0-9]*.sql` with SQL comments removed, and in every shipped Rust source
+//! (`sources::production_rust_files`, which includes `cairn-gui`) with `//` lines left out. The note-stream readers
+//! that must read the effective chart are routed in slice 2; a reader marked "other streams"
+//! reads a stream that cannot move yet, and the slice that moves that stream owes it a look.
+
+#[path = "common/sources.rs"]
+mod sources;
+#[path = "common/sql_text.rs"]
+mod sql_text;
+
+/// (file, count, what its reads decide). Sorted by path.
+const READERS: &[(&str, usize, &str)] = &[
+    ("cairn-gui/cairn-gui-tauri/src/allergy_overlays_tests.rs", 1, "test module"),
+    ("cairn-gui/cairn-gui-tauri/src/med_list_db_tests.rs", 1, "test module"),
+    ("cairn-gui/cairn-gui-tauri/src/med_stat_db_tests.rs", 2, "test module"),
+    ("crates/cairn-node/src/allergy/read.rs", 5, "UNREADABLE_SQL counts a chart's unreadable allergy events: other streams"),
+    ("crates/cairn-node/src/event_lookup.rs", 1, "`cairn-node event` names the SIGNED chart (did my write land)"),
+    ("crates/cairn-node/src/localstate_read.rs", 1, "no patient_id"),
+    ("crates/cairn-node/src/medication/stat_read.rs", 3, "no patient_id"),
+    ("crates/cairn-node/src/medication/version_settle_read.rs", 2, "no patient_id"),
+    ("crates/cairn-node/src/note/read.rs", 3, "filters on the projection's patient_id: already effective"),
+    ("crates/cairn-node/src/note/vouch.rs", 1, "no patient_id"),
+    ("crates/cairn-node/src/patient/candidate_read.rs", 1, "a chart's latest photo (identity.evidence never moves): signed"),
+    ("crates/cairn-node/src/reattribution.rs", 1, "the note to move: reads cairn_effective_chart"),
+    ("crates/cairn-node/src/restore/clinical.rs", 1, "no patient_id"),
+    ("crates/cairn-node/src/sensitivity/readback.rs", 1, "no patient_id"),
+    ("crates/cairn-node/src/sensitivity/report.rs", 2, "no patient_id"),
+    ("crates/cairn-node/src/shred.rs", 1, "the tombstone's chart: cairn_effective_chart"),
+    ("crates/cairn-sync/src/main.rs", 20, "wire shipping, fingerprints, the bench's note.added chart: signed"),
+    ("db/001_envelope.sql", 1, "the first-event rule (#345): signed"),
+    ("db/005_submit.sql", 10, "no patient_id, plus cairn_event_charts (the signed chart and every reattribution's destination)"),
+    ("db/006_recall.sql", 1, "no patient_id"),
+    ("db/015_globalise_twin.sql", 1, "no patient_id"),
+    ("db/020_apply_remote_event.sql", 2, "no patient_id"),
+    ("db/030_john_doe_local_ordinal.sql", 1, "a registration-born callsign: signed"),
+    ("db/034_medication_attestation.sql", 2, "no patient_id"),
+    ("db/037_born_sealed.sql", 3, "no patient_id; the re-fold after a shred dispatches through the heal runner"),
+    ("db/039_projection_registry.sql", 1, "the rebuild scan: routed (projection_invocation_sites.rs)"),
+    ("db/043_deferred_readjudication.sql", 3, "deferred sensitivity per chart: other streams, uninterpreted"),
+    ("db/048_sensitivity_stream.sql", 7, "effective-sensitivity: effective chart, event grades follow the event; ceremony: effective; worklist presence: signed; sealed medication count: other streams"),
+    ("db/049_safety_projection.sql", 2, "prospective mirror of db/048; the chart's safety list: effective"),
+    ("db/050_attachment_reference_flag.sql", 3, "the chart's attachment flags: effective"),
+    ("db/051_clinical_capture_source.sql", 1, "wire paging: signed bytes"),
+    ("db/052_restore_doors.sql", 1, "no patient_id"),
+    ("db/055_link_precedence_refold.sql", 2, "link events never move"),
+    ("db/064_clinical_note.sql", 2, "rule 6a: an addendum's note on this chart, effective"),
+    ("db/065_note_draft.sql", 3, "a draft's spent event, same transaction: signed"),
+    ("db/066_note_draft_parts.sql", 1, "does the chart exist: signed (registration never moves)"),
+    ("db/071_clinical_note_attestation.sql", 1, "a vouch filed under its part's chart: effective"),
+    ("db/074_clinical_allergy.sql", 1, "a correction on this chart: other streams"),
+    ("db/075_allergy_overlays.sql", 1, "an overlay's target on this chart: other streams"),
+    ("db/078_medication_draft_list.sql", 2, "does the chart exist: signed"),
+    ("db/080_medication_version_settle.sql", 1, "no patient_id"),
+    ("db/082_medication_given.sql", 2, "the stop a give completes, same transaction: signed"),
+    ("db/087_note_vouched_attesters.sql", 1, "no patient_id"),
+    ("db/089_matcher_role.sql", 1, "no patient_id"),
+    ("db/091_reattribution.sql", 6, "the move itself: every read goes through cairn_event_as_projected / cairn_effective_chart"),
+];
+
+/// How many times `text` reads the table `event_log` (`FROM`/`JOIN`, optionally `public.`).
+/// Token-based, so a line break between the keyword and the table still counts, and
+/// `event_log_type_idx` or `event_log el` are told apart by the table token alone.
+fn event_log_reads(text: &str) -> usize {
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    tokens
+        .windows(2)
+        .filter(|w| {
+            let kw: String = w[0]
+                .chars()
+                .rev()
+                .take_while(|c| c.is_ascii_alphabetic())
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            let table: String = w[1]
+                .trim_start_matches("public.")
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            (kw.eq_ignore_ascii_case("FROM") || kw.eq_ignore_ascii_case("JOIN"))
+                && table == "event_log"
+        })
+        .count()
+}
+
+#[test]
+fn the_counter_reads_what_it_claims() {
+    assert_eq!(
+        event_log_reads("SELECT 1 FROM event_log el JOIN\n public.event_log x"),
+        2
+    );
+    assert_eq!(
+        event_log_reads("FROM event_log_type_idx; FROM event_logs"),
+        0
+    );
+    assert_eq!(event_log_reads("\"SELECT x FROM event_log WHERE"), 1);
+    assert_eq!(event_log_reads("(SELECT 1 FROM event_log)"), 1);
+}
+
+/// Every file's measured count, as the table above is written.
+fn measured() -> Vec<(String, usize)> {
+    let root = sources::repo_root();
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(root.join("db")).expect("db/ is readable") {
+        let p = entry.expect("a db/ entry").path();
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        if !name.ends_with(".sql") || !name.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let n = event_log_reads(&sql_text::without_sql_comments(&sources::read_source(&p)));
+        if n > 0 {
+            out.push((format!("db/{name}"), n));
+        }
+    }
+    let mut rust = 0;
+    for p in sources::production_rust_files(&root) {
+        rust += 1;
+        // `//` lines are prose (a comment saying "from event_log columns" is not a read).
+        let code: String = sources::read_source(&p)
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let n = event_log_reads(&code);
+        if n > 0 {
+            let rel = p
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            out.push((rel, n));
+        }
+    }
+    assert!(rust > 200, "the Rust sweep collapsed: {rust} files");
+    out.sort();
+    out
+}
+
+#[test]
+fn every_direct_event_log_reader_is_classified() {
+    let got = measured();
+    let want: Vec<(String, usize)> = READERS
+        .iter()
+        .map(|(f, n, _)| (f.to_string(), *n))
+        .collect();
+    if got != want {
+        let table: Vec<String> = got
+            .iter()
+            .map(|(f, n)| format!("(\"{f}\", {n}, …)"))
+            .collect();
+        panic!(
+            "the direct readers of event_log changed. Each NEW read decides, for a reattributed \
+             event, whether it needs the chart the event reads under now (cairn_effective_chart) \
+             or the signed one; say which in READERS, then update the count. Measured:\n{}",
+            table.join("\n")
+        );
+    }
+}
