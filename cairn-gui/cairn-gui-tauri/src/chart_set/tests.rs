@@ -510,10 +510,11 @@ fn a_synthetic_member_is_marked_in_its_name_and_in_its_line() {
         true,
     ));
     assert_eq!(line.name, "[SYNTHETIC] Tess Training");
+    // Fixed words on failure, never the line itself: a member line carries a name and a
+    // date of birth, and CodeQL (rightly) reads an assertion message as a log.
     assert!(
         line.text.starts_with("[SYNTHETIC] Tess Training · "),
-        "{}",
-        line.text
+        "the line must lead with the mark and the name"
     );
 }
 
@@ -521,7 +522,7 @@ fn a_synthetic_member_is_marked_in_its_name_and_in_its_line() {
 fn a_real_members_line_is_exactly_as_it_was() {
     let line = member_line(&member_of(cairn_patient_search::PatientKind::Real, true));
     assert_eq!(line.name, "Tess Training");
-    assert!(!line.text.contains('['), "{}", line.text);
+    assert!(!line.text.contains('['), "a real member's line is unmarked");
 }
 
 /// A chart this node holds (an older event type made its row) but has no registration for is
@@ -540,7 +541,11 @@ fn a_member_not_held_says_its_registration_is_missing_once_not_twice() {
         false,
     ));
     assert_eq!(line.name, "Tess Training");
-    assert_eq!(line.text.matches("regist").count(), 1, "{}", line.text);
+    assert_eq!(
+        line.text.matches("regist").count(),
+        1,
+        "the missing registration is said once"
+    );
     assert!(line
         .text
         .contains("registration not yet received on this node"));
