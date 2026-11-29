@@ -149,7 +149,7 @@
 >
 > **Reattribution (§5.5) — DESIGNED, nothing built
 > ([ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md), spec v0.120, 2026-11-29).**
-> Design PR #1257 (six maintainer decisions; premises run, three false). This session: the revised mechanism run as
+> Design PR #1257 (six maintainer decisions; premises run, three false). PR #1260: the revised mechanism run as
 > spike 2 (`tests/reattribution_mechanism.rs`: one "event as projected" function routed through the trigger, the heal
 > runner and `cairn_reproject`; a move re-folds both charts' streams; heal, a first heal-runner projection and a
 > prefix rebuild converge, the move back restores the prior state; four mutations each caught), two rulings (tier 1's
