@@ -135,10 +135,11 @@ BEGIN
         RAISE EXCEPTION 'note attestation: target % is not a note held on this node', p ->> 'target';
     END IF;
     -- Filed under the part's own chart: a signature recorded against the wrong patient is the
-    -- #689 failure, and a linked set puts another chart's notes on screen.
-    IF v_target.patient_id IS DISTINCT FROM (b ->> 'patient_id')::uuid THEN
+    -- #689 failure, and a linked set puts another chart's notes on screen. The chart the part
+    -- reads under NOW (#1219, ADR-0118): a moved part is signed on the chart it was moved to.
+    IF cairn_effective_chart(v_target) IS DISTINCT FROM (b ->> 'patient_id')::uuid THEN
         RAISE EXCEPTION 'note attestation: target % lives on chart %, but this vouch is filed under chart %',
-            p ->> 'target', v_target.patient_id, b ->> 'patient_id';
+            p ->> 'target', cairn_effective_chart(v_target), b ->> 'patient_id';
     END IF;
     IF v_target.content_address IS DISTINCT FROM decode(p ->> 'target_address', 'hex') THEN
         RAISE EXCEPTION 'note attestation: target_address is not the content address of note % (a vouch names the exact version it vouches for)',

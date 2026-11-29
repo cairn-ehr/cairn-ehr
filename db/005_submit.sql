@@ -318,6 +318,24 @@ RETURNS uuid LANGUAGE sql STABLE AS $$
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_effective_chart(event_log) FROM PUBLIC;
 
+-- Every chart an event has EVER read under: its signed chart, and the destination of every
+-- adjudicated reattribution naming it. A sensitivity grade names an event while it sits on one
+-- chart and is filed there; it must stay attached to the event wherever the event moves, or a
+-- move would quietly strip a note's protection (db/048 section 11 reads this). Deferred
+-- (unadjudicated) reattributions are left out, and a `to` that is not a uuid is skipped rather
+-- than cast: a peer's body this node never checked must not raise inside a read.
+CREATE OR REPLACE FUNCTION cairn_event_charts(p_event uuid)
+RETURNS SETOF uuid LANGUAGE sql STABLE AS $$
+    SELECT e.patient_id FROM public.event_log e WHERE e.event_id = p_event
+    UNION
+    SELECT (r.body ->> 'to')::uuid FROM public.event_log r
+     WHERE r.event_type = 'identity.reattribute.asserted' AND NOT r.sealed
+       AND r.body -> 'events' ? p_event::text
+       AND pg_input_is_valid(r.body ->> 'to', 'uuid')
+       AND NOT EXISTS (SELECT 1 FROM public.event_deferred d WHERE d.event_id = r.event_id)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_event_charts(uuid) FROM PUBLIC;
+
 -- The ONE projection trigger: look up the registered apply fns for this event's
 -- type and run each. Deterministic order (run_order, then name — mirrors the
 -- old alphabetical trigger-name firing order). Types with no registered rows

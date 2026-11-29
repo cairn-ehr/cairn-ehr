@@ -357,7 +357,10 @@ AS $$
            f.reason, f.flagged_at
     FROM attachment_reference_flag f
     JOIN event_log e USING (event_id)
-    WHERE e.patient_id = p_patient
+    -- The events that read under this chart NOW (#1219), as cairn_patient_safety (db/049).
+    WHERE cairn_effective_chart(e) = p_patient
+      AND (e.patient_id = p_patient
+           OR e.event_id IN (SELECT r.event_id FROM event_reattribution r WHERE r.to_patient = p_patient))
     ORDER BY f.flagged_at, f.attachment_index, f.rendition_index;
 $$;
 

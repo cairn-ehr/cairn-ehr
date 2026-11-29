@@ -72,26 +72,34 @@ pub async fn world(c: &Client) -> World {
 
 /// A note part the author signed on `chart`, as an addendum to `to` when given.
 pub async fn signed(c: &mut Client, w: &World, chart: Uuid, to: Option<Uuid>) -> Uuid {
-    sign_note(
-        c,
-        NodeKey::Full(&w.node_sk),
-        &SignNoteInput {
-            draft: Uuid::now_v7(),
-            patient: chart,
-            terminal: "ward-3-pc",
-            writer: Some("notewriter"),
-            narrative: "reviewed: improving",
-            stated: None,
-            node_origin: ORIGIN,
-            addendum_to: to,
-            also_vouches: &[],
-        },
-        &w.author(),
-    )
-    .await
-    .unwrap()
-    .expect("the part is signed")
-    .event_id
+    try_signed(c, w, chart, to)
+        .await
+        .expect("the part is signed")
+}
+
+/// [`signed`], returning the refusal (the floor's words, or the window's refusal) instead.
+pub async fn try_signed(
+    c: &mut Client,
+    w: &World,
+    chart: Uuid,
+    to: Option<Uuid>,
+) -> Result<Uuid, String> {
+    let input = SignNoteInput {
+        draft: Uuid::now_v7(),
+        patient: chart,
+        terminal: "ward-3-pc",
+        writer: Some("notewriter"),
+        narrative: "reviewed: improving",
+        stated: None,
+        node_origin: ORIGIN,
+        addendum_to: to,
+        also_vouches: &[],
+    };
+    match sign_note(c, NodeKey::Full(&w.node_sk), &input, &w.author()).await {
+        Ok(Ok(done)) => Ok(done.event_id),
+        Ok(Err(refusal)) => Err(format!("{refusal:?}")),
+        Err(e) => Err(format!("{e:#}")),
+    }
 }
 
 /// A note compound on `chart`, every part of it the author's own: a part the quarantine timer
