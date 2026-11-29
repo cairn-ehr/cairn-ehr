@@ -35,19 +35,28 @@ pub enum VouchState {
     Fresh { by: String },
     /// A vouch whose set-commitment no longer matches the thread's content.
     Stale { by: String },
+    /// A vouch by a key repudiated since it signed (#1230, ADR-0093 applied to the list): it
+    /// counts as unsigned, and any clinician's fresh sign-off clears it. db/034's `stale` is
+    /// true for it as well; this variant only carries WHY, so the words can say so.
+    Repudiated { by: String },
 }
 
 impl VouchState {
     /// True when a sign-off gesture must (re-)vouch this thread.
     pub fn needs_signature(&self) -> bool {
-        matches!(self, VouchState::Absent | VouchState::Stale { .. })
+        matches!(
+            self,
+            VouchState::Absent | VouchState::Stale { .. } | VouchState::Repudiated { .. }
+        )
     }
 
     /// The attester's key id, when there is one.
     pub fn attester(&self) -> Option<&str> {
         match self {
             VouchState::Absent => None,
-            VouchState::Fresh { by } | VouchState::Stale { by } => Some(by),
+            VouchState::Fresh { by } | VouchState::Stale { by } | VouchState::Repudiated { by } => {
+                Some(by)
+            }
         }
     }
 }

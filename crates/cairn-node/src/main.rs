@@ -6236,6 +6236,11 @@ async fn run() -> anyhow::Result<()> {
                             cairn_medication_view::VouchState::Stale { by } => {
                                 format!("signed by {} (out of date)", short_kid(by))
                             }
+                            // ADR-0093's words (#1230): the signature stands overlaid, not erased.
+                            cairn_medication_view::VouchState::Repudiated { by } => format!(
+                                "signed by {} (key had been repudiated) — counts as unsigned",
+                                short_kid(by)
+                            ),
                         })
                         .collect();
                     // ADR-0076 decision 1: name the chart(s) this line was recorded on

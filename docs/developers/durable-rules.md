@@ -10,6 +10,20 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #1230 — A REPUDIATED KEY'S MEDICATION SIGN-OFF COUNTS AS UNSIGNED (db/034 in place; ADR-0093 applied to the
+list) — do not undo.**
+- **db/034's `stale` holds the safety answer**: it is true for a standing vouch whose `attester_kid` is
+  `repudiated` (`cairn_key_confirmation`), so the group rollup and sign-off targeting both count it unsigned.
+  `medication::read` asks the same function again only to pick `VouchState::Repudiated` (the words). **Tempting
+  wrong fix:** drop the db/034 disjunct "because Rust already maps it". The rollup view would read it signed.
+  Pin: `medication_repudiated_signer.rs` (asserts the view's `stale` directly).
+- **Any clinician's fresh sign-off clears it.** A list vouch says "I reviewed this list", which a colleague can say
+  afresh. This differs from a note part, where ADR-0093 decision 2 lets only the real person re-sign, because
+  there the words may be the impostor's. The line's own author (a statement charted under the stolen key) is
+  #1254, a decision. Same pin.
+- **`WHO` names a repudiated key's person with " (key had been repudiated)"** ("ordered by", "given by", "checked
+  by", "restored by"). Pin: `medication_stat_give.rs::a_repudiated_key_is_named_so`.
+
 **⇒ #1227 — THE MATCHER'S WRITES ARE `cairn_matcher`'s (db/089, ADR-0117) — do not undo.**
 - **`cairn_agent` writes none of `match_proposal`, `match_pending`, `match_worker_state`.** Every window login
   inherits `cairn_agent` (db/062). **Tempting wrong fix:** a new matcher feature that "just needs" a write on one of

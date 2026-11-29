@@ -328,3 +328,32 @@ async fn rows_of_another_chart_are_never_joined() {
         "the other chart's give is not attached"
     );
 }
+
+/// #1230: a giver and orderer whose key was repudiated after signing are named with the
+/// marker ADR-0093 puts on notes, never as plainly signed ("given by Dr A" over a stolen key).
+#[tokio::test]
+async fn a_repudiated_key_is_named_so() {
+    db_test!(base);
+    let mut r = rig(&base).await;
+    let med = r.order(r.chart, true, true).await;
+    r.give(r.chart, med, 5).await.unwrap();
+    const ACTOR: &str =
+        "(SELECT actor_id FROM actor_event WHERE signing_key_id = $1 AND op = 'enroll')";
+    let (_sk, fresh) = cairn_event::generate_key().unwrap();
+    r.c.execute(
+        &format!("SELECT cairn_actor_append({ACTOR}, 'rotate-key', $2, NULL, NULL)"),
+        &[&r.hkid, &fresh],
+    )
+    .await
+    .unwrap();
+    r.c.execute(
+        &format!("SELECT cairn_actor_append({ACTOR}, 'repudiate', $1, 'console', NULL)"),
+        &[&r.hkid],
+    )
+    .await
+    .unwrap();
+    let o = read_stat_orders(&r.c, &[r.chart]).await.unwrap().remove(0);
+    let marked = format!("{NOTE_AUTHOR} (key had been repudiated)");
+    assert_eq!(o.orderer.as_deref(), Some(marked.as_str()));
+    assert_eq!(o.gives[0].giver.as_deref(), Some(marked.as_str()));
+}

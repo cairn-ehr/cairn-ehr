@@ -417,7 +417,12 @@ SELECT DISTINCT ON (a.medication_id)
         -- WITHHOLD fresh (ADR-0049), and "out of date — sign again" is the right remedy. Same
         -- predicate as medication_attestation_misfiled (7b): an UNKNOWN thread chart is never
         -- disagreement, hence COALESCE to false rather than letting NULL decide.
-        OR COALESCE(cairn_medication_thread_patient(a.medication_id) <> a.patient_id, false))
+        OR COALESCE(cairn_medication_thread_patient(a.medication_id) <> a.patient_id, false)
+        -- #1230 (ADR-0093 applied to the list): a vouch by a key repudiated since it signed
+        -- counts as unsigned. The signature still verifies (it proves the key, not who held
+        -- it), so only the registry knows; the newest vouch by a standing key clears it.
+        -- `medication::read` asks the same function again only to choose the words.
+        OR cairn_key_confirmation(a.attester_kid) = 'repudiated')
            AS stale
 FROM medication_attestation a
 ORDER BY a.medication_id, a.hlc_wall DESC, a.hlc_counter DESC, a.content_address DESC;
