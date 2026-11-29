@@ -42,7 +42,7 @@ premise read and never run, and was withdrawn the same day.
 |---|---|---|
 | F1 | An event's chart is a field of its **signed** body, copied to `event_log.patient_id`. `event_log` refuses every UPDATE and DELETE. So a move can only be an overlay. | db/005 (`b ->> 'patient_id'`), db/001 `event_log_no_update` |
 | F2 | One trigger dispatches every event to its projection functions, and each takes the `event_log` **row**. The clinical and demographic ones read `e.patient_id`; the identity-algebra ones read their subject from the payload (see [Demographics move](#demographics-move)). | db/005 `cairn_projection_dispatch` |
-| F3 | Projections are not the only readers of an event's chart. The safety projection, the "first event must be a registration" rule, the sealed-without-custody counts, the draft doors, note rule 6a, vouch filing and the allergy-retraction door all read `event_log.patient_id` directly. | db/049, db/001, db/048, db/065–066, db/064, db/071, db/075 |
+| F3 | Projections are not the only readers of an event's chart. The safety projection, the "first event must be a registration" rule, the sealed-without-custody counts, the draft doors, note rule 6a, vouch filing and the allergy-retraction door all read `event_log.patient_id` directly. **Not a closed list:** the PR #1260 fact-check found more, among them `cairn_effective_sensitivity` (db/048), the allergy correction check (db/074), the medication given/stop check (db/082), the medication-draft doors (db/078), and in Rust the shred's tombstone filing (`shred.rs`). | db/049, db/001, db/048, db/065–066, db/064, db/071, db/075 |
 | F4 | `cairn_reproject` heals by replaying and **never removes a row**; rebuild works only by event-type prefix. | db/039 |
 | F5 | The erasure shred already removes one event's rows from the clinical projections (by `content_address`, and the initial-dose row by its event id) and re-folds what is left, but only for the medication threads the event names. | db/037 `cairn_execute_shred`, `cairn_refold_after_shred` |
 | F6 | **A medication thread belongs to one chart for life.** The door refuses an event on a thread under another chart. Today's only remedy for a stray is "stop this line and record the drug again; the stray stays". The code says in so many words that no verb re-files it. | db/031 `cairn_guard_medication_patient`; `cairn-medication-view/src/chart.rs` |
@@ -67,9 +67,10 @@ premise read and never run, and was withdrawn the same day.
    observation set, or order can move)"; its own examples are whole statements, and the tree makes any
    finer cut wrong: half a thread on each chart is the state the medication floor already flags as a
    defect.
-2. **"All projections respect it" is not enough** (F3). Seven places read an event's chart without
-   going through a projection. Each must read the *effective* chart, and a source-level inventory test
-   must fail when an eighth is added, or the overlay will be contradicted somewhere nobody looked.
+2. **"All projections respect it" is not enough** (F3). At least seven places read an event's chart
+   without going through a projection (a later fact-check found more; see F3's note). Each must read the
+   *effective* chart or say why not, and a source-level inventory test must fail when an unlisted one is
+   added, or the overlay will be contradicted somewhere nobody looked.
 3. **The second sign-off is a second event** (F8). §5.5's tiers 2 and 3 (*needs 1* and *needs 2*
    below) cannot be "one event with two signatures". They are a reattribution that stands *pending*
    until one or two other people countersign it, each with an event of their own. This is the shape a
@@ -132,7 +133,7 @@ below live in the event's own check function.
   standing row (**run, holds**). Event first: the overlay's own applier does the remove-and-redispatch.
   ~~The same holds under `cairn_reproject`, which goes through the same dispatcher.~~ **FALSE:
   reprojection does not go through the dispatcher, and puts a moved row back** (finding 1 below).
-- **The seven direct readers** (F3) read through one view, `event_log_effective`, and an inventory
+- **The direct readers** (F3; not only the seven first listed) read through one view, `event_log_effective`, and an inventory
   test lists every reader of `event_log.patient_id` with its reason.
 
 ### What the two charts show
@@ -159,7 +160,7 @@ remote door never refuses on a verdict another node could reach differently.
 |---|---|---|
 | **0** | Every moved event was signed or attested by the person moving it; within the window (24 h by default, a policy value); nothing in the set records an executed effect; both charts on the same side of the synthetic line. (§5.5's care-context condition is not here; departure 5) | Pulling your own sheet from the wrong folder and filing it in the right one |
 | **1** | Any *needs 0* condition unmet | The same, countersigned by the records officer or a senior clinician |
-| **2** | A dispute is open on either chart; the basis is `identity-theft`; **or the move crosses the synthetic line** | Two-person rule |
+| **2** | A dispute is open on either chart; the basis is `identity-theft`; **or the move crosses the synthetic line** | Two countersignatures: three people with the mover, stricter than §5.5's two-person rule |
 
 - **Executed effects:** a medication thread that carries a *given* record never qualifies for 0 (§5.5's
   auto-escalation). The move then says so on both charts: reattribution corrects the record, it does
@@ -173,7 +174,7 @@ remote door never refuses on a verdict another node could reach differently.
   So the move needs no key ceremony, and equally gives no protection: **moving a note onto B shows it
   to everyone who can read B.** That is the intent of the act, and it must be said on the screen that
   performs it.
-- Grades resolve through the effective chart, so a moved statement takes B's chart-wide grades and
+- Grades resolve through the effective chart (once `cairn_effective_sensitivity` reads it; F3), so a moved statement takes B's chart-wide grades and
   loses A's; a grade asserted on the event itself travels with it (F13).
 - The signed safety signal was coarsened against A's grade when the event was written and cannot be
   changed (F13). On B it may be coarser or finer than B's grade would have made it. Stated, not solved.
@@ -255,7 +256,7 @@ decided.
    decision is to be opened as an issue of its own. Rejected: designing view recording here.
 4. **A move across the synthetic line is allowed, with two countersignatures.** **DECIDED: yes** (as
    recommended). The stricter alternative (synthetic to real only when the whole record moves) was
-   offered and not taken, so a single statement may cross, under the two-person rule.
+   offered and not taken, so a single statement may cross, with the mover and two countersigners.
 5. **Demographics are MOVED, not re-entered.** **DECIDED: move.** The recommendation was to re-enter
    them at the corrected registration; the maintainer decided against re-entering. See
    [Demographics move](#demographics-move) for what this changes and the one hazard it brings.
@@ -299,7 +300,7 @@ older node, P6 a note's compound, P7 no wrong-chart signal, P8 demographics.
 | P2 (winners) | Remove-by-content-address then re-dispatch restores the source chart | **FALSE** for any projection that keeps only the winning assertion. Finding 2 |
 | P8 | A demographic assertion moves with no special case | **FALSE** for names and addresses. Finding 3 |
 | P6 | A note moved with its sign-off keeps it; moved alone it loses it | **HOLDS, both ways.** This is decision 1 shown: the part moved alone reads on B with no sign-off, because its vouch is still filed under A |
-| P4 | The direct readers of an event's chart are the seven listed | **NOT RUN.** A grep is not a proof; the inventory test is slice 2's first test |
+| P4 | The direct readers of an event's chart are the seven listed | **NOT RUN, and FALSE as written**: a later read found more (F3).  A grep is not a proof; the inventory test is slice 2's first test |
 | P5 | An older node admits the new type as deferred | **NOT RUN for this type.** The general rule is pinned by `deferred_admission.rs::unknown_type_is_admitted_and_marked_deferred` |
 | P8 | A name repudiated on A does not become current on B | **NOT RUN.** It needs the rule built first, and finding 3 changes how names move |
 
@@ -360,20 +361,21 @@ one function, "this event as it is to be projected", and makes a move re-fold BO
 closure of projection tables the moved types write, both charts' rows deleted (by `patient_id`, or by the two
 charts' events' content addresses where a table has none), then every replay-eligible event now reading under
 either chart dispatched again. The requirement is convergence: a heal reprojection, a first projection through
-the heal runner (a late key's path) and a full rebuild each leave the tables exactly as the move did, and moving
-back restores the tables from before the move. Three tests, all passing:
+the heal runner (a late key's path) and a rebuild of each moved stream's prefix leave the tables exactly as the
+move did, and moving back restores the tables from before the move. A full `cairn_reproject('', true)` was not
+run (ADR-0118 owes it to the build). Three tests, all passing:
 
 - a note compound (unsigned root, an addendum to it, a sign-off of the root) onto a chart with a note of its own:
   A lists nothing, B keeps its own note, the root keeps its sign-off, the addendum still names its root;
-- demographics: A's later "female" moves and A reads "male" again (finding 2 answered); a name and an address
-  leave A (finding 3 answered); B holds both names;
+- demographics: A's later "female" moves and A reads "male" again (finding 2 answered), displacing B's own older
+  "male", which returns on the move back; a name and an address leave A (finding 3 answered); B holds both names;
 - a medication thread (statement + hold) and an allergy line together.
 
-**Each part of the mechanism is load-bearing:** four mutations were run and each went red: not routing
-`cairn_reproject` (all three tests), not routing the heal runner (all three), deleting and re-dispatching only
-the moved events (demographics; notes, where B lost its own note), and removing by content address only
-(demographics). Without the re-fold, notes and the medication case still converged: no note table keeps only a
-winner. The re-fold is kept for every stream anyway (ruling, 2026-11-29): one mechanism.
+**Each part of the mechanism is load-bearing:** four mutations were run by hand (not kept in the file) and each
+went red: not routing `cairn_reproject` (all three tests), not routing the heal runner (all three), a re-fold that
+deletes both charts' rows but re-dispatches only the moved events (demographics; notes, where B lost its own
+note), and no re-fold at all, removing only the moved events' rows by content address (demographics alone). So
+without the re-fold, notes and the medication case still converged: no note table keeps only a winner. The re-fold is kept for every stream anyway (ruling, 2026-11-29): one mechanism.
 
 **Also found:** `medication_group_member` has neither `patient_id` nor `content_address`, so a thread in a
 reconciliation group cannot be re-folded, which agrees with refusing it until separated (slice 4). Fixtures

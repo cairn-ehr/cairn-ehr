@@ -1,5 +1,5 @@
-//! SPIKE 2. The REVISED reattribution mechanism, run (#1219;
-//! `docs/superpowers/specs/2026-11-29-reattribution-design.md`, "What this does to the plan").
+//! SPIKE 2. The REVISED reattribution mechanism, run (#1219; ADR-0118, and
+//! `docs/superpowers/specs/2026-11-29-reattribution-design.md`, "Spike 2").
 //!
 //! # Why a second spike
 //!
@@ -7,7 +7,7 @@
 //! found three of its premises false: reprojection bypasses the dispatcher (finding 1), removing a
 //! moved WINNER leaves a hole instead of the value it displaced (finding 2), and a name or an
 //! address cannot be found by the event that asserted it (finding 3). The design was revised for
-//! them, and the revision was not run. This file runs it before an ADR is written on it.
+//! them, and this file runs the revision; ADR-0118 rests on what it shows.
 //!
 //! # The revised mechanism, as installed here by hand
 //!
@@ -20,23 +20,25 @@
 //! - **A move re-folds both charts' affected streams** (`pg_temp.spike_move`). It records the
 //!   overlay, takes the CLOSURE of projection tables the moved types write (every applier that
 //!   writes one of those tables, and every table that applier writes, until nothing is added),
-//!   deletes both charts' rows from them, and dispatches again every eligible event that now reads
-//!   under either chart. A table with no `patient_id` is cleaned by the content address of those
+//!   deletes both charts' rows from them, and dispatches again every replay-eligible event of a
+//!   type feeding the closure that now reads under either chart (only the appliers that write it). A table with no `patient_id` is cleaned by the content address of those
 //!   events instead; a table with neither column cannot be cleaned and is returned.
 //!
 //! # What "correct" means here
 //!
 //! The requirement is CONVERGENCE: after a move, the projection tables must be exactly what a
-//! heal reprojection, a per-event heal and a full rebuild produce from the log plus the overlays;
+//! heal reprojection, a per-event heal and a rebuild OF EACH PREFIX produce from the log plus the
+//! overlays (a full `cairn_reproject('', true)` is NOT run: ADR-0118 owes it to the build);
 //! and moving the same events back must give exactly the tables from before the first move. A
 //! table is compared as a multiset of its rows, with the columns whose DEFAULT is volatile (a
-//! sequence, a clock) left out. Each test also reads the clinical result a clinician would see.
+//! sequence, a clock) and IDENTITY columns left out. Each test also reads the clinical result a clinician would see.
 //!
 //! # Cleaning up, and when this file retires
 //!
 //! As in the first spike: the overlay table and both spike functions are TEMPORARY; the three
-//! rewritten functions are put back by a forced schema replay ([`remove_spike`], and the next
-//! test's `test_serial_guard` if a test panics), which asserts each body is back. Every test here
+//! rewritten functions are put back by a forced schema replay: [`remove_spike`] does it and
+//! asserts each body is back; if a test panics, the next test's `test_serial_guard` replays (and
+//! asserts nothing). Every test here
 //! runs the SPIKE's mechanism, never the product's: delete this file, or turn it into tests of
 //! the real mechanism, when slice 2 lands.
 //!
@@ -239,6 +241,11 @@ async fn snapshot(c: &Client, prefixes: &[&str]) -> Vec<(String, String)> {
         .iter()
         .map(|r| r.get(0))
         .collect();
+    // A renamed prefix would match nothing, and two empty snapshots would compare equal.
+    assert!(
+        !tables.is_empty(),
+        "no projection table is fed by {prefixes:?}"
+    );
     let mut out = Vec::new();
     for t in tables {
         let rows: String = c
@@ -248,8 +255,8 @@ async fn snapshot(c: &Client, prefixes: &[&str]) -> Vec<(String, String)> {
                        SELECT to_jsonb(t) - (SELECT coalesce(array_agg(column_name::text), '{{}}') \
                            FROM information_schema.columns \
                           WHERE table_schema = 'public' AND table_name = '{t}' \
-                            AND column_default ~* \
-                                '(nextval|now\\(\\)|clock_timestamp|gen_random_uuid|current_timestamp)') \
+                            AND (is_identity = 'YES' OR column_default ~* \
+                                '(nextval|now\\(\\)|clock_timestamp|gen_random_uuid|current_timestamp)')) \
                          AS x FROM {t} t) s"
                 ),
                 &[],
@@ -297,9 +304,12 @@ async fn assert_converged(c: &Client, prefixes: &[&str], moved: &[Uuid], what: &
         &after,
         &format!("{what}, heal"),
     );
-    // The per-event heal runner as a LATE KEY uses it: the moved events' rows are gone (as if
-    // never projected) and the runner projects them for the first time. Re-healing rows already
-    // there would prove nothing for an applier that ignores a row it holds (the note appliers).
+    // The per-event heal runner as a LATE KEY uses it: the moved events' rows are deleted from
+    // every table that has a content address, and the runner projects them for the first time.
+    // Re-healing rows already there would prove nothing for an applier that ignores a row it holds
+    // (the note appliers). Tables keyed by chart alone (`patient_name`, `patient_address`,
+    // `patient_chart`) keep their rows here, so for a moved name or address this step re-applies
+    // over a row that is still there; the move's own re-fold is what tests those from empty.
     let ids: Vec<String> = moved.iter().map(Uuid::to_string).collect();
     c.batch_execute(&format!(
         "DO $$ DECLARE t text; BEGIN \
@@ -436,9 +446,11 @@ async fn a_moved_note_compound_converges_and_moves_back() {
 // Demographics: a winner, a name and an address moved (findings 2 and 3 as requirements)
 // ---------------------------------------------------------------------------------------------
 
-/// A's sex was asserted "male" then "female"; it also has a name and an address. B has a name of
-/// its own. The later sex, the name and the address move to B: A reads "male" again and holds no
-/// moved name or address; B reads "female" and both names. Then they move back.
+/// A's sex was asserted "male" then "female"; it also has a name and an address. B has a name and
+/// a sex ("male", asserted before A's "female") of its own. The later sex, the name and the
+/// address move to B: A reads "male" again and holds no moved name or address; B reads "female"
+/// (the moved, newer winner displaces B's own) and both names. Then they move back, and B's own
+/// displaced winner returns.
 #[tokio::test]
 async fn moved_demographics_converge_and_the_source_keeps_its_own() {
     let Some(base) = cs() else { return };
@@ -452,6 +464,7 @@ async fn moved_demographics_converge_and_the_source_keeps_its_own() {
     };
     // One call per assertion, so each is its own event, in HLC order: "female" wins on recency.
     fact(&mut c, &w, w.a, sex("male")).await;
+    fact(&mut c, &w, w.b, sex("male")).await;
     let female = fact(&mut c, &w, w.a, sex("female")).await;
     let tess = fact(&mut c, &w, w.a, name("Tess Training")).await;
     let address = fact(
@@ -468,6 +481,13 @@ async fn moved_demographics_converge_and_the_source_keeps_its_own() {
     let originals = install_spike(&c).await;
     let prefixes = ["demographic."];
     let before = settle(&c, &prefixes).await;
+    // Without this, finding 2 could pass with no winner moved at all.
+    assert_eq!(
+        standing_sex(&c, w.a).await.as_deref(),
+        Some("female"),
+        "A's winner before the move"
+    );
+    assert_eq!(standing_sex(&c, w.b).await.as_deref(), Some("male"));
     let moved: Vec<Uuid> = [female, tess, address].concat();
 
     assert!(spike_move(&c, &moved, w.b).await.is_empty());
@@ -500,6 +520,11 @@ async fn moved_demographics_converge_and_the_source_keeps_its_own() {
         &snapshot(&c, &prefixes).await,
         &before,
         "demographics moved back",
+    );
+    assert_eq!(
+        standing_sex(&c, w.b).await.as_deref(),
+        Some("male"),
+        "B's own displaced winner returns"
     );
     assert_converged(&c, &prefixes, &moved, "demographics moved back").await;
     remove_spike(&c, &base, &originals).await;
@@ -626,6 +651,41 @@ async fn a_moved_medication_thread_and_allergy_converge_and_move_back() {
         list_patient_allergies(&c, w.b).await.unwrap().entries.len(),
         1
     );
+    // Convergence cannot see a wrong row every path reproduces: read the wrong-chart signals.
+    let a = list_patient_medications(&c, w.a).await.unwrap();
+    let b = list_patient_medications(&c, w.b).await.unwrap();
+    assert!(
+        !b.rows[0].wrong_chart.patient_conflict,
+        "B raises a patient conflict"
+    );
+    assert!(!b.rows[0].wrong_chart.outside_set, "B raises outside-set");
+    assert!(
+        a.elsewhere.is_empty() && b.elsewhere.is_empty(),
+        "listed elsewhere"
+    );
+    assert!(
+        a.groups_missing_from_chart.is_empty() && b.groups_missing_from_chart.is_empty(),
+        "a group missing from its chart"
+    );
+    // two_charts truncated the flag table, so any row here is this move's.
+    let flags: i64 = c
+        .query_one("SELECT count(*) FROM medication_patient_conflict_flag", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(flags, 0, "the move raised a patient-conflict flag");
+    // The stray-chart view is not truncatable; count only rows that name A or B.
+    let stray: i64 = c
+        .query_one(
+            "SELECT count(*) FROM medication_thread_stray_chart \
+              WHERE standing_patient IN ($1::text::uuid, $2::text::uuid) \
+                 OR asserted_patient IN ($1::text::uuid, $2::text::uuid)",
+            &[&w.a.to_string(), &w.b.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(stray, 0, "the move left a stray-chart row");
     assert_converged(&c, &prefixes, &moved, "medication + allergy moved to B").await;
 
     assert!(spike_move(&c, &moved, w.a).await.is_empty());

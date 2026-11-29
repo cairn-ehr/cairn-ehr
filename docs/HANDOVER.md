@@ -157,7 +157,10 @@
 > [`superpowers/plans/2026-11-29-reattribution-slice-2-notes.md`](superpowers/plans/2026-11-29-reattribution-slice-2-notes.md).
 > **⇒ next on this thread: build slice 2** (notes, needs 0, CLI). Its premise 5 is SUSPECT: a full
 > `cairn_reproject('', true)` replays `clinical.*` before `identity.*`, so a truncated overlay would put moved notes
-> back. Write that test first. No per-chart lock exists; the plan's Task 5 adds one. Filed on the way: **#1258** (two
+> back. Write that test first. No per-chart lock exists; the plan's Task 5 adds one. The design's seven direct
+> readers of `event_log.patient_id` are NOT the whole list (the PR's final review found more, `cairn_effective_sensitivity`
+> among them): Task 1's inventory is the proof. **Maintainer to confirm:** tier 3 is two countersignatures, so
+> three people with the mover, not §5.5's two-person rule (ADR-0118 now says so). Filed on the way: **#1258** (two
 > comments, db/048 and db/025, contradict their code). Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
 
 > [!NOTE]
