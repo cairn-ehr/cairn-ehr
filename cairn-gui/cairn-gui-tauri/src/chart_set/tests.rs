@@ -528,10 +528,7 @@ fn a_real_members_line_is_exactly_as_it_was() {
 /// of unknown kind, and nothing else on its line says so.
 #[test]
 fn a_held_member_of_unknown_kind_says_it_is_unregistered_here() {
-    let line = member_line(&member_of(
-        cairn_patient_search::PatientKind::Unknown,
-        true,
-    ));
+    let line = member_line(&member_of(cairn_patient_search::PatientKind::Unknown, true));
     assert_eq!(line.name, "[unregistered here] Tess Training");
 }
 
