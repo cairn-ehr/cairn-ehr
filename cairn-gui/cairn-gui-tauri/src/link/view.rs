@@ -162,14 +162,17 @@ fn alias_cell(f: &ChartFacts) -> String {
     }
 }
 
-/// The column heading: the first current name (or its absence) and the chart id, whole — it is
-/// what ties the column to each medication row's source label.
+/// The column heading: the chart's kind when it is not a real person's (`[SYNTHETIC] `,
+/// `[unregistered here] `), the first current name (or its absence) and the chart id, whole —
+/// it is what ties the column to each medication row's source label.
 pub(crate) fn heading(f: &ChartFacts) -> String {
     let name = f
         .names
         .first()
         .map(|n| n.value.clone())
         .unwrap_or_else(|| absent(f));
+    // The chart's kind leads the name (ADR-0115), in the words every list row uses.
+    let name = cairn_node::patient::candidate_text::name_with_kind(f.kind, &name);
     format!("{name} · chart {}", f.patient_id)
 }
 
@@ -342,6 +345,10 @@ pub fn fixture_facts(patient: Uuid, name: &str, trust: &str) -> ChartFacts {
             use_: None,
             provenance: "fixture".into(),
         }],
+        // Named, not left to the default: `Unknown` would head every fixture column
+        // "[unregistered here]". Fixture mode has no floor to ask, so a training chart
+        // registered in `--mock` is not marked in THIS panel (it is on its row and its band).
+        kind: cairn_patient_search::PatientKind::Real,
         ..ChartFacts::default()
     }
 }

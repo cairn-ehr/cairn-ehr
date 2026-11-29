@@ -82,6 +82,12 @@ pub struct ChartFacts {
     pub sex_at_birth: Option<FieldFact>,
     pub identifiers: Vec<IdentifierFact>,
     pub addresses: Vec<AddressFact>,
+    /// Whether this chart is of a synthetic (training) patient, a real person, or unknown here
+    /// (ADR-0115), as the floor answers. `Unknown` is the type's default, so a `ChartFacts`
+    /// built without a read never claims to be a real person's. The compare panel leads each
+    /// column's heading with it: two charts of different kinds can never be linked (db/018),
+    /// and the panel is where a clinician would otherwise find that out by being refused.
+    pub kind: cairn_patient_search::PatientKind,
 }
 
 // The name read repeats `patient_name_current`'s repudiation predicate (db/025) because it
@@ -145,6 +151,9 @@ pub async fn chart_facts<C: GenericClient + Sync>(
     let trusts = read_trusts(client, &ids)
         .await
         .context("reading the charts' identity states")?;
+    let kinds = crate::patient::candidate_read::read_kinds(client, set.members())
+        .await
+        .context("reading whether the charts are of synthetic patients")?;
     let mut by_id: HashMap<Uuid, ChartFacts> = set
         .members()
         .iter()
@@ -154,6 +163,7 @@ pub async fn chart_facts<C: GenericClient + Sync>(
                 patient_id: *id,
                 held: is_held,
                 trust: trust_of(is_held, trusts.get(id).map(String::as_str)),
+                kind: kinds.get(id).copied().unwrap_or_default(),
                 ..ChartFacts::default()
             };
             (*id, facts)

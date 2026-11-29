@@ -78,9 +78,53 @@ pub fn kind_band(kind: PatientKind) -> Option<&'static str> {
     }
 }
 
+/// The key under which a command's JSON output says what kind of chart it describes.
+pub const PATIENT_KIND_KEY: &str = "patient_kind";
+
+/// Put the chart's kind into a command's JSON payload, in band. **Pure.**
+///
+/// `medication-list --json` printed the banner on stderr only, and a script that pipes stdout
+/// to `jq` never reads stderr: it would consume a training patient's list as a person's. So
+/// the kind goes into the payload itself, as `"patient_kind": "synthetic" | "real" |
+/// "unknown"` (the floor's own three words, `PatientKind`'s serde form).
+///
+/// ALWAYS present, for a real chart too, unlike the banner: a machine reader cannot tell
+/// "absent because real" from "absent because an older build wrote this", and must not have
+/// to guess. Added beside the read model's own fields, never inside it, so the model stays
+/// what the read returned. A payload that is not a JSON object is returned unchanged; no
+/// caller has one.
+pub fn with_patient_kind(mut payload: serde_json::Value, kind: PatientKind) -> serde_json::Value {
+    if let Some(object) = payload.as_object_mut() {
+        object.insert(
+            PATIENT_KIND_KEY.to_string(),
+            serde_json::to_value(kind).unwrap_or(serde_json::Value::Null),
+        );
+    }
+    payload
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_json_payload_says_the_kind_in_band_for_every_kind() {
+        for (kind, word) in [
+            (PatientKind::Synthetic, "synthetic"),
+            (PatientKind::Real, "real"),
+            (PatientKind::Unknown, "unknown"),
+        ] {
+            let out = with_patient_kind(serde_json::json!({"rows": []}), kind);
+            assert_eq!(out[PATIENT_KIND_KEY], word);
+            assert_eq!(out["rows"], serde_json::json!([]), "the payload is kept");
+        }
+    }
+
+    #[test]
+    fn a_payload_that_is_not_an_object_is_left_alone() {
+        let out = with_patient_kind(serde_json::json!([1, 2]), PatientKind::Synthetic);
+        assert_eq!(out, serde_json::json!([1, 2]));
+    }
 
     #[test]
     fn the_windows_band_names_a_synthetic_chart_and_an_unknown_one_and_no_real_one() {

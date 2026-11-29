@@ -429,3 +429,35 @@ fn struck_names_on_a_chart_not_held_here_are_still_shown() {
         .unwrap();
     assert_eq!(struck.cells[0], "Jon Smyth");
 }
+
+/// ADR-0115: each column of the comparison says what kind of chart it is, so a clinician sees
+/// that two charts stand on opposite sides before pressing a Link the floor would refuse.
+#[test]
+fn a_columns_heading_leads_with_the_charts_kind() {
+    use cairn_node::patient::compare::{ChartFacts, NameFact};
+    use cairn_patient_search::PatientKind;
+    let facts = |kind| ChartFacts {
+        patient_id: uuid::Uuid::from_u128(3),
+        held: true,
+        kind,
+        names: vec![NameFact {
+            value: "Tess Training".into(),
+            use_: Some("legal".into()),
+            provenance: "verbal".into(),
+        }],
+        ..ChartFacts::default()
+    };
+    let id = uuid::Uuid::from_u128(3);
+    assert_eq!(
+        heading(&facts(PatientKind::Synthetic)),
+        format!("[SYNTHETIC] Tess Training · chart {id}")
+    );
+    assert_eq!(
+        heading(&facts(PatientKind::Unknown)),
+        format!("[unregistered here] Tess Training · chart {id}")
+    );
+    assert_eq!(
+        heading(&facts(PatientKind::Real)),
+        format!("Tess Training · chart {id}")
+    );
+}

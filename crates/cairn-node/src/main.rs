@@ -6128,11 +6128,10 @@ async fn run() -> anyhow::Result<()> {
             let mut db = cairn_node::db::connect(&cli.conn).await?;
             // ADR-0115: say first what kind of chart this is, when it is not a real person's.
             // On STDERR under --json, as this command's other warnings are, so stdout stays
-            // one parseable document. NOT YET in the JSON itself: a machine reader that never
-            // looks at stderr does not learn it (the same gap #848 closed for `.elsewhere`).
-            if let Some(banner) = cairn_node::patient::kind::kind_banner(
-                cairn_node::patient::kind::chart_kind(&db, patient).await?,
-            ) {
+            // one parseable document; and IN the JSON too, as `.patient_kind` (below), because
+            // a machine reader never looks at stderr (the gap #848 closed for `.elsewhere`).
+            let kind = cairn_node::patient::kind::chart_kind(&db, patient).await?;
+            if let Some(banner) = cairn_node::patient::kind::kind_banner(kind) {
                 if json {
                     eprintln!("warning: {banner}");
                 } else {
@@ -6153,7 +6152,12 @@ async fn run() -> anyhow::Result<()> {
                 // reaches machine readers automatically instead of being silently dropped
                 // here — the same "surface the uncertainty" rule the Rust return type
                 // follows (principle 4).
-                println!("{}", serde_json::to_string_pretty(&list)?);
+                // …plus `.patient_kind`, added beside the model's own fields (ADR-0115).
+                let payload = cairn_node::patient::kind::with_patient_kind(
+                    serde_json::to_value(&list)?,
+                    kind,
+                );
+                println!("{}", serde_json::to_string_pretty(&payload)?);
                 if !list.groups_missing_from_chart.is_empty() {
                     eprintln!(
                         "warning: {} medication group(s) with locally-known content for this \
