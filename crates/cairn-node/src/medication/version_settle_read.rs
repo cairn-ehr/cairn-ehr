@@ -40,9 +40,13 @@ pub struct SettlementRow {
 /// (db/065's door, never an unverified stored key), else the envelope signer — which the door
 /// verified, and which is the human under ADR-0053 authorship: the note read's `k`. Named only
 /// when the registry enrolled that key for a HUMAN (db/067): a device or agent key is never read
-/// as the person who checked or restored.
-pub(crate) const WHO: &str = "CASE WHEN cairn_note_key_is_human(COALESCE(cairn_note_vouched_attester(e.event_id), e.signer_key_id)) \
-     THEN cairn_note_signer_name(COALESCE(cairn_note_vouched_attester(e.event_id), e.signer_key_id)) END";
+/// as the person who checked or restored. A key repudiated since it signed keeps its name,
+/// followed by ADR-0093's " (key had been repudiated)" (#1230): the signature proves the key,
+/// not who held it. The scalar subquery reads the key once.
+pub(crate) const WHO: &str = "(SELECT CASE WHEN cairn_note_key_is_human(w.k) \
+     THEN cairn_note_signer_name(w.k) \
+       || CASE WHEN cairn_key_confirmation(w.k) = 'repudiated' THEN ' (key had been repudiated)' ELSE '' END END \
+     FROM (SELECT COALESCE(cairn_note_vouched_attester(e.event_id), e.signer_key_id) AS k) w)";
 
 /// The version's own row must sit on its chart beside a companion present on that chart.
 const SHOWN: &str = "EXISTS (SELECT 1 FROM medication_set_aside s \

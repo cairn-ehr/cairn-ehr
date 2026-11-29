@@ -572,13 +572,14 @@ async fn read_group_member_threads(
 ///
 /// The LEFT JOIN is what makes an unattested thread readable at all: it produces a row
 /// with a NULL attester, which maps to `VouchState::Absent`. `stale` is read, never
-/// recomputed — db/034 derives it from the set-commitment compare.
+/// recomputed — db/034 derives it from the set-commitment compare and the key's repudiation.
 async fn read_member_vouches(
     client: &(impl tokio_postgres::GenericClient + Sync),
     charts: &ChartSet,
 ) -> anyhow::Result<HashMap<Uuid, Vec<MemberVouch>>> {
     let sql = "SELECT g.group_id::text AS group_id, g.medication_id::text AS medication_id, \
-               g.patient_id::text AS patient_id, a.attester_kid, a.stale \
+               g.patient_id::text AS patient_id, a.attester_kid, a.stale, \
+               cairn_key_confirmation(a.attester_kid) = 'repudiated' AS repudiated \
                FROM medication_thread_group g \
                LEFT JOIN medication_thread_attestation a ON a.medication_id = g.medication_id \
                WHERE g.patient_id = ANY($1::text[]::uuid[])";
@@ -589,22 +590,29 @@ async fn read_member_vouches(
     {
         let attester: Option<String> = row.get("attester_kid");
         let stale: Option<bool> = row.get("stale");
+        // #1230: WHY a vouch is stale, for the words only. db/034's `stale` already counts a
+        // repudiated key's vouch as unsigned; this asks the same function so the list can say
+        // "key had been repudiated" rather than "out of date" (false with no attester).
+        let repudiated: Option<bool> = row.get("repudiated");
         // Principle 4 (acknowledged uncertainty): an uncertain staleness read must never
         // be silently upgraded to a confident "signed" one — that direction is unsafe,
         // because a stale vouch rendering as fresh is a signed claim the drug was
         // reviewed when it was not. So every arm is spelled explicitly rather than
         // falling through a wildcard toward Fresh.
-        let vouch = match (attester, stale) {
-            (Some(by), Some(true)) => VouchState::Stale { by },
-            (Some(by), Some(false)) => VouchState::Fresh { by },
+        let vouch = match (attester, stale, repudiated) {
+            // A repudiated key's vouch reads Repudiated even if `stale` somehow said false: the
+            // safe direction (it forces a re-signature) wins any disagreement.
+            (Some(by), _, Some(true)) => VouchState::Repudiated { by },
+            (Some(by), Some(true), _) => VouchState::Stale { by },
+            (Some(by), Some(false), _) => VouchState::Fresh { by },
             // `stale` is a boolean expression on `medication_thread_attestation`
             // (db/034) that is never NULL for a row the LEFT JOIN actually matched — this
             // arm is unreachable today. It exists so that if that invariant ever breaks
             // (a future db/034 change, or a different join shape), an attested-but-
             // unknown-staleness thread fails SAFE by reading Stale (forces re-signature)
             // rather than silently reading Fresh.
-            (Some(by), None) => VouchState::Stale { by },
-            (None, _) => VouchState::Absent,
+            (Some(by), None, _) => VouchState::Stale { by },
+            (None, _, _) => VouchState::Absent,
         };
         let group_id: Uuid = row.get::<_, String>("group_id").parse()?;
         out.entry(group_id).or_default().push(MemberVouch {
