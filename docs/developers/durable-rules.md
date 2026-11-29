@@ -45,6 +45,14 @@ db/049, db/050, db/064, db/071 in place; ADR-0118) — do not undo.**
   transaction), so for local writers the lock is belt and braces; it is load-bearing for a writer whose HLC was minted
   earlier. **Tempting wrong fix:** remove it as redundant "because no race test fails without it". One does. Pin:
   `reattribution_race.rs::a_sign_off_filed_while_its_part_moves_waits_and_is_refused` (mints its HLC first).
+- **Only the statement streams move: `cairn_event_type_movable` (`clinical.*`, `demographic.*`, db/005) gates every
+  reader of the overlay**, so a peer's move naming a registration or a sensitivity grade moves nothing, whichever
+  door admitted it. **Tempting wrong fix:** check the type at the door instead: a peer's move may name an event not
+  held yet. Pin: `reattribution_other_streams.rs::a_peers_move_of_a_grade_or_a_registration_moves_nothing`.
+- **An invoker-rights reader the window calls passes `cairn_chart_of(event_id, patient_id)`, never a whole
+  `event_log` row**: a whole-row reference needs SELECT on `safety`, which `cairn_agent` is refused. `cairn_chart_of`
+  and `cairn_event_charts` are SECURITY DEFINERs granted to `cairn_agent`. Pin:
+  `claim_authority.rs::the_read_path_works_as_cairn_agent` (it caught this).
 - **The local door refuses by name what slice 3 or 4 will lift** (countersignatures, the synthetic line, an open
   dispute, identity theft, a discard record, other streams). A peer's move is admitted as stated, any stream; a peer's
   move of a statement whose re-fold closure holds a table with neither `patient_id` nor `content_address`

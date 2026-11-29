@@ -381,6 +381,11 @@ arrival** (a merged PR still "awaiting") — house rule 8's check is not optiona
 - **⇒ "Read the effective chart" is not uniformly right.** A sensitivity grade naming an event is filed on the chart
   the event sat on; reading only the destination's grades strips it (the disclosure direction). Ask per reader what
   its chart MEANS before switching it.
+- **⇒ A whole-row reference is a grant on every column.** Passing `e` (an `event_log` row) to a helper inside an
+  invoker-rights function the window calls failed as `cairn_agent`, which is refused `safety`. Pass the columns.
+  Only the full gate caught it (`claim_authority.rs`): no targeted suite runs the read as `cairn_agent`.
+- **⇒ A peer's move is admitted as stated, so a "never moves" rule must live where the overlay is READ**, not at a
+  door (review finding: a peer could have moved a chart-wide grade off its chart).
 - **⇒ A spike that patches the product by text anchors must retire in the PR that lands the product**, or the gate
   goes red on it. And `git add` aborts whole on one bad pathspec: check `git status` after every add.
 
