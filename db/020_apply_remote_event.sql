@@ -235,6 +235,10 @@ BEGIN
         FROM event_type_class WHERE event_type = v_type;
     v_deferred := (v_mode IS NULL);
 
+    -- 3a. #1219: the chart lock, before any check below reads a chart (db/005's
+    --     cairn_lock_event_chart says why).
+    PERFORM cairn_lock_event_chart(b);
+
     v_bears := EXISTS (
         SELECT 1 FROM jsonb_array_elements(b -> 'contributors') AS e
         WHERE e ? 'responsibility');

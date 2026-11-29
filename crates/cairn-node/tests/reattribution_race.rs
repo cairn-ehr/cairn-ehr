@@ -1,0 +1,186 @@
+//! A move and a write to the chart it moves from, at the same time (slice 2, Task 5; db/005's
+//! `cairn_lock_chart`). Two connections: the first holds a move open, uncommitted; the second
+//! writes to the source chart and must WAIT, then judge against the committed move. Without a
+//! wait the second reads the note still on A, is admitted, and commits after the move: a row on
+//! the wrong chart, and a set the move called closed that is not.
+//!
+//! # Which lock makes it wait
+//!
+//! Today a node's own authoring ticks the `hlc_state` row (`node_hlc_tick`) inside its
+//! transaction before it reaches the door, and the move ticked it first, so a local writer
+//! queues on that ROW lock before it ever asks for the chart lock. That serialization is
+//! incidental (nothing promises the tick stays in the writer's transaction), so the sign-off test
+//! mints its HLC BEFORE the move begins, as a raw-SQL client can, and then the chart lock is the
+//! only thing that can make it wait: it asserts an ADVISORY wait. The addendum test goes through
+//! `sign_note` as the window does, and asserts only that the writer waited and was refused.
+//!
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
+
+mod common;
+#[path = "common/note_vouch_kit.rs"]
+mod note_vouch_kit;
+#[path = "common/reattribution_kit.rs"]
+mod reattribution_kit;
+
+use cairn_event::note_attestation::{VouchAct, VouchRole};
+use cairn_event::{event_address, sign_attestation};
+use cairn_node::db;
+use cairn_node::medication::sealed_submit::seal_and_sign;
+use cairn_node::reattribution::submit_move;
+use common::cs;
+use note_vouch_kit::{address_hex, member, vouch_body, Vouch, ORIGIN};
+use reattribution_kit::*;
+use std::time::Duration;
+use tokio_postgres::Client;
+use uuid::Uuid;
+
+/// Wait until some backend is waiting on a lock (`advisory` for the chart lock alone, else any),
+/// or give up after five seconds: a writer that never waits is the defect, and the test's
+/// assertions then say so.
+async fn until_a_writer_waits(watch: &Client, advisory_only: bool) -> bool {
+    for _ in 0..100 {
+        let n: i64 = watch
+            .query_one(
+                "SELECT count(*) FROM pg_locks \
+                  WHERE NOT granted AND (NOT $1 OR locktype = 'advisory')",
+                &[&advisory_only],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        if n > 0 {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    false
+}
+
+/// `note_vouch_kit::submit_vouch`, with an HLC the caller minted earlier.
+async fn submit_vouch_at(c: &Client, v: &Vouch<'_>, hlc: cairn_event::Hlc) -> Result<Uuid, String> {
+    let id = Uuid::now_v7();
+    let (signed, dek) = seal_and_sign(vouch_body(id, hlc, v), v.sk).unwrap();
+    let token = sign_attestation(&event_address(&signed), v.kid, v.role.as_wire(), v.sk).unwrap();
+    let vk = v.sk.verifying_key().to_bytes().to_vec();
+    c.execute(
+        "SELECT submit_event($1, $2, $3, $4)",
+        &[&signed, &Some(token), &Some(vk), &dek.as_bytes().as_slice()],
+    )
+    .await
+    .map(|_| id)
+    .map_err(|e| common::db_msg(&e))
+}
+
+/// The note's whole statement, as the move would name it.
+async fn statement(c: &Client, root: Uuid) -> Vec<String> {
+    c.query_one(
+        "SELECT array(SELECT x::text FROM unnest(cairn_note_statement($1::text::uuid)) x)",
+        &[&root.to_string()],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+#[tokio::test]
+async fn an_addendum_signed_while_its_note_moves_waits_and_is_refused() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let mut c2 = db::connect(&base).await.unwrap();
+    let watch = db::connect(&base).await.unwrap();
+    let w = world(&c1).await;
+    let (root, _, _) = compound(&mut c1, &w, w.a).await;
+    let set = statement(&c1, root).await;
+
+    let tx = c1.transaction().await.unwrap();
+    submit_move(
+        &tx,
+        &w.mover(),
+        ORIGIN,
+        w.a,
+        w.b,
+        &note_move(root, w.b),
+        &set,
+    )
+    .await
+    .expect("the move is admitted");
+    let writer = try_signed(&mut c2, &w, w.a, Some(root));
+    let mover = async {
+        let waited = until_a_writer_waits(&watch, false).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let (late, waited) = tokio::join!(writer, mover);
+
+    assert!(waited, "the addendum did not wait for the move");
+    assert!(
+        late.is_err(),
+        "an addendum on A to a note that moved to B was admitted: {late:?}"
+    );
+    let on_a = cairn_node::note::read::list_patient_notes(&watch, w.a)
+        .await
+        .unwrap();
+    assert!(on_a.notes.is_empty(), "a part is left on A");
+}
+
+#[tokio::test]
+async fn a_sign_off_filed_while_its_part_moves_waits_and_is_refused() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let c2 = db::connect(&base).await.unwrap();
+    let watch = db::connect(&base).await.unwrap();
+    let w = world(&c1).await;
+    let (root, _, _) = compound(&mut c1, &w, w.a).await;
+    let zed = member(&c1, "zed", "Dr Zed", "registrar").await;
+    let address = address_hex(&c1, root).await;
+    let set = statement(&c1, root).await;
+    // Minted before the move takes the hlc_state row, so the door's chart lock is all it meets.
+    let hlc = db::next_hlc(&c1, ORIGIN).await.unwrap();
+
+    let tx = c1.transaction().await.unwrap();
+    submit_move(
+        &tx,
+        &w.mover(),
+        ORIGIN,
+        w.a,
+        w.b,
+        &note_move(root, w.b),
+        &set,
+    )
+    .await
+    .expect("the move is admitted");
+    let sign_off = Vouch {
+        patient: w.a,
+        target: root,
+        address,
+        act: VouchAct::SignOff,
+        role: VouchRole::Attested,
+        sk: &zed.sk,
+        kid: &zed.kid,
+    };
+    let writer = submit_vouch_at(&c2, &sign_off, hlc);
+    let mover = async {
+        let waited = until_a_writer_waits(&watch, true).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let (late, waited) = tokio::join!(writer, mover);
+
+    assert!(waited, "the sign-off did not wait on the chart lock");
+    assert!(
+        late.as_ref()
+            .is_err_and(|e| e.contains(&format!("lives on chart {}", w.b))),
+        "a sign-off filed under A for a part that moved to B: {late:?}"
+    );
+    let stray: i64 = watch
+        .query_one(
+            "SELECT count(*) FROM clinical_note_attestation WHERE patient_id = $1::text::uuid",
+            &[&w.a.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(stray, 0, "a vouch row on the chart the part left");
+}

@@ -336,6 +336,74 @@ RETURNS SETOF uuid LANGUAGE sql STABLE AS $$
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_event_charts(uuid) FROM PUBLIC;
 
+-- #1219 / ADR-0118 — one lock per chart, so a move and a write to either chart never interleave.
+--
+-- WHY. A move (db/091) reads both charts (is the note's set closed? is it all the mover's?) and
+-- re-folds their rows. A door writing to one of them at the same time decides things against the
+-- chart a note is on (an addendum adds to a note on THIS chart; a vouch is filed under its part's
+-- chart). Under READ COMMITTED, an addendum signed on A while its note is being moved to B reads
+-- the note still on A, passes, and commits after the move: an addendum on A to a note on B, and a
+-- set the move called closed that is not. So every door takes this lock SHARED on the chart its
+-- event will read under, before any floor check reads a chart, and a move takes it EXCLUSIVE on
+-- both its charts; whichever comes second runs on a fresh read of the first's committed rows.
+-- Pinned by tests/reattribution_race.rs.
+--
+-- Skipped under `cairn.reprojecting`: a whole-log replay would take one per chart and exhaust
+-- max_locks_per_transaction (db/082's note), and it holds cairn_lock_erasure_heal EXCLUSIVE, which
+-- the re-fold takes too, so a move cannot run beside it anyway.
+CREATE OR REPLACE FUNCTION cairn_lock_chart(p_chart uuid, p_exclusive boolean)
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF p_chart IS NULL OR current_setting('cairn.reprojecting', true) = 'on' THEN
+        RETURN;
+    END IF;
+    IF p_exclusive THEN
+        PERFORM pg_advisory_xact_lock(hashtextextended('cairn.chart:' || p_chart::text, 0));
+    ELSE
+        PERFORM pg_advisory_xact_lock_shared(hashtextextended('cairn.chart:' || p_chart::text, 0));
+    END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_lock_chart(uuid, boolean) FROM PUBLIC;
+
+-- The doors' half: SHARED on the chart the event in body `b` will read under (an overlay may
+-- already name it, premise 4), re-read after the wait, because the move it waited for may have
+-- changed the answer. A reattribution takes nothing here: its own floor (db/091) takes both its
+-- charts EXCLUSIVE, in order, and a shared lock taken first would let two moves of one chart
+-- deadlock on the upgrade. An id that is not a uuid takes nothing: the door refuses it itself.
+CREATE OR REPLACE FUNCTION cairn_lock_event_chart(b jsonb)
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_event uuid;
+    v_signed uuid;
+    v_chart uuid;
+    v_now   uuid;
+BEGIN
+    IF b ->> 'event_type' = 'identity.reattribute.asserted'
+       OR NOT pg_input_is_valid(b ->> 'event_id', 'uuid')
+       OR NOT pg_input_is_valid(b ->> 'patient_id', 'uuid') THEN
+        RETURN;
+    END IF;
+    v_event  := (b ->> 'event_id')::uuid;
+    v_signed := (b ->> 'patient_id')::uuid;
+    v_chart  := COALESCE((SELECT r.to_patient FROM event_reattribution r WHERE r.event_id = v_event),
+                         v_signed);
+    LOOP
+        PERFORM cairn_lock_chart(v_chart, false);
+        -- A fresh statement, so a fresh snapshot: sees a move that committed while we waited.
+        v_now := COALESCE((SELECT r.to_patient FROM event_reattribution r WHERE r.event_id = v_event),
+                          v_signed);
+        EXIT WHEN v_now = v_chart;
+        v_chart := v_now;
+    END LOOP;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_lock_event_chart(jsonb) FROM PUBLIC;
+
 -- The ONE projection trigger: look up the registered apply fns for this event's
 -- type and run each. Deterministic order (run_order, then name — mirrors the
 -- old alphabetical trigger-name firing order). Types with no registered rows
@@ -1423,6 +1491,9 @@ BEGIN
     IF v_mode IS NULL THEN
         RAISE EXCEPTION 'submit_event: unknown event_type % (no classification — fail closed)', v_type;
     END IF;
+
+    -- 3a. #1219: the chart lock, before any check below reads a chart (cairn_lock_event_chart).
+    PERFORM cairn_lock_event_chart(b);
 
     -- Does any contributor claim a responsibility (bearing role with attestation)?
     v_bears := EXISTS (

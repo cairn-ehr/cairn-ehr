@@ -162,6 +162,10 @@ BEGIN
         v_tables := v_next;
     END LOOP;
 
+    -- No shred may run beside a re-fold, which reads both charts and rewrites their rows as a
+    -- reprojection does: the same lock, in the same mode, as cairn_reproject (db/005's
+    -- cairn_lock_erasure_heal has both interleavings). Re-entrant inside cairn_reproject.
+    PERFORM cairn_lock_erasure_heal(true);
     PERFORM set_config('cairn.remote_apply', 'on', true);
     FOREACH v_tbl IN ARRAY v_tables LOOP
         IF EXISTS (SELECT 1 FROM information_schema.columns c
@@ -224,6 +228,7 @@ DECLARE
     v_ids    uuid[];
     v_to     uuid;
     v_charts uuid[];
+    v_chart  uuid;
     v_types  text[];
 BEGIN
     IF e.sealed THEN RETURN; END IF;  -- identity plane is clear; a sealed row is noise (db/025)
@@ -254,6 +259,12 @@ BEGIN
         EXCLUDED.by_hlc_wall, EXCLUDED.by_hlc_counter, EXCLUDED.by_origin, EXCLUDED.by_address,
         r.by_hlc_wall, r.by_hlc_counter, r.by_origin, r.by_address);
 
+    -- Every chart the re-fold rewrites, EXCLUSIVE and in order (the local floor already holds
+    -- `from` and `to`; a peer's move takes them here).
+    FOREACH v_chart IN ARRAY (SELECT array_agg(c ORDER BY c) FROM unnest(v_charts) c) LOOP
+        PERFORM cairn_lock_chart(v_chart, true);
+    END LOOP;
+
     IF v_types IS NOT NULL THEN
         PERFORM cairn_refold_charts(v_charts, v_types);
     END IF;
@@ -279,8 +290,9 @@ WHERE (r.projection_tables, r.run_order, r.heal_safe)
 --    db/005's #195 binding that makes signer, attester and mover one enrolled human; the
 --    suppressing class already forces a human attester).
 --
---    The 24-hour window is measured on this node's own clock (clock_timestamp), not the event's
---    HLC: a raw-SQL client could otherwise state an old HLC to bring an old note inside it.
+--    The 24-hour window is measured on this node's own clock: the part's `recorded_at` (its local
+--    arrival, stamped by the database) against clock_timestamp(). Never the part's HLC: the HLC
+--    may run ahead of the clock (by up to the drift ceiling), so an old part could look young.
 --    shortcut: the window is a constant (`cairn_reattribution_window_ms`); when site policy gains
 --    a row for it (ADR-0118 calls it a policy value), read that instead.
 CREATE OR REPLACE FUNCTION cairn_reattribution_window_ms()
@@ -300,8 +312,12 @@ DECLARE
     v_ev      event_log;
     v_roots   uuid[];
     v_whole   uuid[];
-    v_now_ms  bigint := (extract(epoch FROM clock_timestamp()) * 1000)::bigint;
 BEGIN
+    -- (0) Both charts EXCLUSIVE, lower uuid first, before anything below is read (db/005's
+    --     cairn_lock_chart: no door writes to either chart until this move commits or aborts).
+    PERFORM cairn_lock_chart(LEAST(p_from, p_to), true);
+    PERFORM cairn_lock_chart(GREATEST(p_from, p_to), true);
+
     -- (a) Who moves: the signer, carrying responsibility themselves.
     IF jsonb_typeof(b -> 'contributors') IS DISTINCT FROM 'array'
        OR (SELECT count(*) FROM jsonb_array_elements(b -> 'contributors') c
@@ -388,7 +404,8 @@ BEGIN
         ) THEN
             RAISE EXCEPTION 'reattribution: event % was not signed or vouched for by the mover, so the move needs a countersignature, which this build cannot take yet', v_id;
         END IF;
-        IF v_ev.hlc_wall < v_now_ms - cairn_reattribution_window_ms() THEN
+        IF v_ev.recorded_at
+           < clock_timestamp() - make_interval(secs => cairn_reattribution_window_ms() / 1000.0) THEN
             RAISE EXCEPTION 'reattribution: event % was recorded more than % hours ago, so the move needs a countersignature, which this build cannot take yet',
                 v_id, cairn_reattribution_window_ms() / 3600000;
         END IF;
