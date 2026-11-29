@@ -60,6 +60,7 @@ pub mod medication;
 pub mod note;
 pub mod note_attestation;
 pub mod note_discard;
+pub mod reattribution;
 pub mod registration;
 mod release_sig;
 pub use release_sig::*;

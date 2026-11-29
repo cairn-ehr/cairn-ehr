@@ -720,6 +720,8 @@ fn every_postgres_call_in_the_component_read_names_what_it_was_doing() {
 /// count is how three such files sat unmarked and unlisted while this guard was green.
 const MARKED_COMMIT_SITES: &[&str] = &[
     "crates/cairn-node/src/chart_link/judge.rs",
+    // reattribution.rs (#1219, ADR-0118): `move_note` submits the reattribution and commits once.
+    "crates/cairn-node/src/reattribution.rs",
     "crates/cairn-node/src/patient/register.rs",
     "crates/cairn-node/src/medication/signoff.rs",
     "crates/cairn-node/src/medication/sealed_submit.rs",

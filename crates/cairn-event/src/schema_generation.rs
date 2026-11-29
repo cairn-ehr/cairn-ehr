@@ -39,10 +39,10 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/090_training_registration.sql` → 90).
+/// (`db/091_reattribution.sql` → 91).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 90;
+pub const SCHEMA_GENERATION: i32 = 91;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
@@ -108,6 +108,16 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
               with nothing on screen to say otherwise, so it is told to take its update \
               before it opens another chart",
         old_window_misses: Some("which patients are synthetic"),
+    },
+    FloorEntry {
+        generation: 91,
+        floor: 90,
+        why: "not raised: db/091 (reattribution, ADR-0118) adds an event, its floor and an \
+              overlay the projections read, and no door or view the window calls changes. A \
+              window built before it shows a moved note on the chart it was moved to, because \
+              the window reads the projections. The raise is owed when the window draws the \
+              moved-note marks (slice 5)",
+        old_window_misses: None,
     },
 ];
 

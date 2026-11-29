@@ -1,0 +1,406 @@
+-- db/091_reattribution.sql
+-- Cairn — §5.5 reattribution, slice 2: a misfiled note moved by its author (#1219, #1226;
+-- ADR-0118; plan docs/superpowers/plans/2026-11-29-reattribution-slice-2-notes.md).
+--
+-- What a reattribution is. A clinician signed something into the wrong chart. `event_log` is
+-- append-only, so the event cannot change; instead `identity.reattribute.asserted` records that a
+-- closed set of events (a whole statement: a note with its addenda and their vouches) now reads
+-- under chart `to`. The overlay it writes (`event_reattribution`, db/005) is read by the ONE
+-- function every projection invocation calls (`cairn_event_as_projected`, db/005), so each
+-- projection sees the moved chart without being edited.
+--
+-- What this file adds:
+--   1. the event type, classified suppressing (a move removes content from a chart's display, so
+--      db/005 forces an enrolled human's attestation, ADR-0010);
+--   2. its floor check (structure here; the local door's tier rules in section 5);
+--   3. the generic re-fold `cairn_refold_charts`, which rebuilds both charts' rows of every
+--      projection table the moved types write (ADR-0118 decision 8);
+--   4. the applier, which records the overlay and re-folds;
+--   5. the local door's rules for `needs` = 0 (Task 6).
+--
+-- Every statement is idempotent: the loader replays this file on every schema change.
+
+BEGIN;
+
+-- 1. The type. targets_other_author = FALSE as db/025's repudiation: ADR-0043's owner gate takes
+--    one `target_event_id` and refuses another author's; a reattribution names a SET, and who may
+--    move what is its own check's job (section 5).
+INSERT INTO event_type_class (event_type, mode, targets_other_author) VALUES
+    ('identity.reattribute.asserted', 'suppressing', FALSE)
+ON CONFLICT (event_type) DO NOTHING;
+
+-- 2. The structural floor, run at BOTH doors (a peer's event must be well-formed too): `from` and
+--    `to` are different chart uuids, `events` a non-empty array of distinct uuids, `reason` non-empty,
+--    `basis` one of the five words, `needs` 0, 1 or 2. The payload keys are frozen
+--    (`cairn_event::reattribution`). The local door's rules are section 5's, called from here.
+CREATE OR REPLACE FUNCTION cairn_check_reattribution_assertion(p_type text, b jsonb)
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    p      jsonb := b -> 'payload';
+    v_from uuid;
+    v_to   uuid;
+    v_ids  uuid[];
+BEGIN
+    IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN
+        RAISE EXCEPTION 'reattribution: missing payload';
+    END IF;
+    v_from := cairn_uuid_or_raise('from', p ->> 'from', 'reattribution');
+    v_to   := cairn_uuid_or_raise('to', p ->> 'to', 'reattribution');
+    IF v_from = v_to THEN
+        RAISE EXCEPTION 'reattribution: the destination is the chart the events are on';
+    END IF;
+    IF (b ->> 'patient_id')::uuid IS DISTINCT FROM v_from THEN
+        RAISE EXCEPTION 'reattribution: the event must be filed under its "from" chart';
+    END IF;
+    IF jsonb_typeof(p -> 'events') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(p -> 'events') = 0 THEN
+        RAISE EXCEPTION 'reattribution: events must be a non-empty array';
+    END IF;
+    SELECT array_agg(cairn_uuid_or_raise('events', x, 'reattribution'))
+      INTO v_ids FROM jsonb_array_elements_text(p -> 'events') x;
+    IF cardinality(v_ids) <> (SELECT count(DISTINCT u) FROM unnest(v_ids) u) THEN
+        RAISE EXCEPTION 'reattribution: an event is named twice';
+    END IF;
+    IF jsonb_typeof(p -> 'reason') IS DISTINCT FROM 'string'
+       OR length(btrim(p ->> 'reason')) = 0 THEN
+        RAISE EXCEPTION 'reattribution: a reason is required';
+    END IF;
+    IF (p ->> 'basis') IS NULL OR (p ->> 'basis') NOT IN
+           ('misfiled', 'wrong-chart', 'wrong-mark', 'identity-theft', 'other') THEN
+        RAISE EXCEPTION 'reattribution: basis must be misfiled, wrong-chart, wrong-mark, identity-theft or other';
+    END IF;
+    IF jsonb_typeof(p -> 'needs') IS DISTINCT FROM 'number'
+       OR (p ->> 'needs') NOT IN ('0', '1', '2') THEN
+        RAISE EXCEPTION 'reattribution: needs must be 0, 1 or 2';
+    END IF;
+    -- A peer's event is admitted as stated (ADR-0118 decision 9; ADR-0061 decision 3's
+    -- strict-submit, lenient-apply): only this node's own door judges who may move what.
+    IF current_setting('cairn.remote_apply', true) IS DISTINCT FROM 'on' THEN
+        PERFORM cairn_check_reattribution_local(b, v_from, v_to, v_ids);
+    END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_check_reattribution_assertion(text, jsonb) FROM PUBLIC;
+
+INSERT INTO cairn_event_twin_check (event_type, check_fn, twin_required_msg) VALUES
+    ('identity.reattribute.asserted', 'cairn_check_reattribution_assertion',
+     'a reattribution requires a non-empty authored twin (§5.5)')
+ON CONFLICT (event_type) DO UPDATE SET
+    check_fn          = EXCLUDED.check_fn,
+    twin_required_msg = EXCLUDED.twin_required_msg
+WHERE (cairn_event_twin_check.check_fn, cairn_event_twin_check.twin_required_msg)
+      IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
+
+-- 2b. A note as a whole statement (ADR-0118 decision 1): the note `p_root`, every addendum to it
+--     (transitively: an addendum can be added to), and every vouch naming one of those parts. The
+--     ONE definition: the local door checks a moved set against it, and `cairn-node
+--     note-reattribute` builds its set from it. Read from the projections, so a part or a vouch
+--     this node cannot read (no key yet) is not in it. Empty for an id that is not a note.
+CREATE OR REPLACE FUNCTION cairn_note_statement(p_root uuid)
+RETURNS uuid[] LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    WITH RECURSIVE part(event_id) AS (
+        SELECT n.event_id FROM clinical_note n WHERE n.event_id = p_root
+        UNION
+        SELECT n.event_id FROM clinical_note n JOIN part ON n.refs @> jsonb_build_array(
+                   jsonb_build_object('rel', 'addendum-to', 'event', part.event_id::text))
+    )
+    SELECT COALESCE(array_agg(x ORDER BY x), '{}') FROM (
+        SELECT event_id FROM part
+        UNION
+        SELECT a.event_id FROM clinical_note_attestation a WHERE a.target IN (SELECT event_id FROM part)
+    ) s(x)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_note_statement(uuid) FROM PUBLIC;
+
+-- 3. The re-fold (ADR-0118 decision 8). After the overlay changes, the projection rows of every
+--    affected chart are rebuilt from the log, exactly as a rebuild would build them:
+--
+--    a. the CLOSURE of tables: every table an applier of `p_types` writes, then every table written
+--       by any applier that writes one of those, until nothing is added. An applier writing a
+--       closure table is re-run below, so every table it writes must be cleared too, or it would
+--       write a second copy (a counter would count twice);
+--    b. each closure table loses the charts' rows: by `patient_id`, or, for a table without one, by
+--       the content address of every event now reading under one of the charts. A table with
+--       neither column cannot be cleared for a chart, so the move is REFUSED, naming it (today only
+--       `medication_group_member`; a note never reaches it);
+--    c. every replay-eligible event of a type that writes the closure and reads under one of the
+--       charts NOW (after the overlay change) is dispatched again, in HLC order, through ONLY the
+--       appliers that write the closure.
+--
+--    It runs in the lenient apply posture, as cairn_reproject does (db/039): it replays events a
+--    door already admitted, and the clamp-or-raise helpers must clamp here as they did then. The
+--    caller's posture is restored afterwards: a reattribution applied by the STRICT door would
+--    otherwise leave `cairn.remote_apply` on for the rest of that door's transaction, turning its
+--    later refusals into flags (durable-rules trap 9).
+CREATE OR REPLACE FUNCTION cairn_refold_charts(p_charts uuid[], p_types text[])
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_tables text[];
+    v_next   text[];
+    v_tbl    text;
+    v_prev   text := current_setting('cairn.remote_apply', true);
+    e        event_log;
+    v_fn     text;
+BEGIN
+    SELECT array_agg(DISTINCT x) INTO v_tables
+      FROM cairn_projection_apply a, unnest(a.projection_tables) x
+     WHERE a.event_type = ANY (p_types);
+    IF v_tables IS NULL THEN
+        RETURN;  -- the moved types project nothing here: nothing to re-fold
+    END IF;
+    LOOP
+        SELECT array_agg(DISTINCT x) INTO v_next
+          FROM cairn_projection_apply a, unnest(a.projection_tables) x
+         WHERE a.projection_tables && v_tables;
+        EXIT WHEN v_next <@ v_tables;
+        v_tables := v_next;
+    END LOOP;
+
+    PERFORM set_config('cairn.remote_apply', 'on', true);
+    FOREACH v_tbl IN ARRAY v_tables LOOP
+        IF EXISTS (SELECT 1 FROM information_schema.columns c
+                    WHERE c.table_schema = 'public' AND c.table_name = v_tbl
+                      AND c.column_name = 'patient_id') THEN
+            EXECUTE format('DELETE FROM %I WHERE patient_id = ANY ($1)', v_tbl) USING p_charts;
+        ELSIF EXISTS (SELECT 1 FROM information_schema.columns c
+                       WHERE c.table_schema = 'public' AND c.table_name = v_tbl
+                         AND c.column_name = 'content_address') THEN
+            EXECUTE format(
+                'DELETE FROM %I WHERE content_address IN ('
+                '  SELECT el.content_address FROM event_log el'
+                '   WHERE (cairn_event_as_projected(el)).patient_id = ANY ($1))', v_tbl)
+            USING p_charts;
+        ELSE
+            RAISE EXCEPTION
+                'reattribution: projection table "%" has neither patient_id nor content_address, so its rows cannot be re-folded for a chart; this statement cannot be moved yet',
+                v_tbl;
+        END IF;
+    END LOOP;
+
+    FOR e IN
+        SELECT el.* FROM event_log el
+         WHERE el.event_type IN (SELECT a.event_type FROM cairn_projection_apply a
+                                  WHERE a.projection_tables && v_tables)
+           AND cairn_replay_eligible(el)
+           AND (cairn_event_as_projected(el)).patient_id = ANY (p_charts)
+         ORDER BY el.hlc_wall, el.hlc_counter, el.node_origin, el.event_id
+    LOOP
+        FOR v_fn IN
+            SELECT a.apply_fn FROM cairn_projection_apply a
+             WHERE a.event_type = e.event_type AND a.projection_tables && v_tables
+             ORDER BY a.run_order, a.apply_fn
+        LOOP
+            EXECUTE format('SELECT %I($1)', v_fn) USING cairn_event_as_projected(e);
+        END LOOP;
+    END LOOP;
+    PERFORM set_config('cairn.remote_apply', COALESCE(v_prev, ''), true);
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_refold_charts(uuid[], text[]) FROM PUBLIC;
+
+-- 4. The applier: record the overlay, then re-fold. The charts re-folded are `from`, `to`, and
+--    every chart a named event read under BEFORE this event (a peer's `from` is taken as stated,
+--    and the overlay may already have moved an event elsewhere: each such chart loses its row).
+--    A named event not yet held still gets its overlay row, so it projects under `to` when it
+--    arrives (premise 4). Re-running it is harmless (heal_safe): the upsert keeps the winner and
+--    the re-fold rebuilds the same rows.
+--
+--    In a full rebuild (cairn_reproject('', true)) this table is truncated with the others, and
+--    the `clinical.*` types replay BEFORE this one (types replay in event_type order), so the notes
+--    first land on their signed charts; this applier's re-fold then moves them. That is why the
+--    re-fold runs on every application, not only when the overlay changed.
+CREATE OR REPLACE FUNCTION event_reattribution_apply(e event_log)
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    p        jsonb := e.body;
+    v_ids    uuid[];
+    v_to     uuid;
+    v_charts uuid[];
+    v_types  text[];
+BEGIN
+    IF e.sealed THEN RETURN; END IF;  -- identity plane is clear; a sealed row is noise (db/025)
+    v_to := (p ->> 'to')::uuid;
+    SELECT array_agg(x::uuid) INTO v_ids FROM jsonb_array_elements_text(p -> 'events') x;
+
+    SELECT array_agg(DISTINCT c) INTO v_charts FROM (
+        SELECT (p ->> 'from')::uuid
+        UNION SELECT v_to
+        UNION SELECT (cairn_event_as_projected(el)).patient_id
+                FROM event_log el WHERE el.event_id = ANY (v_ids)
+    ) s(c) WHERE c IS NOT NULL;
+    SELECT array_agg(DISTINCT el.event_type) INTO v_types
+      FROM event_log el WHERE el.event_id = ANY (v_ids);
+
+    INSERT INTO event_reattribution AS r
+        (event_id, to_patient, by_event, by_hlc_wall, by_hlc_counter, by_origin, by_address)
+    SELECT u, v_to, e.event_id, e.hlc_wall, e.hlc_counter, e.node_origin, e.content_address
+      FROM unnest(v_ids) u
+    ON CONFLICT (event_id) DO UPDATE SET
+        to_patient     = EXCLUDED.to_patient,
+        by_event       = EXCLUDED.by_event,
+        by_hlc_wall    = EXCLUDED.by_hlc_wall,
+        by_hlc_counter = EXCLUDED.by_hlc_counter,
+        by_origin      = EXCLUDED.by_origin,
+        by_address     = EXCLUDED.by_address
+    WHERE cairn_hlc_overlay_wins(
+        EXCLUDED.by_hlc_wall, EXCLUDED.by_hlc_counter, EXCLUDED.by_origin, EXCLUDED.by_address,
+        r.by_hlc_wall, r.by_hlc_counter, r.by_origin, r.by_address);
+
+    IF v_types IS NOT NULL THEN
+        PERFORM cairn_refold_charts(v_charts, v_types);
+    END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION event_reattribution_apply(event_log) FROM PUBLIC;
+
+INSERT INTO cairn_projection_apply AS r (event_type, apply_fn, projection_tables, run_order, heal_safe)
+VALUES ('identity.reattribute.asserted', 'event_reattribution_apply', ARRAY['event_reattribution'], 10, TRUE)
+ON CONFLICT (event_type, apply_fn) DO UPDATE SET
+    projection_tables = EXCLUDED.projection_tables,
+    run_order         = EXCLUDED.run_order,
+    heal_safe         = EXCLUDED.heal_safe
+WHERE (r.projection_tables, r.run_order, r.heal_safe)
+      IS DISTINCT FROM (EXCLUDED.projection_tables, EXCLUDED.run_order, EXCLUDED.heal_safe);
+
+-- 5. The LOCAL door's rules (ADR-0118 decision 9, `needs` = 0 only in this slice). Each failing
+--    condition is its own refusal, in words a clinician can act on. A condition that would make the
+--    move need countersignatures (tier 1 or 2) says so and that countersigning is not built yet
+--    (slice 3): it is a refusal today, never a silent downgrade.
+--
+--    The mover is the event's signer, and must be the one responsibility-bearing contributor (with
+--    db/005's #195 binding that makes signer, attester and mover one enrolled human; the
+--    suppressing class already forces a human attester).
+--
+--    The 24-hour window is measured on this node's own clock (clock_timestamp), not the event's
+--    HLC: a raw-SQL client could otherwise state an old HLC to bring an old note inside it.
+--    shortcut: the window is a constant (`cairn_reattribution_window_ms`); when site policy gains
+--    a row for it (ADR-0118 calls it a policy value), read that instead.
+CREATE OR REPLACE FUNCTION cairn_reattribution_window_ms()
+RETURNS bigint LANGUAGE sql IMMUTABLE AS $$ SELECT 86400000::bigint $$;  -- 24 h
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_window_ms() FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION cairn_check_reattribution_local(
+    b jsonb, p_from uuid, p_to uuid, p_ids uuid[])
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    p         jsonb  := b -> 'payload';
+    v_mover   text   := b ->> 'signer_key_id';
+    v_bearing jsonb;
+    v_id      uuid;
+    v_ev      event_log;
+    v_roots   uuid[];
+    v_whole   uuid[];
+    v_now_ms  bigint := (extract(epoch FROM clock_timestamp()) * 1000)::bigint;
+BEGIN
+    -- (a) Who moves: the signer, carrying responsibility themselves.
+    IF jsonb_typeof(b -> 'contributors') IS DISTINCT FROM 'array'
+       OR (SELECT count(*) FROM jsonb_array_elements(b -> 'contributors') c
+            WHERE c ? 'responsibility') <> 1 THEN
+        RAISE EXCEPTION 'reattribution: exactly one contributor must carry responsibility (the mover)';
+    END IF;
+    SELECT c INTO v_bearing FROM jsonb_array_elements(b -> 'contributors') c WHERE c ? 'responsibility';
+    IF v_bearing ->> 'actor_id' IS DISTINCT FROM v_mover THEN
+        RAISE EXCEPTION 'reattribution: the mover must be the event''s signer';
+    END IF;
+
+    -- (b) Both charts are charts here.
+    IF NOT EXISTS (SELECT 1 FROM patient_registration_current r WHERE r.patient_id = p_from) THEN
+        RAISE EXCEPTION 'reattribution: chart % is not registered on this node', p_from;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM patient_registration_current r WHERE r.patient_id = p_to) THEN
+        RAISE EXCEPTION 'reattribution: chart % is not registered on this node', p_to;
+    END IF;
+
+    -- (c) The tier-2 conditions this slice can see (decision 9): each needs two countersignatures.
+    IF cairn_chart_synthetic(p_from) IS DISTINCT FROM cairn_chart_synthetic(p_to) THEN
+        RAISE EXCEPTION 'reattribution: the move crosses the line between a training chart and a real one, so it needs two countersignatures, which this build cannot take yet';
+    END IF;
+    IF EXISTS (SELECT 1 FROM chart_dispute d
+                WHERE d.subject IN (p_from, p_to) AND d.state = 'open') THEN
+        RAISE EXCEPTION 'reattribution: a dispute is open on one of the charts, so the move needs two countersignatures, which this build cannot take yet';
+    END IF;
+    IF p ->> 'basis' = 'identity-theft' THEN
+        RAISE EXCEPTION 'reattribution: a move for identity theft needs two countersignatures, which this build cannot take yet';
+    END IF;
+
+    -- (d) Each event: held, on the "from" chart NOW, and a part of a note or a vouch of one.
+    FOREACH v_id IN ARRAY p_ids LOOP
+        SELECT * INTO v_ev FROM event_log el WHERE el.event_id = v_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'reattribution: event % is not held on this node', v_id;
+        END IF;
+        IF cairn_effective_chart(v_ev) IS DISTINCT FROM p_from THEN
+            RAISE EXCEPTION 'reattribution: event % reads under chart %, not %',
+                v_id, cairn_effective_chart(v_ev), p_from;
+        END IF;
+        IF v_ev.event_type = 'clinical.note-discard.asserted' THEN
+            RAISE EXCEPTION 'reattribution: event % records a discarded draft, which is not part of any note; moving one is not built yet', v_id;
+        END IF;
+        IF v_ev.event_type NOT IN ('clinical.note.asserted', 'clinical.note-attestation.asserted') THEN
+            RAISE EXCEPTION 'reattribution: only a note can be moved in this build; event % is %',
+                v_id, v_ev.event_type;
+        END IF;
+    END LOOP;
+
+    -- (e) The set is ONE whole note (decision 1): exactly one part that adds to nothing, and
+    --     exactly its statement (cairn_note_statement), nothing left out and nothing extra.
+    SELECT array_agg(n.event_id) INTO v_roots FROM clinical_note n
+     WHERE n.event_id = ANY (p_ids)
+       AND NOT n.refs @> '[{"rel": "addendum-to"}]'::jsonb;
+    IF cardinality(v_roots) IS DISTINCT FROM 1 THEN
+        RAISE EXCEPTION 'reattribution: the events must be one note: exactly one part that is not an addendum, found %',
+            COALESCE(cardinality(v_roots), 0);
+    END IF;
+    v_whole := cairn_note_statement(v_roots[1]);
+    SELECT x INTO v_id FROM unnest(v_whole) x WHERE x <> ALL (p_ids) ORDER BY x LIMIT 1;
+    IF FOUND THEN
+        RAISE EXCEPTION 'reattribution: the move leaves out event %, which belongs to note %; a note moves whole',
+            v_id, v_roots[1];
+    END IF;
+    SELECT x INTO v_id FROM unnest(p_ids) x WHERE x <> ALL (v_whole) ORDER BY x LIMIT 1;
+    IF FOUND THEN
+        RAISE EXCEPTION 'reattribution: event % is not part of note % (or cannot be read on this node)',
+            v_id, v_roots[1];
+    END IF;
+
+    -- (f) Tier 0 (decision 9): the mover signed, or vouched for, every moved event, by a key not
+    --     since repudiated (ADR-0093: such a signature counts as unsigned), and each was recorded
+    --     within the window.
+    FOREACH v_id IN ARRAY p_ids LOOP
+        SELECT * INTO v_ev FROM event_log el WHERE el.event_id = v_id;
+        IF NOT (
+            (cairn_note_keys_share_actor(v_ev.signer_key_id, v_mover)
+             AND cairn_key_confirmation(v_ev.signer_key_id) IS DISTINCT FROM 'repudiated')
+            OR EXISTS (SELECT 1 FROM clinical_note_attestation a
+                        WHERE a.target = v_id
+                          AND cairn_note_keys_share_actor(a.signer_key_id, v_mover)
+                          AND cairn_key_confirmation(a.signer_key_id) IS DISTINCT FROM 'repudiated')
+        ) THEN
+            RAISE EXCEPTION 'reattribution: event % was not signed or vouched for by the mover, so the move needs a countersignature, which this build cannot take yet', v_id;
+        END IF;
+        IF v_ev.hlc_wall < v_now_ms - cairn_reattribution_window_ms() THEN
+            RAISE EXCEPTION 'reattribution: event % was recorded more than % hours ago, so the move needs a countersignature, which this build cannot take yet',
+                v_id, cairn_reattribution_window_ms() / 3600000;
+        END IF;
+    END LOOP;
+
+    -- (g) What the event states. Checked last, so a mover told "needs a countersignature" above
+    --     learns why, not merely that `needs` is wrong.
+    IF p ->> 'needs' <> '0' THEN
+        RAISE EXCEPTION 'reattribution: a move that waits for countersignatures is not built yet (needs %)', p ->> 'needs';
+    END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_check_reattribution_local(jsonb, uuid, uuid, uuid[]) FROM PUBLIC;
+
+COMMIT;

@@ -565,6 +565,13 @@ const SCHEMA: &[(&str, &str)] = &[
         "090_training_registration",
         include_str!("../../../db/090_training_registration.sql"),
     ),
+    // db/091 (#1219, #1226, ADR-0118): reattribution slice 2. The event that moves a whole note
+    // to another chart, its floor, the overlay's applier and the generic re-fold. The overlay
+    // table and the one function every projection site calls are db/005's.
+    (
+        "091_reattribution",
+        include_str!("../../../db/091_reattribution.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.

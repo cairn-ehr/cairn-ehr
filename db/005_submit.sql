@@ -262,6 +262,62 @@ $$;
 -- safety-relevant filter under #265.
 REVOKE EXECUTE ON FUNCTION cairn_replay_eligible(event_log) FROM PUBLIC;
 
+-- #1219 / ADR-0118 decision 7 — "this event as it is to be projected".
+--
+-- A reattribution (`identity.reattribute.asserted`, db/091) moves a whole clinical statement to
+-- another chart. `event_log` refuses every UPDATE, so the move is an OVERLAY: this table says, per
+-- moved event, which chart it now reads under, and which reattribution said so. Every site that
+-- invokes a projection function passes the row through `cairn_event_as_projected` first (the
+-- trigger dispatcher and the per-event heal runner below, and `cairn_reproject` in db/039), so a
+-- projection never sees the signed chart of a moved event. No projection function is edited.
+-- `projection_invocation_sites.rs` fails on a new invocation site that does not call it.
+--
+-- Both live HERE, not in db/091 with the rest of reattribution, because cairn-sync's loader carries
+-- this file and db/039 but not db/091: the dispatcher below must find the function and its table
+-- on every database it runs on. The applier that WRITES the overlay is db/091's.
+--
+-- One row per moved event. Where several reattributions name one event, the latest by HLC wins
+-- with the content address as the tiebreak (#115, `cairn_hlc_overlay_wins`), so the overlay is
+-- arrival-order independent. A move back to the signed chart is a row too (it names that chart).
+CREATE TABLE IF NOT EXISTS event_reattribution (
+    event_id       UUID    PRIMARY KEY,  -- the moved event (it may not have arrived yet)
+    to_patient     UUID    NOT NULL,     -- the chart it reads under
+    by_event       UUID    NOT NULL,     -- the winning reattribution
+    by_hlc_wall    BIGINT  NOT NULL,
+    by_hlc_counter INTEGER NOT NULL,
+    by_origin      TEXT    NOT NULL,
+    by_address     BYTEA   NOT NULL
+);
+
+-- The event as projections must see it: the row with `patient_id` replaced by the overlay's chart
+-- when one names it, unchanged otherwise. Called once per event per invocation, so it is one
+-- primary-key probe and nothing else. Schema-qualified instead of a `SET search_path` clause (which
+-- costs a GUC switch per call, on a 2M-row rebuild): every caller already pins its own path.
+CREATE OR REPLACE FUNCTION cairn_event_as_projected(e event_log)
+RETURNS event_log LANGUAGE plpgsql STABLE AS $$
+DECLARE v_to uuid;
+BEGIN
+    SELECT r.to_patient INTO v_to FROM public.event_reattribution r WHERE r.event_id = e.event_id;
+    IF FOUND THEN
+        e.patient_id := v_to;
+    END IF;
+    RETURN e;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_event_as_projected(event_log) FROM PUBLIC;
+
+-- The same answer for a reader OUTSIDE the projections: the chart an event reads under now. A
+-- query that reads `event_log.patient_id` to decide where content is shown or filed reads this
+-- instead (`event_chart_readers.rs` lists every such query and which chart it needs). LANGUAGE sql
+-- so it inlines into the caller's scan; it resolves the table above at CREATE time.
+CREATE OR REPLACE FUNCTION cairn_effective_chart(e event_log)
+RETURNS uuid LANGUAGE sql STABLE AS $$
+    SELECT COALESCE(
+        (SELECT r.to_patient FROM public.event_reattribution r WHERE r.event_id = e.event_id),
+        e.patient_id)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_effective_chart(event_log) FROM PUBLIC;
+
 -- The ONE projection trigger: look up the registered apply fns for this event's
 -- type and run each. Deterministic order (run_order, then name — mirrors the
 -- old alphabetical trigger-name firing order). Types with no registered rows
@@ -287,7 +343,7 @@ BEGIN
         WHERE event_type = NEW.event_type
         ORDER BY run_order, apply_fn
     LOOP
-        EXECUTE format('SELECT %I($1)', r.apply_fn) USING NEW;
+        EXECUTE format('SELECT %I($1)', r.apply_fn) USING cairn_event_as_projected(NEW);
     END LOOP;
     RETURN NULL;
 END;
@@ -354,7 +410,7 @@ BEGIN
         WHERE event_type = e.event_type AND heal_safe
         ORDER BY run_order, apply_fn
     LOOP
-        EXECUTE format('SELECT %I($1)', v_fn) USING e;
+        EXECUTE format('SELECT %I($1)', v_fn) USING cairn_event_as_projected(e);
     END LOOP;
 END;
 $$;

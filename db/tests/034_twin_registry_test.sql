@@ -34,14 +34,15 @@ END $$;
 --    + db/079's clinical.medication-set-aside.asserted (batch charting slice 2a) = 34
 --    + db/080 §2's clinical.medication-set-aside-checked.asserted (batch charting slice 2b) = 35
 --    + db/082's clinical.medication-given.asserted (charting slice 2) = 36
---    + db/082 §2's clinical.medication-given-retraction.asserted = 37.
+--    + db/082 §2's clinical.medication-given-retraction.asserted = 37
+--    + db/091's identity.reattribute.asserted (ADR-0118, reattribution slice 2) = 38.
 --    Kept in lockstep with the Rust mirror
---    (twin_registry.rs::registry_is_seeded_with_the_expected_mapping, which asserts 37).
+--    (twin_registry.rs::registry_is_seeded_with_the_expected_mapping, which asserts 38).
 DO $$
 DECLARE n int;
 BEGIN
     SELECT count(*) INTO n FROM cairn_event_twin_check;
-    IF n <> 37 THEN RAISE EXCEPTION 'FAIL: expected 37 twin-check rows, got %', n; END IF;
+    IF n <> 38 THEN RAISE EXCEPTION 'FAIL: expected 38 twin-check rows, got %', n; END IF;
 END $$;
 
 -- 3. Dispatch runs the registered check: a self-link raises via the dispatcher.

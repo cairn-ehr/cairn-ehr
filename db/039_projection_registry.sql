@@ -168,9 +168,12 @@ BEGIN
             -- events_replayed for this type = v_n from the LAST fn's pass. Every fn for the
             -- same type scans the identical WHERE (event_type, eligibility), so every pass
             -- counts the same eligible rows; taking the last is equivalent to taking any.
+            --
+            -- Every row goes through cairn_event_as_projected (db/005; #1219, ADR-0118): a
+            -- reattributed event is replayed under the chart it was moved to, never its signed one.
             FOREACH v_fn IN ARRAY v_fns LOOP
                 EXECUTE format(
-                    'SELECT count(*) FROM (SELECT %I(el) FROM event_log el '
+                    'SELECT count(*) FROM (SELECT %I(cairn_event_as_projected(el)) FROM event_log el '
                     'WHERE el.event_type = $1 AND cairn_replay_eligible(el)) AS replay',
                     v_fn)
                 USING v_type INTO v_n;
