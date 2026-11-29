@@ -232,3 +232,100 @@ async fn a_moved_note_compound_converges_and_moves_back() {
     assert_same(&snapshot(&c, &NOTES).await, &before, "moved back");
     assert_converged(&c, &set, "moved back").await;
 }
+
+/// Premise 4, on the product: a PEER's reattribution can name an event this node does not hold
+/// yet (sync has no order). The remote door admits it as stated (the local rules are this node's
+/// own door's), its applier records the overlay, and when the event arrives it projects straight
+/// onto the destination; `event_log` still files it under the chart it was signed under. The
+/// event here is a demographic fact, because its id can be chosen before it is signed; the
+/// mechanism does not look at the type.
+#[tokio::test]
+async fn an_event_that_arrives_after_a_peers_move_projects_on_the_destination() {
+    use cairn_event::reattribution::Basis;
+    use cairn_node::patient::demographic::{build_demographic_event, DemographicFact};
+    use cairn_node::reattribution::{reattribution_body, NoteMove};
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    c.batch_execute("TRUNCATE patient_demographic")
+        .await
+        .unwrap();
+    let later = Uuid::now_v7();
+
+    let m = NoteMove {
+        root: later,
+        to: w.b,
+        reason: "moved on the peer",
+        basis: Basis::Misfiled,
+    };
+    let hlc = db::next_hlc(&c, "peer").await.unwrap();
+    let body = reattribution_body(
+        Uuid::now_v7(),
+        w.a,
+        &m,
+        &[later.to_string()],
+        &w.human_kid,
+        hlc,
+    )
+    .unwrap();
+    let signed = cairn_event::sign(&body, &w.human_sk).unwrap().signed_bytes;
+    let token = cairn_event::sign_attestation(
+        &cairn_event::event_address(&signed),
+        &w.human_kid,
+        "attested",
+        &w.human_sk,
+    )
+    .unwrap();
+    let vk = w.human_sk.verifying_key().to_bytes().to_vec();
+    c.execute(
+        "SELECT apply_remote_event($1, $2, $3, NULL)",
+        &[&signed, &token, &vk],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the peer's move is admitted as stated: {}", db_msg(&e)));
+
+    let hlc = db::next_hlc(&c, "test-node").await.unwrap();
+    let fact = build_demographic_event(
+        later,
+        w.a,
+        &DemographicFact::AdministrativeSex {
+            value: "female".into(),
+        },
+        "patient-stated",
+        &w.node_kid,
+        hlc,
+    );
+    let fact = cairn_event::sign(&fact, &w.node_sk).unwrap().signed_bytes;
+    c.execute("SELECT submit_event($1)", &[&fact])
+        .await
+        .expect("the strict door admits it under A, its signed chart");
+
+    let on = |chart: Uuid| {
+        let c = &c;
+        async move {
+            c.query_one(
+                "SELECT count(*) FROM patient_demographic WHERE patient_id = $1::text::uuid",
+                &[&chart.to_string()],
+            )
+            .await
+            .unwrap()
+            .get::<_, i64>(0)
+        }
+    };
+    assert_eq!(on(w.a).await, 0, "the late event touched the chart it left");
+    assert_eq!(
+        on(w.b).await,
+        1,
+        "the late event projects on the destination"
+    );
+    let filed: String = c
+        .query_one(
+            "SELECT patient_id::text FROM event_log WHERE event_id = $1::text::uuid",
+            &[&later.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(filed, w.a.to_string(), "the signed chart never changes");
+}
