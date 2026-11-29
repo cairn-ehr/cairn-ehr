@@ -715,3 +715,26 @@ async fn a_registration_that_arrives_after_the_link_still_cuts_it() {
         [not_yet_known.to_string()]
     );
 }
+
+/// The read behind every "linked chart" line (the window's member lines, the duplicate banner,
+/// the record links, `medication-list`'s combined header) carries each chart's kind.
+#[tokio::test]
+async fn a_charts_identity_read_carries_its_kind() {
+    use cairn_medication_view::ChartSet;
+    use cairn_node::patient::person::chart_identities;
+    use cairn_patient_search::PatientKind;
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let c = open(&base).await;
+    let (sk_a, kid_a, _sk_h, _kid_h) = setup(&c).await;
+    let invented = register(&c, &sk_a, &kid_a, true).await;
+    let person = register(&c, &sk_a, &kid_a, false).await;
+    let nowhere = Uuid::now_v7();
+
+    let set = ChartSet::new([invented, person, nowhere]).unwrap();
+    let read = chart_identities(&c, &set).await.unwrap();
+    let kind_of = |id: Uuid| read.iter().find(|i| i.patient_id == id).unwrap().kind;
+    assert_eq!(kind_of(invented), PatientKind::Synthetic);
+    assert_eq!(kind_of(person), PatientKind::Real);
+    assert_eq!(kind_of(nowhere), PatientKind::Unknown);
+}

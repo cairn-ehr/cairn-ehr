@@ -62,6 +62,12 @@ pub struct ChartIdentity {
     /// A `chart_trust` state, or `"unknown"` for a chart whose registration this node does not
     /// hold — see [`trust_of`].
     pub trust: String,
+    /// Whether this chart is of a synthetic (training) patient, a real person, or unknown here
+    /// (ADR-0115), as the floor answers (`cairn_chart_synthetic`). A record's chart set never
+    /// holds a synthetic chart beside a real one (`cairn_person_charts`, db/088), so within one
+    /// set this differs only between `Unknown` and the rest; it is carried so that every line
+    /// naming a chart can say what kind it is (decision 7), not to tell members apart.
+    pub kind: cairn_patient_search::PatientKind,
 }
 
 /// The trust state a member line shows, from whether the chart is held here and its
@@ -111,6 +117,7 @@ pub async fn chart_identities<C: GenericClient + Sync>(
     let names = read_names(client, &id_strs).await?;
     let dobs = read_dobs(client, &id_strs).await?;
     let trusts = read_trusts(client, &id_strs).await?;
+    let kinds = crate::patient::candidate_read::read_kinds(client, members).await?;
 
     Ok(members
         .iter()
@@ -120,6 +127,9 @@ pub async fn chart_identities<C: GenericClient + Sync>(
             name: names.get(id).cloned(),
             birth_date: dobs.get(id).cloned(),
             trust: trust_of(held.contains(id), trusts.get(id).map(String::as_str)),
+            // The floor answers for every id asked, so a miss is a read that returned less
+            // than it was asked: `Unknown`, never a guessed `Real`.
+            kind: kinds.get(id).copied().unwrap_or_default(),
         })
         .collect())
 }

@@ -214,7 +214,21 @@ pub fn member_line(identity: &ChartIdentity) -> MemberLine {
     } else {
         ("(name unknown)", "date of birth unknown")
     };
-    let name = identity.name.as_deref().unwrap_or(no_name);
+    // The chart's kind leads its name (ADR-0115), with the words every list row uses
+    // (`funnel::view::candidate_view`). A chart NOT held is the exception for `Unknown`: its
+    // line already ends "registration not yet received on this node", and saying it twice
+    // makes the line longer without saying more.
+    let said_by_not_held =
+        !identity.held && identity.kind == cairn_patient_search::PatientKind::Unknown;
+    let kind = if said_by_not_held {
+        cairn_patient_search::PatientKind::Real // no prefix; the suffix below says it
+    } else {
+        identity.kind
+    };
+    let name = cairn_node::patient::candidate_text::name_with_kind(
+        kind,
+        identity.name.as_deref().unwrap_or(no_name),
+    );
     let born = identity
         .birth_date
         .as_deref()
@@ -227,7 +241,7 @@ pub fn member_line(identity: &ChartIdentity) -> MemberLine {
     };
     MemberLine {
         patient_id: identity.patient_id.to_string(),
-        name: name.to_string(),
+        name: name.clone(),
         born: born.clone(),
         text: format!(
             "{name} · {born} · identity {}{not_held} · chart {}",
