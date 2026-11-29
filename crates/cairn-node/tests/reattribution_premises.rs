@@ -16,8 +16,24 @@
 //! it found; a premise that turns out FALSE is asserted as false, with the finding in its doc,
 //! so that this file records what is true of the tree and the design is revised to match.
 //!
-//! The schema replay on the next connect restores the real dispatcher (`CREATE OR REPLACE`),
-//! and [`remove_spike`] does so at the end of each test.
+//! # Cleaning up after itself
+//!
+//! The spike's own objects (the moves table and `spike_move`) are TEMPORARY: they live only as
+//! long as the test's connection, so a test that panics leaks nothing into the shared database.
+//! The dispatcher cannot be temporary, because the `event_log` trigger names it. It is put back
+//! by a FORCED schema replay: [`remove_spike`] at the end of each test, and the next test's
+//! `test_serial_guard` if a test panics first. A plain reconnect is not enough, since #726
+//! skips the replay when the schema stamp matches. [`remove_spike`] asserts that the real body
+//! is back.
+//!
+//! # When this file retires
+//!
+//! Every test here runs the SPIKE's dispatcher, never the product's. A correct mechanism landing
+//! in slice 2 (the design's slice list) will therefore not turn the "FALSE" tests red: they will
+//! keep describing the mechanism the design first proposed. Delete this file, or turn its
+//! premises into tests of the real mechanism, when slice 2 lands. [`install_spike`] also refuses
+//! to run if db/005's dispatcher has changed, so the spike cannot silently strip a new clause
+//! from it.
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
@@ -33,31 +49,51 @@ use cairn_node::medication::read::list_patient_medications;
 use cairn_node::patient::demographic::{
     assert_demographics, build_demographic_event, DemographicFact,
 };
-use common::{note_setup, submit_registration};
+use common::{cs, db_msg, note_setup, submit_registration};
 use tokio_postgres::Client;
 use uuid::Uuid;
 
-fn cs() -> Option<String> {
-    std::env::var("CAIRN_TEST_PG").ok()
+/// db/005's `cairn_projection_dispatch` body, as whitespace-separated words. The spike replaces
+/// that function, so it must know exactly what it replaces: if db/005 changes, the spike stops.
+const REAL_DISPATCHER: &str = "DECLARE r record; BEGIN FOR r IN SELECT apply_fn FROM \
+    cairn_projection_apply WHERE event_type = NEW.event_type ORDER BY run_order, apply_fn LOOP \
+    EXECUTE format('SELECT %I($1)', r.apply_fn) USING NEW; END LOOP; RETURN NULL; END;";
+
+/// The live dispatcher's body, whitespace-normalised for comparison with [`REAL_DISPATCHER`].
+async fn dispatcher_body(c: &Client) -> String {
+    let src: String = c
+        .query_one(
+            "SELECT prosrc FROM pg_proc WHERE oid = 'cairn_projection_dispatch()'::regprocedure",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    src.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Install the proposed mechanism, by hand, in this test database.
 ///
-/// - `spike_reattribution(event_id, to_patient)`: the standing table.
-/// - `cairn_projection_dispatch`: the real dispatcher, plus ONE line: the row handed to each
-///   projection function carries the effective chart.
-/// - `spike_move(ids, to)`: record the move; remove the moved events' rows from every
+/// - `spike_reattribution(event_id, to_patient)`: the standing table (temporary).
+/// - `cairn_projection_dispatch`: the real dispatcher, with one change: the row handed to each
+///   projection function carries the effective chart (a lookup in the moves table).
+/// - `pg_temp.spike_move(ids, to)`: record the move; remove the moved events' rows from every
 ///   projection table of their types that carries a `content_address`; dispatch them again in
 ///   HLC order. Returns the projection tables it could NOT clean because they carry no
 ///   `content_address` (the finding of [`names_and_addresses_cannot_be_removed_by_content_address`]).
+///   A registered projection table that does not exist is an error, not a finding.
 async fn install_spike(c: &Client) {
+    assert_eq!(
+        dispatcher_body(c).await,
+        REAL_DISPATCHER,
+        "db/005's dispatcher has changed: update REAL_DISPATCHER and the spike's copy of it"
+    );
     c.batch_execute(
         r#"
-        CREATE TABLE IF NOT EXISTS spike_reattribution (
+        CREATE TEMP TABLE spike_reattribution (
             event_id   uuid PRIMARY KEY,
             to_patient uuid NOT NULL
         );
-        TRUNCATE spike_reattribution;
 
         CREATE OR REPLACE FUNCTION cairn_projection_dispatch()
         RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
@@ -75,7 +111,7 @@ async fn install_spike(c: &Client) {
             RETURN NULL;
         END $$;
 
-        CREATE OR REPLACE FUNCTION spike_move(p_ids uuid[], p_to uuid)
+        CREATE FUNCTION pg_temp.spike_move(p_ids uuid[], p_to uuid)
         RETURNS text[] LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
         DECLARE e event_log; eff event_log; t text; r record; uncleaned text[] := '{}';
         BEGIN
@@ -86,6 +122,9 @@ async fn install_spike(c: &Client) {
             FOR e IN SELECT * FROM event_log WHERE event_id = ANY(p_ids) LOOP
                 FOR t IN SELECT DISTINCT unnest(projection_tables)
                            FROM cairn_projection_apply WHERE event_type = e.event_type LOOP
+                    IF to_regclass(t) IS NULL THEN
+                        RAISE EXCEPTION 'spike: registered projection table % does not exist', t;
+                    END IF;
                     IF EXISTS (SELECT 1 FROM information_schema.columns
                                 WHERE table_schema = 'public' AND table_name = t
                                   AND column_name = 'content_address') THEN
@@ -114,17 +153,20 @@ async fn install_spike(c: &Client) {
     .expect("the spike installs");
 }
 
-/// Put the real dispatcher back (the schema replay re-creates it) and drop the spike's objects.
-async fn remove_spike(base: &str) {
-    let c = db::connect_and_load_schema(base).await.unwrap();
-    c.batch_execute(
-        "DROP FUNCTION IF EXISTS spike_move(uuid[], uuid); DROP TABLE IF EXISTS spike_reattribution;",
-    )
-    .await
-    .unwrap();
+/// Put the real dispatcher back, and check that it is back. The replay must be FORCED: the
+/// stamp still matches, so a plain reconnect would replay nothing. The spike's temporary
+/// objects go with the test's connection.
+async fn remove_spike(c: &Client, base: &str) {
+    db::force_schema_replay(c).await.unwrap();
+    let fresh = db::connect_and_load_schema(base).await.unwrap();
+    assert_eq!(
+        dispatcher_body(&fresh).await,
+        REAL_DISPATCHER,
+        "the real dispatcher was not restored"
+    );
 }
 
-/// The node, a signing human, and two registered charts that are NOT linked.
+/// The node and two registered charts that are NOT linked.
 struct Two {
     node_sk: SigningKey,
     node_kid: String,
@@ -168,16 +210,32 @@ async fn events_of(c: &Client, chart: Uuid, prefix: &str) -> Vec<Uuid> {
 async fn spike_move(c: &Client, ids: &[Uuid], to: Uuid) -> Result<Vec<String>, String> {
     let ids: Vec<String> = ids.iter().map(Uuid::to_string).collect();
     c.query_one(
-        "SELECT spike_move($1::text[]::uuid[], $2::text::uuid)",
+        "SELECT pg_temp.spike_move($1::text[]::uuid[], $2::text::uuid)",
         &[&ids, &to.to_string()],
     )
     .await
     .map(|r| r.get(0))
-    .map_err(|e| {
-        e.as_db_error()
-            .map(|d| d.message().to_string())
-            .unwrap_or_else(|| e.to_string())
-    })
+    .map_err(|e| db_msg(&e))
+}
+
+/// Every projection table registered for the types of `ids` that files rows by chart.
+async fn charted_tables(c: &Client, ids: &[Uuid]) -> Vec<String> {
+    let ids: Vec<String> = ids.iter().map(Uuid::to_string).collect();
+    c.query(
+        "SELECT DISTINCT t FROM cairn_projection_apply a, unnest(a.projection_tables) t \
+          WHERE a.event_type IN (SELECT event_type FROM event_log \
+                                  WHERE event_id = ANY($1::text[]::uuid[])) \
+            AND EXISTS (SELECT 1 FROM information_schema.columns \
+                         WHERE table_schema = 'public' AND table_name = t \
+                           AND column_name = 'patient_id') \
+          ORDER BY t",
+        &[&ids],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .map(|r| r.get(0))
+    .collect()
 }
 
 /// How many rows of `table` are filed under `chart`.
@@ -199,8 +257,8 @@ async fn rows_on(c: &Client, table: &str, chart: Uuid) -> i64 {
 /// every projection row follows, neither chart's list raises a wrong-chart signal, and A no
 /// longer lists it.
 ///
-/// Also reports whether the move can run in the ordinary (local) posture or needs the
-/// remote-apply posture, in which the medication guard flags instead of refusing.
+/// The move runs in the ordinary (local) posture: the medication guard does not refuse it.
+/// (In the remote-apply posture the guard flags instead of refusing; that posture is not used.)
 #[tokio::test]
 async fn a_medication_thread_moved_whole_reads_on_the_destination_only() {
     let Some(base) = cs() else { return };
@@ -220,39 +278,29 @@ async fn a_medication_thread_moved_whole_reads_on_the_destination_only() {
     let before_a = list_patient_medications(&c, w.a).await.unwrap();
     assert_eq!(before_a.rows.len(), 1);
 
-    // FINDING recorded by the assertion: does the move run in the local posture?
-    let local = spike_move(&c, &thread, w.b).await;
-    let moved = match local {
-        Ok(uncleaned) => {
-            eprintln!(
-                "PREMISE P1: the move ran in the LOCAL posture; uncleaned tables: {uncleaned:?}"
-            );
-            uncleaned
-        }
-        Err(why) => {
-            eprintln!("PREMISE P1: the LOCAL posture refused the move: {why}");
-            c.batch_execute("SET cairn.remote_apply = 'on'")
-                .await
-                .unwrap();
-            let r = spike_move(&c, &thread, w.b)
-                .await
-                .expect("the move runs in the remote-apply posture");
-            c.batch_execute("RESET cairn.remote_apply").await.unwrap();
-            r
-        }
-    };
+    // P1: the move runs in the LOCAL posture.
+    let uncleaned = spike_move(&c, &thread, w.b)
+        .await
+        .expect("P1: the move runs in the local posture");
     assert!(
-        moved.is_empty(),
-        "every medication projection table of these types carries a content address: {moved:?}"
+        uncleaned.is_empty(),
+        "every medication projection table of these types carries a content address: {uncleaned:?}"
     );
 
-    // P2: nothing of the thread is left under A in any medication projection that has a chart.
-    for table in ["medication_statement", "medication_withhold"] {
+    // P2: nothing of the thread is left under A in ANY projection of its types that has a chart.
+    let tables = charted_tables(&c, &thread).await;
+    assert!(
+        tables.contains(&"medication_statement".to_string()),
+        "{tables:?}"
+    );
+    for table in &tables {
         assert_eq!(
             rows_on(&c, table, w.a).await,
             0,
             "{table} still holds A's row"
         );
+    }
+    for table in ["medication_statement", "medication_withhold"] {
         assert_eq!(
             rows_on(&c, table, w.b).await,
             1,
@@ -265,22 +313,45 @@ async fn a_medication_thread_moved_whole_reads_on_the_destination_only() {
     let b = list_patient_medications(&c, w.b).await.unwrap();
     assert!(a.rows.is_empty(), "A still lists the moved line");
     assert_eq!(b.rows.len(), 1, "B lists the moved line");
-    assert!(!b.rows[0].wrong_chart.patient_conflict && !b.rows[0].wrong_chart.outside_set);
-    assert!(a.elsewhere.is_empty() && b.elsewhere.is_empty());
-    assert!(a.groups_missing_from_chart.is_empty() && b.groups_missing_from_chart.is_empty());
+    assert!(
+        !b.rows[0].holds.is_empty(),
+        "B lists the moved line as withheld"
+    );
+    assert!(
+        !b.rows[0].wrong_chart.patient_conflict,
+        "B raises a patient conflict"
+    );
+    assert!(!b.rows[0].wrong_chart.outside_set, "B raises outside-set");
+    assert!(a.elsewhere.is_empty(), "A lists the line elsewhere");
+    assert!(b.elsewhere.is_empty(), "B lists the line elsewhere");
+    assert!(
+        a.groups_missing_from_chart.is_empty(),
+        "A has a group missing from its chart"
+    );
+    assert!(
+        b.groups_missing_from_chart.is_empty(),
+        "B has a group missing from its chart"
+    );
+    // two_charts truncated the flag table, so any row here is this move's.
     let flags: i64 = c
         .query_one("SELECT count(*) FROM medication_patient_conflict_flag", &[])
         .await
         .unwrap()
         .get(0);
-    eprintln!("PREMISE P7: medication_patient_conflict_flag rows after the move: {flags}");
+    assert_eq!(flags, 0, "the move raised a patient-conflict flag");
+    // The stray-chart view is not truncatable; count only rows that name A or B.
     let stray: i64 = c
-        .query_one("SELECT count(*) FROM medication_thread_stray_chart", &[])
+        .query_one(
+            "SELECT count(*) FROM medication_thread_stray_chart \
+              WHERE standing_patient IN ($1::text::uuid, $2::text::uuid) \
+                 OR asserted_patient IN ($1::text::uuid, $2::text::uuid)",
+            &[&w.a.to_string(), &w.b.to_string()],
+        )
         .await
         .unwrap()
         .get(0);
-    eprintln!("PREMISE P7: medication_thread_stray_chart rows after the move: {stray}");
-    remove_spike(&base).await;
+    assert_eq!(stray, 0, "the move left a stray-chart row");
+    remove_spike(&c, &base).await;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -333,14 +404,16 @@ async fn an_event_that_arrives_after_its_move_projects_on_the_destination() {
         .unwrap()
         .get(0);
     assert_eq!(filed, w.a.to_string());
-    remove_spike(&base).await;
+    remove_spike(&c, &base).await;
 }
 
 /// **P3, reprojection: the premise is FALSE as the design stated it.** The design said
 /// reprojection "goes through the same dispatcher". It does not. `cairn_reproject` (db/039)
 /// calls the projection functions in a loop of its own, and so does the per-event heal runner
-/// (db/005, used by re-adjudication and by a key that arrives late). A substitution made only
-/// in the dispatcher is therefore UNDONE by the next reprojection: the row goes back to A.
+/// (db/005, used by re-adjudication, by a key that arrives late, and by the shred re-fold in
+/// db/037). A substitution made only in the dispatcher is therefore UNDONE by the next
+/// reprojection. Heal mode re-applies the row on A and leaves B's copy (a duplicate); rebuild
+/// truncates first and puts it back on A alone. Only the first loop is run here.
 #[tokio::test]
 async fn reprojection_bypasses_the_dispatcher_and_puts_a_moved_row_back() {
     let Some(base) = cs() else { return };
@@ -376,13 +449,17 @@ async fn reprojection_bypasses_the_dispatcher_and_puts_a_moved_row_back() {
             rows_on(&c, "patient_demographic", w.a).await,
             rows_on(&c, "patient_demographic", w.b).await,
         );
-        eprintln!("PREMISE P3 (reproject, {mode}): rows on A = {on_a}, on B = {on_b}");
         assert_eq!(
             on_a, 1,
             "FINDING ({mode}): reprojection re-applies the event under its SIGNED chart"
         );
+        assert_eq!(
+            on_b,
+            if rebuild { 0 } else { 1 },
+            "FINDING ({mode}): heal leaves B's copy, rebuild clears it"
+        );
     }
-    remove_spike(&base).await;
+    remove_spike(&c, &base).await;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -436,12 +513,13 @@ async fn a_note_keeps_its_sign_off_only_when_its_vouch_moves_with_it() {
     assert_eq!(vouches_on(&before, parts[0].0), Some(1));
 
     // The first part WITH its vouch; the second part ALONE.
-    spike_move(&c, &[parts[0].0, parts[0].1], w.b)
-        .await
-        .expect("a part and its vouch move");
-    spike_move(&c, &[parts[1].0], w.b)
-        .await
-        .expect("a part moves alone");
+    for ids in [&[parts[0].0, parts[0].1][..], &[parts[1].0][..]] {
+        let uncleaned = spike_move(&c, ids, w.b).await.expect("the move runs");
+        assert!(
+            uncleaned.is_empty(),
+            "note tables left uncleaned: {uncleaned:?}"
+        );
+    }
 
     let a = list_patient_notes(&c, w.a).await.unwrap();
     let b = list_patient_notes(&c, w.b).await.unwrap();
@@ -457,7 +535,7 @@ async fn a_note_keeps_its_sign_off_only_when_its_vouch_moves_with_it() {
         Some(0),
         "FINDING: moved alone, the part has lost its sign-off on B"
     );
-    remove_spike(&base).await;
+    remove_spike(&c, &base).await;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -504,7 +582,7 @@ async fn names_and_addresses_cannot_be_removed_by_content_address() {
         1,
         "FINDING: a moved name stays on the source chart under remove-by-content-address"
     );
-    remove_spike(&base).await;
+    remove_spike(&c, &base).await;
 }
 
 /// **A second finding the design did not have.** Where a projection keeps only the WINNING
@@ -552,16 +630,16 @@ async fn moving_the_winning_assertion_does_not_restore_the_one_it_displaced() {
     assert_eq!(standing(&c, w.b).await.as_deref(), Some("female"));
     // What a clinician needs: A reads "male" again (the assertion that is still A's).
     // What the naive mechanism leaves: nothing at all.
-    let left_on_a = standing(&c, w.a).await;
-    eprintln!(
-        "PREMISE P2 (winner projections): A's administrative sex after the move: {left_on_a:?}"
-    );
     assert_eq!(
-        left_on_a, None,
+        standing(&c, w.a).await,
+        None,
         "FINDING: the displaced assertion is not restored; the source chart must be re-folded"
     );
 
-    // The repair the design needs, shown to work: re-dispatch what is STILL A's.
+    // The repair the design needs: re-dispatch what is STILL A's. NARROWER than the revision:
+    // the ids are picked by hand here. The real re-fold must select A's events and EXCLUDE the
+    // moved ones, because event_log still files `second` under A (its signed chart); a naive
+    // "every event of A" would put "female" back.
     let still_a: Vec<String> = first.iter().map(Uuid::to_string).collect();
     c.batch_execute(&format!(
         "SET spike.ids = '{}'; \
@@ -580,7 +658,7 @@ async fn moving_the_winning_assertion_does_not_restore_the_one_it_displaced() {
         Some("male"),
         "re-folding what is still A's restores A's own standing value"
     );
-    remove_spike(&base).await;
+    remove_spike(&c, &base).await;
 }
 
 /// The standing administrative sex on `chart`, or `None` when the projection holds none.
