@@ -160,7 +160,7 @@
 > allergy, demographics: their readers are marked "other streams" in the inventory; a peer's move of a statement whose
 > re-fold closure holds `medication_group_member` RAISES and is penned), 5 (window), 6 (the wrong-mark repair).
 > **Not tested:** the safety and attachment-flag lists and the shred's tombstone filing (no fixture builds a note
-> with a safety signal or a flag); the restore-rig test is #1262. **Maintainer to confirm:** tier 3 is
+> with a safety signal or a flag); the restore-rig test is #1262; review residuals #1263. **Maintainer to confirm:** tier 3 is
 > two countersignatures, so three people with the mover, not §5.5's two-person rule (ADR-0118 says so). Filed on the
 > way earlier: **#1258**. Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
 
