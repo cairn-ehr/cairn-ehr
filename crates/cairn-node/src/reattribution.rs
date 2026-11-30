@@ -42,17 +42,29 @@ pub struct Moved {
     pub event_id: Uuid,
     /// The chart the note read under before the move.
     pub from: Uuid,
-    /// Every event moved, sorted.
+    /// Every event moved (or, when `needs` is 1, that WILL move once countersigned), sorted.
     pub events: Vec<Uuid>,
+    /// 1 when the move waits for a countersignature (nothing has moved), else 0.
+    pub needs: u8,
+    /// Why it waits (empty when `needs` is 0), in the database's words.
+    pub reasons: Vec<String>,
 }
 
-/// The signed body of a reattribution. Pure. `needs` is 0: this slice builds no countersignature
-/// (slice 3), and the floor refuses a move that would need one.
+/// What the database says the move needs, and why (`cairn_reattribution_needs`, db/094).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Needs {
+    pub needs: u8,
+    pub reasons: Vec<String>,
+}
+
+/// The signed body of a reattribution. Pure. `needs` is what the move states: the floor refuses a
+/// move that states fewer than the rules compute (`cairn_reattribution_needs`).
 pub fn reattribution_body(
     event_id: Uuid,
     from: Uuid,
     m: &NoteMove<'_>,
     events: &[String],
+    needs: u8,
     human_kid: &str,
     hlc: Hlc,
 ) -> anyhow::Result<EventBody> {
@@ -63,7 +75,7 @@ pub fn reattribution_body(
         events,
         reason: m.reason,
         basis: m.basis,
-        needs: 0,
+        needs,
     };
     let payload = reattribution_assertion_body(&a)?;
     Ok(EventBody {
@@ -126,7 +138,7 @@ pub async fn move_note(
         m.root
     );
 
-    let event_id = submit_move(&tx, mover, node_origin, from, m.to, m, &events).await?;
+    let (event_id, needs) = submit_move(&tx, mover, node_origin, from, m.to, m, &events).await?;
     // A commit the server never answered may have landed (#814): `commit_failure` marks it so,
     // naming the event, and the caller must re-read before moving again, never report "failed".
     tx.commit().await.map_err(|e| {
@@ -140,13 +152,50 @@ pub async fn move_note(
         event_id,
         from,
         events,
+        needs: needs.needs,
+        reasons: needs.reasons,
+    })
+}
+
+/// Ask the database whether the move `probe` (a body stating any `needs`) needs a countersignature,
+/// and why. Read in the move's own transaction, just before signing, so what the body states is
+/// what the floor will compute (it recomputes and refuses a lower statement).
+async fn needs_of(
+    tx: &tokio_postgres::Transaction<'_>,
+    probe: &EventBody,
+    from: Uuid,
+    to: Uuid,
+    events: &[String],
+) -> anyhow::Result<Needs> {
+    let b = serde_json::to_string(probe)?;
+    let ids = events.to_vec();
+    let row = tx
+        .query_one(
+            "SELECT cairn_reattribution_needs($1::text::jsonb, $2::text::uuid, $3::text::uuid, \
+                    $4::text[]::uuid[])::text",
+            &[&b, &from.to_string(), &to.to_string(), &ids],
+        )
+        .await
+        .map_err(|e| LocalDbFault::new("asking what the move needs", e))?;
+    let v: serde_json::Value = serde_json::from_str(&row.get::<_, String>(0))?;
+    Ok(Needs {
+        needs: u8::try_from(v["needs"].as_u64().unwrap_or(0))?,
+        reasons: v["reasons"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default(),
     })
 }
 
 /// Sign, attest and submit one reattribution of exactly `events` from `from` to `to`, inside the
 /// caller's transaction. [`move_note`] computes the set; this takes it as given, so the floor's
 /// refusal of a set that is not one whole note can be exercised (and so a later slice can move
-/// another kind of statement). `m.root` is not read here; `m.to` must equal `to`.
+/// another kind of statement). `m.root` is not read here; `m.to` must equal `to`. Returns the
+/// event's id and the needs it stated.
 pub async fn submit_move(
     tx: &tokio_postgres::Transaction<'_>,
     mover: &Reviewer<'_>,
@@ -155,11 +204,13 @@ pub async fn submit_move(
     to: Uuid,
     m: &NoteMove<'_>,
     events: &[String],
-) -> anyhow::Result<Uuid> {
+) -> anyhow::Result<(Uuid, Needs)> {
     anyhow::ensure!(m.to == to, "the move names two destinations");
     let hlc = crate::db::next_hlc(tx, node_origin).await?;
     let event_id = Uuid::now_v7();
-    let body = reattribution_body(event_id, from, m, events, mover.human_kid, hlc)?;
+    let probe = reattribution_body(event_id, from, m, events, 0, mover.human_kid, hlc.clone())?;
+    let needs = needs_of(tx, &probe, from, to, events).await?;
+    let body = reattribution_body(event_id, from, m, events, needs.needs, mover.human_kid, hlc)?;
     let signed = sign(&body, mover.human_sk)?;
     let ca = event_address(&signed.signed_bytes);
     let token = sign_attestation(&ca, mover.human_kid, "attested", mover.human_sk)?;
@@ -170,7 +221,7 @@ pub async fn submit_move(
     )
     .await
     .map_err(|e| LocalDbFault::new("submitting the move through the floor", e))?;
-    Ok(event_id)
+    Ok((event_id, needs))
 }
 
 #[cfg(test)]
@@ -178,7 +229,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_body_is_filed_under_the_source_chart_and_needs_no_countersignature() {
+    fn the_body_is_filed_under_the_source_chart_and_carries_the_needs_it_is_given() {
         let (from, to) = (Uuid::now_v7(), Uuid::now_v7());
         let m = NoteMove {
             root: Uuid::now_v7(),
@@ -192,11 +243,11 @@ mod tests {
             counter: 0,
             node_origin: "n".into(),
         };
-        let b = reattribution_body(Uuid::now_v7(), from, &m, &events, "kid", hlc).unwrap();
+        let b = reattribution_body(Uuid::now_v7(), from, &m, &events, 1, "kid", hlc).unwrap();
         assert_eq!(b.patient_id, from.to_string());
         assert_eq!(b.payload["from"], from.to_string());
         assert_eq!(b.payload["to"], to.to_string());
-        assert_eq!(b.payload["needs"], 0);
+        assert_eq!(b.payload["needs"], 1);
         assert_eq!(b.event_type, "identity.reattribute.asserted");
         assert_eq!(b.contributors[0]["responsibility"]["held_by"], "kid");
         assert!(b.plaintext_twin.unwrap().contains("wrong patient's folder"));

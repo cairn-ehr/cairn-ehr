@@ -103,7 +103,7 @@ async fn move_as(
     let mut m = note_move(k.root, to);
     m.basis = basis;
     let hlc = db::next_hlc(c, ORIGIN).await.unwrap();
-    let mut body = reattribution_body(Uuid::now_v7(), from, &m, &events, kid, hlc).unwrap();
+    let mut body = reattribution_body(Uuid::now_v7(), from, &m, &events, 0, kid, hlc).unwrap();
     body.payload["needs"] = needs.into();
     wire(&body, sk, kid)
 }

@@ -35,6 +35,8 @@ fn refused(got: Result<impl std::fmt::Debug, String>, want: &str) {
     }
 }
 
+/// (The CLI now states what the database computes, so a move needing one WAITS instead of being
+/// refused; these tests state `needs` 0 by hand to reach the floor's refusal.)
 /// The move door's refusal of a move stating `needs` 0 where 1 is computed, naming `reason`.
 fn needs_one(reason: &str) -> String {
     format!("this move needs a countersignature (needs 1), but states needs 0: {reason}")
@@ -63,7 +65,7 @@ async fn mv_stating(
     m.basis = basis;
     let id = Uuid::now_v7();
     let hlc = db::next_hlc(c, ORIGIN).await.unwrap();
-    let mut body = reattribution_body(id, from, &m, &ids, &w.human_kid, hlc).unwrap();
+    let mut body = reattribution_body(id, from, &m, &ids, 0, &w.human_kid, hlc).unwrap();
     body.payload["needs"] = needs.into();
     let signed = sign(&body, &w.human_sk).unwrap();
     let token = sign_attestation(
@@ -169,7 +171,7 @@ async fn a_colleagues_signature_in_the_set_needs_a_countersignature() {
     .await
     .unwrap();
     refused(
-        mv(&mut c, &w, root, w.b).await,
+        mv_stating(&c, &w, root, w.a, w.b, 0, Basis::Misfiled).await,
         &needs_one(&format!(
             "event {zeds} was not signed or vouched for by the mover"
         )),
@@ -195,8 +197,8 @@ async fn a_part_older_than_the_window_needs_a_countersignature() {
     )
     .await
     .unwrap();
-    let mut fresh = db::connect(&base).await.unwrap();
-    let got = mv(&mut fresh, &w, root, w.b).await;
+    let fresh = db::connect(&base).await.unwrap();
+    let got = mv_stating(&fresh, &w, root, w.a, w.b, 0, Basis::Misfiled).await;
     let pending = mv_stating(&fresh, &w, root, w.a, w.b, 1, Basis::Misfiled).await;
     db::force_schema_replay(&c).await.unwrap();
     drop(db::connect_and_load_schema(&base).await.unwrap());
@@ -216,7 +218,7 @@ async fn crossing_the_synthetic_line_needs_a_countersignature() {
     let training = register_synthetic(&c, &w).await;
     let (root, _, _) = compound(&mut c, &w, w.a).await;
     refused(
-        mv(&mut c, &w, root, training).await,
+        mv_stating(&c, &w, root, w.a, training, 0, Basis::Misfiled).await,
         &needs_one("the move crosses the line between a training chart and a real one"),
     );
     let id = mv_stating(&c, &w, root, w.a, training, 1, Basis::Misfiled)
@@ -254,7 +256,7 @@ async fn an_open_dispute_on_the_destination_needs_a_countersignature() {
     .await
     .unwrap();
     refused(
-        mv(&mut c, &w, root, w.b).await,
+        mv_stating(&c, &w, root, w.a, w.b, 0, Basis::Misfiled).await,
         &needs_one("a dispute is open on one of the charts"),
     );
     let id = mv_stating(&c, &w, root, w.a, w.b, 1, Basis::Misfiled)

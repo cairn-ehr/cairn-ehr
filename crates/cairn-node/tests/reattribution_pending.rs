@@ -206,6 +206,7 @@ db_test!(a_peers_pending_move_and_ours_are_both_listed, |c| {
         k.w.a,
         &note_move(k.root, k.w.b),
         &events,
+        1,
         &k.w.human_kid,
         db::next_hlc(&c, ORIGIN).await.unwrap(),
     )

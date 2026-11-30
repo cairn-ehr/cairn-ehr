@@ -128,6 +128,7 @@ pub async fn peer_move_of(
         from,
         &note_move(k.root, to),
         &events,
+        0,
         &k.w.human_kid,
         hlc,
     )

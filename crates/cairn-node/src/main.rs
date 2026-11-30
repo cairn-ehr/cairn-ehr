@@ -211,6 +211,59 @@ fn load_attester_key(
     }
 }
 
+/// `reattribution-countersign` / `reattribution-withdraw`: unseal the signer's key, print the move
+/// being acted on, then submit the follow-up. The database door decides; its refusal is not reworded.
+async fn reattribution_follow_up(
+    conn: &str,
+    countersign: bool,
+    move_id: Uuid,
+    attester_key: &std::path::Path,
+    attester_passphrase: Option<String>,
+) -> anyhow::Result<()> {
+    let human_sk = load_attester_key(attester_key, attester_passphrase)?;
+    let human_kid = hex::encode(human_sk.verifying_key().to_bytes());
+    let mut db = cairn_node::db::connect(conn).await?;
+    if !cairn_node::identify::attester_is_enrolled_human(&db, &human_kid).await? {
+        anyhow::bail!("--attester-key is not an enrolled human actor; run `enroll-human` first");
+    }
+    let id = cairn_node::identity::load_local(&db).await?;
+    let signer = cairn_node::chart_link::Reviewer {
+        human_sk: &human_sk,
+        human_kid: &human_kid,
+    };
+    // Show what is being acted on BEFORE submitting, so a refusal still shows what was
+    // refused. The database, not this verb, decides whether the act is allowed.
+    let m = cairn_node::reattribution_followup::read_move(&db, move_id).await?;
+    println!(
+        "move {move_id}: chart {} to chart {} by key {}\n  basis {}: {}",
+        m.from, m.to, m.mover_key, m.basis, m.reason
+    );
+    for e in &m.events {
+        println!("  {e}");
+    }
+    let (done, ev) = if countersign {
+        let ev = cairn_node::reattribution_followup::countersign_move(
+            &mut db,
+            &signer,
+            &id.node_id_hex,
+            move_id,
+        )
+        .await?;
+        ("countersigned", ev)
+    } else {
+        let ev = cairn_node::reattribution_followup::withdraw_move(
+            &mut db,
+            &signer,
+            &id.node_id_hex,
+            move_id,
+        )
+        .await?;
+        ("withdrawn", ev)
+    };
+    println!("move {move_id} {done} (event {ev})");
+    Ok(())
+}
+
 /// `link-charts` / `unlink-charts`: unseal the human's key, make the judgement, and say
 /// what the chart now is. No node key is loaded — the event is the human's, signed and
 /// attested by them (ADR-0053); the node contributes only its HLC origin. `opened` is
@@ -2263,12 +2316,13 @@ enum Cmd {
     /// them, by one event you sign and attest; nothing is deleted, and the chart it leaves keeps
     /// a record of the move. Moving it back is another move.
     ///
-    /// This build moves only YOUR OWN notes (every part signed or vouched for by you), recorded
-    /// in the last 24 hours, between two charts on the same side of the training line, with no
-    /// dispute open on either. Anything else needs a countersignature from one colleague (the
-    /// two-person rule, ADR-0119), which is not built yet, and is refused with the reason.
-    /// Medication, allergy and demographic entries cannot be moved yet, and the window does not yet
-    /// mark a moved note.
+    /// Your own note, recorded in the last 24 hours, between two charts on the same side of the
+    /// training line, with no dispute open on either, moves at once. Anything beyond that WAITS
+    /// for a countersignature from someone holding the countersigner right (a records officer or
+    /// senior clinician; the two-person rule, ADR-0119): nothing moves until they give it, and
+    /// you can withdraw the move meanwhile (`reattribution-withdraw`). `reattribution-pending`
+    /// lists what waits. Medication, allergy and demographic entries cannot be moved yet, and the
+    /// window does not yet mark a moved note.
     ///
     /// Moving a note shows it to everyone who can read the destination chart, and it takes that
     /// chart's chart-wide sensitivity grade in place of the one it leaves.
@@ -2291,6 +2345,43 @@ enum Cmd {
         /// Passphrase to unseal --attester-key (else CAIRN_ATTESTER_PASSPHRASE, else prompt).
         #[arg(long, env = "CAIRN_ATTESTER_PASSPHRASE", hide_env_values = true)]
         attester_passphrase: Option<String>,
+    },
+
+    /// Countersign a move that is waiting for it (§5.5; ADR-0119). You must hold the countersigner
+    /// right and be a different person from the one who moved the note. The move, and what it
+    /// moves, is printed first; the move then takes effect. The database refuses anything unsafe,
+    /// in its own words.
+    ReattributionCountersign {
+        /// The waiting move (as `reattribution-pending` or `note-reattribute` printed it).
+        #[arg(long = "move")]
+        move_id: Uuid,
+        /// Your signing key (enrolled via `enroll-human`): you sign and attest.
+        #[arg(long)]
+        attester_key: PathBuf,
+        /// Passphrase to unseal --attester-key (else CAIRN_ATTESTER_PASSPHRASE, else prompt).
+        #[arg(long, env = "CAIRN_ATTESTER_PASSPHRASE", hide_env_values = true)]
+        attester_passphrase: Option<String>,
+    },
+
+    /// Withdraw a move that is waiting for a countersignature; nothing moves (the mover, or a
+    /// countersigner who declines). A withdrawn move can be filed again as a new move.
+    ReattributionWithdraw {
+        /// The waiting move.
+        #[arg(long = "move")]
+        move_id: Uuid,
+        /// Your signing key (enrolled via `enroll-human`): you sign and attest.
+        #[arg(long)]
+        attester_key: PathBuf,
+        /// Passphrase to unseal --attester-key (else CAIRN_ATTESTER_PASSPHRASE, else prompt).
+        #[arg(long, env = "CAIRN_ATTESTER_PASSPHRASE", hide_env_values = true)]
+        attester_passphrase: Option<String>,
+    },
+
+    /// List the moves waiting for a countersignature, Tier-3 (cross-training-line) ones first;
+    /// `--chart` keeps only those leaving or entering that chart.
+    ReattributionPending {
+        #[arg(long)]
+        chart: Option<Uuid>,
     },
 
     /// Console-only: how long a note draft nobody types into waits before it goes into the record
@@ -5412,15 +5503,76 @@ async fn run() -> anyhow::Result<()> {
                 },
             )
             .await?;
-            println!(
-                "moved note {note} from chart {} to chart {to} (event {}): {} event{}",
-                moved.from,
-                moved.event_id,
-                moved.events.len(),
-                if moved.events.len() == 1 { "" } else { "s" }
-            );
+            if moved.needs == 1 {
+                // Nothing moved: say so, why, and the one command that finishes it.
+                println!(
+                    "move {} of note {note} from chart {} to chart {to} is pending: it waits for a \
+                     countersignature from someone holding the countersigner right (a records \
+                     officer or senior clinician); nothing has moved yet",
+                    moved.event_id, moved.from
+                );
+                for r in &moved.reasons {
+                    println!("  because {r}");
+                }
+                println!(
+                    "  to countersign: cairn-node reattribution-countersign --move {} --attester-key <key>\n  to withdraw:    cairn-node reattribution-withdraw --move {} --attester-key <key>",
+                    moved.event_id, moved.event_id
+                );
+            } else {
+                println!(
+                    "moved note {note} from chart {} to chart {to} (event {}): {} event{}",
+                    moved.from,
+                    moved.event_id,
+                    moved.events.len(),
+                    if moved.events.len() == 1 { "" } else { "s" }
+                );
+            }
             for e in &moved.events {
                 println!("  {e}");
+            }
+        }
+        Cmd::ReattributionCountersign {
+            move_id,
+            attester_key,
+            attester_passphrase,
+        } => {
+            reattribution_follow_up(&cli.conn, true, move_id, &attester_key, attester_passphrase)
+                .await?
+        }
+        Cmd::ReattributionWithdraw {
+            move_id,
+            attester_key,
+            attester_passphrase,
+        } => {
+            reattribution_follow_up(
+                &cli.conn,
+                false,
+                move_id,
+                &attester_key,
+                attester_passphrase,
+            )
+            .await?
+        }
+        Cmd::ReattributionPending { chart } => {
+            let db = cairn_node::db::connect(&cli.conn).await?;
+            let rows = cairn_node::reattribution_followup::pending(&db, chart).await?;
+            if rows.is_empty() {
+                println!("no move is waiting for a countersignature");
+            }
+            for p in rows {
+                println!(
+                    "{} chart {} to chart {} by key {} at {} {}{}: {} ({} event{})",
+                    p.move_id,
+                    p.from,
+                    p.to,
+                    p.mover_key,
+                    p.recorded_at,
+                    p.basis,
+                    if p.tier3 { " [tier 3]" } else { "" },
+                    p.reason,
+                    p.events.len(),
+                    if p.events.len() == 1 { "" } else { "s" }
+                );
             }
         }
         Cmd::NoteSetQuarantine {

@@ -722,6 +722,8 @@ const MARKED_COMMIT_SITES: &[&str] = &[
     "crates/cairn-node/src/chart_link/judge.rs",
     // reattribution.rs (#1219, ADR-0118): `move_note` submits the reattribution and commits once.
     "crates/cairn-node/src/reattribution.rs",
+    // reattribution_followup.rs (#1219): `follow_up` submits a countersign or withdraw and commits once.
+    "crates/cairn-node/src/reattribution_followup.rs",
     "crates/cairn-node/src/patient/register.rs",
     "crates/cairn-node/src/medication/signoff.rs",
     "crates/cairn-node/src/medication/sealed_submit.rs",
