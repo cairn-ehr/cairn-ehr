@@ -13,14 +13,14 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 **⇒ #1219 / #1226 — REATTRIBUTION SLICE 3: ONE COUNTERSIGNATURE, AND WITHDRAW (db/092, db/093, db/094; db/004,
 db/005, db/052, db/091 in place; ADR-0120) — do not undo.**
 - **One state helper, `cairn_reattribution_pending_state` (db/093 section 4), and it reads only its tables** (and
-  the actor registry, through `cairn_note_keys_share_actor`, #1267). `withdrawn` / `needs none` / `countersigned` /
-  `pending`; `cairn_reattribution_in_effect`, the move door's one-pending refusal, the follow-up door and the
-  pending read all ask it. It never asks whether an event is replay-eligible (Ruling R6): the follow-up tables are
-  written only by appliers, no applier runs for a deferred event except at db/043's gate 4, which promotes it, and a
-  rebuild replays eligible events only, so being dispatched is being eligible. Only the follow-ups' appliers check
-  the eligibility of the move they re-run. **Tempting wrong fix:** add a `cairn_replay_eligible` clause to the rule
-  "for safety". Gate 4 runs the appliers while the deferral marker is still present, so a promoted move (or the
-  countersign releasing it) then takes no effect until a rebuild. Pins:
+  the actor registry, through `cairn_note_keys_share_actor`, #1267). `needs none` / `withdrawn` / `countersigned` /
+  `pending`, tested in that order; `cairn_reattribution_in_effect`, the move door's one-pending refusal, the
+  follow-up door and the pending read all ask it. It never asks whether an event is replay-eligible (Ruling R6): the
+  follow-up tables are written only by appliers, no applier runs for a deferred event except at db/043's gate 4,
+  which promotes it, and a rebuild replays eligible events only, so being dispatched is being eligible. Only the
+  follow-ups' appliers check the eligibility of the move they re-run. **Tempting wrong fix:** add a
+  `cairn_replay_eligible` clause to the rule "for safety". Gate 4 runs the appliers while the deferral marker is
+  still present, so a promoted move (or the countersign releasing it) then takes no effect until a rebuild. Pins:
   `reattribution_countersign_apply.rs::a_deferred_needs_zero_move_promoted_later_takes_effect`,
   `a_deferred_countersign_promoted_later_makes_its_move_take_effect` and
   `a_deferred_move_is_not_applied_by_its_countersign`.
@@ -31,14 +31,35 @@ db/005, db/052, db/091 in place; ADR-0120) — do not undo.**
   later-repudiated countersign stands; the remedy is a reverse move. Pin:
   `reattribution_countersign_apply.rs::a_countersign_whose_key_is_later_repudiated_leaves_the_move_in_effect_and_a_rebuild_agrees`.
   The one read that can still move is the actor registry behind `cairn_note_keys_share_actor` (#1267).
-- **Move locks first, then charts in uuid order** (Ruling R7). `cairn_lock_reattribution` (db/093 section 3b, an
-  advisory transaction lock on the move's id) is taken by the move door, the move's applier, both follow-up appliers
-  and the follow-up door, before any `cairn_lock_chart`; the withdraw's applier takes its own move's lock, then
-  every other move's in uuid order, then the charts. A follow-up cannot do otherwise: it learns `to` only by reading
-  the move. **Tempting wrong fix:** a door that locks the charts "before reading anything", as slice 2's door did.
-  Against a peer's countersign holding the move's lock and wanting a chart, that is a deadlock. No test catches a
-  reversed order (it deadlocks only under a race); the comments in db/093 section 3b and db/094 section 2 are the
-  record, and the cycles still possible are #1268.
+- **`needs none` is tested before `withdrawn`.** A `needs` 0 move never waited, so a withdrawal naming one counts
+  for nothing: this node's door refuses to sign it, a peer's is recorded and changes nothing, and the withdraw's
+  applier returns before its undo. **Tempting wrong fix:** test the withdrawal row first because "a withdraw always
+  wins". It wins over a countersign only; tested first, any enrolled human on a peer could silently undo a move that
+  was never pending, which ADR-0118 says is reversed by another move. Pin:
+  `reattribution_withdraw_apply.rs::a_withdraw_of_a_needs_0_move_counts_for_nothing`.
+- **A reader of every move skips sealed rows and never casts unchecked.** The remote door admits a sealed row of any
+  type unread (db/020), and a deferred row has not passed the floor, so `cairn_reattribution_moves_naming` (called
+  inside every local move and every withdraw's undo) and `cairn_reattribution_pending` filter `NOT sealed`, and the
+  first guards its unnest and its uuid cast with `CASE`. The follow-up door refuses a sealed or deferred move before
+  it casts anything. **Tempting wrong fix:** simplify the `CASE`s to a plain `AND`: SQL does not fix the order two
+  `AND`ed tests run in, and one bad row then raises a cast error inside every move on the node. Pins:
+  `reattribution_pending.rs::a_sealed_row_of_the_moves_type_is_not_a_move`,
+  `reattribution_countersign_door.rs::a_deferred_move_takes_no_follow_up`.
+- **"Still reads under `from`" is not enough for a countersign.** The door also refuses a move when a later move
+  holds the overlay row of an event it names (the note went away and came back): the pending move's older HLC would
+  lose db/091's upsert, so the countersign would be recorded and nothing would move. Pin:
+  `reattribution_countersign_door.rs::a_move_a_later_move_took_away_and_brought_back_is_stale`.
+- **Move locks first, then charts in uuid order, per event** (Ruling R7). `cairn_lock_reattribution` (db/093 section
+  3b, an advisory transaction lock on the move's id) is taken by the move door, the move's applier, both follow-up
+  appliers and the follow-up door, before any `cairn_lock_chart`; the withdraw's applier takes its own move's lock,
+  then every other move's in uuid order, then the charts. A follow-up cannot do otherwise: it learns `to` only by
+  reading the move. **Tempting wrong fix:** a door that locks the charts "before reading anything", as slice 2's
+  door did. Against a peer's countersign holding the move's lock and wanting a chart, that is a deadlock. No test
+  catches a reversed order (it deadlocks only under a race); the comments in db/093 section 3b and db/094 section 2
+  are the record, and the cycles still possible are #1268. The order holds per event, not per transaction: db/043's
+  gate 4 promotes several events in one transaction, so it can hold one event's chart locks when it takes the next
+  event's move lock. `reattribution_race.rs` watches the SECOND session's own backend pid for its lock wait; a count
+  of every ungranted lock is satisfied by sibling tests queued on the serial guard, and forces nothing.
 - **Filing is checked in the rule AND in both appliers.** A follow-up counts only filed under the move's `from`
   (`filed_under = m.patient_id` in the rule; `el.patient_id = e.patient_id` where each applier reads the move), and
   the local door refuses one filed elsewhere (R9). **Tempting wrong fix:** drop one of the checks as redundant. The
@@ -55,10 +76,11 @@ db/005, db/052, db/091 in place; ADR-0120) — do not undo.**
   reads the other moves again; if the set grew (a move arrived meanwhile), deleting the rows without re-running the
   newcomer would leave its events on their signed chart. Both callers that can meet `40001` retry: the pull freezes
   its cursor, and gate 4 retries on its next pass (recording it as a refusal meanwhile, #1194). A local withdraw
-  never reaches the undo: the local door refuses a move in effect. **Tempting wrong fixes:** make it a plain `RAISE`
-  (P0001 reads as a deliberate verdict on the event, so the pull would never retry a valid withdraw), or copy
-  `USING ERRCODE` onto a verdict (it would become a retry button). Pins: `floor_refusals_carry_no_errcode.rs`'s
-  `ALLOWED` row and `reattribution_race.rs::a_withdraw_racing_an_older_moves_arrival_restores_it_or_is_retried`.
+  reaches the undo only when a move that reads `pending` still holds overlay rows (#1265, #1267); the CLI does not
+  retry. **Tempting wrong fixes:** make it a plain `RAISE` (P0001 reads as a deliberate verdict on the event, so the
+  pull would never retry a valid withdraw), or copy `USING ERRCODE` onto a verdict (it would become a retry button).
+  Pins: `floor_refusals_carry_no_errcode.rs`'s `ALLOWED` row and
+  `reattribution_race.rs::a_withdraw_racing_an_older_moves_arrival_restores_it_or_is_retried`.
 - **The actor-op lists are hand-copied, and `actor_op_lists_agree.rs` holds them equal.** `grant-countersigner` /
   `withdraw-countersigner` sit in db/004's op CHECK, shape CHECK and `cairn_actor_append`, and in db/052's restore
   door and its message. A copy that misses an op fails only when the op meets it, as a refused restore. **Tempting

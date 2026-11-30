@@ -106,19 +106,19 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   [ADR-0120](spec/decisions/0120-the-countersigner-capability-and-withdraw.md) (spec v0.122; Tier 3 = one
   countersignature, [ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), spec v0.121).
   The countersigner right is a granted `actor_event` capability; a `needs` 1 move is pending until a countersign
-  event names it; the mover or a holder can withdraw it, and a withdraw always wins;
+  event names it; the mover or a holder can withdraw it, and over a countersign a withdraw always wins;
   `cairn-node reattribution-countersign`, `-withdraw`, `-pending`, `countersigner-set`, `countersigner-list`. Filed:
   #1265 (a generation-91 node applies a `needs` 1 move at once), #1266 (a clock stepped back blocks a withdraw of
   the right), #1267 (a late actor link), #1268 (detected deadlock cycles), #1269 (a peer's addendum crossing a
   pending move), #1270 (a late withdraw undoes a countersigned move unmarked), #1271 (a colleague's sign-off of an
-  unsigned part, for a ruling), #1272 (no backup round-trip test); commented #168, #1194, #1127.
-  Rules: `developers/durable-rules.md`'s slice 3 and slice 2 blocks.
-  Next slices: → 4 medication/allergy/demographics → 5 window (gesture, tray, *under-review* marks; the ≤ 15 s
-  countersign measurement) → 6 the wrong-mark repair. It answers the misfiled-note half of **#1226** (Critical; a
-  note wrong for every patient still cannot be retracted); a reversal / de-repudiation event; a chart-history VIEW
-  rendering struck names (data already present); an accept-at-cap boundary test; the §5.2 coherence feedback loop;
-  contamination cascade on dispute; person-level trust aggregation. The §5.12 push-alert is the non-structural
-  John-Doe remainder.
+  unsigned part, for a ruling), #1272 (no backup round-trip test), #1273 (arrival orders and refusals no test
+  reaches), #1274 (follow-ups that count for nothing carry no flag; smaller reads for slice 5); commented #168,
+  #1194, #1127, #1268. Rules: `developers/durable-rules.md`'s slice 3 and slice 2 blocks. Next slices: → 4
+  medication/allergy/demographics → 5 window (gesture, tray, *under-review* marks; the ≤ 15 s countersign
+  measurement) → 6 the wrong-mark repair. It answers the misfiled-note half of **#1226** (Critical; a note wrong for
+  every patient still cannot be retracted); a reversal / de-repudiation event; a chart-history VIEW rendering struck
+  names (data already present); an accept-at-cap boundary test; the §5.2 coherence feedback loop; contamination
+  cascade on dispute; person-level trust aggregation. The §5.12 push-alert is the non-structural John-Doe remainder.
 - **Matcher (advisory tier).** A **large hand-crafted gold set** to re-run the learner for authoritative
   magnitudes; **full §7.5 matcher actor registration** (its contributor identity is a provenance string for
   now); **no recovery escrow for the sealed matcher key** (regenerable — a convenience gap); no background

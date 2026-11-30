@@ -68,8 +68,8 @@ Registrations created during a partition are tagged and go to the **head of the 
 > arrives; Tier 3 keeps the two-person rule below, one countersignature
 > ([ADR-0119](decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), amending ADR-0118's two), from a
 > records officer or senior clinician as in Tier 2. That standing is a capability a superuser (or the node's owner
-> at the console) grants, never a word matched in a role, and a pending move can be withdrawn by its mover or
-> declined by a holder; a withdraw always wins
+> at the console) grants, never conferred by a word in a role, and a pending move can be withdrawn by its mover or
+> declined by a holder; over a countersign, a withdraw always wins
 > ([ADR-0120](decisions/0120-the-countersigner-capability-and-withdraw.md)). The "everyone who viewed or acted on
 > it" notification and the disclosure-scope query below are **not delivered** (nothing records viewing, and no inbox
 > exists); Tier 1's care-context condition is dropped until an encounter record exists; a move across the synthetic

@@ -157,23 +157,26 @@
 > [ADR-0120](spec/decisions/0120-the-countersigner-capability-and-withdraw.md), spec v0.122): one countersignature
 > ([ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md): Tier 3 is the two-person rule,
 > `needs` 0 or 1). The countersigner's standing is a **granted capability** (`grant-countersigner`, a superuser's
-> token door or `cairn-node countersigner-set`), never a word matched in `role` (#1203's lesson). A `needs` 1 move
-> is pending until a countersign event names it; the mover or a holder can **withdraw** it, and a withdraw always
-> wins, undoing a peer's applied move. CLI: `reattribution-countersign`, `-withdraw`, `-pending`; the window has no
-> gesture yet. Rules: the slice 3 and slice 2 blocks in `developers/durable-rules.md`. **⇒ next on this thread:
-> slice 4** (medication, allergy, demographics: their readers are marked "other streams" in the inventory; a peer's
-> move of a statement whose re-fold closure holds `medication_group_member` RAISES and is penned), then **5** (the
-> window: gesture, tray, *under-review* marks; it owes the §1.2 measurement, ≤ 15 s from the tray to a signed
-> countersign), then **6** (the wrong-mark repair). **Open:** a generation-91 node applies a peer's `needs` 1 move
-> at once (**#1265**) · a clock stepped back blocks withdrawing the right (**#1266**) · a late actor link vs a
-> rebuild (**#1267**) · three detected deadlock cycles, the local door does not retry (**#1268**) · a peer's
-> addendum crossing a pending move (**#1269**) · a late withdraw silently undoes a countersigned move; slice 5 marks
-> it (**#1270**) · a colleague's sign-off of an unsigned part lets them move it alone, for a ruling (**#1271**) · no
-> backup round-trip test of a move, countersign and withdraw (**#1272**) · two role-actors of one person countersign
-> their own move (**#168**, commented) · gate 4 records class 40 as a refusal (**#1194**, commented) · the hand-copied
-> op lists (**#1127**, commented). From slice 2: the restore-rig test **#1262**, review residuals **#1263**,
-> **#1258**. **Not tested:** the safety and attachment-flag lists and the shred's tombstone filing (no fixture builds
-> a note with a safety signal or a flag). Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
+> token door or `cairn-node countersigner-set`), never conferred by a word in `role` (#1203's lesson). A `needs` 1
+> move is pending until a countersign event names it; the mover or a holder can **withdraw** it, and over a
+> countersign a withdraw always wins, undoing a peer's applied move (a withdrawal of a `needs` 0 move counts for
+> nothing). CLI: `reattribution-countersign`, `-withdraw`, `-pending`; the window has no gesture yet. Rules: the
+> slice 3 and slice 2 blocks in `developers/durable-rules.md`. **⇒ next on this thread: slice 4** (medication,
+> allergy, demographics: their readers are marked "other streams" in the inventory; a peer's move of a statement
+> whose re-fold closure holds `medication_group_member` RAISES and is penned), then **5** (the window: gesture,
+> tray, *under-review* marks; it owes the §1.2 measurement, ≤ 15 s from the tray to a signed countersign), then
+> **6** (the wrong-mark repair). **Open:** a generation-91 node applies a peer's `needs` 1 move at once (**#1265**)
+> · a clock stepped back blocks withdrawing the right (**#1266**) · a late actor link vs a rebuild (**#1267**) ·
+> detected deadlock cycles, the local door does not retry (**#1268**) · a peer's addendum crossing a pending move
+> (**#1269**) · a late withdraw silently undoes a countersigned move; slice 5 marks it (**#1270**) · a colleague's
+> sign-off of an unsigned part lets them move it alone, for a ruling (**#1271**) · no backup round-trip test of a
+> move, countersign and withdraw (**#1272**) · arrival orders, the 24 h window's units and refusals no test reaches
+> (**#1273**) · follow-ups that count for nothing carry no flag, and smaller reads for slice 5 (**#1274**) · two
+> role-actors of one person countersign their own move (**#168**, commented) · gate 4 records class 40 as a refusal
+> (**#1194**, commented) · the hand-copied op lists (**#1127**, commented). From slice 2: the restore-rig test
+> **#1262**, review residuals **#1263**, **#1258**. **Not tested:** the safety and attachment-flag lists and the
+> shred's tombstone filing (no fixture builds a note with a safety signal or a flag). Owed by a human: RUNBOOK §42
+> (the synthetic band's measurement).
 
 > [!NOTE]
 > **Merged 2026-10-18 → 10-31** (PRs #802 → #895; ROADMAP has each, durable-rules their blocks; ADR-0081, ADR-0082).
@@ -351,7 +354,7 @@ Critical). The milestone-scoped review 2026-11-15 filed #1128–#1139.
 
 ---
 
-**Session date:** 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1269 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Session date:** 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
 **Spec:** **v0.122** (newest ADR-0120, the countersigner capability and withdraw; reattribution slices 2 and 3 built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **94**, window floor **90** (`db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
