@@ -30,7 +30,9 @@ mod note_vouch_kit;
 #[path = "common/reattribution_kit.rs"]
 mod reattribution_kit;
 
+use cairn_event::{event_address, sign_attestation};
 use cairn_node::db;
+use cairn_node::medication::sealed_submit::seal_and_sign;
 use cairn_node::reattribution::reattribution_body;
 use common::{db_msg, submit_registration};
 use countersign_kit::*;
@@ -268,5 +270,63 @@ db_test!(the_window_reads_pending_moves_and_the_agent_cannot, |c| {
         db_msg(&err).contains("permission denied"),
         "{}",
         db_msg(&err)
+    );
+});
+
+// The remote door admits a sealed row of any type unread when it has no key (db/020), so a
+// sealed `identity.reattribute.asserted` row can sit in the log although no floor ever read it.
+// It is not a move: the tray does not list it and the reader of every move skips it.
+db_test!(a_sealed_row_of_the_moves_type_is_not_a_move, |c| {
+    let k = case(&mut c).await;
+    let events: Vec<String> = k.set.iter().map(Uuid::to_string).collect();
+    let hlc = db::next_hlc(&c, "peer").await.unwrap();
+    let body = reattribution_body(
+        Uuid::now_v7(),
+        k.w.a,
+        &note_move(k.root, k.w.b),
+        &events,
+        1,
+        &k.w.human_kid,
+        hlc,
+    )
+    .unwrap();
+    let id: Uuid = body.event_id.parse().unwrap();
+    let (signed, _dek) = seal_and_sign(body, &k.w.human_sk).unwrap();
+    let address = event_address(&signed);
+    let row = Wire {
+        id,
+        address: hex::encode(&address),
+        token: sign_attestation(&address, &k.w.human_kid, "attested", &k.w.human_sk).unwrap(),
+        signed,
+        vk: k.w.human_sk.verifying_key().to_bytes().to_vec(),
+    };
+    admit(&c, &row).await;
+    let sealed: bool = c
+        .query_one(
+            "SELECT sealed FROM event_log WHERE event_id = $1::text::uuid",
+            &[&id.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(sealed, "the premise: the row is held, sealed");
+
+    assert!(
+        only(&pending(&c, None).await, &[id]).is_empty(),
+        "the tray lists a sealed row"
+    );
+    assert!(pending(&c, Some(k.w.a)).await.is_empty());
+    let naming: Option<Vec<String>> = c
+        .query_one(
+            "SELECT (SELECT array_agg(m::text) FROM unnest( \
+                         cairn_reattribution_moves_naming($1::text::uuid, $2::text[]::uuid[])) m)",
+            &[&Uuid::now_v7().to_string(), &events],
+        )
+        .await
+        .unwrap_or_else(|e| panic!("cairn_reattribution_moves_naming: {}", db_msg(&e)))
+        .get(0);
+    assert!(
+        !naming.unwrap_or_default().contains(&id.to_string()),
+        "a sealed row is read as a move naming the note"
     );
 });

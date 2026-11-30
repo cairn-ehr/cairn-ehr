@@ -2377,8 +2377,9 @@ enum Cmd {
         attester_passphrase: Option<String>,
     },
 
-    /// List the moves waiting for a countersignature, Tier-3 (cross-training-line) ones first;
-    /// `--chart` keeps only those leaving or entering that chart.
+    /// List the moves waiting for a countersignature, Tier-3 ones first (a move across the
+    /// training line, with a dispute open on either chart, or for identity theft); `--chart`
+    /// keeps only those leaving or entering that chart.
     ReattributionPending {
         #[arg(long)]
         chart: Option<Uuid>,

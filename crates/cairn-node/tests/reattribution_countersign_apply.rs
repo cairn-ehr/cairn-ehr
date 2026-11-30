@@ -12,9 +12,9 @@
 //!
 //! # Why through the REMOTE door
 //!
-//! This node's own door still refuses a `needs` 1 move and every countersign (Task 5 builds
-//! them). A peer's events are admitted as stated, so the remote door is how both arrive here
-//! today, and how they will always arrive from a peer. Both arrival orders are forced BY HAND:
+//! A peer's events are admitted as stated, so the remote door is how they arrive from a peer,
+//! and it lets both arrival orders be forced BY HAND (this node's own door is tested in
+//! `reattribution_countersign_door.rs`):
 //! a rebuild replays types in `event_type` order, which is collation-dependent, so a test that
 //! relied on it would test whichever order the database happens to sort.
 //!

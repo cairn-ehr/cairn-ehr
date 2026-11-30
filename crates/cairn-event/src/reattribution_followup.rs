@@ -92,7 +92,7 @@ pub fn render_followup_twin(f: &ReattributionFollowUp) -> String {
             f.reattribution
         ),
         FollowUp::Withdraw => format!(
-            "Withdrew the pending move {} of a note to another chart; nothing moved.",
+            "Withdrew the pending move {} of a note to another chart.",
             f.reattribution
         ),
     }
@@ -188,7 +188,7 @@ mod reattribution_followup_tests {
         );
         assert_eq!(
             render_followup_twin(&w),
-            format!("Withdrew the pending move {ID} of a note to another chart; nothing moved.")
+            format!("Withdrew the pending move {ID} of a note to another chart.")
         );
     }
 }

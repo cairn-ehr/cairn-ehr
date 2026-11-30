@@ -22,6 +22,25 @@ use reattribution_kit::*;
 use std::process::{Command, Output};
 use uuid::Uuid;
 
+/// The verbs read this node's identity (`local_node`) for the HLC origin, and other suites clear
+/// that table. Provision a node when none is there, so this suite does not lean on whichever
+/// suite ran before it (it failed with "node not provisioned" when run on its own).
+async fn provisioned(c: &tokio_postgres::Client) {
+    if cairn_node::identity::load_local_opt(c)
+        .await
+        .unwrap()
+        .is_some()
+    {
+        return;
+    }
+    db::reset_node_federation_tables(c).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let (sk, kid) = cairn_node::keystore::generate_plaintext(&dir.path().join("node.key")).unwrap();
+    cairn_node::identity::provision(c, &sk, &kid, "cli", "127.0.0.1:7999")
+        .await
+        .unwrap();
+}
+
 /// Run `note-reattribute` as the fixture's note author, whose in-memory key is written to a
 /// plaintext key file (the 32-byte seed, as `keystore::generate_plaintext` writes one).
 fn run(base: &str, w: &World, note: Uuid, to: Uuid, dir: &std::path::Path) -> Output {
@@ -43,6 +62,7 @@ async fn a_note_moved_by_the_cli_names_what_moved() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
     let w = world(&c).await;
     let (root, vouch, addendum) = compound(&mut c, &w, w.a).await;
     let dir = tempfile::tempdir().unwrap();
@@ -82,6 +102,7 @@ async fn a_refused_move_reaches_the_clinician_in_the_floors_words() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
     let w = world(&c).await;
     let (root, _, _) = compound(&mut c, &w, w.a).await;
     let nobody = Uuid::now_v7();
@@ -200,6 +221,7 @@ async fn a_move_that_needs_one_prints_pending_with_its_reasons() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
     let k = case(&mut c).await;
     let zed = member(&c, "zed", "Dr Zed", "registrar").await;
     let dir = tempfile::tempdir().unwrap();
@@ -230,6 +252,7 @@ async fn countersign_prints_the_move_then_signs() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
     let k = case(&mut c).await;
     let zed = member(&c, "zed", "Dr Zed", "registrar").await;
     let rita = member(&c, "rita", "Dr Rita", "senior-clinician").await;
@@ -271,6 +294,7 @@ async fn withdraw_by_the_mover() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
     let k = case(&mut c).await;
     let zed = member(&c, "zed", "Dr Zed", "registrar").await;
     let dir = tempfile::tempdir().unwrap();
@@ -306,6 +330,7 @@ async fn pending_lists_one_line_per_move() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
     let k = case(&mut c).await;
     let zed = member(&c, "zed", "Dr Zed", "registrar").await;
     let dir = tempfile::tempdir().unwrap();
@@ -334,12 +359,14 @@ async fn a_refusal_is_the_doors_own_words() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
     let k = case(&mut c).await;
     let zed = member(&c, "zed", "Dr Zed", "registrar").await;
     let dir = tempfile::tempdir().unwrap();
     let (id, _) = zed_moves_it(&base, &c, &k, &zed, dir.path()).await;
 
-    // zed does not hold the countersigner right, so the door refuses; the verb adds nothing.
+    // zed moved it, and the mover cannot countersign their own move: the door refuses, and the
+    // verb adds nothing.
     let out = run_verb(
         &base,
         &zed.sk,

@@ -1,8 +1,8 @@
-//! The reattribution slice-3 suites' fixture (#1219; ADR-0118/0119): a note compound on chart A,
-//! a countersigner who is a different actor from the mover, and a peer's move and follow-ups
-//! signed and attested for the REMOTE door (this node's own door takes neither a `needs` 1 move
-//! nor a follow-up until later tasks build it). Plus the readers the suites compare with: the
-//! note tables as sorted multisets, what a chart lists, and the convergence check.
+//! The reattribution slice-3 suites' fixture (#1219; ADR-0118/0119): a note compound on chart A, a
+//! countersigner who is a different actor from the mover, and a peer's move and follow-ups signed
+//! and attested for the REMOTE door (this node's own door has its own kit,
+//! `countersign_door_kit.rs`). Plus the readers the suites compare with: the note tables as sorted
+//! multisets, what a chart lists, and the convergence check.
 //!
 //! Include it with `#[path = "common/countersign_kit.rs"] mod countersign_kit;`. The including
 //! binary must ALSO declare `mod common;`, `#[path = "common/note_vouch_kit.rs"] mod
@@ -13,13 +13,12 @@
 
 use crate::common::{db_msg, enroll_human_with_role};
 use crate::reattribution_kit::{compound, note_move, world, World};
-use cairn_event::reattribution_followup::{
-    reattribution_followup_body, render_followup_twin, FollowUp, ReattributionFollowUp,
-};
-use cairn_event::{sign, sign_attestation, ClockGrade, EventBody, SigningKey};
+use cairn_event::reattribution_followup::{FollowUp, ReattributionFollowUp};
+use cairn_event::{sign, sign_attestation, EventBody, SigningKey};
 use cairn_node::db;
 use cairn_node::note::read::list_patient_notes;
 use cairn_node::reattribution::reattribution_body;
+use cairn_node::reattribution_followup::followup_event_body;
 use tokio_postgres::{Client, GenericClient};
 use uuid::Uuid;
 
@@ -137,30 +136,16 @@ pub async fn peer_move_of(
     wire(&body, &k.w.human_sk, &k.w.human_kid)
 }
 
-/// The body of follow-up `f`, signed by `kid` and filed under `from`, as the wire fixes it.
+/// The body of follow-up `f`, signed by `kid` and filed under `from`: production's own builder,
+/// so every floor, door and applier test signs what `submit_followup` signs.
 pub async fn followup_body(
     c: &Client,
     f: &ReattributionFollowUp<'_>,
     from: Uuid,
     kid: &str,
 ) -> EventBody {
-    EventBody {
-        event_id: Uuid::now_v7().to_string(),
-        patient_id: from.to_string(),
-        event_type: f.kind.event_type().into(),
-        schema_version: format!("{}/1", f.kind.event_type()),
-        hlc: db::next_hlc(c, "peer").await.unwrap(),
-        t_effective: None,
-        signer_key_id: kid.into(),
-        contributors: serde_json::json!([
-            {"actor_id": kid, "role": "attested", "responsibility": {"held_by": kid}}
-        ]),
-        plaintext_twin: Some(render_followup_twin(f)),
-        payload: reattribution_followup_body(f).unwrap(),
-        attachments: vec![],
-        clock_grade: ClockGrade::SelfAsserted,
-        safety: None,
-    }
+    let hlc = db::next_hlc(c, "peer").await.unwrap();
+    followup_event_body(Uuid::now_v7(), from, f, kid, hlc).unwrap()
 }
 
 /// A follow-up of kind `kind` to `m` naming `address`, signed by `sk`/`kid`, filed under `from`.

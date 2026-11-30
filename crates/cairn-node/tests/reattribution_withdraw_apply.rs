@@ -4,21 +4,24 @@
 //!
 //! # What is asserted
 //!
-//! "A withdraw always wins." A withdraw event names a move by event id AND content address and is
-//! filed under the move's `from`. Its applier (db/093's `reattribution_withdraw_apply`) records a
-//! row, which `cairn_reattribution_in_effect` reads, so the move's own applier never writes an
-//! overlay for it again. Across a partition a countersign and a withdraw can both be signed, and a
-//! node may already have applied the countersign when the withdraw arrives: the applier then deletes
-//! the move's overlay rows, re-runs every other move in effect that names those events (an older
-//! move the withdrawn one had displaced wins again), and re-folds the charts. The tables after
-//! "countersign, then withdraw" equal those after "withdraw only" and those after a full rebuild.
+//! "Over a countersign, a withdraw always wins." (A withdrawal of a `needs` 0 move counts for
+//! nothing: that move never waited.) A withdraw event names a move by event id AND content address
+//! and is filed under the move's `from`. Its applier (db/093's `reattribution_withdraw_apply`)
+//! records a row, which `cairn_reattribution_in_effect` reads, so the move's own applier never
+//! writes an overlay for it again. Across a partition a countersign and a withdraw can both be
+//! signed, and a node may already have applied the countersign when the withdraw arrives: the
+//! applier then deletes the move's overlay rows, re-runs every other move in effect that names
+//! those events (an older move the withdrawn one had displaced wins again), and re-folds the
+//! charts. The tables after "countersign, then withdraw" equal those after "withdraw only" and
+//! those after a full rebuild.
 //!
 //! # Why through the REMOTE door, and why orders are forced by hand
 //!
-//! As in `reattribution_countersign_apply.rs`: this node's door does not take a follow-up yet
-//! (Task 5), and a rebuild replays types in `event_type` order, which is collation-dependent, so
-//! each arrival order is applied explicitly. A "twin" is the same events applied inside a
-//! transaction that is rolled back, so two twins' note tables compare exactly.
+//! As in `reattribution_countersign_apply.rs`: the remote door is how a peer's events arrive (this
+//! node's own door is `reattribution_countersign_door.rs`'s), and a rebuild replays types in
+//! `event_type` order, which is collation-dependent, so each arrival order is applied explicitly. A
+//! "twin" is the same events applied inside a transaction that is rolled back, so two twins' note
+//! tables compare exactly.
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
@@ -262,6 +265,36 @@ db_test!(
     }
 );
 
+// A `needs` 0 move never waited, so there is nothing to withdraw: it is reversed by another move
+// (ADR-0118). This node's door refuses to sign such a withdraw; a peer's is recorded and counts
+// for nothing, ahead of the move or after it (db/093 section 4).
+db_test!(a_withdraw_of_a_needs_0_move_counts_for_nothing, |c| {
+    let k = case(&mut c).await;
+    settle(&c).await;
+    let m = peer_move(&c, &k, k.w.a, k.w.b, 0).await;
+    let w = withdraw(&c, &k, &m, k.w.a).await;
+    let (_, ahead_b) = twin(&c, &k, &[&w, &m]).await;
+    assert_eq!(
+        ahead_b, k.parts,
+        "a withdraw ahead of a needs-0 move held it"
+    );
+    admit(&c, &m).await;
+    assert_eq!(listed(&c, k.w.b).await, k.parts, "the premise: on B");
+    admit(&c, &w).await;
+    assert_eq!(
+        withdrawal_rows(&c, m.id).await,
+        1,
+        "the withdraw is recorded"
+    );
+    assert_eq!(
+        listed(&c, k.w.b).await,
+        k.parts,
+        "a withdraw undid a needs-0 move"
+    );
+    assert_converged(&c, &k, "a withdraw of a needs-0 move").await;
+    assert_eq!(listed(&c, k.w.b).await, k.parts, "B after every rebuild");
+});
+
 // Review round 1, finding M4: the undo re-runs only replay-eligible moves, as a rebuild does.
 db_test!(
     a_withdraw_ahead_of_a_deferred_older_move_leaves_it_until_promoted,
@@ -271,9 +304,11 @@ db_test!(
         let chart_c = Uuid::now_v7();
         submit_registration(&c, &k.w.node_sk, &k.w.node_kid, chart_c, 0).await;
         let older = peer_move(&c, &k, k.w.a, chart_c, 0).await;
-        let newer = peer_move(&c, &k, k.w.a, k.w.b, 0).await;
+        // `needs` 1 and countersigned: only such a move can be withdrawn.
+        let newer = peer_move(&c, &k, k.w.a, k.w.b, 1).await;
         admit(&c, &older).await;
         admit(&c, &newer).await;
+        admit(&c, &countersign(&c, &k, &newer).await).await;
         defer(&c, older.id, "identity.reattribute.asserted").await;
         assert_eq!(listed(&c, k.w.b).await, k.parts, "the premise: on B");
         admit(&c, &withdraw(&c, &k, &newer, k.w.a).await).await;

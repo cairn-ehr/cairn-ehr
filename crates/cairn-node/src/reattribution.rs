@@ -179,7 +179,10 @@ async fn needs_of(
         .map_err(|e| LocalDbFault::new("asking what the move needs", e))?;
     let v: serde_json::Value = serde_json::from_str(&row.get::<_, String>(0))?;
     Ok(Needs {
-        needs: u8::try_from(v["needs"].as_u64().unwrap_or(0))?,
+        // No default: a missing `needs` read as 0 would state "no countersignature needed".
+        needs: u8::try_from(v["needs"].as_u64().ok_or_else(|| {
+            anyhow::anyhow!("cairn_reattribution_needs returned no `needs`: {v}")
+        })?)?,
         reasons: v["reasons"]
             .as_array()
             .map(|a| {

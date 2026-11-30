@@ -69,16 +69,29 @@ use std::time::Duration;
 use tokio_postgres::Client;
 use uuid::Uuid;
 
-/// Wait until some backend is waiting on a lock (`advisory` for the chart lock alone, else any),
-/// or give up after five seconds: a writer that never waits is the defect, and the test's
+/// The backend pid of `c`'s session, read before that session is given a statement that blocks.
+async fn backend_pid(c: &Client) -> i32 {
+    c.query_one("SELECT pg_backend_pid()", &[])
+        .await
+        .unwrap()
+        .get(0)
+}
+
+/// Wait until the session `waiter` is waiting on a lock (`advisory` for the chart lock alone, else
+/// any), or give up after five seconds: a writer that never waits is the defect, and the test's
 /// assertions then say so.
-async fn until_a_writer_waits(watch: &Client, advisory_only: bool) -> bool {
+///
+/// The pid filter is what makes the wait mean anything. `db::test_serial_guard` is a session
+/// advisory lock, so every sibling test of this binary queued on it is an ungranted `advisory`
+/// row in `pg_locks`; counting those, the first poll returned true and the first session
+/// committed before the second had met it.
+async fn until_a_writer_waits(watch: &Client, waiter: i32, advisory_only: bool) -> bool {
     for _ in 0..100 {
         let n: i64 = watch
             .query_one(
                 "SELECT count(*) FROM pg_locks \
-                  WHERE NOT granted AND (NOT $1 OR locktype = 'advisory')",
-                &[&advisory_only],
+                  WHERE NOT granted AND pid = $2 AND (NOT $1 OR locktype = 'advisory')",
+                &[&advisory_only, &waiter],
             )
             .await
             .unwrap()
@@ -123,6 +136,7 @@ async fn an_addendum_signed_while_its_note_moves_waits_and_is_refused() {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
     let mut c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
     let watch = db::connect(&base).await.unwrap();
     let w = world(&c1).await;
     let (root, _, _) = compound(&mut c1, &w, w.a).await;
@@ -142,7 +156,7 @@ async fn an_addendum_signed_while_its_note_moves_waits_and_is_refused() {
     .expect("the move is admitted");
     let writer = try_signed(&mut c2, &w, w.a, Some(root));
     let mover = async {
-        let waited = until_a_writer_waits(&watch, false).await;
+        let waited = until_a_writer_waits(&watch, waiter, false).await;
         tx.commit().await.unwrap();
         waited
     };
@@ -165,6 +179,7 @@ async fn a_sign_off_filed_while_its_part_moves_waits_and_is_refused() {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
     let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
     let watch = db::connect(&base).await.unwrap();
     let w = world(&c1).await;
     let (root, _, _) = compound(&mut c1, &w, w.a).await;
@@ -197,7 +212,7 @@ async fn a_sign_off_filed_while_its_part_moves_waits_and_is_refused() {
     };
     let writer = submit_vouch_at(&c2, &sign_off, hlc);
     let mover = async {
-        let waited = until_a_writer_waits(&watch, true).await;
+        let waited = until_a_writer_waits(&watch, waiter, true).await;
         tx.commit().await.unwrap();
         waited
     };
@@ -230,6 +245,7 @@ async fn a_move_and_its_countersign_in_two_sessions(move_first: bool) {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
     let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
     let watch = db::connect(&base).await.unwrap();
     let k = case(&mut c1).await;
     settle(&c1).await;
@@ -241,7 +257,7 @@ async fn a_move_and_its_countersign_in_two_sessions(move_first: bool) {
     admit(&tx, one).await;
     let second = admit(&c2, two);
     let first = async {
-        let waited = until_a_writer_waits(&watch, false).await;
+        let waited = until_a_writer_waits(&watch, waiter, false).await;
         tx.commit().await.unwrap();
         waited
     };
@@ -297,6 +313,7 @@ async fn a_withdraw_and_a_countersign_in_two_sessions(withdraw_first: bool) {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
     let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
     let watch = db::connect(&base).await.unwrap();
     let k = case(&mut c1).await;
     let before = settle(&c1).await;
@@ -310,7 +327,7 @@ async fn a_withdraw_and_a_countersign_in_two_sessions(withdraw_first: bool) {
     admit(&tx, one).await;
     let second = admit(&c2, two);
     let first = async {
-        let waited = until_a_writer_waits(&watch, false).await;
+        let waited = until_a_writer_waits(&watch, waiter, false).await;
         tx.commit().await.unwrap();
         waited
     };
@@ -348,6 +365,7 @@ async fn a_withdraw_racing_an_older_moves_arrival_restores_it_or_is_retried() {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
     let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
     let watch = db::connect(&base).await.unwrap();
     let k = case(&mut c1).await;
     settle(&c1).await;
@@ -355,15 +373,17 @@ async fn a_withdraw_racing_an_older_moves_arrival_restores_it_or_is_retried() {
     common::submit_registration(&c1, &k.w.node_sk, &k.w.node_kid, chart_c, 0).await;
     // Minted first, so older by HLC: when it arrives it loses every event to `newer`.
     let older = peer_move(&c1, &k, k.w.a, chart_c, 0).await;
-    let newer = peer_move(&c1, &k, k.w.a, k.w.b, 0).await;
+    // `needs` 1 and countersigned: only such a move can be withdrawn.
+    let newer = peer_move(&c1, &k, k.w.a, k.w.b, 1).await;
     admit(&c1, &newer).await;
+    admit(&c1, &countersign(&c1, &k, &newer).await).await;
     let w = withdraw(&c1, &k, &newer, k.w.a).await;
 
     let tx = c1.transaction().await.unwrap();
     admit(&tx, &older).await;
     let second = try_admit(&c2, &w);
     let first = async {
-        let waited = until_a_writer_waits(&watch, false).await;
+        let waited = until_a_writer_waits(&watch, waiter, false).await;
         tx.commit().await.unwrap();
         waited
     };
@@ -410,6 +430,7 @@ async fn a_countersign_and_a_sign_off_on(to_side: bool) {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
     let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
     let watch = db::connect(&base).await.unwrap();
     let k = case(&mut c1).await;
     settle(&c1).await;
@@ -443,7 +464,7 @@ async fn a_countersign_and_a_sign_off_on(to_side: bool) {
     };
     let writer = submit_vouch_at(&c2, &sign_off, hlc);
     let signer = async {
-        let waited = until_a_writer_waits(&watch, true).await;
+        let waited = until_a_writer_waits(&watch, waiter, true).await;
         tx.commit().await.unwrap();
         waited
     };

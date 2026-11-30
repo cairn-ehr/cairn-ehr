@@ -7,14 +7,16 @@
 --   1. the tier: whether a move needs a countersignature, and why, in a clinician's words
 --      (`cairn_reattribution_needs`), with its Tier-3 test (`cairn_reattribution_tier3`, which the
 --      pending read asks too). The move door (db/091 section 5) refuses a move stating fewer
---      countersignatures than this computes; the CLI and the window read it before signing;
+--      countersignatures than this computes; the CLI reads it before signing, and the window will
+--      (slice 5), which is why it is granted to `cairn_window`;
 --   2. the LOCAL door for a countersign or a withdraw (`cairn_check_reattribution_followup_local`),
 --      called from db/093's structural floor when the event is this node's own. A peer's
 --      follow-up never reaches it: it is admitted as stated (ADR-0061 decision 3).
 --   3. the read of the moves waiting for a countersignature (`cairn_reattribution_pending`):
 --      the countersigner's tray, and the data slice 5 draws "under review" from on both charts.
 --
--- The appliers (db/091, db/093) read only events held and their tables. THESE doors may read
+-- The appliers (db/091, db/093) read only events held and their tables (and the actor registry,
+-- through the different-actor test, #1267). THESE doors may read
 -- time-varying state (a key's repudiation, the capability now, the clock): they judge an act
 -- being made, once, here; they never decide whether a held move is in effect.
 --
@@ -68,12 +70,12 @@ $$;
 --
 --     STABLE, but it reads clock_timestamp(): for doors and window reads only, never an applier
 --     or an index.
---     SECURITY DEFINER: the window asks it before signing, and the reads it needs (actor_event,
---     whole event_log rows) are not the window's. It returns only words about events and charts
---     the caller names. With a signer key of the caller's choosing it answers, for any event id
---     the caller knows, "signed or vouched for by key K", "older than 24 hours" and "a dispute
---     open": accepted, because event ids are v7 uuids (random bits a caller cannot feasibly guess)
---     and the caller is an authenticated window.
+--     SECURITY DEFINER: the window will ask it before signing (slice 5), and the reads it needs
+--     (actor_event, whole event_log rows) are not the window's. It returns only words about events
+--     and charts the caller names. With a signer key of the caller's choosing it answers, for any
+--     event id the caller knows, "signed or vouched for by key K", "older than 24 hours" and "a
+--     dispute open": accepted, because event ids are v7 uuids (random bits a caller cannot feasibly
+--     guess) and the caller is an authenticated window.
 CREATE OR REPLACE FUNCTION cairn_reattribution_needs(b jsonb, p_from uuid, p_to uuid, p_ids uuid[])
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -178,10 +180,22 @@ DECLARE
 BEGIN
     -- (0) Locks: the move, its row, both charts (above).
     PERFORM cairn_lock_reattribution(v_move);
+    -- A sealed row of this type is noise no floor has read (db/020 admits one unread), so it is
+    -- not a move this node holds.
     SELECT * INTO m FROM event_log el
-     WHERE el.event_id = v_move AND el.event_type = 'identity.reattribute.asserted';
+     WHERE el.event_id = v_move AND el.event_type = 'identity.reattribute.asserted'
+       AND NOT el.sealed;
     IF NOT FOUND THEN
         RAISE EXCEPTION '%: move % is not held on this node', v_label, v_move;
+    END IF;
+    -- A deferred move has not passed this node's floor: its body is unchecked (so nothing below
+    -- may cast it), the tray does not list it, and no applier acts on it until db/043's gate 4
+    -- promotes it. A countersign recorded now would be judged against today's chart and take
+    -- effect at some later promotion, with nothing re-checking that the note has not moved or
+    -- grown meanwhile. A withdraw loses nothing by waiting: a deferred move is not in effect.
+    IF NOT cairn_replay_eligible(m) THEN
+        RAISE EXCEPTION '%: move % has not been accepted on this node yet (it is deferred); try again once it has',
+            v_label, v_move;
     END IF;
     v_from := (m.body ->> 'from')::uuid;
     v_to   := (m.body ->> 'to')::uuid;
@@ -227,6 +241,18 @@ BEGIN
             IF v_chart IS DISTINCT FROM v_from THEN
                 RAISE EXCEPTION '%: move % is stale: event % now reads under chart %, not %; withdraw it and file a new move',
                     v_label, v_move, v_id, v_chart, v_from;
+            END IF;
+            -- Reading under `from` is not enough. A later move may have taken the event away and
+            -- another brought it back: the overlay row is then held by a move newer than this
+            -- one, and this move's own, older HLC would lose db/091's upsert. The countersign
+            -- would be recorded, the move would read 'countersigned', and nothing would move.
+            IF EXISTS (SELECT 1 FROM event_reattribution r
+                        WHERE r.event_id = v_id AND r.by_event <> v_move
+                          AND NOT cairn_hlc_overlay_wins(
+                                  m.hlc_wall, m.hlc_counter, m.node_origin, m.content_address,
+                                  r.by_hlc_wall, r.by_hlc_counter, r.by_origin, r.by_address)) THEN
+                RAISE EXCEPTION '%: move % is stale: a later move has since moved event %; withdraw it and file a new move',
+                    v_label, v_move, v_id;
             END IF;
         END LOOP;
 
@@ -316,6 +342,7 @@ AS $$
                                          m.body ->> 'basis')
           FROM event_log m
          WHERE m.event_type = 'identity.reattribute.asserted'
+           AND NOT m.sealed  -- no floor read a sealed row (db/020): it is not a move to list
            AND cairn_replay_eligible(m)
            AND cairn_reattribution_pending_state(m) = 'pending'
     ) q(move, from_chart, to_chart, mover_key, recorded_at, basis, reason, events, tier3)

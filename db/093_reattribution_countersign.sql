@@ -26,18 +26,19 @@
 --      applied.
 -- This node's own door for both follow-ups (who may sign one, and when) is db/094's.
 --
--- DETERMINISM (the design's anti-goal 2). Whether a move is in effect is a pure function of the
--- events held: no applier here reads a key's repudiation, a capability's current state or the
--- clock. Otherwise an incremental apply and a later rebuild could disagree, which is how ADR-0118
--- says we would know the overlay bet failed. So a countersign whose key is repudiated LATER keeps
--- its move in effect; the remedy is a reverse move (a stated residual, slice 5 can mark it).
+-- DETERMINISM (the design's anti-goal 2). Whether a move is in effect is a function of the events
+-- held, and of the actor registry through the different-actor test (#1267): no applier here reads a
+-- key's repudiation, a capability's current state or the clock. Otherwise an incremental apply and
+-- a later rebuild could disagree, which is how ADR-0118 says we would know the overlay bet failed.
+-- So a countersign whose key is repudiated LATER keeps its move in effect; the remedy is a reverse
+-- move (a stated residual, slice 5 can mark it).
 --
 -- Every statement is idempotent: the loader replays this file on every schema change.
 
 BEGIN;
 
 -- 1. The types. targets_other_author = FALSE, as the move's: ADR-0043's owner gate takes one
---    `target_event_id`; who may countersign or withdraw is the local door's job (a later task).
+--    `target_event_id`; who may countersign or withdraw is the local door's job (db/094).
 INSERT INTO event_type_class (event_type, mode, targets_other_author) VALUES
     ('identity.reattribute-countersign.asserted', 'suppressing', FALSE),
     ('identity.reattribute-withdraw.asserted', 'suppressing', FALSE)
@@ -157,21 +158,26 @@ END;
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 
--- 4. THE rule: where does the move `m` stand? The one definition, in four words:
---      'withdrawn'     a withdrawal row names it;
+-- 4. THE rule: where does the move `m` stand? The one definition, in four words, tested in
+--    this order:
 --      'needs none'    it states `needs` 0;
---      'countersigned' it states 1 and a countersign row by a different actor names it;
---      'pending'       it states 1 and neither row names it.
+--      'withdrawn'     it does not, and a withdrawal row names it;
+--      'countersigned' it does not, and a countersign row by a different actor names it;
+--      'pending'       it does not, and neither row names it.
 --    `cairn_reattribution_in_effect` (db/091's applier asks it first, and writes nothing when the
 --    answer is no) is 'needs none' or 'countersigned'; the local doors (db/091 section 5, db/094)
---    ask the state itself. So "in effect" is true when both hold:
---      * no withdrawal row names `m` (by id AND address) filed under its own chart: a withdraw
---        always wins;
---      * `m` states `needs` 0, or a countersign row names it (id AND address), was filed under
---        the move's own chart (its `from`, which the move's floor makes its patient_id), and is
---        signed by a different ACTOR from the mover: not the mover's key itself (which holds even
---        for a key the actor registry does not hold), nor another key of the mover's actor
+--    ask the state itself. So "in effect" is true when `m` states `needs` 0, or when both hold:
+--      * no withdrawal row names `m` (by id AND address) filed under its own chart: over a
+--        countersign, a withdraw always wins;
+--      * a countersign row names it (id AND address), was filed under the move's own chart (its
+--        `from`, which the move's floor makes its patient_id), and is signed by a different
+--        ACTOR from the mover: not the mover's key itself (which holds even for a key the actor
+--        registry does not hold), nor another key of the mover's actor
 --        (cairn_note_keys_share_actor, db/071).
+--    A `needs` 0 move never waited, so there is nothing to withdraw: it is reversed by another
+--    move (ADR-0118), and a withdrawal naming it counts for nothing at every door. This node's
+--    door refuses to sign one (db/094); a peer's is recorded and changes nothing. `needs` is in
+--    the move's own signed body, so every node gives the same answer.
 --    An address that is not the move's names some other version of "the move" and counts for
 --    nothing. A missing or odd `needs` is not 0, so such a move waits: the safe direction.
 --
@@ -186,19 +192,20 @@ REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 --    a rebuild, and the incremental state and a rebuild disagreed. The only eligibility checks
 --    left are the follow-up appliers' own, on the moves they re-run (sections 5 and 6).
 --
---    Reads only events held and their tables (DETERMINISM, above).
+--    Reads only events held and their tables, and the actor registry through the
+--    different-actor test (#1267) (DETERMINISM, above).
 CREATE OR REPLACE FUNCTION cairn_reattribution_pending_state(m event_log)
 RETURNS text LANGUAGE sql STABLE
 SET search_path = public, pg_temp
 AS $$
     SELECT CASE
+        WHEN (m.body ->> 'needs') IS NOT DISTINCT FROM '0'
+            THEN 'needs none'  -- checked first: a move that never waited cannot be withdrawn
         WHEN EXISTS (SELECT 1 FROM reattribution_withdrawal w
                       WHERE w.reattribution = m.event_id
                         AND w.reattribution_address = m.content_address
                         AND w.filed_under = m.patient_id)
-            THEN 'withdrawn'  -- checked first: a withdraw always wins
-        WHEN (m.body ->> 'needs') IS NOT DISTINCT FROM '0'
-            THEN 'needs none'
+            THEN 'withdrawn'  -- checked before the countersign: a withdraw always wins
         WHEN EXISTS (SELECT 1 FROM reattribution_countersign s
                       WHERE s.reattribution = m.event_id
                         AND s.reattribution_address = m.content_address
@@ -284,6 +291,13 @@ WHERE (r.projection_tables, r.run_order, r.heal_safe)
 
 -- 6a. Every other held, replay-eligible move naming one of `p_ids`, by uuid (the withdraw's lock
 --     order). Replay-eligible because a rebuild skips a deferred move, so the undo must too.
+--
+--     This reads EVERY move row on the node, and two kinds never passed the structural floor:
+--     a sealed row (the remote door admits one of any type without reading it, db/020) and a
+--     deferred one. Their `events` may be anything. So a sealed row is skipped, and nothing is
+--     unnested or cast unchecked: the CASEs fix the order of evaluation, which a plain AND does
+--     not. One bad row would otherwise raise a cast error inside every local move (db/091
+--     section 5(e) calls this) and every withdraw's undo.
 CREATE OR REPLACE FUNCTION cairn_reattribution_moves_naming(p_move uuid, p_ids uuid[])
 RETURNS uuid[] LANGUAGE sql STABLE
 SET search_path = public, pg_temp
@@ -291,19 +305,26 @@ AS $$
     SELECT array_agg(el.event_id ORDER BY el.event_id) FROM event_log el
      WHERE el.event_type = 'identity.reattribute.asserted'
        AND el.event_id <> p_move
-       AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(el.body -> 'events') x
-                    WHERE x::uuid = ANY (p_ids))
+       AND NOT el.sealed
+       AND CASE WHEN jsonb_typeof(el.body -> 'events') = 'array' THEN
+                EXISTS (SELECT 1 FROM jsonb_array_elements_text(el.body -> 'events') x
+                         WHERE CASE WHEN pg_input_is_valid(x, 'uuid')
+                                    THEN x::uuid = ANY (p_ids) ELSE false END)
+                ELSE false END
        AND cairn_replay_eligible(el)
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_moves_naming(uuid, uuid[]) FROM PUBLIC;
 
 -- 6b. The withdraw's applier: record the row, then, if the move had taken effect here, undo it.
---    A withdraw ALWAYS wins. The row alone keeps the move from ever taking effect later: the rule
---    (section 4) reads it, so a move or countersign arriving after it writes nothing. But across
---    a partition this node may already have applied a countersign, and the move's overlay rows
---    stand. The local door never withdraws a move in effect (a reverse move is the remedy), so
---    only a peer's withdraw reaches the undo (or a rebuild that replays the withdraw after the
---    move and its countersign), which makes the move as if it had never applied:
+--    Over a countersign a withdraw ALWAYS wins. The row alone keeps a `needs` 1 move from ever
+--    taking effect later: the rule (section 4) reads it, so a move or countersign arriving after
+--    it writes nothing. But across a partition this node may already have applied a countersign,
+--    and the move's overlay rows stand. The local door never withdraws a countersigned move (a
+--    reverse move is the remedy), so the undo is reached by a peer's withdraw, by a rebuild that
+--    replays the withdraw after the move and its countersign, and by a local withdraw of a move
+--    that reads 'pending' yet holds overlay rows (an older build applied it at once, #1265; or a
+--    late actor link took its countersign away, #1267). The undo makes the move as if it had
+--    never applied:
 --      1. delete the overlay rows the move holds (`by_event`);
 --      2. re-run every OTHER held, replay-eligible move in effect that names one of those events,
 --         in HLC order: its HLC-guarded upsert restores whichever overlay now wins (an older move
@@ -314,7 +335,8 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_moves_naming(uuid, uuid[]) FROM P
 --    The undo acts only on the move held under exactly the named address, filed under the
 --    withdraw's own chart (the move's `from`, as the rule requires), and replay-eligible (as in
 --    section 5: a rebuild skips a deferred move). A move holding no overlay row (pending, or one
---    whose every event a newer move won) has nothing to undo.
+--    whose every event a newer move won) has nothing to undo. A `needs` 0 move is left alone: a
+--    withdrawal of one counts for nothing (section 4), whoever signed it.
 --
 --    LOCK ORDER (section 3b; Ruling R7: every path takes move locks before chart locks): this
 --    move's lock first, then every other move's in uuid order, then the charts EXCLUSIVE in uuid
@@ -390,6 +412,9 @@ BEGIN
        AND el.patient_id = e.patient_id;  -- filed under the move's `from`, as the rule requires
     IF NOT FOUND OR NOT cairn_replay_eligible(v_held) THEN
         RETURN;
+    END IF;
+    IF cairn_reattribution_in_effect(v_held) THEN
+        RETURN;  -- a `needs` 0 move: the withdrawal counts for nothing (section 4), so no undo
     END IF;
     SELECT array_agg(r.event_id) INTO v_ids FROM event_reattribution r WHERE r.by_event = v_move;
     IF v_ids IS NULL THEN

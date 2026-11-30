@@ -270,6 +270,109 @@ db_test!(a_move_whose_note_moved_since_is_stale, |c| {
     .await;
 });
 
+// The note reads under A again, but two later moves took it to C and back: the newer of them
+// holds the overlay rows, and the pending move's own, older HLC would lose every one. A
+// countersign would be recorded and move nothing, so the door refuses the move as stale.
+db_test!(
+    a_move_a_later_move_took_away_and_brought_back_is_stale,
+    |c| {
+        let k = case(&mut c).await;
+        let rita = holder(&c, "rita", "senior-clinician").await;
+        let c_chart = Uuid::now_v7();
+        submit_registration(&c, &k.w.node_sk, &k.w.node_kid, c_chart, 0).await;
+        let m = by_mover(&c, &k, 1).await;
+        ok(&c, &m, "the pending move").await;
+        admit(&c, &peer_move(&c, &k, k.w.a, c_chart, 0).await).await;
+        admit(&c, &peer_move(&c, &k, c_chart, k.w.a, 0).await).await;
+        assert_eq!(listed(&c, k.w.a).await, k.parts, "the premise: back on A");
+        refused(
+            submit(&c, &by(&c, FollowUp::Countersign, &m, &k, &rita).await).await,
+            &format!(
+                "reattribution countersign: move {} is stale: a later move has since moved event {}",
+                m.id, k.set[0]
+            ),
+        );
+        assert_eq!(countersign_rows(&c, m.id).await, 0);
+        ok(
+            &c,
+            &by_the_mover(&c, FollowUp::Withdraw, &m, &k).await,
+            "withdrawing a stale move",
+        )
+        .await;
+    }
+);
+
+// A peer's `needs` 1 move is admitted as stated, whatever it names, so this door is the only
+// thing between a local countersigner and a move of part of a note, or of one note plus a part
+// of another. Either would split a note across two charts.
+db_test!(a_peers_move_of_less_or_more_than_one_note_is_refused, |c| {
+    let k = case(&mut c).await;
+    let rita = holder(&c, "rita", "senior-clinician").await;
+    let rootless: Vec<Uuid> = k.set.iter().copied().filter(|e| *e != k.root).collect();
+    let part = peer_move_of(&c, &k, k.w.a, k.w.b, 1, &rootless).await;
+    admit(&c, &part).await;
+    refused(
+        submit(&c, &by(&c, FollowUp::Countersign, &part, &k, &rita).await).await,
+        &format!(
+            "reattribution countersign: move {} does not name one whole note readable on this node",
+            part.id
+        ),
+    );
+    let other = signed(&mut c, &k.w, k.w.a, None).await;
+    let foreign = signed(&mut c, &k.w, k.w.a, Some(other)).await;
+    let mut wide = k.set.clone();
+    wide.push(foreign);
+    let over = peer_move_of(&c, &k, k.w.a, k.w.b, 1, &wide).await;
+    admit(&c, &over).await;
+    refused(
+        submit(&c, &by(&c, FollowUp::Countersign, &over, &k, &rita).await).await,
+        &format!(
+            "reattribution countersign: move {} is stale: event {foreign} is no longer part of note {}",
+            over.id, k.root
+        ),
+    );
+    assert_eq!(
+        listed(&c, k.w.a).await.len(),
+        k.parts.len() + 2,
+        "nothing moved"
+    );
+});
+
+// A deferred move has not passed this node's floor and no applier acts on it. A countersign
+// recorded now would take effect at some later promotion, unchecked.
+db_test!(a_deferred_move_takes_no_follow_up, |c| {
+    let k = case(&mut c).await;
+    let rita = holder(&c, "rita", "senior-clinician").await;
+    let m = peer_move(&c, &k, k.w.a, k.w.b, 1).await;
+    admit(&c, &m).await;
+    defer(&c, m.id, "identity.reattribute.asserted").await;
+    for (kind, label) in [
+        (FollowUp::Countersign, "reattribution countersign"),
+        (FollowUp::Withdraw, "reattribution withdraw"),
+    ] {
+        refused(
+            submit(&c, &by(&c, kind, &m, &k, &rita).await).await,
+            &format!(
+                "{label}: move {} has not been accepted on this node yet (it is deferred)",
+                m.id
+            ),
+        );
+    }
+    c.execute(
+        "DELETE FROM event_deferred WHERE event_id = $1::text::uuid",
+        &[&m.id.to_string()],
+    )
+    .await
+    .unwrap();
+    ok(
+        &c,
+        &by(&c, FollowUp::Countersign, &m, &k, &rita).await,
+        "the countersign, once the move is accepted",
+    )
+    .await;
+    assert_eq!(listed(&c, k.w.b).await, k.parts);
+});
+
 // An addendum signed while the move waited would be left behind on A: the countersign is
 // refused naming it. The addendum door stays open, and the move can be withdrawn.
 db_test!(

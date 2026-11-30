@@ -17,7 +17,7 @@ use crate::db_diagnosis::LocalDbFault;
 use cairn_event::reattribution_followup::{
     reattribution_followup_body, render_followup_twin, FollowUp, ReattributionFollowUp,
 };
-use cairn_event::{event_address, sign, sign_attestation, ClockGrade, EventBody};
+use cairn_event::{event_address, sign, sign_attestation, ClockGrade, EventBody, Hlc};
 use uuid::Uuid;
 
 /// What a move says, read so the clinician sees what a follow-up acts on.
@@ -49,7 +49,8 @@ fn uuids(v: Vec<String>) -> anyhow::Result<Vec<Uuid>> {
     Ok(v.iter().map(|s| s.parse()).collect::<Result<_, _>>()?)
 }
 
-/// Read the move `move_id` (any state). Errors if it is not held on this node.
+/// Read the move `move_id` (any state). Errors if it is not held on this node. A sealed row of
+/// the move's type is not a move: no floor read it (db/020), and its body has none of these keys.
 pub async fn read_move(client: &tokio_postgres::Client, move_id: Uuid) -> anyhow::Result<MoveInfo> {
     let row = client
         .query_opt(
@@ -58,7 +59,8 @@ pub async fn read_move(client: &tokio_postgres::Client, move_id: Uuid) -> anyhow
                     array(SELECT x FROM jsonb_array_elements_text(body -> 'events') \
                                         WITH ORDINALITY t(x, i) ORDER BY i) \
                FROM event_log \
-              WHERE event_id = $1::text::uuid AND event_type = 'identity.reattribute.asserted'",
+              WHERE event_id = $1::text::uuid AND event_type = 'identity.reattribute.asserted' \
+                AND NOT sealed",
             &[&move_id.to_string()],
         )
         .await
@@ -76,6 +78,37 @@ pub async fn read_move(client: &tokio_postgres::Client, move_id: Uuid) -> anyhow
     })
 }
 
+/// The signed body of follow-up `f`, filed under `from` (the chart the move leaves: the floor
+/// refuses any other). Pure, so the test kits sign exactly what [`submit_followup`] signs, and
+/// the `schema_version` (a join key no floor checks, §3.13) is pinned by a test below.
+pub fn followup_event_body(
+    event_id: Uuid,
+    from: Uuid,
+    f: &ReattributionFollowUp<'_>,
+    human_kid: &str,
+    hlc: Hlc,
+) -> anyhow::Result<EventBody> {
+    Ok(EventBody {
+        event_id: event_id.to_string(),
+        patient_id: from.to_string(),
+        event_type: f.kind.event_type().into(),
+        schema_version: format!("{}/1", f.kind.event_type()),
+        hlc,
+        t_effective: None,
+        signer_key_id: human_kid.into(),
+        // ADR-0051: the signer both signs and attests; responsibility is held by them.
+        contributors: serde_json::json!([
+            {"actor_id": human_kid, "role": "attested",
+             "responsibility": {"held_by": human_kid}}
+        ]),
+        plaintext_twin: Some(render_followup_twin(f)),
+        payload: reattribution_followup_body(f)?,
+        attachments: vec![],
+        clock_grade: ClockGrade::SelfAsserted,
+        safety: None,
+    })
+}
+
 /// Sign, attest and submit one follow-up of `kind` to the move `move_id`, inside the caller's
 /// transaction. The follow-up is filed under the move's `from` chart and names the move by id
 /// and content address (so the floor can tell it is the move the signer meant).
@@ -89,7 +122,8 @@ pub async fn submit_followup(
     let row = tx
         .query_opt(
             "SELECT body ->> 'from', encode(content_address, 'hex') FROM event_log \
-              WHERE event_id = $1::text::uuid AND event_type = 'identity.reattribute.asserted'",
+              WHERE event_id = $1::text::uuid AND event_type = 'identity.reattribute.asserted' \
+                AND NOT sealed",
             &[&move_id.to_string()],
         )
         .await
@@ -106,25 +140,8 @@ pub async fn submit_followup(
     };
     let event_id = Uuid::now_v7();
     let kid = signer.human_kid;
-    let body = EventBody {
-        event_id: event_id.to_string(),
-        // Filed under the chart the move leaves: the floor refuses any other.
-        patient_id: from,
-        event_type: kind.event_type().into(),
-        schema_version: format!("{}/1", kind.event_type()),
-        hlc: crate::db::next_hlc(tx, node_origin).await?,
-        t_effective: None,
-        signer_key_id: kid.into(),
-        // ADR-0051: the signer both signs and attests; responsibility is held by them.
-        contributors: serde_json::json!([
-            {"actor_id": kid, "role": "attested", "responsibility": {"held_by": kid}}
-        ]),
-        plaintext_twin: Some(render_followup_twin(&f)),
-        payload: reattribution_followup_body(&f)?,
-        attachments: vec![],
-        clock_grade: ClockGrade::SelfAsserted,
-        safety: None,
-    };
+    let hlc = crate::db::next_hlc(tx, node_origin).await?;
+    let body = followup_event_body(event_id, from.parse()?, &f, kid, hlc)?;
     let signed = sign(&body, signer.human_sk)?;
     let ca = event_address(&signed.signed_bytes);
     let token = sign_attestation(&ca, kid, "attested", signer.human_sk)?;
@@ -209,4 +226,43 @@ pub async fn pending(
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_follow_up_body_is_filed_under_the_moves_chart_at_schema_version_1() {
+        let (from, id) = (Uuid::now_v7(), Uuid::now_v7().to_string());
+        let address = format!("1220{}", "ab".repeat(32));
+        for (kind, version) in [
+            (
+                FollowUp::Countersign,
+                "identity.reattribute-countersign.asserted/1",
+            ),
+            (
+                FollowUp::Withdraw,
+                "identity.reattribute-withdraw.asserted/1",
+            ),
+        ] {
+            let f = ReattributionFollowUp {
+                kind,
+                reattribution: &id,
+                reattribution_address: &address,
+            };
+            let hlc = Hlc {
+                wall: 1,
+                counter: 0,
+                node_origin: "n".into(),
+            };
+            let b = followup_event_body(Uuid::now_v7(), from, &f, "kid", hlc).unwrap();
+            assert_eq!(b.schema_version, version);
+            assert_eq!(b.patient_id, from.to_string());
+            assert_eq!(b.signer_key_id, "kid");
+            assert_eq!(b.contributors[0]["responsibility"]["held_by"], "kid");
+            assert_eq!(b.payload["reattribution"], id);
+            assert_eq!(b.payload["reattribution_address"], address);
+        }
+    }
 }
