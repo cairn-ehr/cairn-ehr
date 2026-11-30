@@ -36,16 +36,20 @@ Rust (`cairn-event`, `cairn-node`).
 - **Determinism.** Every applier reads only events held and their tables, never key confirmation, capability
   state or the clock (the design's anti-goal 2).
 - **"A move is in effect" is one predicate,** `cairn_reattribution_in_effect(m event_log) RETURNS boolean`.
-  It is true when all three hold:
-  - `m` is replay-eligible;
-  - no replay-eligible withdrawal names `(m.event_id, m.content_address)`;
-  - `m` states `needs` 0, or a replay-eligible countersign names `(m.event_id, m.content_address)` and its
+  It is true when both hold (Ruling R6, 2026-11-30):
+  - no row in `reattribution_withdrawal` names `(m.event_id, m.content_address)`;
+  - `m` states `needs` 0, or a row in `reattribution_countersign` names `(m.event_id, m.content_address)` and its
     signer key does not share an actor with `m.signer_key_id` (`cairn_note_keys_share_actor`).
+  The tables are the authority: their rows are written only by appliers, and an applier runs only for an event
+  being applied (a rebuild truncates them and replays only eligible events), so the predicate never re-checks
+  eligibility. Being dispatched IS eligibility; a deferred event promoted later (db/043 gate 4, marker still
+  present) must take effect. Only a follow-up's applier, invoking `event_reattribution_apply` on a move it names,
+  checks that move is replay-eligible first.
 - **A withdraw always wins.**
 - **Filing.** Both follow-up events are filed under the move's `from`. They are exempt from
   `cairn_lock_event_chart`, and their local doors take both charts EXCLUSIVE, lower uuid first, before reading
   anything.
-- **Payload keys are frozen:** `reattribution` (uuid text) and `reattribution_address` (lowercase hex, 64 chars).
+- **Payload keys are frozen:** `reattribution` (uuid text) and `reattribution_address` (the content-address multihash as `event_log.content_address` renders it: `1220` + 64 lowercase hex, 68 chars, as `note-attestation.target_address`).
 - **Generation.** `SCHEMA_GENERATION` becomes 93 and `WINDOW_FLOOR_GENERATION` stays 90 (the window draws
   nothing new).
 - **Test gating.** DB-gated tests run on PG 18. A green DB test is evidence only with `--nocapture` showing no
@@ -140,7 +144,7 @@ Rust (`cairn-event`, `cairn-node`).
 - `pub struct ReattributionFollowUp<'a> { pub kind: FollowUp, pub reattribution: &'a str, pub
   reattribution_address: &'a str }`.
 - `pub fn reattribution_followup_body(f: &ReattributionFollowUp) -> Result<Value, FollowUpShapeError>`. It
-  refuses a non-uuid id (`BadId`) and an address that is not 64 lowercase hex characters (`BadAddress`).
+  refuses a non-uuid id (`BadId`) and an address that is not `1220` + 64 lowercase hex characters (`BadAddress`).
 - `pub fn render_followup_twin(f: &ReattributionFollowUp) -> String`. Countersign renders as *"Countersigned the
   move <id> of a note to another chart."*; Withdraw as *"Withdrew the pending move <id> of a note to another
   chart; nothing moved."*.
