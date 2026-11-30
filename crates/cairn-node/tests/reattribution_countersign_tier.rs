@@ -1,0 +1,210 @@
+//! This node's own doors for a reattribution's countersignature, part one (#1219; ADR-0118/0119;
+//! db/094, db/091 section 5): the tier (`cairn_reattribution_needs`) and the move door's
+//! one-pending-per-note refusal. The follow-up door is `reattribution_countersign_door.rs`'s;
+//! the fixture both share is `common/countersign_door_kit.rs`.
+//!
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
+
+mod common;
+#[path = "common/countersign_kit.rs"]
+mod countersign_kit;
+#[path = "common/note_vouch_kit.rs"]
+mod note_vouch_kit;
+#[path = "common/reattribution_kit.rs"]
+mod reattribution_kit;
+#[macro_use]
+#[path = "common/countersign_door_kit.rs"]
+mod countersign_door_kit;
+
+use cairn_event::reattribution::Basis;
+use cairn_event::reattribution_followup::FollowUp;
+use cairn_node::db;
+use common::{db_msg, submit_registration};
+use countersign_door_kit::*;
+use countersign_kit::*;
+use note_vouch_kit::member;
+use reattribution_kit::register_synthetic;
+use uuid::Uuid;
+
+// ---------------------------------------------------------------------------------------------
+// The tier and the move door
+// ---------------------------------------------------------------------------------------------
+
+// Review focus 5: a mover may ask for a countersignature the rules would not demand. The move
+// waits, moving nothing, and the mover can take it back.
+db_test!(
+    stating_one_when_zero_is_computed_is_pending_and_the_mover_can_withdraw_it,
+    |c| {
+        let k = case(&mut c).await;
+        let before = settle(&c).await;
+        assert_eq!(
+            needs_of(&c, &k, k.w.a, k.w.b, "misfiled").await,
+            serde_json::json!({"needs": 0, "tier3": false, "reasons": []})
+        );
+        let m = by_mover(&c, &k, 1).await;
+        ok(&c, &m, "a move stating 1 where 0 is computed").await;
+        assert_pending(&c, &k, &m).await;
+        assert_same(&snapshot(&c).await, &before, "pending");
+        ok(
+            &c,
+            &by_the_mover(&c, FollowUp::Withdraw, &m, &k).await,
+            "the mover's withdraw",
+        )
+        .await;
+        assert_eq!(withdrawal_rows(&c, m.id).await, 1);
+        assert_same(&snapshot(&c).await, &before, "withdrawn");
+        // Nothing waits any more: a move of the note is taken again.
+        ok(&c, &by_mover(&c, &k, 0).await, "a fresh move").await;
+        assert_eq!(listed(&c, k.w.b).await, k.parts);
+    }
+);
+
+db_test!(each_tier_three_condition_sets_tier3, |c| {
+    let k = case(&mut c).await;
+    let training = register_synthetic(&c, &k.w).await;
+    let n = needs_of(&c, &k, k.w.a, training, "misfiled").await;
+    assert_eq!(
+        n,
+        serde_json::json!({"needs": 1, "tier3": true,
+            "reasons": ["the move crosses the line between a training chart and a real one"]})
+    );
+    let n = needs_of(&c, &k, k.w.a, k.w.b, "identity-theft").await;
+    assert_eq!(
+        n,
+        serde_json::json!({"needs": 1, "tier3": true, "reasons": ["the basis is identity theft"]})
+    );
+    dispute(&c, &k, k.w.b).await;
+    let n = needs_of(&c, &k, k.w.a, k.w.b, "misfiled").await;
+    assert_eq!(
+        n,
+        serde_json::json!({"needs": 1, "tier3": true,
+            "reasons": ["a dispute is open on one of the charts"]})
+    );
+    // The same test, asked on its own (the pending read asks it).
+    let t: bool = c
+        .query_one(
+            "SELECT cairn_reattribution_tier3($1::text::uuid, $2::text::uuid, 'misfiled')",
+            &[&k.w.a.to_string(), &k.w.b.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(t, "a dispute on B makes a move to B Tier 3");
+});
+
+// The window reads the tier before signing; the advisory-actor role reads neither (#1129).
+db_test!(the_window_reads_the_tier_and_the_agent_cannot, |c| {
+    let k = case(&mut c).await;
+    let (a, b) = (k.w.a.to_string(), k.w.b.to_string());
+    let ids: Vec<String> = k.set.iter().map(Uuid::to_string).collect();
+    let call = "SELECT cairn_reattribution_needs( \
+                    jsonb_build_object('signer_key_id', $1::text, 'payload', \
+                                       jsonb_build_object('basis', 'misfiled')), \
+                    $2::text::uuid, $3::text::uuid, $4::text[]::uuid[]) ->> 'needs', \
+                cairn_reattribution_tier3($2::text::uuid, $3::text::uuid, 'misfiled')";
+    c.batch_execute("SET ROLE cairn_window").await.unwrap();
+    let got = c.query_one(call, &[&k.w.human_kid, &a, &b, &ids]).await;
+    c.batch_execute("RESET ROLE").await.unwrap();
+    let row = got.unwrap_or_else(|e| panic!("as cairn_window: {}", db_msg(&e)));
+    assert_eq!(row.get::<_, String>(0), "0");
+    assert!(!row.get::<_, bool>(1));
+    c.batch_execute("SET ROLE cairn_agent").await.unwrap();
+    let got = c.query_one(call, &[&k.w.human_kid, &a, &b, &ids]).await;
+    c.batch_execute("RESET ROLE").await.unwrap();
+    let err = got.expect_err("cairn_agent read the tier");
+    assert!(
+        db_msg(&err).contains("permission denied"),
+        "{}",
+        db_msg(&err)
+    );
+});
+
+db_test!(
+    a_second_pending_move_is_refused_and_accepted_after_withdraw,
+    |c| {
+        let k = case(&mut c).await;
+        let c_chart = Uuid::now_v7();
+        submit_registration(&c, &k.w.node_sk, &k.w.node_kid, c_chart, 0).await;
+        let first = by_mover(&c, &k, 1).await;
+        ok(&c, &first, "the first pending move").await;
+        let want = format!(
+            "is already in a move waiting for a countersignature (move {}); withdraw it first",
+            first.id
+        );
+        let elsewhere = |needs| {
+            move_as(
+                &c,
+                &k,
+                k.w.a,
+                c_chart,
+                needs,
+                Basis::Misfiled,
+                &k.w.human_sk,
+                &k.w.human_kid,
+            )
+        };
+        let second = elsewhere(1).await;
+        refused(submit(&c, &second).await, &want);
+        // A move that would take effect at once is refused too: the note's move is waiting.
+        refused(submit(&c, &elsewhere(0).await).await, &want);
+        ok(
+            &c,
+            &by_the_mover(&c, FollowUp::Withdraw, &first, &k).await,
+            "the withdraw",
+        )
+        .await;
+        ok(&c, &second, "the second move, once the first is withdrawn").await;
+        assert_pending(&c, &k, &second).await;
+    }
+);
+
+// Review focus 2: moving a note back is a move like any other. Someone who signed none of it
+// needs a countersignature, and once given the tables are as before the first move.
+db_test!(
+    a_reverse_move_by_another_needs_one_and_once_countersigned_restores_the_tables,
+    |c| {
+        let k = case(&mut c).await;
+        let before = settle(&c).await;
+        ok(&c, &by_mover(&c, &k, 0).await, "the first move").await;
+        assert_eq!(listed(&c, k.w.b).await, k.parts);
+        let zed = member(&c, "zed", "Dr Zed", "registrar").await;
+        let back = |needs| {
+            move_as(
+                &c,
+                &k,
+                k.w.b,
+                k.w.a,
+                needs,
+                Basis::WrongChart,
+                &zed.sk,
+                &zed.kid,
+            )
+        };
+        refused(
+            submit(&c, &back(0).await).await,
+            &format!(
+                "this move needs a countersignature (needs 1), but states needs 0: event {} was not signed or vouched for by the mover",
+                k.set[0]
+            ),
+        );
+        let m = back(1).await;
+        ok(&c, &m, "the reverse move stating 1").await;
+        assert_eq!(listed(&c, k.w.b).await, k.parts, "pending: still on B");
+        let rita = holder(&c, "rita", "senior-clinician").await;
+        let cs = followup_as(
+            &c,
+            FollowUp::Countersign,
+            &m,
+            &m.address,
+            k.w.b,
+            &rita.sk,
+            &rita.kid,
+        )
+        .await;
+        ok(&c, &cs, "the countersign").await;
+        assert_eq!(listed(&c, k.w.a).await, k.parts);
+        assert!(listed(&c, k.w.b).await.is_empty());
+        assert_same(&snapshot(&c).await, &before, "moved back");
+        assert_converged(&c, &k, "moved back").await;
+    }
+);
