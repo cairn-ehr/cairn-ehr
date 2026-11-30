@@ -1,0 +1,209 @@
+-- db/093_reattribution_countersign.sql
+-- Cairn — §5.5 reattribution, slice 3: a move that waits for one countersignature (#1219;
+-- ADR-0118/0119; design docs/superpowers/specs/2026-11-30-reattribution-slice-3-countersign-design.md
+-- §3, §4 and §7).
+--
+-- What this adds. A move (`identity.reattribute.asserted`, db/091) states `needs`: 0 or 1. A move
+-- stating 1 is PENDING: it moves nothing until a countersign event names it, by its event id AND
+-- its content address, signed by a different actor (the two-person rule, ADR-0119). A pending move
+-- can instead be withdrawn. Two follow-up events, both on the identity plane and in the clear:
+--   * `identity.reattribute-countersign.asserted`
+--   * `identity.reattribute-withdraw.asserted` (its applier is the next task's)
+-- Both have the payload {reattribution: <the move's id>, reattribution_address: <its content
+-- address, lowercase hex>} and are filed under the move's `from`.
+--
+-- Sections:
+--   1. the two types, classified suppressing (a countersign removes content from a chart's
+--      display, as the move does, so db/005 forces an enrolled human's attestation, ADR-0010);
+--   2. their structural floor, run at BOTH doors;
+--   3. the two tables the follow-ups' appliers write;
+--   4. THE rule for whether a move is in effect (`cairn_reattribution_in_effect`), which
+--      db/091's move applier asks first;
+--   5. the countersign's applier.
+--
+-- DETERMINISM (the design's anti-goal 2). Whether a move is in effect is a pure function of the
+-- events held: no applier here reads a key's repudiation, a capability's current state or the
+-- clock. Otherwise an incremental apply and a later rebuild could disagree, which is how ADR-0118
+-- says we would know the overlay bet failed. So a countersign whose key is repudiated LATER keeps
+-- its move in effect; the remedy is a reverse move (a stated residual, slice 5 can mark it).
+--
+-- Every statement is idempotent: the loader replays this file on every schema change.
+
+BEGIN;
+
+-- 1. The types. targets_other_author = FALSE, as the move's: ADR-0043's owner gate takes one
+--    `target_event_id`; who may countersign or withdraw is the local door's job (a later task).
+INSERT INTO event_type_class (event_type, mode, targets_other_author) VALUES
+    ('identity.reattribute-countersign.asserted', 'suppressing', FALSE),
+    ('identity.reattribute-withdraw.asserted', 'suppressing', FALSE)
+ON CONFLICT (event_type) DO NOTHING;
+
+-- 2. The structural floor, at BOTH doors: a peer's follow-up must be well-formed too. The id is a
+--    uuid in its one canonical spelling (lowercase, hyphenated: a second spelling of the same id
+--    would let two follow-ups name one move differently), checked with pg_input_is_valid first
+--    so a peer's bad body is a legible refusal, not a cast error. The address is the move's
+--    `event_log.content_address` as lowercase hex: the sha2-256 multihash, `1220` and 64 hex
+--    digits (the only kind event_log admits, db/001). Exactly one contributor carries
+--    responsibility, and it is the signer.
+--
+--    A peer's follow-up is admitted as stated (ADR-0061 decision 3: strict submit, lenient
+--    apply). THIS node cannot take one yet: the local door, with its locks and its who-may-sign
+--    checks, is a later task, so until then a local submit is refused here rather than admitted
+--    without them.
+CREATE OR REPLACE FUNCTION cairn_check_reattribution_followup(p_type text, b jsonb)
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    p       jsonb := b -> 'payload';
+    v_label text  := CASE p_type
+                         WHEN 'identity.reattribute-countersign.asserted' THEN 'reattribution countersign'
+                         ELSE 'reattribution withdraw' END;
+    v_id    uuid;
+BEGIN
+    IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN
+        RAISE EXCEPTION '%: missing payload', v_label;
+    END IF;
+    v_id := cairn_uuid_or_raise('reattribution', p ->> 'reattribution', v_label);
+    IF (p ->> 'reattribution') <> v_id::text THEN
+        RAISE EXCEPTION '%: reattribution must be written as a lowercase hyphenated uuid', v_label;
+    END IF;
+    IF jsonb_typeof(p -> 'reattribution_address') IS DISTINCT FROM 'string'
+       OR (p ->> 'reattribution_address') !~ '^1220[0-9a-f]{64}$' THEN
+        RAISE EXCEPTION '%: reattribution_address must be the move''s content address in lowercase hex', v_label;
+    END IF;
+    IF jsonb_typeof(b -> 'contributors') IS DISTINCT FROM 'array'
+       OR (SELECT count(*) FROM jsonb_array_elements(b -> 'contributors') c
+            WHERE c ? 'responsibility') <> 1
+       OR (SELECT c ->> 'actor_id' FROM jsonb_array_elements(b -> 'contributors') c
+            WHERE c ? 'responsibility') IS DISTINCT FROM b ->> 'signer_key_id' THEN
+        RAISE EXCEPTION '%: exactly one contributor must carry responsibility, and it must be the signer', v_label;
+    END IF;
+    IF current_setting('cairn.remote_apply', true) IS DISTINCT FROM 'on' THEN
+        IF p_type = 'identity.reattribute-countersign.asserted' THEN
+            RAISE EXCEPTION 'reattribution countersign: taking a countersignature on this node is not built yet';
+        END IF;
+        RAISE EXCEPTION 'reattribution withdraw: withdrawing a move on this node is not built yet';
+    END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_check_reattribution_followup(text, jsonb) FROM PUBLIC;
+
+INSERT INTO cairn_event_twin_check (event_type, check_fn, twin_required_msg) VALUES
+    ('identity.reattribute-countersign.asserted', 'cairn_check_reattribution_followup',
+     'a reattribution countersignature requires a non-empty authored twin (§5.5)'),
+    ('identity.reattribute-withdraw.asserted', 'cairn_check_reattribution_followup',
+     'a reattribution withdrawal requires a non-empty authored twin (§5.5)')
+ON CONFLICT (event_type) DO UPDATE SET
+    check_fn          = EXCLUDED.check_fn,
+    twin_required_msg = EXCLUDED.twin_required_msg
+WHERE (cairn_event_twin_check.check_fn, cairn_event_twin_check.twin_required_msg)
+      IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
+
+-- 3. One row per follow-up event, written by its applier: which move it names (id and address)
+--    and who signed it. Ordinary truncatable projections: a rebuild refills them from the log.
+--    Indexed on the move, which is how the rule below reads them.
+CREATE TABLE IF NOT EXISTS reattribution_countersign (
+    event_id              UUID  PRIMARY KEY,  -- the countersign event
+    reattribution         UUID  NOT NULL,     -- the move it names (it may not have arrived yet)
+    reattribution_address BYTEA NOT NULL,     -- the move's content address, as named
+    signer_key_id         TEXT  NOT NULL      -- the countersigner's key
+);
+CREATE INDEX IF NOT EXISTS reattribution_countersign_reattribution_idx
+    ON reattribution_countersign (reattribution);
+
+CREATE TABLE IF NOT EXISTS reattribution_withdrawal (
+    event_id              UUID  PRIMARY KEY,  -- the withdraw event
+    reattribution         UUID  NOT NULL,
+    reattribution_address BYTEA NOT NULL,
+    signer_key_id         TEXT  NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reattribution_withdrawal_reattribution_idx
+    ON reattribution_withdrawal (reattribution);
+
+-- 4. THE rule: is the move `m` in effect? The one definition; db/091's applier asks it first and
+--    writes nothing when the answer is no. True when all three hold:
+--      * `m` is replay-eligible (a rebuild skips a deferred move, so the incremental path does too);
+--      * no replay-eligible withdrawal names `m` (by id AND address): a withdraw always wins;
+--      * `m` states `needs` 0, or a replay-eligible countersign names it (id AND address) and its
+--        signer is a different ACTOR from the mover's (a second key of the mover is still the
+--        mover: cairn_note_keys_share_actor, db/071).
+--    An address that is not the move's names some other version of "the move" and counts for
+--    nothing. Reads only events held and their tables (DETERMINISM, above). A missing or odd
+--    `needs` is not 0, so such a move waits: the safe direction.
+CREATE OR REPLACE FUNCTION cairn_reattribution_in_effect(m event_log)
+RETURNS boolean LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT cairn_replay_eligible(m)
+       AND NOT EXISTS (
+           SELECT 1 FROM reattribution_withdrawal w JOIN event_log we ON we.event_id = w.event_id
+            WHERE w.reattribution = m.event_id
+              AND w.reattribution_address = m.content_address
+              AND cairn_replay_eligible(we))
+       AND ((m.body ->> 'needs') IS NOT DISTINCT FROM '0'
+            OR EXISTS (
+               SELECT 1 FROM reattribution_countersign s JOIN event_log se ON se.event_id = s.event_id
+                WHERE s.reattribution = m.event_id
+                  AND s.reattribution_address = m.content_address
+                  AND cairn_replay_eligible(se)
+                  AND NOT cairn_note_keys_share_actor(s.signer_key_id, m.signer_key_id)))
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect(event_log) FROM PUBLIC;
+
+-- 5. The countersign's applier: record the row, then give the named move its turn. Either
+--    arrival order converges:
+--      * move first: the move's applier found no countersign and wrote nothing (pending); this
+--        applier re-runs it, and now it takes effect;
+--      * countersign first (a peer delivered them out of order): the row is recorded and nothing
+--        else happens; when the move arrives its own applier finds the row;
+--      * a rebuild replays the types in `event_type` order, which is collation-dependent, and
+--        either order is one of the two above.
+--    The move is re-run only when it is held under exactly the named address and is
+--    replay-eligible: a rebuild skips a deferred move, so this path must too. The move's applier
+--    then asks the rule above, so a countersign by the mover's own actor still moves nothing.
+--    The overlay keeps the MOVE's HLC (db/091), so a stale move countersigned late does not
+--    displace a newer move of the same note (#115). Re-running is harmless (heal_safe).
+--
+--    The move is passed as it is held: it is identity-plane, which no overlay ever moves
+--    (cairn_event_type_movable), so cairn_event_as_projected would return it unchanged
+--    (projection_invocation_sites.rs lists this call).
+CREATE OR REPLACE FUNCTION reattribution_countersign_apply(e event_log)
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_move    uuid;
+    v_address bytea;
+    v_held    event_log;
+BEGIN
+    IF e.sealed THEN RETURN; END IF;  -- identity plane is clear; a sealed row is noise (db/025)
+    v_move    := (e.body ->> 'reattribution')::uuid;  -- the floor checked it is one
+    v_address := cairn_decode_hex_or_raise('reattribution_address',
+                     e.body ->> 'reattribution_address', 'reattribution countersign apply');
+    INSERT INTO reattribution_countersign (event_id, reattribution, reattribution_address, signer_key_id)
+    VALUES (e.event_id, v_move, v_address, e.signer_key_id)
+    ON CONFLICT (event_id) DO NOTHING;  -- one event, one row: its content never changes
+
+    SELECT * INTO v_held FROM event_log el
+     WHERE el.event_id = v_move
+       AND el.event_type = 'identity.reattribute.asserted'
+       AND el.content_address = v_address;
+    IF FOUND AND cairn_replay_eligible(v_held) THEN
+        PERFORM event_reattribution_apply(v_held);
+    END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION reattribution_countersign_apply(event_log) FROM PUBLIC;
+
+INSERT INTO cairn_projection_apply AS r (event_type, apply_fn, projection_tables, run_order, heal_safe)
+VALUES ('identity.reattribute-countersign.asserted', 'reattribution_countersign_apply',
+        ARRAY['reattribution_countersign'], 10, TRUE)
+ON CONFLICT (event_type, apply_fn) DO UPDATE SET
+    projection_tables = EXCLUDED.projection_tables,
+    run_order         = EXCLUDED.run_order,
+    heal_safe         = EXCLUDED.heal_safe
+WHERE (r.projection_tables, r.run_order, r.heal_safe)
+      IS DISTINCT FROM (EXCLUDED.projection_tables, EXCLUDED.run_order, EXCLUDED.heal_safe);
+
+COMMIT;

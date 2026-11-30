@@ -35,7 +35,8 @@ pub struct ReattributionFollowUp<'a> {
     pub kind: FollowUp,
     /// The id of the `identity.reattribute.asserted` event.
     pub reattribution: &'a str,
-    /// That event's content address: 64 lowercase hex characters.
+    /// That event's content address, as `event_log.content_address` holds it: the sha2-256
+    /// multihash (`1220` and the 32-byte digest), 68 lowercase hex characters.
     pub reattribution_address: &'a str,
 }
 
@@ -49,8 +50,11 @@ pub enum FollowUpShapeError {
 impl std::fmt::Display for FollowUpShapeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::BadId => write!(f, "the reattribution id is not a uuid"),
-            Self::BadAddress => write!(f, "the address is not 64 lowercase hex characters"),
+            Self::BadId => write!(f, "the reattribution id is not a lowercase hyphenated uuid"),
+            Self::BadAddress => write!(
+                f,
+                "the address is not a content address (1220 and 64 lowercase hex characters)"
+            ),
         }
     }
 }
@@ -58,12 +62,23 @@ impl std::fmt::Display for FollowUpShapeError {
 impl std::error::Error for FollowUpShapeError {}
 
 /// Build the payload. Keys are frozen: `reattribution`, `reattribution_address`.
+///
+/// Both are canonical, as the floor (db/093) requires: the id in the one spelling
+/// `Uuid::hyphenated` gives (lowercase, hyphens, no braces), and the address in lowercase hex.
+/// A second spelling of the same id would let two follow-ups name one move differently.
 pub fn reattribution_followup_body(f: &ReattributionFollowUp) -> Result<Value, FollowUpShapeError> {
-    if Uuid::parse_str(f.reattribution).is_err() {
+    let id_ok = Uuid::parse_str(f.reattribution)
+        .is_ok_and(|u| u.hyphenated().to_string() == f.reattribution);
+    if !id_ok {
         return Err(FollowUpShapeError::BadId);
     }
     let a = f.reattribution_address;
-    if a.len() != 64 || !a.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+    let digest = a.strip_prefix("1220").unwrap_or("");
+    if digest.len() != 64
+        || !digest
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
         return Err(FollowUpShapeError::BadAddress);
     }
     Ok(json!({ "reattribution": f.reattribution, "reattribution_address": a }))
@@ -98,7 +113,7 @@ mod reattribution_followup_tests {
     }
 
     fn addr() -> String {
-        "ab12".repeat(16)
+        format!("1220{}", "ab12".repeat(16))
     }
 
     #[test]
@@ -123,11 +138,33 @@ mod reattribution_followup_tests {
             "ab12".to_string(),
             format!("{a}0"),
             "g".repeat(64),
+            "ab12".repeat(16), // the bare digest, without the multihash prefix
+            format!("1e20{}", "ab12".repeat(16)), // another multihash (blake3)
         ] {
             assert_eq!(
                 reattribution_followup_body(&sample(FollowUp::Withdraw, ID, &bad)),
                 Err(FollowUpShapeError::BadAddress),
                 "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_canonical_spelling_of_the_id_is_accepted() {
+        let a = addr();
+        // Letters in it, so the uppercase spelling differs.
+        let id = "0190abcd-0000-7000-8000-00000000beef";
+        assert!(reattribution_followup_body(&sample(FollowUp::Countersign, id, &a)).is_ok());
+        for bad in [
+            id.to_uppercase(),
+            format!("{{{id}}}"),
+            id.replace('-', ""),
+            String::new(),
+        ] {
+            assert_eq!(
+                reattribution_followup_body(&sample(FollowUp::Countersign, &bad, &a)),
+                Err(FollowUpShapeError::BadId),
+                "{bad:?}"
             );
         }
     }

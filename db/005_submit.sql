@@ -411,7 +411,10 @@ REVOKE EXECUTE ON FUNCTION cairn_lock_chart(uuid, boolean) FROM PUBLIC;
 -- already name it, premise 4), re-read after the wait, because the move it waited for may have
 -- changed the answer. A reattribution takes nothing here: its own floor (db/091) takes both its
 -- charts EXCLUSIVE, in order, and a shared lock taken first would let two moves of one chart
--- deadlock on the upgrade. An id that is not a uuid takes nothing: the door refuses it itself.
+-- deadlock on the upgrade. Its two follow-ups (db/093: the countersign that lets a move take
+-- effect, and the withdraw) take nothing here either, for the same reason: their doors take both
+-- of the move's charts EXCLUSIVE, and their appliers re-fold both. An id that is not a uuid takes
+-- nothing: the door refuses it itself.
 CREATE OR REPLACE FUNCTION cairn_lock_event_chart(b jsonb)
 RETURNS void LANGUAGE plpgsql
 SET search_path = public, pg_temp
@@ -422,7 +425,9 @@ DECLARE
     v_chart uuid;
     v_now   uuid;
 BEGIN
-    IF b ->> 'event_type' = 'identity.reattribute.asserted'
+    IF b ->> 'event_type' IN ('identity.reattribute.asserted',
+                              'identity.reattribute-countersign.asserted',
+                              'identity.reattribute-withdraw.asserted')
        OR NOT pg_input_is_valid(b ->> 'event_id', 'uuid')
        OR NOT pg_input_is_valid(b ->> 'patient_id', 'uuid') THEN
         RETURN;

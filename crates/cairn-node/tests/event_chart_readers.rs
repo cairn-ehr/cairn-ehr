@@ -69,6 +69,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("db/087_note_vouched_attesters.sql", 1, "no patient_id"),
     ("db/089_matcher_role.sql", 1, "no patient_id"),
     ("db/091_reattribution.sql", 7, "the move itself: every read goes through cairn_event_as_projected / cairn_effective_chart"),
+    ("db/093_reattribution_countersign.sql", 3, "no patient_id: a follow-up's or a move's row by event id, for eligibility and its address"),
 ];
 
 /// How many times `text` reads the table `event_log` (`FROM`/`JOIN`, optionally `public.`).

@@ -579,6 +579,13 @@ const SCHEMA: &[(&str, &str)] = &[
         "092_countersigner",
         include_str!("../../../db/092_countersigner.sql"),
     ),
+    // db/093 (#1219, ADR-0118/0119): a `needs` 1 move waits for its countersign. The two
+    // follow-up types and their floor, their tables, THE in-effect rule db/091's applier asks,
+    // and the countersign's applier.
+    (
+        "093_reattribution_countersign",
+        include_str!("../../../db/093_reattribution_countersign.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.

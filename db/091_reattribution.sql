@@ -223,6 +223,9 @@ REVOKE EXECUTE ON FUNCTION cairn_refold_charts(uuid[], text[]) FROM PUBLIC;
 --    arrives (premise 4). Re-running it is harmless (heal_safe): the upsert keeps the winner and
 --    the re-fold rebuilds the same rows.
 --
+--    It runs only for a move in effect (db/093's cairn_reattribution_in_effect): a `needs` 1 move
+--    waits here, writing nothing, until its countersign arrives.
+--
 --    In a full rebuild (cairn_reproject('', true)) this table is truncated with the others, and
 --    the `clinical.*` types replay BEFORE this one (types replay in event_type order), so the notes
 --    first land on their signed charts; this applier's re-fold then moves them. That is why the
@@ -240,6 +243,10 @@ DECLARE
     v_types  text[];
 BEGIN
     IF e.sealed THEN RETURN; END IF;  -- identity plane is clear; a sealed row is noise (db/025)
+    -- Slice 3 (db/093): a move that is not in effect (pending its countersignature, withdrawn,
+    -- or deferred) writes no overlay and re-folds nothing. The countersign's applier calls this
+    -- again when the move's turn comes.
+    IF NOT cairn_reattribution_in_effect(e) THEN RETURN; END IF;
     v_to := (p ->> 'to')::uuid;
     SELECT array_agg(x::uuid) INTO v_ids FROM jsonb_array_elements_text(p -> 'events') x;
 

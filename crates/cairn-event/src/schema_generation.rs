@@ -39,10 +39,10 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/092_countersigner.sql` → 92).
+/// (`db/093_reattribution_countersign.sql` → 93).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 92;
+pub const SCHEMA_GENERATION: i32 = 93;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
@@ -126,6 +126,14 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
               door and the prior it signs over, which no window calls yet (the superuser panel's \
               toggle is slice 5) — and widens the registry's op list. Nothing an older window \
               calls changes",
+        old_window_misses: None,
+    },
+    FloorEntry {
+        generation: 93,
+        floor: 90,
+        why: "not raised: db/093 (a move that waits for its countersign) adds two event types, \
+              their tables and an applier, and makes db/091's applier wait for a `needs` 1 \
+              move. It adds no door and changes none an older window calls",
         old_window_misses: None,
     },
 ];
