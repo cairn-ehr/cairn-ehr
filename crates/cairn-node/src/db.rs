@@ -572,6 +572,13 @@ const SCHEMA: &[(&str, &str)] = &[
         "091_reattribution",
         include_str!("../../../db/091_reattribution.sql"),
     ),
+    // db/092 (#1219, ADR-0119): reattribution slice 3's countersigner right. A superuser grants
+    // it (grant-countersigner / withdraw-countersigner, db/004); the countersign door asks
+    // cairn_countersigner_standing. The window's token door and the owner's console door.
+    (
+        "092_countersigner",
+        include_str!("../../../db/092_countersigner.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.

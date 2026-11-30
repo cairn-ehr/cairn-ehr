@@ -2347,6 +2347,30 @@ enum Cmd {
     /// Console-only: list every non-superuser member with their supervision state, one line each.
     SupervisionList,
 
+    /// Console-only: grant or withdraw the countersigner right (db/092), with nobody to approve it.
+    /// The holder may countersign a note's move to another chart (reattribution). Who qualifies
+    /// is site policy (the intent: a records officer and the senior clinicians). Superusers and
+    /// admins cannot hold it: those roles never sign a clinical act.
+    CountersignerSet {
+        /// The member to grant the right to, or withdraw it from.
+        #[arg(long)]
+        staff_id: String,
+        /// Grant the right.
+        #[arg(
+            long,
+            conflicts_with = "withdraw",
+            required_unless_present = "withdraw"
+        )]
+        grant: bool,
+        /// Withdraw the right.
+        #[arg(long)]
+        withdraw: bool,
+    },
+
+    /// Console-only: list every member who may hold the countersigner right (everyone but
+    /// superusers and admins), one line each, marking those who hold it now.
+    CountersignerList,
+
     /// Record clinician-observed identity evidence on an existing chart (§5.4): an
     /// estimated age (-> a year-range dob) and/or an observed sex (-> administrative-sex),
     /// both provenance `clinician-observed`. Supply at least one of --age / --sex.
@@ -5486,6 +5510,29 @@ async fn run() -> anyhow::Result<()> {
                     line.push_str("  no supervisor recorded");
                 }
                 println!("{line}");
+            }
+        }
+        Cmd::CountersignerSet {
+            staff_id,
+            grant,
+            withdraw: _,
+        } => {
+            cairn_node::conn_posture::require_local(&cli.conn)?;
+            let db = cairn_node::db::connect(&cli.conn).await?;
+            cairn_node::vault_admin::countersigner_console_set(&db, &staff_id, grant).await?;
+            let done = if grant {
+                "granted to"
+            } else {
+                "withdrawn from"
+            };
+            println!("the countersigner right is {done} {staff_id}");
+        }
+        Cmd::CountersignerList => {
+            cairn_node::conn_posture::require_local(&cli.conn)?;
+            let db = cairn_node::db::connect(&cli.conn).await?;
+            for m in cairn_node::vault_admin::countersigner_list(&db).await? {
+                let mark = if m.holds { "  countersigner" } else { "" };
+                println!("{}  {}  {}{mark}", m.staff_id, m.display_name, m.role);
             }
         }
         Cmd::AssertObservedEvidence {

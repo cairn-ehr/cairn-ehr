@@ -39,10 +39,10 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/091_reattribution.sql` → 91).
+/// (`db/092_countersigner.sql` → 92).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 91;
+pub const SCHEMA_GENERATION: i32 = 92;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
@@ -117,6 +117,15 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
               window built before it shows a moved note on the chart it was moved to, because \
               the window reads the projections. The raise is owed when the window draws the \
               moved-note marks (slice 5)",
+        old_window_misses: None,
+    },
+    FloorEntry {
+        generation: 92,
+        floor: 90,
+        why: "not raised: db/092 (the countersigner right, ADR-0119) only ADDS doors — a token \
+              door and the prior it signs over, which no window calls yet (the superuser panel's \
+              toggle is slice 5) — and widens the registry's op list. Nothing an older window \
+              calls changes",
         old_window_misses: None,
     },
 ];
