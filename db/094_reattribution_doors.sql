@@ -11,6 +11,8 @@
 --   2. the LOCAL door for a countersign or a withdraw (`cairn_check_reattribution_followup_local`),
 --      called from db/093's structural floor when the event is this node's own. A peer's
 --      follow-up never reaches it: it is admitted as stated (ADR-0061 decision 3).
+--   3. the read of the moves waiting for a countersignature (`cairn_reattribution_pending`):
+--      the countersigner's tray, and the data slice 5 draws "under review" from on both charts.
 --
 -- The appliers (db/091, db/093) read only events held and their tables. THESE doors may read
 -- time-varying state (a key's repudiation, the capability now, the clock): they judge an act
@@ -263,5 +265,51 @@ BEGIN
 END;
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_check_reattribution_followup_local(jsonb) FROM PUBLIC;
+
+-- 3. The moves waiting for a countersignature (design §5): every held, replay-eligible move that
+--    db/093's ONE rule calls 'pending' (it states `needs` 1, and neither a countersign nor a
+--    withdrawal counts for it), touching `p_chart` as its `from` or its `to`, or node-wide when
+--    `p_chart` is NULL. Node-wide it is the countersigner's tray and §5.5's Tier-3 adjudication
+--    queue, so Tier 3 sorts first, then oldest first (then by id, so the order is total).
+--
+--    Neither definition is restated: "pending" is cairn_reattribution_pending_state and "Tier 3"
+--    is cairn_reattribution_tier3 (section 1b), asked on read from the move's own charts and
+--    basis, so a dispute opened while the move waits raises it in the queue.
+--    Replay-eligible because a deferred move is not acted on (a rebuild skips it, and so does the
+--    countersign's applier, db/093 section 5): a countersign could not release it, so it is not
+--    shown as waiting for one.
+--
+--    SEVERAL PER NOTE. The one-pending-per-note rule (db/091 section 5(e)) is this node's door's
+--    only: a peer's pending move of the same note is admitted as stated (ADR-0061 decision 3), so
+--    every pending move is listed.
+--
+--    `mover_key` is the move's signer key; the window names the person (slice 5). The charts
+--    are uuids only. STABLE, reads only events held and their tables (and the dispute table,
+--    through the tier test). SECURITY DEFINER: the rule reads the follow-up tables, which the
+--    window cannot; it returns only what the moves themselves say, in the clear (identity plane).
+CREATE OR REPLACE FUNCTION cairn_reattribution_pending(p_chart uuid DEFAULT NULL)
+RETURNS TABLE(move uuid, from_chart uuid, to_chart uuid, mover_key text, recorded_at timestamptz,
+              basis text, reason text, events uuid[], tier3 boolean)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT q.* FROM (
+        SELECT m.event_id, (m.body ->> 'from')::uuid, (m.body ->> 'to')::uuid, m.signer_key_id,
+               m.recorded_at, m.body ->> 'basis', m.body ->> 'reason',
+               ARRAY(SELECT x::uuid FROM jsonb_array_elements_text(m.body -> 'events')
+                                         WITH ORDINALITY t(x, i) ORDER BY i),
+               cairn_reattribution_tier3((m.body ->> 'from')::uuid, (m.body ->> 'to')::uuid,
+                                         m.body ->> 'basis')
+          FROM event_log m
+         WHERE m.event_type = 'identity.reattribute.asserted'
+           AND cairn_replay_eligible(m)
+           AND cairn_reattribution_pending_state(m) = 'pending'
+    ) q(move, from_chart, to_chart, mover_key, recorded_at, basis, reason, events, tier3)
+     WHERE p_chart IS NULL OR p_chart IN (q.from_chart, q.to_chart)
+     ORDER BY q.tier3 DESC, q.recorded_at, q.move
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_pending(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_reattribution_pending(uuid) TO cairn_window;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_pending(uuid) FROM cairn_agent; -- #1129
 
 COMMIT;

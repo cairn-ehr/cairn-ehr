@@ -836,6 +836,7 @@ fn cairn_projection_dispatch() -> trigger
 fn cairn_prospective_sensitivity(uuid,uuid) -> TABLE(grade text, subject_kind text, content_address bytea)
 fn cairn_provenance_rank(text) -> integer
 fn cairn_reattribution_needs(jsonb,uuid,uuid,uuid[]) -> jsonb
+fn cairn_reattribution_pending(uuid) -> TABLE(move uuid, from_chart uuid, to_chart uuid, mover_key text, recorded_at timestamp with time zone, basis text, reason text, events uuid[], tier3 boolean)
 fn cairn_reattribution_tier3(uuid,uuid,text) -> boolean
 fn cairn_recompute_component(uuid,bytea) -> void
 fn cairn_recompute_medication_group(uuid,bytea) -> void

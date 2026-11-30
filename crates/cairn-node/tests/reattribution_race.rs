@@ -36,6 +36,13 @@
 //! signed chart while every other node and a rebuild put it on the older move's destination.
 //! The withdraw must either see the older move or refuse with 40001 so the sync pass retries it.
 //!
+//! # A countersign and a write to either chart (slice 3, Task 6)
+//!
+//! This node's own countersign takes effect inside its transaction: its door locks the move, then
+//! both charts EXCLUSIVE. A note part written meanwhile to either chart must wait and then judge
+//! against the committed move, so nothing lands on the chart the note left, and nothing is
+//! refused on the chart it now reads under.
+//!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
 mod common;
@@ -53,8 +60,8 @@ use cairn_node::medication::sealed_submit::seal_and_sign;
 use cairn_node::reattribution::submit_move;
 use common::cs;
 use countersign_kit::{
-    admit, assert_same, case, converged_state, countersign, listed, overlay_rows, peer_move,
-    reproject, settle, snapshot, table_rows, try_admit, withdraw,
+    admit, assert_same, case, converged_state, countersign, countersign_as, listed, overlay_rows,
+    peer_move, reproject, settle, snapshot, table_rows, try_admit, withdraw,
 };
 use note_vouch_kit::{address_hex, member, vouch_body, Vouch, ORIGIN};
 use reattribution_kit::*;
@@ -385,4 +392,102 @@ async fn a_withdraw_racing_an_older_moves_arrival_restores_it_or_is_retried() {
         &after,
         "after the race, full rebuild",
     );
+}
+
+/// Hold this node's own countersign of a pending move open on one connection while a sign-off
+/// of the note's root, filed under `chart` (the move's `from` or its `to`), arrives on a second.
+/// The countersign's door takes the move's lock and then both charts EXCLUSIVE (db/094), so the
+/// sign-off's SHARED chart lock (db/005) must wait, and then judge against the committed move:
+/// refused on A, which the note left; admitted on B, where it now is. Without the wait the
+/// sign-off reads the note still on A: admitted there (a row on the chart the note leaves) or
+/// refused on B. Its HLC is minted before the countersign begins, as in the slice-2 sign-off
+/// test, so the chart lock is the only thing that can make it wait (an ADVISORY wait).
+async fn a_countersign_and_a_sign_off_on(to_side: bool) {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let c2 = db::connect(&base).await.unwrap();
+    let watch = db::connect(&base).await.unwrap();
+    let k = case(&mut c1).await;
+    settle(&c1).await;
+    let rita = member(&c1, "rita", "Dr Rita", "senior-clinician").await;
+    c1.execute("SELECT cairn_countersigner_console_set('rita', true)", &[])
+        .await
+        .unwrap();
+    let zed = member(&c1, "zed", "Dr Zed", "registrar").await;
+    let m = peer_move(&c1, &k, k.w.a, k.w.b, 1).await;
+    admit(&c1, &m).await;
+    let s = countersign_as(&c1, &m, &m.address, k.w.a, &rita.sk, &rita.kid).await;
+    let chart = if to_side { k.w.b } else { k.w.a };
+    let address = address_hex(&c1, k.root).await;
+    let hlc = db::next_hlc(&c1, ORIGIN).await.unwrap();
+
+    let tx = c1.transaction().await.unwrap();
+    tx.execute(
+        "SELECT submit_event($1, $2, $3)",
+        &[&s.signed, &s.token, &s.vk],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the countersign was refused: {}", common::db_msg(&e)));
+    let sign_off = Vouch {
+        patient: chart,
+        target: k.root,
+        address,
+        act: VouchAct::SignOff,
+        role: VouchRole::Attested,
+        sk: &zed.sk,
+        kid: &zed.kid,
+    };
+    let writer = submit_vouch_at(&c2, &sign_off, hlc);
+    let signer = async {
+        let waited = until_a_writer_waits(&watch, true).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let (late, waited) = tokio::join!(writer, signer);
+
+    assert!(waited, "the sign-off did not wait on the chart lock");
+    assert_eq!(listed(&watch, k.w.b).await, k.parts, "the note is on B");
+    assert!(
+        listed(&watch, k.w.a).await.is_empty(),
+        "a part is left on A"
+    );
+    if to_side {
+        late.expect("a sign-off on B, where the note now is, was refused");
+    } else {
+        assert!(
+            late.as_ref()
+                .is_err_and(|e| e.contains(&format!("lives on chart {}", k.w.b))),
+            "a sign-off filed under A for a note that moved to B: {late:?}"
+        );
+    }
+    let stray: i64 = watch
+        .query_one(
+            "SELECT count(*) FROM clinical_note_attestation \
+              WHERE target = $1::text::uuid AND patient_id <> $2::text::uuid",
+            &[&k.root.to_string(), &k.w.b.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        stray, 0,
+        "a vouch of the note on a chart it does not read under"
+    );
+    let after = converged_state(&watch).await;
+    reproject(&watch, "", true).await;
+    assert_same(
+        &converged_state(&watch).await,
+        &after,
+        "after the race, full rebuild",
+    );
+}
+
+#[tokio::test]
+async fn a_countersign_and_a_write_to_either_chart_serialize() {
+    a_countersign_and_a_sign_off_on(false).await;
+    a_countersign_and_a_sign_off_on(true).await;
 }
