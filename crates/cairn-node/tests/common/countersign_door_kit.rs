@@ -99,8 +99,25 @@ pub async fn move_as(
     sk: &SigningKey,
     kid: &str,
 ) -> Wire {
-    let events: Vec<String> = k.set.iter().map(Uuid::to_string).collect();
-    let mut m = note_move(k.root, to);
+    move_of(c, k.root, &k.set, from, to, needs, basis, sk, kid).await
+}
+
+/// The note `root`, whose whole statement is `set`, moved from `from` to `to`, signed by
+/// `sk`/`kid`, stating `needs`.
+#[allow(clippy::too_many_arguments)]
+pub async fn move_of(
+    c: &Client,
+    root: Uuid,
+    set: &[Uuid],
+    from: Uuid,
+    to: Uuid,
+    needs: u8,
+    basis: Basis,
+    sk: &SigningKey,
+    kid: &str,
+) -> Wire {
+    let events: Vec<String> = set.iter().map(Uuid::to_string).collect();
+    let mut m = note_move(root, to);
     m.basis = basis;
     let hlc = db::next_hlc(c, ORIGIN).await.unwrap();
     let mut body = reattribution_body(Uuid::now_v7(), from, &m, &events, 0, kid, hlc).unwrap();

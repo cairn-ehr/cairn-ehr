@@ -16,14 +16,15 @@ mod reattribution_kit;
 #[path = "common/countersign_door_kit.rs"]
 mod countersign_door_kit;
 
+use cairn_event::note_attestation::{VouchAct, VouchRole};
 use cairn_event::reattribution::Basis;
 use cairn_event::reattribution_followup::FollowUp;
 use cairn_node::db;
 use common::{db_msg, submit_registration};
 use countersign_door_kit::*;
 use countersign_kit::*;
-use note_vouch_kit::member;
-use reattribution_kit::register_synthetic;
+use note_vouch_kit::{address_hex, member, submit_vouch, timer_part, Vouch};
+use reattribution_kit::{register_synthetic, signed};
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------------------------
@@ -128,7 +129,7 @@ db_test!(
         let first = by_mover(&c, &k, 1).await;
         ok(&c, &first, "the first pending move").await;
         let want = format!(
-            "is already in a move waiting for a countersignature (move {}); withdraw it first",
+            "is already in a move waiting for a countersignature (move {}); withdraw it first (its mover or a countersigner can)",
             first.id
         );
         let elsewhere = |needs| {
@@ -155,6 +156,102 @@ db_test!(
         .await;
         ok(&c, &second, "the second move, once the first is withdrawn").await;
         assert_pending(&c, &k, &second).await;
+    }
+);
+
+// Ruling R11: only the mover's OWN signature of a part, or their first signature of a part no
+// other human signed, makes it theirs to move alone. Dr M signing off Dr A's signed note is a
+// second signature, so Dr M moving it still needs a countersignature: as a co-sign (the node's
+// shape), and as an `attested` sign-off, which db/071 admits from a raw client (ADR-0092 (g)).
+db_test!(
+    a_colleague_who_signed_off_anothers_signed_note_still_needs_a_countersign,
+    |c| {
+        let k = case(&mut c).await;
+        for (staff, role) in [("drm", VouchRole::CoSigned), ("drn", VouchRole::Attested)] {
+            let root = signed(&mut c, &k.w, k.w.a, None).await; // the author's own signature
+            let colleague = member(&c, staff, "Dr Colleague", "registrar").await;
+            let v = Vouch {
+                patient: k.w.a,
+                target: root,
+                address: address_hex(&c, root).await,
+                act: VouchAct::SignOff,
+                role,
+                sk: &colleague.sk,
+                kid: &colleague.kid,
+            };
+            let vouch = submit_vouch(&c, &v)
+                .await
+                .unwrap_or_else(|e| panic!("{staff}'s {role:?} sign-off was refused: {e}"));
+            let mut set = vec![root, vouch];
+            set.sort();
+            let mv = |needs| {
+                move_of(
+                    &c,
+                    root,
+                    &set,
+                    k.w.a,
+                    k.w.b,
+                    needs,
+                    Basis::Misfiled,
+                    &colleague.sk,
+                    &colleague.kid,
+                )
+            };
+            refused(
+                submit(&c, &mv(0).await).await,
+                &format!(
+                    "this move needs a countersignature (needs 1), but states needs 0: event {root} was not signed or vouched for by the mover"
+                ),
+            );
+            let m = mv(1).await;
+            ok(&c, &m, "the colleague's move stating 1").await;
+            assert_eq!(
+                overlay_rows(&c, m.id).await,
+                0,
+                "a pending move moved something"
+            );
+        }
+    }
+);
+
+// RESIDUAL (#1271, ADR-0120 "Not guaranteed"): a colleague's `attested` sign-off of a part that
+// went in UNSIGNED (the quarantine timer committed it) still counts as theirs, so they move the
+// note alone. db/071 does not ask who drafted a `sign-off`, and the node plans `attested` for
+// such a part. Pinned so a ruling on #1271 changes this test on purpose.
+db_test!(
+    residual_a_colleagues_sign_off_of_an_unsigned_part_lets_them_move_it_alone,
+    |c| {
+        let k = case(&mut c).await;
+        let root = timer_part(&mut c, &k.w.node_sk, k.w.a).await; // the author's, unsigned
+        let colleague = member(&c, "drm", "Dr Colleague", "registrar").await;
+        let v = Vouch {
+            patient: k.w.a,
+            target: root,
+            address: address_hex(&c, root).await,
+            act: VouchAct::SignOff,
+            role: VouchRole::Attested,
+            sk: &colleague.sk,
+            kid: &colleague.kid,
+        };
+        let vouch = submit_vouch(&c, &v)
+            .await
+            .expect("the colleague signs it off");
+        let mut set = vec![root, vouch];
+        set.sort();
+        let m = move_of(
+            &c,
+            root,
+            &set,
+            k.w.a,
+            k.w.b,
+            0,
+            Basis::Misfiled,
+            &colleague.sk,
+            &colleague.kid,
+        )
+        .await;
+        ok(&c, &m, "the colleague's needs 0 move").await;
+        assert_eq!(listed(&c, k.w.b).await, vec![root]);
     }
 );
 

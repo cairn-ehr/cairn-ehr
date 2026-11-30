@@ -427,7 +427,7 @@ BEGIN
        AND cairn_reattribution_pending_state(el) = 'pending'
      ORDER BY x::uuid, el.event_id LIMIT 1;
     IF FOUND THEN
-        RAISE EXCEPTION 'reattribution: event % is already in a move waiting for a countersignature (move %); withdraw it first',
+        RAISE EXCEPTION 'reattribution: event % is already in a move waiting for a countersignature (move %); withdraw it first (its mover or a countersigner can)',
             v_id, v_other;
     END IF;
 

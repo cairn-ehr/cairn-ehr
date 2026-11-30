@@ -58,11 +58,22 @@ $$;
 --     (db/091 section 5 says why `recorded_at` against the clock); then the Tier-3 reasons.
 --     An event not held here is skipped: the move door refuses it by name before asking this.
 --
+--     "Vouched for" is Ruling R11: a vouch counts only when it is `attested` AND the part carries
+--     no other human's signature. A colleague's sign-off of a part someone else signed is a SECOND
+--     signature (`co-signed`, or `attested`, which db/071 admits from a raw client: ADR-0092
+--     not-guaranteed (g)); counting it would let one person co-sign a note, then move it alone. A
+--     part whose other-human signer was since repudiated stays another's here (fail closed: needs
+--     1). A colleague's `attested` sign-off of a part that went in UNSIGNED still counts: #1271.
+--     This is the ONE definition: db/091's move door and the CLI read it through this function.
+--
 --     STABLE, but it reads clock_timestamp(): for doors and window reads only, never an applier
 --     or an index.
 --     SECURITY DEFINER: the window asks it before signing, and the reads it needs (actor_event,
 --     whole event_log rows) are not the window's. It returns only words about events and charts
---     the caller names.
+--     the caller names. With a signer key of the caller's choosing it answers, for any event id
+--     the caller knows, "signed or vouched for by key K", "older than 24 hours" and "a dispute
+--     open": accepted, because event ids are v7 uuids (random bits a caller cannot feasibly guess)
+--     and the caller is an authenticated window.
 CREATE OR REPLACE FUNCTION cairn_reattribution_needs(b jsonb, p_from uuid, p_to uuid, p_ids uuid[])
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -83,6 +94,9 @@ BEGIN
             OR EXISTS (SELECT 1 FROM clinical_note_attestation a
                         WHERE a.target = v_id
                           AND a.target_address = v_ev.content_address  -- it names THIS version (ADR-0092)
+                          AND a.role = 'attested'                        -- Ruling R11
+                          AND NOT (cairn_note_key_is_human(v_ev.signer_key_id)  -- no other human
+                                   AND NOT cairn_note_keys_share_actor(v_ev.signer_key_id, v_mover))
                           AND cairn_note_keys_share_actor(a.signer_key_id, v_mover)
                           AND cairn_key_confirmation(a.signer_key_id) IS DISTINCT FROM 'repudiated')
         ) THEN
