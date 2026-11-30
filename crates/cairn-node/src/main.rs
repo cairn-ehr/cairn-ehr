@@ -7070,32 +7070,46 @@ fn unreadable_custody_notice(
 
 #[cfg(test)]
 mod tests {
+    /// Run `f` on a thread with the 8 MiB stack the binary's main thread has. clap's derived
+    /// parser for this many subcommands builds one very large debug frame, which a default 2 MiB
+    /// test thread cannot hold; the binary itself parses on the 8 MiB main thread.
+    fn on_main_sized_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+        std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap()
+    }
+
     /// `--help` prints `[env: NAME=<value>]` for a set variable unless `hide_env_values` is on, so a
     /// passphrase exported in the shell would be echoed to the terminal. Every passphrase arg, at
     /// any subcommand depth, must hide it — a future arg without it fails here.
     #[test]
     fn every_passphrase_env_arg_hides_its_value_in_help() {
-        use clap::CommandFactory;
-        fn walk(cmd: &clap::Command, bad: &mut Vec<String>) {
-            for a in cmd.get_arguments() {
-                let is_pass = a
-                    .get_env()
-                    .map(|e| e.to_string_lossy().contains("PASSPHRASE"))
-                    .unwrap_or(false);
-                if is_pass && !a.is_hide_env_values_set() {
-                    bad.push(format!("{} --{}", cmd.get_name(), a.get_id()));
+        on_main_sized_stack(|| {
+            use clap::CommandFactory;
+            fn walk(cmd: &clap::Command, bad: &mut Vec<String>) {
+                for a in cmd.get_arguments() {
+                    let is_pass = a
+                        .get_env()
+                        .map(|e| e.to_string_lossy().contains("PASSPHRASE"))
+                        .unwrap_or(false);
+                    if is_pass && !a.is_hide_env_values_set() {
+                        bad.push(format!("{} --{}", cmd.get_name(), a.get_id()));
+                    }
+                }
+                for sub in cmd.get_subcommands() {
+                    walk(sub, bad);
                 }
             }
-            for sub in cmd.get_subcommands() {
-                walk(sub, bad);
-            }
-        }
-        let mut bad = Vec::new();
-        walk(&super::Cli::command(), &mut bad);
-        assert!(
-            bad.is_empty(),
-            "passphrase args echo their env value in --help: {bad:?}"
-        );
+            let mut bad = Vec::new();
+            walk(&super::Cli::command(), &mut bad);
+            assert!(
+                bad.is_empty(),
+                "passphrase args echo their env value in --help: {bad:?}"
+            );
+        });
     }
 
     #[test]
@@ -7127,23 +7141,25 @@ mod tests {
     /// superuser's passphrase within reach of every window (PR #897 review).
     #[test]
     fn the_two_vault_passphrases_never_share_an_env_variable() {
-        use clap::CommandFactory;
-        let cli = super::Cli::command();
-        let env_of = |verb: &str| {
-            cli.find_subcommand(verb)
-                .and_then(|c| c.get_arguments().find(|a| a.get_id() == "passphrase"))
-                .and_then(|a| a.get_env())
-                .map(|v| v.to_string_lossy().into_owned())
-                .unwrap_or_else(|| panic!("{verb} reads its passphrase from an env variable"))
-        };
-        assert_eq!(
-            env_of("vault-bootstrap-superuser"),
-            "CAIRN_VAULT_PASSPHRASE"
-        );
-        assert_eq!(
-            env_of("vault-set-terminal-passphrase"),
-            "CAIRN_TERMINAL_PASSPHRASE"
-        );
+        on_main_sized_stack(|| {
+            use clap::CommandFactory;
+            let cli = super::Cli::command();
+            let env_of = |verb: &str| {
+                cli.find_subcommand(verb)
+                    .and_then(|c| c.get_arguments().find(|a| a.get_id() == "passphrase"))
+                    .and_then(|a| a.get_env())
+                    .map(|v| v.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| panic!("{verb} reads its passphrase from an env variable"))
+            };
+            assert_eq!(
+                env_of("vault-bootstrap-superuser"),
+                "CAIRN_VAULT_PASSPHRASE"
+            );
+            assert_eq!(
+                env_of("vault-set-terminal-passphrase"),
+                "CAIRN_TERMINAL_PASSPHRASE"
+            );
+        });
     }
 
     /// #818 review: a sign-off that signed nothing, stopped at a line whose COMMIT got no
@@ -8519,62 +8535,45 @@ mod tests {
     /// mapping the dispatch uses, pinned (a swapped arm would record the opposite verdict).
     #[test]
     fn each_chart_command_makes_its_own_judgement() {
-        use cairn_node::chart_link::LinkVerb;
-        use clap::Parser;
-        let (a, b) = (
-            "0190a000-0000-7000-8000-000000000001",
-            "0190a000-0000-7000-8000-000000000002",
-        );
-        for (verb_arg, expected) in [
-            ("link-charts", LinkVerb::Link),
-            ("unlink-charts", LinkVerb::Unlink),
-        ] {
+        on_main_sized_stack(|| {
+            use cairn_node::chart_link::LinkVerb;
+            use clap::Parser;
+            let (a, b) = (
+                "0190a000-0000-7000-8000-000000000001",
+                "0190a000-0000-7000-8000-000000000002",
+            );
+            for (verb_arg, expected) in [
+                ("link-charts", LinkVerb::Link),
+                ("unlink-charts", LinkVerb::Unlink),
+            ] {
+                let cli = super::Cli::try_parse_from([
+                    "cairn-node",
+                    "--conn",
+                    "host=localhost",
+                    verb_arg,
+                    a,
+                    b,
+                    "--attester-key",
+                    "/k",
+                ])
+                .unwrap();
+                let (verb, args, opened) = super::chart_judgement(&cli.cmd).expect(verb_arg);
+                assert_eq!(verb, expected, "{verb_arg}");
+                assert_eq!(
+                    (args.a.to_string(), args.b.to_string()),
+                    (a.to_string(), b.to_string()),
+                    "{verb_arg}: the charts, in the order named"
+                );
+                assert_eq!(opened, None, "{verb_arg}: no --from, no open chart");
+            }
+
+            // `unlink-charts --from` names the chart judged from (#699 (a)) …
+            let from = "0190a000-0000-7000-8000-000000000003";
             let cli = super::Cli::try_parse_from([
                 "cairn-node",
                 "--conn",
                 "host=localhost",
-                verb_arg,
-                a,
-                b,
-                "--attester-key",
-                "/k",
-            ])
-            .unwrap();
-            let (verb, args, opened) = super::chart_judgement(&cli.cmd).expect(verb_arg);
-            assert_eq!(verb, expected, "{verb_arg}");
-            assert_eq!(
-                (args.a.to_string(), args.b.to_string()),
-                (a.to_string(), b.to_string()),
-                "{verb_arg}: the charts, in the order named"
-            );
-            assert_eq!(opened, None, "{verb_arg}: no --from, no open chart");
-        }
-
-        // `unlink-charts --from` names the chart judged from (#699 (a)) …
-        let from = "0190a000-0000-7000-8000-000000000003";
-        let cli = super::Cli::try_parse_from([
-            "cairn-node",
-            "--conn",
-            "host=localhost",
-            "unlink-charts",
-            a,
-            b,
-            "--from",
-            from,
-            "--attester-key",
-            "/k",
-        ])
-        .unwrap();
-        let (verb, _, opened) = super::chart_judgement(&cli.cmd).expect("unlink-charts --from");
-        assert_eq!(verb, LinkVerb::Unlink);
-        assert_eq!(opened.map(|o| o.to_string()), Some(from.to_string()));
-        // … and a link has no such flag: it is never filed under a third chart.
-        assert!(
-            super::Cli::try_parse_from([
-                "cairn-node",
-                "--conn",
-                "host=localhost",
-                "link-charts",
+                "unlink-charts",
                 a,
                 b,
                 "--from",
@@ -8582,9 +8581,28 @@ mod tests {
                 "--attester-key",
                 "/k",
             ])
-            .is_err(),
-            "link-charts --from is a parse error"
-        );
+            .unwrap();
+            let (verb, _, opened) = super::chart_judgement(&cli.cmd).expect("unlink-charts --from");
+            assert_eq!(verb, LinkVerb::Unlink);
+            assert_eq!(opened.map(|o| o.to_string()), Some(from.to_string()));
+            // … and a link has no such flag: it is never filed under a third chart.
+            assert!(
+                super::Cli::try_parse_from([
+                    "cairn-node",
+                    "--conn",
+                    "host=localhost",
+                    "link-charts",
+                    a,
+                    b,
+                    "--from",
+                    from,
+                    "--attester-key",
+                    "/k",
+                ])
+                .is_err(),
+                "link-charts --from is a parse error"
+            );
+        });
     }
 
     /// The two judgement verbs parse, and a missing attester key is a parse error rather
@@ -8596,31 +8614,40 @@ mod tests {
     /// what this test is actually about: the presence or absence of `--attester-key`.
     #[test]
     fn link_and_unlink_charts_parse_and_demand_an_attester_key() {
-        use clap::Parser;
-        let (a, b) = (
-            "0190a000-0000-7000-8000-000000000001",
-            "0190a000-0000-7000-8000-000000000002",
-        );
-        for verb in ["link-charts", "unlink-charts"] {
-            assert!(
-                super::Cli::try_parse_from([
-                    "cairn-node",
-                    "--conn",
-                    "host=localhost",
-                    verb,
-                    a,
-                    b,
-                    "--attester-key",
-                    "/k"
-                ])
-                .is_ok(),
-                "{verb} parses"
+        on_main_sized_stack(|| {
+            use clap::Parser;
+            let (a, b) = (
+                "0190a000-0000-7000-8000-000000000001",
+                "0190a000-0000-7000-8000-000000000002",
             );
-            assert!(
-                super::Cli::try_parse_from(["cairn-node", "--conn", "host=localhost", verb, a, b])
+            for verb in ["link-charts", "unlink-charts"] {
+                assert!(
+                    super::Cli::try_parse_from([
+                        "cairn-node",
+                        "--conn",
+                        "host=localhost",
+                        verb,
+                        a,
+                        b,
+                        "--attester-key",
+                        "/k"
+                    ])
+                    .is_ok(),
+                    "{verb} parses"
+                );
+                assert!(
+                    super::Cli::try_parse_from([
+                        "cairn-node",
+                        "--conn",
+                        "host=localhost",
+                        verb,
+                        a,
+                        b
+                    ])
                     .is_err(),
-                "{verb} without --attester-key must not parse"
-            );
-        }
+                    "{verb} without --attester-key must not parse"
+                );
+            }
+        });
     }
 }

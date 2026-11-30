@@ -1,5 +1,0 @@
-# clap's derived parser for cairn-node's many subcommands builds in one very large debug frame;
-# a default 2 MiB test thread overflowed once the reattribution verbs (#1219) were added. 8 MiB
-# is the main thread's size, so a test parses on the same stack the binary does.
-[env]
-RUST_MIN_STACK = "8388608"
