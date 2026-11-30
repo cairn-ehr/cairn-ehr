@@ -47,8 +47,8 @@ Rust (`cairn-event`, `cairn-node`).
   checks that move is replay-eligible first.
 - **A withdraw always wins.**
 - **Filing.** Both follow-up events are filed under the move's `from`. They are exempt from
-  `cairn_lock_event_chart`, and their local doors take both charts EXCLUSIVE, lower uuid first, before reading
-  anything.
+  `cairn_lock_event_chart`, and their local doors take the MOVE lock first (`cairn_lock_reattribution(move)`, db/093), then both charts
+  EXCLUSIVE, lower uuid first, before reading anything (Ruling R7: every path takes move locks before chart locks).
 - **Payload keys are frozen:** `reattribution` (uuid text) and `reattribution_address` (the content-address multihash as `event_log.content_address` renders it: `1220` + 64 lowercase hex, 68 chars, as `note-attestation.target_address`).
 - **Generation.** `SCHEMA_GENERATION` becomes 93 and `WINDOW_FLOOR_GENERATION` stays 90 (the window draws
   nothing new).
