@@ -112,15 +112,17 @@ systems silently disabled the hard veto.
 ### 3. The countersignature event: `identity.reattribute-countersign.asserted`
 
 - **Payload** (frozen keys, in `cairn_event::reattribution`): `reattribution` (the move's event id) and
-  `reattribution_address` (its content address). There is no free text. The countersigner's assent is the act,
-  and a reason the countersigner wants recorded belongs in a note.
+  `reattribution_address` (its content address: `event_log.content_address` in lowercase hex, the sha2-256 multihash
+  `1220` followed by 64 hex digits). There is no free text. The countersigner's assent is the act, and a reason the
+  countersigner wants recorded belongs in a note.
 - **Plane and class.** It is on the identity plane and in the clear (ADR-0052 §2), so a node acts on it without
   holding the note's key. It is classified `suppressing` with `targets_other_author = FALSE`, as the move is, so
   the door forces an enrolled human's attestation (ADR-0010) and ADR-0043's owner gate is not reached.
 - **Structural floor (both doors).** Both keys must be present, the id must be a uuid and the address well-formed.
   Exactly one contributor carries responsibility, and it is the signer.
 - **Local door (this node signs it).** Each check is its own refusal, in words a clinician can act on:
-  1. Both charts are locked first, EXCLUSIVE, lower uuid first: the same `cairn_lock_chart` order the move takes.
+  1. The move's own lock is taken first (`cairn_lock_reattribution`, Ruling R7: move locks before chart locks), then
+     both charts, EXCLUSIVE, lower uuid first: the same `cairn_lock_chart` order the move takes.
   2. The move is held, its content address matches, and it states `needs` 1.
   3. It is still **pending**: no countersign by a different actor is held for it.
   4. The countersigner is a **different actor** from the mover (`cairn_note_keys_share_actor` false) and their key
@@ -146,20 +148,20 @@ systems silently disabled the hard veto.
      already exists.
 - **Filing and locks** (builder check 3, my call). The countersign is filed under the move's `from` (`patient_id`),
   as the move is: the chart the note leaves keeps the record of who moved it and who agreed. Like the move, it is
-  exempt from `cairn_lock_event_chart`'s SHARED lock (db/005), because it takes both charts EXCLUSIVE itself. The
-  SHARED-then-EXCLUSIVE upgrade deadlocks two concurrent actors, as db/005's comment explains. `from` is
-  registered (the door checks it), so the #345 first-event rule holds.
+  exempt from `cairn_lock_event_chart`'s SHARED lock (db/005), because it takes the move's lock and then both charts
+  EXCLUSIVE itself. The SHARED-then-EXCLUSIVE upgrade deadlocks two concurrent actors, as db/005's comment explains.
+  `from` is registered (the door checks it), so the #345 first-event rule holds.
 - **Remote door.** It runs the structural floor only and admits the event as stated.
 
 ### 4. Taking effect: one deterministic rule
 
 - **A new table, `reattribution_countersign`**, has one row per countersign event: the move's id and address, the
-  countersign's event id, its signer key id, and its HLC and content address. It is written by the countersign's
+  countersign's event id, its signer key id, and the chart it was filed under. It is written by the countersign's
   applier, `heal_safe`.
-- **The move's applier (`event_reattribution_apply`) gains one guard.** When the move states `needs` 1 and no row
-  in `reattribution_countersign` names it with a matching address **and** a signer key that does not share an
-  actor with the move's signer, the applier returns. It writes no overlay and re-folds nothing: the move is
-  pending.
+- **The move's applier (`event_reattribution_apply`) gains one guard.** When the move states `needs` 1 and no row in
+  `reattribution_countersign` names it with a matching address, filed under the move's `from`, **and** with a signer
+  key that does not share an actor with the move's signer, the applier returns. It writes no overlay and re-folds
+  nothing: the move is pending.
 - **The countersign's applier** records its row and then, if the move is held **and replay-eligible** (not in
   `event_deferred`; builder check 6: a rebuild skips a deferred move, so the incremental path must too), calls
   `event_reattribution_apply` on it. Either arrival order converges:
@@ -214,24 +216,28 @@ systems silently disabled the hard veto.
   identity plane, in the clear, `suppressing` with `targets_other_author = FALSE`, filed under the move's `from`
   and exempt from the SHARED lock. Its own table is `reattribution_withdrawal`, written by its applier
   (`heal_safe`).
-- **Who may withdraw.** The **mover** may withdraw their own move. **Any countersigner-capability holder** may
-  also withdraw it: that is the decline, and its signer records who refused. A holder must pass the
-  countersigner's own checks (§3: holds the capability, not under supervision, key current), except that it may
-  not be the mover.
-- **Local door.** Both charts are locked EXCLUSIVE first. The move must be held, its address must match, it must
-  state `needs` 1, and it must still be **pending**: neither countersigned nor already withdrawn. Withdrawing a
-  move that has taken effect is refused, and its remedy is a reverse move (ADR-0118: a move is reversed by
-  another move, never withdrawn).
+- **Who may withdraw.** The **mover** may withdraw their own move. **Any countersigner-capability holder** may also
+  withdraw it: that is the decline, and its signer records who refused. A holder must pass the countersigner's own
+  standing (§3: holds the capability, not under supervision, key current). A withdraw is **not** refused as stale,
+  grown or for a repudiated mover (Ruling R8): those are reasons a move must not take effect, and the remedy for
+  each is to withdraw it, so refusing the withdraw would leave the move pending for good.
+- **Local door.** The move's lock, then both charts EXCLUSIVE, are taken first (Ruling R7). The move must be held,
+  its address must match, it must state `needs` 1, and it must still be **pending**: neither countersigned nor
+  already withdrawn. Withdrawing a move that has taken effect is refused, and its remedy is a reverse move
+  (ADR-0118: a move is reversed by another move, never withdrawn).
 - **The move door gains one refusal.** It refuses a move naming any event that a pending, unwithdrawn move
   already names. To fix a wrong destination, the mover withdraws the first move and files again. So at one node
   there is at most one pending move per note, and the countersigner's tray cannot offer two competing ones.
 - **The countersign door gains one refusal:** the move has been withdrawn.
-- **The one deterministic rule (§4), complete.** A move is in effect if and only if it is replay-eligible, it is
-  not withdrawn (no replay-eligible withdrawal names it with a matching address), and either it states `needs` 0
-  or a replay-eligible countersign by a different actor names it with a matching address. **A withdraw always
-  wins.** Across a partition, a countersign on one node and a withdraw on another can both be signed. Every node
-  that holds both treats the move as withdrawn, so the note stays where it was and the mover can file again. Both
-  signed events stay in the record, naming both people.
+- **The one deterministic rule (§4), complete.** A move is in effect if and only if it is not withdrawn (no
+  withdrawal row names it with a matching address, filed under its `from`), and either it states `needs` 0 or a
+  countersign row by a different actor names it with a matching address, filed under its `from`. As built, the rule
+  reads only the tables and never asks whether an event is replay-eligible (Ruling R6): the rows are written only by
+  appliers, no applier runs for a deferred event except when db/043's gate 4 promotes it, and a rebuild replays
+  eligible events only, so being dispatched is being eligible. The follow-ups' appliers check the eligibility of the
+  move they re-run. **A withdraw always wins.** Across a partition, a countersign on one node and a withdraw on
+  another can both be signed. Every node that holds both treats the move as withdrawn, so the note stays where it
+  was and the mover can file again. Both signed events stay in the record, naming both people.
 - **Undoing an effect at a peer.** The local door never withdraws a move in effect, but a peer that has already
   applied the countersign may later receive the withdraw. The withdraw's applier then makes the move as if it had
   never applied, in four steps:
@@ -249,10 +255,13 @@ systems silently disabled the hard veto.
 
 ## Constraints
 
-- **The wire.** The new event type and the new ops are additive. An older node admits the countersign as
-  deferred (db/020) and, having no applier for it, shows the note on its signed chart, as ADR-0118 already accepts
-  for the move itself. The generation goes up by one. The floor rises only when the window draws the marks (slice
-  5).
+- **The wire.** The new event type and the new ops are additive. An older node admits the countersign and the
+  withdraw as deferred (db/020) and has no applier for either. A slice-2 node (generation 91) already admits a
+  `needs` 1 move and **applies it at once**, because its applier has no pending state: the note moves there before
+  anyone countersigns, and stays moved if the move is withdrawn. After that node upgrades, re-running the applier
+  writes and deletes nothing, so the overlay stays until a withdraw is promoted or a full rebuild runs (#1265). The
+  generation, the newest file's number, went from 91 to 94 (db/092–db/094). The floor rises only when the window
+  draws the marks (slice 5).
 - **The pinned counts** move: twin registry, db/tests/034 and both `cairn_projection_apply` counts (the memory
   "pinned-count guards"), plus the event-chart reader inventory (`event_chart_readers.rs`) for the new reads.
   The new type's twin goes in `twin_registry.rs`.

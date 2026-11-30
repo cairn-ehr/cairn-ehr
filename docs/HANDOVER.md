@@ -147,24 +147,31 @@
 > has no John Doe door). **Accepted as not guaranteed:** an older build shows a synthetic chart as real; charts the
 > importer loaded before the mark are unmarked; a wrong mark has no repair until reattribution is built.
 >
-> **Reattribution (§5.5) — slice 2 BUILT 2026-11-30 (PR #1261, `db/091`, generation 91, floor 90;
-> [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md)).** A note misfiled by its author
-> moves, whole (addenda and vouches), within 24 h, by `cairn-node note-reattribute`; the window has no gesture yet
-> (slice 5). The overlay `event_reattribution` and `cairn_event_as_projected` live in **db/005** (cairn-sync loads
-> it); every invocation site routes through it; the applier re-folds on every application, which is why a full rebuild
-> keeps a moved note (premise 5, true). Direct `event_log` readers are counted per file (`event_chart_readers.rs`);
-> those a note move reaches read `cairn_effective_chart`; a sensitivity grade NAMING a note follows the note. Rules:
-> the #1219/#1226 block in `developers/durable-rules.md`. The spikes retired (premises deleted; the mechanism's
-> demographics and medication tests now run through a peer's move, `reattribution_other_streams.rs`).
-> **⇒ next on this thread: slice 3 (ONE countersignature, `needs` 1, the synthetic line)**, then 4 (medication,
-> allergy, demographics: their readers are marked "other streams" in the inventory; a peer's move of a statement whose
-> re-fold closure holds `medication_group_member` RAISES and is penned), 5 (window), 6 (the wrong-mark repair).
-> **Not tested:** the safety and attachment-flag lists and the shred's tombstone filing (no fixture builds a note
-> with a safety signal or a flag); the restore-rig test is #1262; review residuals #1263. **Ruled 2026-11-30
-> ([ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), spec v0.121):** Tier 3 is §5.5's
-> two-person rule, one countersignature (a third signatory is impractical at remote sites); `needs` is 0 or 1. The
-> countersigner (Tiers 2 and 3) is a records officer or senior clinician; open for slice 3's design: how the node
-> knows that (vault `role` is free text; a string compare would be a silent safety switch, #1203). Filed on the way earlier: **#1258**. Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
+> **Reattribution (§5.5) — slices 2 and 3 BUILT.** **Slice 2** (2026-11-30, PR #1261, `db/091`,
+> [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md)): a note misfiled by its author
+> moves, whole (addenda and vouches), within 24 h, by `cairn-node note-reattribute`. The overlay
+> `event_reattribution` and `cairn_event_as_projected` live in **db/005** (cairn-sync loads it); every invocation
+> site routes through it; the applier re-folds on every application, which is why a full rebuild keeps a moved note.
+> Direct `event_log` readers are counted per file (`event_chart_readers.rs`); a sensitivity grade NAMING a note
+> follows the note. **Slice 3** (2026-12-01, **PR #1264**, `db/092`–`db/094`, **generation 94, window floor 90**,
+> [ADR-0120](spec/decisions/0120-the-countersigner-capability-and-withdraw.md), spec v0.122): one countersignature
+> ([ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md): Tier 3 is the two-person rule,
+> `needs` 0 or 1). The countersigner's standing is a **granted capability** (`grant-countersigner`, a superuser's
+> token door or `cairn-node countersigner-set`), never a word matched in `role` (#1203's lesson). A `needs` 1 move
+> is pending until a countersign event names it; the mover or a holder can **withdraw** it, and a withdraw always
+> wins, undoing a peer's applied move. CLI: `reattribution-countersign`, `-withdraw`, `-pending`; the window has no
+> gesture yet. Rules: the slice 3 and slice 2 blocks in `developers/durable-rules.md`. **⇒ next on this thread:
+> slice 4** (medication, allergy, demographics: their readers are marked "other streams" in the inventory; a peer's
+> move of a statement whose re-fold closure holds `medication_group_member` RAISES and is penned), then **5** (the
+> window: gesture, tray, *under-review* marks; it owes the §1.2 measurement, ≤ 15 s from the tray to a signed
+> countersign), then **6** (the wrong-mark repair). **Open:** a generation-91 node applies a peer's `needs` 1 move
+> at once (**#1265**) · a clock stepped back blocks withdrawing the right (**#1266**) · a late actor link vs a
+> rebuild (**#1267**) · three detected deadlock cycles, the local door does not retry (**#1268**) · a peer's
+> addendum crossing a pending move (**#1269**) · two role-actors of one person countersign their own move (**#168**,
+> commented) · gate 4 records class 40 as a refusal (**#1194**, commented) · the hand-copied op lists (**#1127**,
+> commented). From slice 2: the restore-rig test **#1262**, review residuals **#1263**, **#1258**. **Not tested:**
+> the safety and attachment-flag lists and the shred's tombstone filing (no fixture builds a note with a safety
+> signal or a flag). Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
 
 > [!NOTE]
 > **Merged 2026-10-18 → 10-31** (PRs #802 → #895; ROADMAP has each, durable-rules their blocks; ADR-0081, ADR-0082).
@@ -181,8 +188,8 @@
 > 0. Check `gh pr list` before trusting this list (house rule 8).
 > 1. **Gating any pilot: the 2026-11-28 whole-project review**
 >    ([`code_reviews/2026-11-28-whole-project-review.md`](code_reviews/2026-11-28-whole-project-review.md), PR #1242).
->    Critical: **#1226** (wrong-chart entry: a note misfiled by its author now moves, reattribution slice 2, PR #1261;
->    countersigned moves and the other streams are slices 3–4; a note wrong for every patient still cannot be retracted). #1227 FIXED (ADR-0117, `db/089`; **a worker login needs
+>    Critical: **#1226** (wrong-chart entry: a misfiled note now moves: by its author, slice 2, PR #1261;
+>    with a countersignature, slice 3, PR #1264; the other streams are slice 4; a note wrong for every patient still cannot be retracted). #1227 FIXED (ADR-0117, `db/089`; **a worker login needs
 >    `GRANT cairn_matcher`**; filed #1250, auto-apply enrols an unseen matcher version). #1230 FIXED (db/034 in place;
 >    its author half is **#1254**, a decision). Important, open: **#1228** (a same-generation older binary undoes an
 >    in-place floor fix) · **#1229** (lock-then-read doors trust the caller's isolation; extends #1196) · **#1231**,
@@ -240,7 +247,7 @@
 >    `cairn_test`'s fixtures).
 >
 > **⇒ DURABLE RULES — READ BEFORE TOUCHING THE CODE THEY NAME:**
-> [`developers/durable-rules.md`](developers/durable-rules.md) carries every slice's "do not undo" block (#1219/#1226 reattribution, #1230, #1227, #1021, #912 + #1175, #909 slice C2, #909 slice C1, #909 slice B, #909 slice A, #1138, charting 3, charting 2, batch charting 3, 2b, 2a, batch charting 1, charting 1b, charting 1a, allergy 3, allergy 2, allergy 1, sign-in 3c-3c, 3c-3a, 3c-3b, 3c-2, 3c-1, 3b-2b, 3b-2a, 3b-1, 3a, 2, 1, #898/#899, #745·#752·#740, R7, R6, R5b,
+> [`developers/durable-rules.md`](developers/durable-rules.md) carries every slice's "do not undo" block (#1219/#1226 reattribution slices 3 and 2, #1230, #1227, #1021, #912 + #1175, #909 slice C2, #909 slice C1, #909 slice B, #909 slice A, #1138, charting 3, charting 2, batch charting 3, 2b, 2a, batch charting 1, charting 1b, charting 1a, allergy 3, allergy 2, allergy 1, sign-in 3c-3c, 3c-3a, 3c-3b, 3c-2, 3c-1, 3b-2b, 3b-2a, 3b-1, 3a, 2, 1, #898/#899, #745·#752·#740, R7, R6, R5b,
 > R5a, #725, R4, R3, R1b, R2a, R2b-1, R2b-2, R1, the funnel) and the **eighteen traps**, each with its pin and its
 > tempting wrong fix. A slice that adds rules adds its block there, not here.
 >
@@ -342,8 +349,8 @@ Critical). The milestone-scoped review 2026-11-15 filed #1128–#1139.
 
 ---
 
-**Session date:** 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
-**Spec:** **v0.121** (newest ADR-0119, reattribution's Tier 3 is the two-person rule; ADR-0118's notes slice built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **91**, window floor **90** (`db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
+**Session date:** 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1269 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Spec:** **v0.122** (newest ADR-0120, the countersigner capability and withdraw; reattribution slices 2 and 3 built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **94**, window floor **90** (`db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
 a banner on the chart shows each one for a human to judge, a tray at the front door lists them all, and a
@@ -373,7 +380,22 @@ ROADMAP carries the per-slice narrative and every open issue number; this keeps 
 slice's own rules are its block in `developers/durable-rules.md`). **Every session since 10-16 found HANDOVER stale on
 arrival** (a merged PR still "awaiting") — house rule 8's check is not optional.
 
-### 2026-11-30 (latest) — reattribution slice 2 (PR #1261)
+### 2026-12-01 (latest) — reattribution slice 3 (PR #1264)
+- **⇒ Being dispatched is being eligible.** A rule that asked "is this event replay-eligible?" again broke db/043's
+  promotion, which runs the appliers while the deferral marker is still present (R6). Check eligibility once, where
+  the event is dispatched, never again in a rule its appliers share.
+- **⇒ Under READ COMMITTED, two appliers that each read before they lock miss each other.** A move and its
+  countersign in two sessions both committed with the move never in effect. Take the shared lock (the move's) before
+  the first read, and re-read under every lock taken later (the withdraw's re-read, `40001` if the set grew).
+- **⇒ A plan's data format is a claim** (`content_address` is the `1220` multihash, not 64 hex). Read the column's
+  CHECK (db/001) before freezing a regex.
+- **⇒ A reviewer's failure scenario is a claim too.** "A clock stepped back lets an older grant beat a newer
+  withdraw" was false through every door (`cairn_actor_append` refuses the row); the real residual is a blocked
+  withdraw (#1266). Trace it to the line before filing.
+- **⇒ A repo-root `.cargo/config.toml` is an env change for all three trees and CI** (R10): put a test's stack size
+  in the test.
+
+### 2026-11-30 — reattribution slice 2 (PR #1261)
 - **⇒ A lock pinned by a race test can be shadowed by an incidental one.** Every local writer ticks the `hlc_state`
   row inside its transaction, so it queued behind the move there and the chart lock looked unneeded; a race test
   whose writer minted its HLC FIRST is the only one that goes red without the lock. Remove the incidental serializer
@@ -432,44 +454,31 @@ arrival** (a merged PR still "awaiting") — house rule 8's check is not optiona
   promising a path; act only on a fresh read; sample "is anything in flight" BEFORE an await; a plan-time premise
   is a claim too.
 
-### 2026-11-20 → 11-22 — #909 slice B, the pinned gateway (plan PR #1162, PR #1163), and 11-16, #1138
-- **⇒ At a protocol door, allow-list what passes**: Postgres applies every startup key as a setting AFTER the login
-  was vetted (a bare `role=…`; a repeated key, honoured last but vetted first). **⇒ A transient condition never wears
-  a permanent refusal's code** (57P03, never 28000), and a socket dropped with unread data can turn a refusal into an
-  outage. **⇒ Closing a socket does not stop a busy backend**, so a revoke also cancels. **⇒ A `trust` test cluster
-  cannot reach a verb that refuses `trust`** (`gateway-setup`'s success path is RUNBOOK §39's). **⇒ A fixture that
-  builds half a state can hide the defect it should catch** (`pinned_dir()`'s pin with no key).
-- **#1138 (11-16): a finding's "fix size" is a claim** — check it against every symptom it names; and "the floor
-  still refuses it" must hold for EVERY rule the fallback covers (the site's expiry was read by no floor function).
-  Filed: #1149 (the item-7 guard sees only named doors), #1150 (the line editor's check lacks the note), #1151 (a
-  wipe says no reason).
-
-### 2026-11-15 (fourth) — the whole-milestone review (#1128–#1139)
-- **⇒ Per-slice reviews cannot see seams.** Five passes, one question each traced through every layer (who signs ·
-  which chart · allergy ↔ medication · drafts at log-out · the floor as a whole), found one Critical and nine
-  Important defects that ~20 slice reviews had passed. Verify each agent claim against the code before filing.
-- **⇒ When a rule tightens, the old tests that go red may be pinning the defect.** Nine allergy DB tests signed as
-  Bea under a fixture that names Sue and relied on Bea's key staying held — exactly #1128. Name the signer first
-  (`here_as`), never loosen the rule.
+### 2026-11-15 → 11-22 — the whole-milestone review (#1128–#1139), #1138, #909 slice B (PRs #1162, #1163)
+- **⇒ Per-slice reviews cannot see seams**: five passes, one question each traced through every layer, found one
+  Critical and nine Important defects ~20 slice reviews had passed. When a rule tightens, the old tests that go red
+  may be pinning the defect (nine allergy tests relied on #1128): name the signer first (`here_as`).
+- **⇒ At a protocol door, allow-list what passes** (Postgres applies every startup key AFTER the login was vetted);
+  a transient condition never wears a permanent refusal's code (57P03, never 28000); closing a socket does not stop
+  a busy backend, so a revoke also cancels; a `trust` test cluster cannot reach a verb that refuses `trust` (RUNBOOK
+  §39); a fixture that builds half a state can hide the defect it should catch.
+- **#1138: a finding's "fix size" is a claim**, and "the floor still refuses it" must hold for every rule the
+  fallback covers. Filed: #1149 (the item-7 guard sees only named doors), #1150 (the line editor's check lacks the
+  note), #1151 (a wipe says no reason).
 
 ### 2026-11-11 → 11-15 — charting 2–3, batch charting 1–3, #1014/#1125 (PRs #1078 → #1126): lessons
-- **Floors and projections.** A reader's fallback for old rows must be applied by every door protecting that reader
-  (#1125). An undo that reverses a projection needs its same-transaction pairing pinned at the floor (`xmin =
-  pg_current_xact_id()`), and every reversible projection a two-connection race test (#855's keyed advisory lock). A
-  column inside an HLC-winner-gated upsert is arrival-order dependent: provenance goes in its own insert-or-nothing
-  projection. A deferred trigger runs outside the strict door's `SET cairn.remote_apply`: mark the door with a row.
-  "Refused only at the authoring door" is wrong for a key whose presence has consequences; a JSON `null` refused at
-  the remote door wedges a peer.
-- **Invariants.** "Never two current lines" took four review rounds (#1098): walk every invariant over chains and
-  siblings, and put the closure in ONE function both floor and window read. A test giving every member of a set one
-  value pins none of them (#1127).
-- **Words and defaults.** Outcome words come from the state after the act, never the act. A server-stamped field rides
-  back on the save's own answer. A working-state default expires with the work; a default honest for one record kind
-  can be a fabrication for its sibling. "Follows X's pattern" can import X's limit (#1102).
-- **Tests and tools.** A plain fixture hides a `skip_serializing_if` field: build key-set fixtures at their richest. A
-  CLI test can pass before the verb exists (exit 2 either way). A datetime-local fires no `input` while partial: walk
-  with real Backspace. rust-analyzer re-locks `target/` on every save: build into a fresh scratch `CARGO_TARGET_DIR`
-  (a `cp -c -R` clone no longer pays at >133 GB, 2026-11-29), connect tests as `$USER`.
+- **Floors and projections.** A reader's fallback for old rows must be applied by every door protecting it (#1125).
+  An undo that reverses a projection needs its same-transaction pairing pinned at the floor
+  (`xmin = pg_current_xact_id()`) and a two-connection race test (#855's keyed advisory lock). A column inside an
+  HLC-winner-gated upsert is arrival-order dependent: provenance goes in its own insert-or-nothing projection. A
+  deferred trigger runs outside the strict door's `SET cairn.remote_apply`. A JSON `null` refused at the remote door
+  wedges a peer.
+- **Invariants.** "Never two current lines" took four review rounds (#1098): put the closure in ONE function both
+  floor and window read. A test giving every member of a set one value pins none of them (#1127).
+- **Words, defaults, tests.** Outcome words come from the state after the act; a default honest for one record kind
+  can be a fabrication for its sibling; "follows X's pattern" can import X's limit (#1102). Build key-set fixtures
+  at their richest; a CLI test can pass before the verb exists (exit 2 either way); walk a datetime-local with real
+  Backspace; build into a fresh scratch `CARGO_TARGET_DIR` and connect tests as `$USER`.
 - **Process.** A merged PR is checked against its PLAN's task list, never its title (#1078 merged without Task 7). A
   push reporting a new branch means the PR merged mid-session (#1096). Fact-check an ADR's sentences before review.
 

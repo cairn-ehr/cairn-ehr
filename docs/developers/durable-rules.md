@@ -10,6 +10,73 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #1219 / #1226 — REATTRIBUTION SLICE 3: ONE COUNTERSIGNATURE, AND WITHDRAW (db/092, db/093, db/094; db/004,
+db/005, db/052, db/091 in place; ADR-0120) — do not undo.**
+- **One state helper, `cairn_reattribution_pending_state` (db/093 section 4), and it reads only its tables.**
+  `withdrawn` / `needs none` / `countersigned` / `pending`; `cairn_reattribution_in_effect`, the move door's
+  one-pending refusal, the follow-up door and the pending read all ask it. It never asks whether an event is
+  replay-eligible (Ruling R6): the follow-up tables are written only by appliers, no applier runs for a deferred
+  event except at db/043's gate 4, which promotes it, and a rebuild replays eligible events only, so being
+  dispatched is being eligible. Only the follow-ups' appliers check the eligibility of the move they re-run.
+  **Tempting wrong fix:** add a `cairn_replay_eligible` clause to the rule "for safety". Gate 4 runs the appliers
+  while the deferral marker is still present, so a promoted move (or the countersign releasing it) then takes no
+  effect until a rebuild. Pins:
+  `reattribution_countersign_apply.rs::a_deferred_needs_zero_move_promoted_later_takes_effect`,
+  `a_deferred_countersign_promoted_later_makes_its_move_take_effect` and
+  `a_deferred_move_is_not_applied_by_its_countersign`.
+- **The appliers read no time-varying state:** no key confirmation, no capability, no clock (db/093's DETERMINISM
+  note). The doors (db/091 section 5, db/094) may: they judge an act once, here. **Tempting wrong fix:** have the
+  applier refuse a countersign whose key is now repudiated, or whose signer no longer holds the right. An
+  incremental apply and a later rebuild would then disagree, which is how ADR-0118 says the overlay bet fails. A
+  later-repudiated countersign stands; the remedy is a reverse move. Pin:
+  `reattribution_countersign_apply.rs::a_countersign_whose_key_is_later_repudiated_leaves_the_move_in_effect_and_a_rebuild_agrees`.
+  The one read that can still move is the actor registry behind `cairn_note_keys_share_actor` (#1267).
+- **Move locks first, then charts in uuid order** (Ruling R7). `cairn_lock_reattribution` (db/093 section 3b, an
+  advisory transaction lock on the move's id) is taken by the move door, the move's applier, both follow-up appliers
+  and the follow-up door, before any `cairn_lock_chart`; the withdraw's applier takes its own move's lock, then
+  every other move's in uuid order, then the charts. A follow-up cannot do otherwise: it learns `to` only by reading
+  the move. **Tempting wrong fix:** a door that locks the charts "before reading anything", as slice 2's door did.
+  Against a peer's countersign holding the move's lock and wanting a chart, that is a deadlock. No test catches a
+  reversed order (it deadlocks only under a race); the comments in db/093 section 3b and db/094 section 2 are the
+  record, and the cycles still possible are #1268.
+- **Filing is checked in the rule AND in both appliers.** A follow-up counts only filed under the move's `from`
+  (`filed_under = m.patient_id` in the rule; `el.patient_id = e.patient_id` where each applier reads the move), and
+  the local door refuses one filed elsewhere (R9). **Tempting wrong fix:** drop one of the checks as redundant. The
+  rule's guards a rebuild; the appliers' guard the re-run. Pins:
+  `reattribution_countersign_apply.rs::a_countersign_filed_under_another_chart_counts_for_nothing`,
+  `reattribution_withdraw_apply.rs::a_withdraw_filed_under_another_chart_counts_for_nothing`,
+  `reattribution_countersign_door.rs::a_follow_up_filed_under_another_chart_is_refused`. `filed_under` has a paired
+  ALTER (#207).
+- **The follow-ups are exempt from `cairn_lock_event_chart`** (db/005), as the move is: their doors take the move's
+  lock and both charts EXCLUSIVE. **Tempting wrong fix:** take them out of the exemption list. A SHARED lock then
+  upgraded to EXCLUSIVE deadlocks two concurrent actors (db/005's comment). Pin:
+  `reattribution_race.rs::a_countersign_and_a_write_to_either_chart_serialize`.
+- **db/093's withdraw applier raises the first `USING ERRCODE` in `db/`: `40001`.** Once the chart locks are held it
+  reads the other moves again; if the set grew (a move arrived meanwhile), deleting the rows without re-running the
+  newcomer would leave its events on their signed chart. `40001` makes every caller retry: the pull freezes its
+  cursor, and gate 4 retries on its next pass (recording it as a refusal meanwhile, #1194). **Tempting wrong
+  fixes:** make it a plain `RAISE` (P0001 reads as a deliberate verdict on the event, so the pull would never retry
+  a valid withdraw), or copy `USING ERRCODE` onto a verdict (it would become a retry button). Pins:
+  `floor_refusals_carry_no_errcode.rs`'s `ALLOWED` row and
+  `reattribution_race.rs::a_withdraw_racing_an_older_moves_arrival_restores_it_or_is_retried`.
+- **The actor-op lists are hand-copied, and `actor_op_lists_agree.rs` holds them equal.** `grant-countersigner` /
+  `withdraw-countersigner` sit in db/004's op CHECK, shape CHECK and `cairn_actor_append`, and in db/052's restore
+  door and its message. A copy that misses an op fails only when the op meets it, as a refused restore. **Tempting
+  wrong fix:** add a new op to db/004 only, or exempt a list from the guard. Until #1127's single list lands, every
+  new naming of `withdraw-assigner` must be classified there.
+- **Arrival orders are forced by hand in the tests.** A rebuild replays types in `event_type` order, which is
+  collation-dependent, so every convergence test applies the move and its follow-ups by hand in both orders, then
+  compares with a rebuild. **Tempting wrong fix:** "simplify" a test to one rebuild and trust the sort. Pins:
+  `reattribution_countersign_apply.rs::countersign_then_move_converges`,
+  `reattribution_withdraw_apply.rs::withdraw_then_countersign_converges` and
+  `countersign_then_withdraw_equals_withdraw_only_equals_rebuild`.
+- **A withdraw is not refused as stale, grown, or for a repudiated mover; only a countersign is** (Ruling R8, db/094
+  section 2). **Tempting wrong fix:** "symmetry". A pending move that cannot be withdrawn stays pending for good,
+  and the one-pending refusal then blocks every new move of that note. Pins:
+  `reattribution_countersign_door.rs::a_move_whose_note_moved_since_is_stale`,
+  `a_note_grown_since_the_move_is_refused_naming_the_new_part`,
+  `a_repudiated_or_revoked_mover_cannot_be_countersigned` (each withdraws successfully).
+
 **⇒ #1219 / #1226 — REATTRIBUTION SLICE 2: A NOTE MOVED BY OVERLAY (db/091; db/005, db/039, db/020, db/048,
 db/049, db/050, db/064, db/071 in place; ADR-0118) — do not undo.**
 - **Every projection invocation passes the row through `cairn_event_as_projected` (db/005)**: the trigger
@@ -53,10 +120,11 @@ db/049, db/050, db/064, db/071 in place; ADR-0118) — do not undo.**
   `event_log` row**: a whole-row reference needs SELECT on `safety`, which `cairn_agent` is refused. `cairn_chart_of`
   and `cairn_event_charts` are SECURITY DEFINERs granted to `cairn_agent`. Pin:
   `claim_authority.rs::the_read_path_works_as_cairn_agent` (it caught this).
-- **The local door refuses by name what slice 3 or 4 will lift** (countersignatures, the synthetic line, an open
-  dispute, identity theft, a discard record, other streams). A peer's move is admitted as stated, any stream; a peer's
-  move of a statement whose re-fold closure holds a table with neither `patient_id` nor `content_address`
-  (`medication_group_member`) RAISES, and the puller pens it: slice 4 owes that.
+- **The local door refuses by name what slice 4 will lift** (a discard record, other streams). Slice 3 lifted the
+  rest: another's note, a note older than 24 h, the synthetic line, an open dispute and identity theft now make a
+  `needs` 1 move, and a move stating fewer than `cairn_reattribution_needs` computes is refused. A peer's move is
+  admitted as stated, any stream; a peer's move of a statement whose re-fold closure holds a table with neither
+  `patient_id` nor `content_address` (`medication_group_member`) RAISES, and the puller pens it: slice 4 owes that.
 
 **⇒ #1230 — A REPUDIATED KEY'S MEDICATION SIGN-OFF COUNTS AS UNSIGNED (db/034 in place; ADR-0093 applied to the
 list) — do not undo.**
