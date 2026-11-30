@@ -22,8 +22,10 @@ type AppendRow<'a> = (
     Option<&'a Vec<u8>>,
 );
 
-/// Registry with enroll (approved), rotate-key, confirm, repudiate, grant-enroller and
-/// withdraw-enroller rows — every op cairn_actor_append writes.
+/// Registry with enroll (approved), rotate-key, confirm, repudiate, grant-enroller,
+/// withdraw-enroller, grant-countersigner and withdraw-countersigner rows — every keyless-grant op
+/// cairn_actor_append writes (the supervision ops have their own suite,
+/// `restore_actor_registry_supervision.rs`).
 async fn build_registry(c: &tokio_postgres::Client) {
     c.batch_execute(
         "DELETE FROM local_node;
@@ -41,12 +43,14 @@ async fn build_registry(c: &tokio_postgres::Client) {
         .await
         .unwrap()
         .get(0);
-    let ops: [AppendRow; 5] = [
+    let ops: [AppendRow; 7] = [
         ("rotate-key", Some(&k2), None, None),
         ("confirm", Some(&k2), Some(&su), Some(&token)),
         ("repudiate", Some(&k1), Some(&su), None),
         ("grant-enroller", None, Some(&su), None),
         ("withdraw-enroller", None, Some(&su), None),
+        ("grant-countersigner", None, Some(&su), Some(&token)),
+        ("withdraw-countersigner", None, Some(&su), None),
     ];
     for (op, kid, by, appr) in ops {
         c.execute(
@@ -105,7 +109,7 @@ async fn the_new_ops_survive_a_restore() {
     let c = db::connect_and_load_schema(&base).await.unwrap();
     build_registry(&c).await;
     let before = dump(&c).await;
-    assert!(before.len() >= 6, "fixture too small: {before:?}");
+    assert!(before.len() >= 8, "fixture too small: {before:?}");
     let json = export_json(&c).await;
     clear(&c).await;
     let n: i32 = c

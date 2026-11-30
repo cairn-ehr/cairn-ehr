@@ -50,12 +50,21 @@ fn db_dir() -> PathBuf {
     sources::repo_root().join("db")
 }
 
-/// Deliberate exceptions, as (file name, reason). Empty today, and that is the finding: the
-/// contract currently holds with no exceptions at all.
+/// Deliberate exceptions, as (file name, reason).
 ///
 /// A row here is a promise that every `refusal_is_deliberate` caller has been taught about the
 /// code in question. Adding one without doing that is the defect this file exists to prevent.
-const ALLOWED: &[(&str, &str)] = &[];
+const ALLOWED: &[(&str, &str)] = &[(
+    "093_reattribution_countersign.sql",
+    "40001 (serialization_failure) from the withdraw's applier when a move naming the same \
+     events arrived while it ran (#1219, review finding I1). It is NOT a verdict: the apply \
+     must be retried. Every classifier already reads it so: all three answer `false` for any \
+     non-P0001 code, and cairn-sync's apply_failure_is_local claims class 40 (freeze, retry \
+     next pass), as cairn-node's restore test does for 40001. A withdraw promoted by db/043's \
+     gate 4 has the 40001 recorded in event_deferred.adjudication_error and is retried on the \
+     next pass. A peer's withdraw reaches it; a local one does only when a move that reads \
+     pending still holds overlay rows (#1265, #1267), and the CLI does not retry.",
+)];
 
 /// Every `*.sql` directly under `db/`, as (file name, CODE with every SQL comment stripped).
 ///

@@ -572,6 +572,29 @@ const SCHEMA: &[(&str, &str)] = &[
         "091_reattribution",
         include_str!("../../../db/091_reattribution.sql"),
     ),
+    // db/092 (#1219, ADR-0119): reattribution slice 3's countersigner right. A superuser grants
+    // it (grant-countersigner / withdraw-countersigner, db/004); the countersign door asks
+    // cairn_countersigner_standing. The window's token door and the owner's console door.
+    (
+        "092_countersigner",
+        include_str!("../../../db/092_countersigner.sql"),
+    ),
+    // db/093 (#1219, ADR-0118/0119): a `needs` 1 move waits for its countersign. The two
+    // follow-up types and their floor, their tables, the per-move lock, THE in-effect rule
+    // db/091's applier asks, the countersign's applier, and the withdraw's applier, which undoes
+    // a move a peer had applied.
+    (
+        "093_reattribution_countersign",
+        include_str!("../../../db/093_reattribution_countersign.sql"),
+    ),
+    // db/094 (#1219, ADR-0118/0119): this node's own doors for a move's tier and its
+    // follow-ups. `cairn_reattribution_needs` (the move door refuses a move stating fewer
+    // countersignatures than it computes; the CLI reads it before signing, and the window will,
+    // slice 5) and the local door for a countersign or a withdraw.
+    (
+        "094_reattribution_doors",
+        include_str!("../../../db/094_reattribution_doors.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.

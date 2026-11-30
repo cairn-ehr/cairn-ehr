@@ -49,11 +49,24 @@ const DISPATCH_SITES: &[(&str, &str, Option<&str>)] = &[
 ];
 
 /// Known direct applier calls: (file, the call, reason it need not route).
-const DIRECT_CALLS: &[(&str, &str, &str)] = &[(
-    "db/055_link_precedence_refold.sql",
-    "patient_link_apply(r.el)",
-    "a link event never moves (ADR-0118 decision 5), so its signed chart is its chart",
-)];
+const DIRECT_CALLS: &[(&str, &str, &str)] = &[
+    (
+        "db/055_link_precedence_refold.sql",
+        "patient_link_apply(r.el)",
+        "a link event never moves (ADR-0118 decision 5), so its signed chart is its chart",
+    ),
+    (
+        "db/093_reattribution_countersign.sql",
+        "event_reattribution_apply(v_held)",
+        "a move is identity-plane, which no overlay moves (cairn_event_type_movable), so its \
+         signed chart is its chart",
+    ),
+    (
+        "db/093_reattribution_countersign.sql",
+        "event_reattribution_apply(v_other)",
+        "the withdraw's re-run of another move: identity-plane, so its signed chart is its chart",
+    ),
+];
 
 /// Every migration, with its SQL comments removed (a commented-out dispatch is not a site).
 fn migrations() -> Vec<(String, String)> {

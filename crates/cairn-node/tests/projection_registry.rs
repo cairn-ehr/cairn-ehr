@@ -51,7 +51,9 @@ async fn dispatcher_is_the_only_event_log_insert_trigger() {
 /// + db/080's restore row `medication_restore_apply` = 40, + db/080 §2's check row
 /// `medication_set_aside_checked_apply` = 41, + db/082's given row `medication_given_apply` = 42,
 /// + db/082 §2's strike row `medication_given_retraction_apply` = 43, + db/091's reattribution
-/// row `event_reattribution_apply` = 44.
+/// row `event_reattribution_apply` = 44, + db/093's countersign row
+/// `reattribution_countersign_apply` = 45, + db/093's withdraw row `reattribution_withdraw_apply`
+/// = 46.
 /// A new projection slice bumps this AND db/tests/039_projection_registry_test.sql
 /// (the #212 two-places discipline; a missed bump fails CI, not drifts).
 #[tokio::test]
@@ -70,7 +72,7 @@ async fn registry_row_count_is_pinned() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(n, 44, "cairn_projection_apply row count drifted");
+    assert_eq!(n, 46, "cairn_projection_apply row count drifted");
 }
 
 /// A registry row naming an apply fn that does not exist with the (event_log)

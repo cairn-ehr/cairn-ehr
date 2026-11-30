@@ -211,6 +211,59 @@ fn load_attester_key(
     }
 }
 
+/// `reattribution-countersign` / `reattribution-withdraw`: unseal the signer's key, print the move
+/// being acted on, then submit the follow-up. The database door decides; its refusal is not reworded.
+async fn reattribution_follow_up(
+    conn: &str,
+    countersign: bool,
+    move_id: Uuid,
+    attester_key: &std::path::Path,
+    attester_passphrase: Option<String>,
+) -> anyhow::Result<()> {
+    let human_sk = load_attester_key(attester_key, attester_passphrase)?;
+    let human_kid = hex::encode(human_sk.verifying_key().to_bytes());
+    let mut db = cairn_node::db::connect(conn).await?;
+    if !cairn_node::identify::attester_is_enrolled_human(&db, &human_kid).await? {
+        anyhow::bail!("--attester-key is not an enrolled human actor; run `enroll-human` first");
+    }
+    let id = cairn_node::identity::load_local(&db).await?;
+    let signer = cairn_node::chart_link::Reviewer {
+        human_sk: &human_sk,
+        human_kid: &human_kid,
+    };
+    // Show what is being acted on BEFORE submitting, so a refusal still shows what was
+    // refused. The database, not this verb, decides whether the act is allowed.
+    let m = cairn_node::reattribution_followup::read_move(&db, move_id).await?;
+    println!(
+        "move {move_id}: chart {} to chart {} by key {}\n  basis {}: {}",
+        m.from, m.to, m.mover_key, m.basis, m.reason
+    );
+    for e in &m.events {
+        println!("  {e}");
+    }
+    let (done, ev) = if countersign {
+        let ev = cairn_node::reattribution_followup::countersign_move(
+            &mut db,
+            &signer,
+            &id.node_id_hex,
+            move_id,
+        )
+        .await?;
+        ("countersigned", ev)
+    } else {
+        let ev = cairn_node::reattribution_followup::withdraw_move(
+            &mut db,
+            &signer,
+            &id.node_id_hex,
+            move_id,
+        )
+        .await?;
+        ("withdrawn", ev)
+    };
+    println!("move {move_id} {done} (event {ev})");
+    Ok(())
+}
+
 /// `link-charts` / `unlink-charts`: unseal the human's key, make the judgement, and say
 /// what the chart now is. No node key is loaded — the event is the human's, signed and
 /// attested by them (ADR-0053); the node contributes only its HLC origin. `opened` is
@@ -2263,12 +2316,13 @@ enum Cmd {
     /// them, by one event you sign and attest; nothing is deleted, and the chart it leaves keeps
     /// a record of the move. Moving it back is another move.
     ///
-    /// This build moves only YOUR OWN notes (every part signed or vouched for by you), recorded
-    /// in the last 24 hours, between two charts on the same side of the training line, with no
-    /// dispute open on either. Anything else needs a countersignature from one colleague (the
-    /// two-person rule, ADR-0119), which is not built yet, and is refused with the reason.
-    /// Medication, allergy and demographic entries cannot be moved yet, and the window does not yet
-    /// mark a moved note.
+    /// Your own note, recorded in the last 24 hours, between two charts on the same side of the
+    /// training line, with no dispute open on either, on a basis other than identity theft, moves
+    /// at once. Anything beyond that WAITS for a countersignature from someone holding the
+    /// countersigner right (a records officer or senior clinician; the two-person rule,
+    /// ADR-0119): nothing moves until they give it, and you can withdraw the move meanwhile
+    /// (`reattribution-withdraw`). `reattribution-pending` lists what waits. Medication, allergy
+    /// and demographic entries cannot be moved yet, and the window does not yet mark a moved note.
     ///
     /// Moving a note shows it to everyone who can read the destination chart, and it takes that
     /// chart's chart-wide sensitivity grade in place of the one it leaves.
@@ -2291,6 +2345,44 @@ enum Cmd {
         /// Passphrase to unseal --attester-key (else CAIRN_ATTESTER_PASSPHRASE, else prompt).
         #[arg(long, env = "CAIRN_ATTESTER_PASSPHRASE", hide_env_values = true)]
         attester_passphrase: Option<String>,
+    },
+
+    /// Countersign a move that is waiting for it (§5.5; ADR-0119). You must hold the countersigner
+    /// right and be a different person from the one who moved the note. The move, and what it
+    /// moves, is printed first; the move then takes effect. The database refuses anything unsafe,
+    /// in its own words.
+    ReattributionCountersign {
+        /// The waiting move (as `reattribution-pending` or `note-reattribute` printed it).
+        #[arg(long = "move")]
+        move_id: Uuid,
+        /// Your signing key (enrolled via `enroll-human`): you sign and attest.
+        #[arg(long)]
+        attester_key: PathBuf,
+        /// Passphrase to unseal --attester-key (else CAIRN_ATTESTER_PASSPHRASE, else prompt).
+        #[arg(long, env = "CAIRN_ATTESTER_PASSPHRASE", hide_env_values = true)]
+        attester_passphrase: Option<String>,
+    },
+
+    /// Withdraw a move that is waiting for a countersignature; nothing moves (the mover, or a
+    /// countersigner who declines). A withdrawn move can be filed again as a new move.
+    ReattributionWithdraw {
+        /// The waiting move.
+        #[arg(long = "move")]
+        move_id: Uuid,
+        /// Your signing key (enrolled via `enroll-human`): you sign and attest.
+        #[arg(long)]
+        attester_key: PathBuf,
+        /// Passphrase to unseal --attester-key (else CAIRN_ATTESTER_PASSPHRASE, else prompt).
+        #[arg(long, env = "CAIRN_ATTESTER_PASSPHRASE", hide_env_values = true)]
+        attester_passphrase: Option<String>,
+    },
+
+    /// List the moves waiting for a countersignature, Tier-3 ones first (a move across the
+    /// training line, with a dispute open on either chart, or for identity theft); `--chart`
+    /// keeps only those leaving or entering that chart.
+    ReattributionPending {
+        #[arg(long)]
+        chart: Option<Uuid>,
     },
 
     /// Console-only: how long a note draft nobody types into waits before it goes into the record
@@ -2346,6 +2438,30 @@ enum Cmd {
 
     /// Console-only: list every non-superuser member with their supervision state, one line each.
     SupervisionList,
+
+    /// Console-only: grant or withdraw the countersigner right (db/092), with nobody to approve it.
+    /// The holder may countersign a note's move to another chart (reattribution). Who qualifies
+    /// is site policy (the intent: a records officer and the senior clinicians). Superusers and
+    /// admins cannot hold it: those roles never sign a clinical act.
+    CountersignerSet {
+        /// The member to grant the right to, or withdraw it from.
+        #[arg(long)]
+        staff_id: String,
+        /// Grant the right.
+        #[arg(
+            long,
+            conflicts_with = "withdraw",
+            required_unless_present = "withdraw"
+        )]
+        grant: bool,
+        /// Withdraw the right.
+        #[arg(long)]
+        withdraw: bool,
+    },
+
+    /// Console-only: list every member who may hold the countersigner right (everyone but
+    /// superusers and admins), one line each, marking those who hold it now.
+    CountersignerList,
 
     /// Record clinician-observed identity evidence on an existing chart (§5.4): an
     /// estimated age (-> a year-range dob) and/or an observed sex (-> administrative-sex),
@@ -5388,15 +5504,76 @@ async fn run() -> anyhow::Result<()> {
                 },
             )
             .await?;
-            println!(
-                "moved note {note} from chart {} to chart {to} (event {}): {} event{}",
-                moved.from,
-                moved.event_id,
-                moved.events.len(),
-                if moved.events.len() == 1 { "" } else { "s" }
-            );
+            if moved.needs == 1 {
+                // Nothing moved: say so, why, and the one command that finishes it.
+                println!(
+                    "move {} of note {note} from chart {} to chart {to} is pending: it waits for a \
+                     countersignature from someone holding the countersigner right (a records \
+                     officer or senior clinician); nothing has moved yet",
+                    moved.event_id, moved.from
+                );
+                for r in &moved.reasons {
+                    println!("  because {r}");
+                }
+                println!(
+                    "  to countersign: cairn-node reattribution-countersign --move {} --attester-key <key>\n  to withdraw:    cairn-node reattribution-withdraw --move {} --attester-key <key>",
+                    moved.event_id, moved.event_id
+                );
+            } else {
+                println!(
+                    "moved note {note} from chart {} to chart {to} (event {}): {} event{}",
+                    moved.from,
+                    moved.event_id,
+                    moved.events.len(),
+                    if moved.events.len() == 1 { "" } else { "s" }
+                );
+            }
             for e in &moved.events {
                 println!("  {e}");
+            }
+        }
+        Cmd::ReattributionCountersign {
+            move_id,
+            attester_key,
+            attester_passphrase,
+        } => {
+            reattribution_follow_up(&cli.conn, true, move_id, &attester_key, attester_passphrase)
+                .await?
+        }
+        Cmd::ReattributionWithdraw {
+            move_id,
+            attester_key,
+            attester_passphrase,
+        } => {
+            reattribution_follow_up(
+                &cli.conn,
+                false,
+                move_id,
+                &attester_key,
+                attester_passphrase,
+            )
+            .await?
+        }
+        Cmd::ReattributionPending { chart } => {
+            let db = cairn_node::db::connect(&cli.conn).await?;
+            let rows = cairn_node::reattribution_followup::pending(&db, chart).await?;
+            if rows.is_empty() {
+                println!("no move is waiting for a countersignature");
+            }
+            for p in rows {
+                println!(
+                    "{} chart {} to chart {} by key {} at {} {}{}: {} ({} event{})",
+                    p.move_id,
+                    p.from,
+                    p.to,
+                    p.mover_key,
+                    p.recorded_at,
+                    p.basis,
+                    if p.tier3 { " [tier 3]" } else { "" },
+                    p.reason,
+                    p.events.len(),
+                    if p.events.len() == 1 { "" } else { "s" }
+                );
             }
         }
         Cmd::NoteSetQuarantine {
@@ -5486,6 +5663,29 @@ async fn run() -> anyhow::Result<()> {
                     line.push_str("  no supervisor recorded");
                 }
                 println!("{line}");
+            }
+        }
+        Cmd::CountersignerSet {
+            staff_id,
+            grant,
+            withdraw: _,
+        } => {
+            cairn_node::conn_posture::require_local(&cli.conn)?;
+            let db = cairn_node::db::connect(&cli.conn).await?;
+            cairn_node::vault_admin::countersigner_console_set(&db, &staff_id, grant).await?;
+            let done = if grant {
+                "granted to"
+            } else {
+                "withdrawn from"
+            };
+            println!("the countersigner right is {done} {staff_id}");
+        }
+        Cmd::CountersignerList => {
+            cairn_node::conn_posture::require_local(&cli.conn)?;
+            let db = cairn_node::db::connect(&cli.conn).await?;
+            for m in cairn_node::vault_admin::countersigner_list(&db).await? {
+                let mark = if m.holds { "  countersigner" } else { "" };
+                println!("{}  {}  {}{mark}", m.staff_id, m.display_name, m.role);
             }
         }
         Cmd::AssertObservedEvidence {
@@ -6871,32 +7071,68 @@ fn unreadable_custody_notice(
 
 #[cfg(test)]
 mod tests {
+    /// Run `f` on a thread with the 8 MiB stack the binary's main thread has. clap's derived
+    /// parser for this many subcommands builds one very large debug frame, which a default 2 MiB
+    /// test thread cannot hold; the binary itself parses on the 8 MiB main thread.
+    fn on_main_sized_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+        std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap()
+    }
+
+    /// `note-reattribute --help` names every self-service condition the tier (db/094) checks,
+    /// identity theft included: a clinician who reads "moves at once" must not be surprised.
+    #[test]
+    fn note_reattribute_help_names_the_identity_theft_condition() {
+        on_main_sized_stack(|| {
+            use clap::CommandFactory;
+            let mut cli = super::Cli::command();
+            let help = cli
+                .find_subcommand_mut("note-reattribute")
+                .expect("the subcommand exists")
+                .render_long_help()
+                .to_string()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert!(
+                help.contains("on a basis other than identity theft, moves at once"),
+                "{help}"
+            );
+        })
+    }
+
     /// `--help` prints `[env: NAME=<value>]` for a set variable unless `hide_env_values` is on, so a
     /// passphrase exported in the shell would be echoed to the terminal. Every passphrase arg, at
     /// any subcommand depth, must hide it — a future arg without it fails here.
     #[test]
     fn every_passphrase_env_arg_hides_its_value_in_help() {
-        use clap::CommandFactory;
-        fn walk(cmd: &clap::Command, bad: &mut Vec<String>) {
-            for a in cmd.get_arguments() {
-                let is_pass = a
-                    .get_env()
-                    .map(|e| e.to_string_lossy().contains("PASSPHRASE"))
-                    .unwrap_or(false);
-                if is_pass && !a.is_hide_env_values_set() {
-                    bad.push(format!("{} --{}", cmd.get_name(), a.get_id()));
+        on_main_sized_stack(|| {
+            use clap::CommandFactory;
+            fn walk(cmd: &clap::Command, bad: &mut Vec<String>) {
+                for a in cmd.get_arguments() {
+                    let is_pass = a
+                        .get_env()
+                        .map(|e| e.to_string_lossy().contains("PASSPHRASE"))
+                        .unwrap_or(false);
+                    if is_pass && !a.is_hide_env_values_set() {
+                        bad.push(format!("{} --{}", cmd.get_name(), a.get_id()));
+                    }
+                }
+                for sub in cmd.get_subcommands() {
+                    walk(sub, bad);
                 }
             }
-            for sub in cmd.get_subcommands() {
-                walk(sub, bad);
-            }
-        }
-        let mut bad = Vec::new();
-        walk(&super::Cli::command(), &mut bad);
-        assert!(
-            bad.is_empty(),
-            "passphrase args echo their env value in --help: {bad:?}"
-        );
+            let mut bad = Vec::new();
+            walk(&super::Cli::command(), &mut bad);
+            assert!(
+                bad.is_empty(),
+                "passphrase args echo their env value in --help: {bad:?}"
+            );
+        });
     }
 
     #[test]
@@ -6928,23 +7164,25 @@ mod tests {
     /// superuser's passphrase within reach of every window (PR #897 review).
     #[test]
     fn the_two_vault_passphrases_never_share_an_env_variable() {
-        use clap::CommandFactory;
-        let cli = super::Cli::command();
-        let env_of = |verb: &str| {
-            cli.find_subcommand(verb)
-                .and_then(|c| c.get_arguments().find(|a| a.get_id() == "passphrase"))
-                .and_then(|a| a.get_env())
-                .map(|v| v.to_string_lossy().into_owned())
-                .unwrap_or_else(|| panic!("{verb} reads its passphrase from an env variable"))
-        };
-        assert_eq!(
-            env_of("vault-bootstrap-superuser"),
-            "CAIRN_VAULT_PASSPHRASE"
-        );
-        assert_eq!(
-            env_of("vault-set-terminal-passphrase"),
-            "CAIRN_TERMINAL_PASSPHRASE"
-        );
+        on_main_sized_stack(|| {
+            use clap::CommandFactory;
+            let cli = super::Cli::command();
+            let env_of = |verb: &str| {
+                cli.find_subcommand(verb)
+                    .and_then(|c| c.get_arguments().find(|a| a.get_id() == "passphrase"))
+                    .and_then(|a| a.get_env())
+                    .map(|v| v.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| panic!("{verb} reads its passphrase from an env variable"))
+            };
+            assert_eq!(
+                env_of("vault-bootstrap-superuser"),
+                "CAIRN_VAULT_PASSPHRASE"
+            );
+            assert_eq!(
+                env_of("vault-set-terminal-passphrase"),
+                "CAIRN_TERMINAL_PASSPHRASE"
+            );
+        });
     }
 
     /// #818 review: a sign-off that signed nothing, stopped at a line whose COMMIT got no
@@ -8320,62 +8558,45 @@ mod tests {
     /// mapping the dispatch uses, pinned (a swapped arm would record the opposite verdict).
     #[test]
     fn each_chart_command_makes_its_own_judgement() {
-        use cairn_node::chart_link::LinkVerb;
-        use clap::Parser;
-        let (a, b) = (
-            "0190a000-0000-7000-8000-000000000001",
-            "0190a000-0000-7000-8000-000000000002",
-        );
-        for (verb_arg, expected) in [
-            ("link-charts", LinkVerb::Link),
-            ("unlink-charts", LinkVerb::Unlink),
-        ] {
+        on_main_sized_stack(|| {
+            use cairn_node::chart_link::LinkVerb;
+            use clap::Parser;
+            let (a, b) = (
+                "0190a000-0000-7000-8000-000000000001",
+                "0190a000-0000-7000-8000-000000000002",
+            );
+            for (verb_arg, expected) in [
+                ("link-charts", LinkVerb::Link),
+                ("unlink-charts", LinkVerb::Unlink),
+            ] {
+                let cli = super::Cli::try_parse_from([
+                    "cairn-node",
+                    "--conn",
+                    "host=localhost",
+                    verb_arg,
+                    a,
+                    b,
+                    "--attester-key",
+                    "/k",
+                ])
+                .unwrap();
+                let (verb, args, opened) = super::chart_judgement(&cli.cmd).expect(verb_arg);
+                assert_eq!(verb, expected, "{verb_arg}");
+                assert_eq!(
+                    (args.a.to_string(), args.b.to_string()),
+                    (a.to_string(), b.to_string()),
+                    "{verb_arg}: the charts, in the order named"
+                );
+                assert_eq!(opened, None, "{verb_arg}: no --from, no open chart");
+            }
+
+            // `unlink-charts --from` names the chart judged from (#699 (a)) …
+            let from = "0190a000-0000-7000-8000-000000000003";
             let cli = super::Cli::try_parse_from([
                 "cairn-node",
                 "--conn",
                 "host=localhost",
-                verb_arg,
-                a,
-                b,
-                "--attester-key",
-                "/k",
-            ])
-            .unwrap();
-            let (verb, args, opened) = super::chart_judgement(&cli.cmd).expect(verb_arg);
-            assert_eq!(verb, expected, "{verb_arg}");
-            assert_eq!(
-                (args.a.to_string(), args.b.to_string()),
-                (a.to_string(), b.to_string()),
-                "{verb_arg}: the charts, in the order named"
-            );
-            assert_eq!(opened, None, "{verb_arg}: no --from, no open chart");
-        }
-
-        // `unlink-charts --from` names the chart judged from (#699 (a)) …
-        let from = "0190a000-0000-7000-8000-000000000003";
-        let cli = super::Cli::try_parse_from([
-            "cairn-node",
-            "--conn",
-            "host=localhost",
-            "unlink-charts",
-            a,
-            b,
-            "--from",
-            from,
-            "--attester-key",
-            "/k",
-        ])
-        .unwrap();
-        let (verb, _, opened) = super::chart_judgement(&cli.cmd).expect("unlink-charts --from");
-        assert_eq!(verb, LinkVerb::Unlink);
-        assert_eq!(opened.map(|o| o.to_string()), Some(from.to_string()));
-        // … and a link has no such flag: it is never filed under a third chart.
-        assert!(
-            super::Cli::try_parse_from([
-                "cairn-node",
-                "--conn",
-                "host=localhost",
-                "link-charts",
+                "unlink-charts",
                 a,
                 b,
                 "--from",
@@ -8383,9 +8604,28 @@ mod tests {
                 "--attester-key",
                 "/k",
             ])
-            .is_err(),
-            "link-charts --from is a parse error"
-        );
+            .unwrap();
+            let (verb, _, opened) = super::chart_judgement(&cli.cmd).expect("unlink-charts --from");
+            assert_eq!(verb, LinkVerb::Unlink);
+            assert_eq!(opened.map(|o| o.to_string()), Some(from.to_string()));
+            // … and a link has no such flag: it is never filed under a third chart.
+            assert!(
+                super::Cli::try_parse_from([
+                    "cairn-node",
+                    "--conn",
+                    "host=localhost",
+                    "link-charts",
+                    a,
+                    b,
+                    "--from",
+                    from,
+                    "--attester-key",
+                    "/k",
+                ])
+                .is_err(),
+                "link-charts --from is a parse error"
+            );
+        });
     }
 
     /// The two judgement verbs parse, and a missing attester key is a parse error rather
@@ -8397,31 +8637,40 @@ mod tests {
     /// what this test is actually about: the presence or absence of `--attester-key`.
     #[test]
     fn link_and_unlink_charts_parse_and_demand_an_attester_key() {
-        use clap::Parser;
-        let (a, b) = (
-            "0190a000-0000-7000-8000-000000000001",
-            "0190a000-0000-7000-8000-000000000002",
-        );
-        for verb in ["link-charts", "unlink-charts"] {
-            assert!(
-                super::Cli::try_parse_from([
-                    "cairn-node",
-                    "--conn",
-                    "host=localhost",
-                    verb,
-                    a,
-                    b,
-                    "--attester-key",
-                    "/k"
-                ])
-                .is_ok(),
-                "{verb} parses"
+        on_main_sized_stack(|| {
+            use clap::Parser;
+            let (a, b) = (
+                "0190a000-0000-7000-8000-000000000001",
+                "0190a000-0000-7000-8000-000000000002",
             );
-            assert!(
-                super::Cli::try_parse_from(["cairn-node", "--conn", "host=localhost", verb, a, b])
+            for verb in ["link-charts", "unlink-charts"] {
+                assert!(
+                    super::Cli::try_parse_from([
+                        "cairn-node",
+                        "--conn",
+                        "host=localhost",
+                        verb,
+                        a,
+                        b,
+                        "--attester-key",
+                        "/k"
+                    ])
+                    .is_ok(),
+                    "{verb} parses"
+                );
+                assert!(
+                    super::Cli::try_parse_from([
+                        "cairn-node",
+                        "--conn",
+                        "host=localhost",
+                        verb,
+                        a,
+                        b
+                    ])
                     .is_err(),
-                "{verb} without --attester-key must not parse"
-            );
-        }
+                    "{verb} without --attester-key must not parse"
+                );
+            }
+        });
     }
 }

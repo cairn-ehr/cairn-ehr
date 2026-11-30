@@ -144,7 +144,7 @@ pub async fn mv_set(
     let ids: Vec<String> = events.iter().map(Uuid::to_string).collect();
     let tx = c.transaction().await.unwrap();
     let m = note_move(events[0], to);
-    let id = submit_move(&tx, &w.mover(), ORIGIN, from, to, &m, &ids)
+    let (id, _) = submit_move(&tx, &w.mover(), ORIGIN, from, to, &m, &ids)
         .await
         .map_err(|e| format!("{e:#}"))?;
     tx.commit().await.map_err(|e| e.to_string())?;

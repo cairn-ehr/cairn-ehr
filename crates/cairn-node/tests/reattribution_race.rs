@@ -14,9 +14,40 @@
 //! only thing that can make it wait: it asserts an ADVISORY wait. The addendum test goes through
 //! `sign_note` as the window does, and asserts only that the writer waited and was refused.
 //!
+//! # A move and its countersign (slice 3)
+//!
+//! A peer's `needs` 1 move and its countersign can arrive in two sessions at once. Without a lock
+//! the move's applier finds no countersign row (uncommitted) and the countersign's applier finds no
+//! move (uncommitted): both commit, and the move never takes effect here while every other node and
+//! a rebuild show it. db/093's `cairn_lock_reattribution` serializes both appliers on the move's
+//! id, so the second runs after the first commits and reads it. Both orders are forced.
+//!
+//! # A withdraw and a countersign (slice 3, Task 4)
+//!
+//! A countersign and a withdraw of one held move can arrive in two sessions at once. A withdraw
+//! always wins, whichever commits first: the countersign's applier must wait and then see the
+//! withdrawal row, and the withdraw's applier must wait and then see (and undo) the overlay rows
+//! the countersign wrote. Both serialize on the move's lock. Both orders are forced.
+//!
+//! An OLDER move of the same note can also arrive while a withdraw is applied (review round 1,
+//! finding I1). The withdraw reads which other moves name its events before it holds the chart
+//! locks; the older move, uncommitted then, is not among them. Without a re-check under the
+//! locks the withdraw deletes the newer move's rows and re-runs nobody: the note reads on its
+//! signed chart while every other node and a rebuild put it on the older move's destination.
+//! The withdraw must either see the older move or refuse with 40001 so the sync pass retries it.
+//!
+//! # A countersign and a write to either chart (slice 3, Task 6)
+//!
+//! This node's own countersign takes effect inside its transaction: its door locks the move, then
+//! both charts EXCLUSIVE. A note part written meanwhile to either chart must wait and then judge
+//! against the committed move, so nothing lands on the chart the note left, and nothing is
+//! refused on the chart it now reads under.
+//!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
 mod common;
+#[path = "common/countersign_kit.rs"]
+mod countersign_kit;
 #[path = "common/note_vouch_kit.rs"]
 mod note_vouch_kit;
 #[path = "common/reattribution_kit.rs"]
@@ -28,22 +59,39 @@ use cairn_node::db;
 use cairn_node::medication::sealed_submit::seal_and_sign;
 use cairn_node::reattribution::submit_move;
 use common::cs;
+use countersign_kit::{
+    admit, assert_same, case, converged_state, countersign, countersign_as, listed, overlay_rows,
+    peer_move, reproject, settle, snapshot, table_rows, try_admit, withdraw,
+};
 use note_vouch_kit::{address_hex, member, vouch_body, Vouch, ORIGIN};
 use reattribution_kit::*;
 use std::time::Duration;
 use tokio_postgres::Client;
 use uuid::Uuid;
 
-/// Wait until some backend is waiting on a lock (`advisory` for the chart lock alone, else any),
-/// or give up after five seconds: a writer that never waits is the defect, and the test's
+/// The backend pid of `c`'s session, read before that session is given a statement that blocks.
+async fn backend_pid(c: &Client) -> i32 {
+    c.query_one("SELECT pg_backend_pid()", &[])
+        .await
+        .unwrap()
+        .get(0)
+}
+
+/// Wait until the session `waiter` is waiting on a lock (`advisory` for the chart lock alone, else
+/// any), or give up after five seconds: a writer that never waits is the defect, and the test's
 /// assertions then say so.
-async fn until_a_writer_waits(watch: &Client, advisory_only: bool) -> bool {
+///
+/// The pid filter is what makes the wait mean anything. `db::test_serial_guard` is a session
+/// advisory lock, so every sibling test of this binary queued on it is an ungranted `advisory`
+/// row in `pg_locks`; counting those, the first poll returned true and the first session
+/// committed before the second had met it.
+async fn until_a_writer_waits(watch: &Client, waiter: i32, advisory_only: bool) -> bool {
     for _ in 0..100 {
         let n: i64 = watch
             .query_one(
                 "SELECT count(*) FROM pg_locks \
-                  WHERE NOT granted AND (NOT $1 OR locktype = 'advisory')",
-                &[&advisory_only],
+                  WHERE NOT granted AND pid = $2 AND (NOT $1 OR locktype = 'advisory')",
+                &[&advisory_only, &waiter],
             )
             .await
             .unwrap()
@@ -88,6 +136,7 @@ async fn an_addendum_signed_while_its_note_moves_waits_and_is_refused() {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
     let mut c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
     let watch = db::connect(&base).await.unwrap();
     let w = world(&c1).await;
     let (root, _, _) = compound(&mut c1, &w, w.a).await;
@@ -107,7 +156,7 @@ async fn an_addendum_signed_while_its_note_moves_waits_and_is_refused() {
     .expect("the move is admitted");
     let writer = try_signed(&mut c2, &w, w.a, Some(root));
     let mover = async {
-        let waited = until_a_writer_waits(&watch, false).await;
+        let waited = until_a_writer_waits(&watch, waiter, false).await;
         tx.commit().await.unwrap();
         waited
     };
@@ -130,6 +179,7 @@ async fn a_sign_off_filed_while_its_part_moves_waits_and_is_refused() {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
     let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
     let watch = db::connect(&base).await.unwrap();
     let w = world(&c1).await;
     let (root, _, _) = compound(&mut c1, &w, w.a).await;
@@ -162,7 +212,7 @@ async fn a_sign_off_filed_while_its_part_moves_waits_and_is_refused() {
     };
     let writer = submit_vouch_at(&c2, &sign_off, hlc);
     let mover = async {
-        let waited = until_a_writer_waits(&watch, true).await;
+        let waited = until_a_writer_waits(&watch, waiter, true).await;
         tx.commit().await.unwrap();
         waited
     };
@@ -183,4 +233,282 @@ async fn a_sign_off_filed_while_its_part_moves_waits_and_is_refused() {
         .unwrap()
         .get(0);
     assert_eq!(stray, 0, "a vouch row on the chart the part left");
+}
+
+/// Hold `move_first`'s first event open on one connection, admit the other on a second, commit
+/// both: the move must take effect, and a full rebuild must agree.
+async fn a_move_and_its_countersign_in_two_sessions(move_first: bool) {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
+    let watch = db::connect(&base).await.unwrap();
+    let k = case(&mut c1).await;
+    settle(&c1).await;
+    let m = peer_move(&c1, &k, k.w.a, k.w.b, 1).await;
+    let s = countersign(&c1, &k, &m).await;
+    let (one, two) = if move_first { (&m, &s) } else { (&s, &m) };
+
+    let tx = c1.transaction().await.unwrap();
+    admit(&tx, one).await;
+    let second = admit(&c2, two);
+    let first = async {
+        let waited = until_a_writer_waits(&watch, waiter, false).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let ((), waited) = tokio::join!(second, first);
+
+    assert!(waited, "the second session never met the first");
+    assert_eq!(
+        listed(&watch, k.w.b).await,
+        k.parts,
+        "the countersigned move did not take effect"
+    );
+    let overlay: i64 = watch
+        .query_one(
+            "SELECT count(*) FROM event_reattribution WHERE by_event = $1::text::uuid",
+            &[&m.id.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(overlay as usize, k.set.len(), "the overlay rows");
+    let mut after = snapshot(&watch).await;
+    after.push((
+        "event_reattribution".into(),
+        table_rows(&watch, "event_reattribution").await,
+    ));
+    reproject(&watch, "", true).await;
+    let mut rebuilt = snapshot(&watch).await;
+    rebuilt.push((
+        "event_reattribution".into(),
+        table_rows(&watch, "event_reattribution").await,
+    ));
+    assert_same(&rebuilt, &after, "after the race, full rebuild");
+}
+
+#[tokio::test]
+async fn a_move_held_open_while_its_countersign_arrives_takes_effect() {
+    a_move_and_its_countersign_in_two_sessions(true).await;
+}
+
+#[tokio::test]
+async fn a_countersign_held_open_while_its_move_arrives_takes_effect() {
+    a_move_and_its_countersign_in_two_sessions(false).await;
+}
+
+/// Admit a held move, then hold `withdraw_first`'s follow-up open on one connection while the
+/// other arrives on a second: whichever commits first, the move must end withdrawn, and a full
+/// rebuild must agree.
+async fn a_withdraw_and_a_countersign_in_two_sessions(withdraw_first: bool) {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
+    let watch = db::connect(&base).await.unwrap();
+    let k = case(&mut c1).await;
+    let before = settle(&c1).await;
+    let m = peer_move(&c1, &k, k.w.a, k.w.b, 1).await;
+    admit(&c1, &m).await;
+    let s = countersign(&c1, &k, &m).await;
+    let w = withdraw(&c1, &k, &m, k.w.a).await;
+    let (one, two) = if withdraw_first { (&w, &s) } else { (&s, &w) };
+
+    let tx = c1.transaction().await.unwrap();
+    admit(&tx, one).await;
+    let second = admit(&c2, two);
+    let first = async {
+        let waited = until_a_writer_waits(&watch, waiter, false).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let ((), waited) = tokio::join!(second, first);
+
+    assert!(waited, "the second session never met the first");
+    assert_eq!(
+        listed(&watch, k.w.a).await,
+        k.parts,
+        "a withdrawn move took effect"
+    );
+    assert_eq!(overlay_rows(&watch, m.id).await, 0, "the overlay rows");
+    assert_same(&snapshot(&watch).await, &before, "after the race");
+    let after = converged_state(&watch).await;
+    reproject(&watch, "", true).await;
+    assert_same(
+        &converged_state(&watch).await,
+        &after,
+        "after the race, full rebuild",
+    );
+}
+
+#[tokio::test]
+async fn a_withdraw_and_a_countersign_racing_end_withdrawn() {
+    a_withdraw_and_a_countersign_in_two_sessions(true).await;
+    a_withdraw_and_a_countersign_in_two_sessions(false).await;
+}
+
+#[tokio::test]
+async fn a_withdraw_racing_an_older_moves_arrival_restores_it_or_is_retried() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
+    let watch = db::connect(&base).await.unwrap();
+    let k = case(&mut c1).await;
+    settle(&c1).await;
+    let chart_c = Uuid::now_v7();
+    common::submit_registration(&c1, &k.w.node_sk, &k.w.node_kid, chart_c, 0).await;
+    // Minted first, so older by HLC: when it arrives it loses every event to `newer`.
+    let older = peer_move(&c1, &k, k.w.a, chart_c, 0).await;
+    // `needs` 1 and countersigned: only such a move can be withdrawn.
+    let newer = peer_move(&c1, &k, k.w.a, k.w.b, 1).await;
+    admit(&c1, &newer).await;
+    admit(&c1, &countersign(&c1, &k, &newer).await).await;
+    let w = withdraw(&c1, &k, &newer, k.w.a).await;
+
+    let tx = c1.transaction().await.unwrap();
+    admit(&tx, &older).await;
+    let second = try_admit(&c2, &w);
+    let first = async {
+        let waited = until_a_writer_waits(&watch, waiter, false).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let (res, waited) = tokio::join!(second, first);
+
+    assert!(waited, "the withdraw never met the older move");
+    if let Err(e) = res {
+        assert_eq!(
+            e.code(),
+            Some(&tokio_postgres::error::SqlState::T_R_SERIALIZATION_FAILURE),
+            "the withdraw failed otherwise: {}",
+            common::db_msg(&e)
+        );
+        eprintln!("the withdraw refused with 40001: {}", common::db_msg(&e));
+        admit(&c2, &w).await; // the sync pass's retry
+    }
+    assert_eq!(
+        listed(&watch, chart_c).await,
+        k.parts,
+        "the withdraw lost the older move"
+    );
+    let after = converged_state(&watch).await;
+    reproject(&watch, "", true).await;
+    assert_same(
+        &converged_state(&watch).await,
+        &after,
+        "after the race, full rebuild",
+    );
+}
+
+/// Hold this node's own countersign of a pending move open on one connection while a sign-off
+/// of the note's root, filed under `chart` (the move's `from` or its `to`), arrives on a second.
+/// The countersign's door takes the move's lock and then both charts EXCLUSIVE (db/094), so the
+/// sign-off's SHARED chart lock (db/005) must wait, and then judge against the committed move:
+/// refused on A, which the note left; admitted on B, where it now is. Without the wait the
+/// sign-off reads the note still on A: admitted there (a row on the chart the note leaves) or
+/// refused on B. Its HLC is minted before the countersign begins, as in the slice-2 sign-off
+/// test, so the chart lock is the only thing that can make it wait (an ADVISORY wait).
+async fn a_countersign_and_a_sign_off_on(to_side: bool) {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
+    let watch = db::connect(&base).await.unwrap();
+    let k = case(&mut c1).await;
+    settle(&c1).await;
+    let rita = member(&c1, "rita", "Dr Rita", "senior-clinician").await;
+    c1.execute("SELECT cairn_countersigner_console_set('rita', true)", &[])
+        .await
+        .unwrap();
+    let zed = member(&c1, "zed", "Dr Zed", "registrar").await;
+    let m = peer_move(&c1, &k, k.w.a, k.w.b, 1).await;
+    admit(&c1, &m).await;
+    let s = countersign_as(&c1, &m, &m.address, k.w.a, &rita.sk, &rita.kid).await;
+    let chart = if to_side { k.w.b } else { k.w.a };
+    let address = address_hex(&c1, k.root).await;
+    let hlc = db::next_hlc(&c1, ORIGIN).await.unwrap();
+
+    let tx = c1.transaction().await.unwrap();
+    tx.execute(
+        "SELECT submit_event($1, $2, $3)",
+        &[&s.signed, &s.token, &s.vk],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the countersign was refused: {}", common::db_msg(&e)));
+    let sign_off = Vouch {
+        patient: chart,
+        target: k.root,
+        address,
+        act: VouchAct::SignOff,
+        role: VouchRole::Attested,
+        sk: &zed.sk,
+        kid: &zed.kid,
+    };
+    let writer = submit_vouch_at(&c2, &sign_off, hlc);
+    let signer = async {
+        let waited = until_a_writer_waits(&watch, waiter, true).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let (late, waited) = tokio::join!(writer, signer);
+
+    assert!(waited, "the sign-off did not wait on the chart lock");
+    assert_eq!(listed(&watch, k.w.b).await, k.parts, "the note is on B");
+    assert!(
+        listed(&watch, k.w.a).await.is_empty(),
+        "a part is left on A"
+    );
+    if to_side {
+        late.expect("a sign-off on B, where the note now is, was refused");
+    } else {
+        assert!(
+            late.as_ref()
+                .is_err_and(|e| e.contains(&format!("lives on chart {}", k.w.b))),
+            "a sign-off filed under A for a note that moved to B: {late:?}"
+        );
+    }
+    let stray: i64 = watch
+        .query_one(
+            "SELECT count(*) FROM clinical_note_attestation \
+              WHERE target = $1::text::uuid AND patient_id <> $2::text::uuid",
+            &[&k.root.to_string(), &k.w.b.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        stray, 0,
+        "a vouch of the note on a chart it does not read under"
+    );
+    let after = converged_state(&watch).await;
+    reproject(&watch, "", true).await;
+    assert_same(
+        &converged_state(&watch).await,
+        &after,
+        "after the race, full rebuild",
+    );
+}
+
+#[tokio::test]
+async fn a_countersign_and_a_write_to_either_chart_serialize() {
+    a_countersign_and_a_sign_off_on(false).await;
+    a_countersign_and_a_sign_off_on(true).await;
 }

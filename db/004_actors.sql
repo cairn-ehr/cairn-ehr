@@ -7,7 +7,8 @@
 -- algebra is enroll | supersede | revoke | rotate-key | confirm | repudiate |
 -- grant-enroller | withdraw-enroller (the last five: GUI sign-in slice 2) |
 -- link-supervisor | unlink-supervisor | require-cosign | lift-cosign | grant-assigner |
--- withdraw-assigner (the last six: sign-in slice 3c-3a, staff supervision).
+-- withdraw-assigner (those six: sign-in slice 3c-3a, staff supervision) |
+-- grant-countersigner | withdraw-countersigner (reattribution slice 3, db/092).
 --
 -- WHICH ROW CARRIES WHAT (#666, settled by sign-in slice 2; enforced by the
 -- actor_event_op_shape CHECK below, so the schema now says what the comments say):
@@ -26,6 +27,8 @@
 --   lift-cosign,            have every signed note co-signed, and who may assign supervisors.
 --   grant-assigner,         Every OTHER op carries related_actor NULL (the shape CHECK says so).
 --   withdraw-assigner
+--   grant-countersigner,    NO key + approved_by, like the enroller grant: who may countersign a
+--   withdraw-countersigner  note's move to another chart (db/092).
 -- approved_by is the approver's hex key, or 'console' for an owner-console act; approval is
 -- the approver's attestation token (NULL for 'console'). Rows written before slice 2 carry
 -- NULL in both: they are outside the confirmation mechanism (cairn_key_confirmation).
@@ -160,6 +163,53 @@ BEGIN
             'grant-enroller','withdraw-enroller',
             'link-supervisor','unlink-supervisor','require-cosign','lift-cosign',
             'grant-assigner','withdraw-assigner'));
+        EXECUTE format('ALTER TABLE actor_event ADD CONSTRAINT actor_event_op_shape CHECK (%s)', v_shape);
+    END IF;
+END $$;
+
+-- Widen both CHECKs again for reattribution slice 3's countersigner right (db/092): two keyless
+-- ops with an approver and no related actor, the enroller grant's shape. The block above is never
+-- edited, for the reason it gives; this guard keys on the CURRENT op CHECK naming the new op, so
+-- a replay is a true no-op. Rows that would break the new shape are named first, as above (none
+-- can: the new shape only ADDS two ops, but the check costs nothing and keeps the pattern).
+DO $$
+DECLARE
+    v_shape TEXT := $shape$CASE
+            WHEN op IN ('enroll','rotate-key')
+                THEN signing_key_id IS NOT NULL AND superseded_by IS NULL AND related_actor IS NULL
+            WHEN op = 'supersede'
+                THEN signing_key_id IS NULL AND superseded_by IS NOT NULL AND related_actor IS NULL
+            WHEN op = 'revoke'
+                THEN signing_key_id IS NULL AND related_actor IS NULL
+            WHEN op IN ('confirm','repudiate')
+                THEN signing_key_id IS NOT NULL AND approved_by IS NOT NULL AND related_actor IS NULL
+            WHEN op IN ('grant-enroller','withdraw-enroller',
+                        'require-cosign','lift-cosign','grant-assigner','withdraw-assigner',
+                        'grant-countersigner','withdraw-countersigner')
+                THEN signing_key_id IS NULL AND approved_by IS NOT NULL AND related_actor IS NULL
+            WHEN op IN ('link-supervisor','unlink-supervisor')
+                THEN signing_key_id IS NULL AND approved_by IS NOT NULL AND related_actor IS NOT NULL
+            ELSE false
+        END$shape$;
+    v_bad TEXT;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'actor_event'::regclass
+                     AND conname = 'actor_event_op_check'
+                     AND pg_get_constraintdef(oid) LIKE '%grant-countersigner%') THEN
+        EXECUTE format('SELECT string_agg(actor_event_id::text || '' ('' || op || '')'', '', '' ORDER BY seq)
+                          FROM actor_event WHERE NOT (%s)', v_shape) INTO v_bad;
+        IF v_bad IS NOT NULL THEN
+            RAISE EXCEPTION 'actor_event: these registry rows break the per-op shape rule (reattribution slice 3) and must be corrected by the node''s owner before the schema can load: %. actor_event is append-only, so the owner disables actor_event_no_update, corrects exactly these rows, and re-enables it', v_bad;
+        END IF;
+        ALTER TABLE actor_event DROP CONSTRAINT IF EXISTS actor_event_op_shape;
+        ALTER TABLE actor_event DROP CONSTRAINT IF EXISTS actor_event_op_check;
+        ALTER TABLE actor_event ADD CONSTRAINT actor_event_op_check CHECK (op IN (
+            'enroll','supersede','revoke','rotate-key','confirm','repudiate',
+            'grant-enroller','withdraw-enroller',
+            'link-supervisor','unlink-supervisor','require-cosign','lift-cosign',
+            'grant-assigner','withdraw-assigner',
+            'grant-countersigner','withdraw-countersigner'));
         EXECUTE format('ALTER TABLE actor_event ADD CONSTRAINT actor_event_op_shape CHECK (%s)', v_shape);
     END IF;
 END $$;
@@ -385,7 +435,9 @@ $$;
 -- The ONE other writer of actor_event (sign-in slice 2): appends a rotate-key, confirm,
 -- repudiate, grant-enroller or withdraw-enroller row for an already-enrolled actor — and, since
 -- slice 3c-3a, the six supervision rows (link-supervisor, unlink-supervisor, require-cosign,
--- lift-cosign, grant-assigner, withdraw-assigner). Those carry NO key and an approver; only
+-- lift-cosign, grant-assigner, withdraw-assigner) and, since reattribution slice 3, the two
+-- countersigner rows (grant-countersigner, withdraw-countersigner; db/092, unstamped like the
+-- enroller grant). Those carry NO key and an approver; only
 -- link/unlink take p_related (the supervisor, which must be an enrolled human other than the
 -- actor), every other op refuses one. Who may ACT is db/072's job, not this primitive's. enroll
 -- keeps enroll_actor (it derives the actor_id); supersede and revoke keep their own paths
@@ -424,7 +476,7 @@ BEGIN
     IF p_op IS NULL OR p_op NOT IN
        ('rotate-key','confirm','repudiate','grant-enroller','withdraw-enroller',
         'link-supervisor','unlink-supervisor','require-cosign','lift-cosign',
-        'grant-assigner','withdraw-assigner') THEN
+        'grant-assigner','withdraw-assigner','grant-countersigner','withdraw-countersigner') THEN
         RAISE EXCEPTION 'cairn_actor_append: op % is not appended here — enroll goes through enroll_actor, supersede and revoke through their own paths, and nothing else is in the actor-event algebra',
             COALESCE(p_op, 'NULL');
     END IF;

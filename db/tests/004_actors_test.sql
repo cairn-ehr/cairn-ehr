@@ -182,11 +182,13 @@ BEGIN
     bot := enroll_actor('agent', '{"model":"m","skill_epoch":1}', 'svK3');
     PERFORM cairn_actor_append(sv, 'link-supervisor',   NULL, 'console', NULL, sup);
     PERFORM cairn_actor_append(sv, 'unlink-supervisor', NULL, 'console', NULL, sup);
-    FOREACH op IN ARRAY ARRAY['require-cosign','lift-cosign','grant-assigner','withdraw-assigner'] LOOP
+    -- The two countersigner ops (reattribution slice 3, db/092) share the keyless-grant shape.
+    FOREACH op IN ARRAY ARRAY['require-cosign','lift-cosign','grant-assigner','withdraw-assigner',
+                              'grant-countersigner','withdraw-countersigner'] LOOP
         PERFORM cairn_actor_append(sv, op, NULL, 'console', NULL);
     END LOOP;
-    IF (SELECT count(*) FROM actor_event WHERE actor_id = sv AND approved_by = 'console') <> 6 THEN
-        RAISE EXCEPTION 'supervision ops FAILED: want 6 rows';
+    IF (SELECT count(*) FROM actor_event WHERE actor_id = sv AND approved_by = 'console') <> 8 THEN
+        RAISE EXCEPTION 'supervision ops FAILED: want 8 rows';
     END IF;
     -- 5-argument calls still resolve (DEFAULT NULL).
     PERFORM cairn_actor_append(sv, 'grant-enroller', NULL, 'console', NULL);
@@ -216,6 +218,19 @@ BEGIN
     BEGIN
         INSERT INTO actor_event (actor_id, op, approved_by) VALUES (sv, 'link-supervisor', 'console');
         RAISE EXCEPTION 'shape FAILED: a link-supervisor row with no related_actor was accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    -- A countersigner row carries no key and no related actor (db/004's third widening block).
+    BEGIN
+        INSERT INTO actor_event (actor_id, op, signing_key_id, approved_by)
+        VALUES (sv, 'grant-countersigner', 'svK8', 'console');
+        RAISE EXCEPTION 'shape FAILED: a grant-countersigner row carrying a key was accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    BEGIN
+        INSERT INTO actor_event (actor_id, op, approved_by, related_actor)
+        VALUES (sv, 'withdraw-countersigner', 'console', sup);
+        RAISE EXCEPTION 'shape FAILED: a withdraw-countersigner row carrying related_actor was accepted';
     EXCEPTION WHEN check_violation THEN NULL;
     END;
     RAISE NOTICE 'supervision ops OK';

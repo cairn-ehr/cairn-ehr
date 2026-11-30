@@ -153,3 +153,40 @@ fn supervision_set_parses_strictly() {
         assert!(started.elapsed() < Duration::from_secs(5), "{args:?}");
     }
 }
+
+/// The countersigner console verbs (db/092) are the owner's too: refused before any connection
+/// when the database is on another machine.
+#[test]
+fn countersigner_verbs_refuse_a_remote_database() {
+    refuses(
+        &["countersigner-set", "--staff-id", "s1", "--grant"],
+        "CAIRN_VAULT_PASSPHRASE",
+    );
+    refuses(&["countersigner-list"], "CAIRN_VAULT_PASSPHRASE");
+}
+
+/// `countersigner-set` takes exactly one of `--grant` / `--withdraw`: a bare verb must never parse
+/// as either. Refused at parse time (a clap usage error), before any connection.
+#[test]
+fn countersigner_set_parses_strictly() {
+    for args in [
+        &["countersigner-set", "--staff-id", "s1"][..],
+        &[
+            "countersigner-set",
+            "--staff-id",
+            "s1",
+            "--grant",
+            "--withdraw",
+        ],
+        &["countersigner-set", "--grant"],
+    ] {
+        let started = Instant::now();
+        let out = Command::new(env!("CARGO_BIN_EXE_cairn-node"))
+            .args(["--conn", "host=192.0.2.1 dbname=x"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "a clap usage error: {args:?}");
+        assert!(started.elapsed() < Duration::from_secs(5), "{args:?}");
+    }
+}

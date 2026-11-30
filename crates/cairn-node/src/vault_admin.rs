@@ -193,6 +193,87 @@ pub async fn set_enroller(
     Ok(())
 }
 
+/// Grant (`grant`) or withdraw the countersigner right (db/092, reattribution slice 3), signed by
+/// a superuser. Shaped as [`set_enroller`]: the token is bound to the member's current
+/// countersigner state, which the database reports (`cairn_vault_countersigner_prior`), and the
+/// address carries its own domain tag, so an enroller-grant token never verifies here.
+pub async fn set_countersigner(
+    db: &Client,
+    staff_id: &str,
+    grant: bool,
+    su_staff_id: &str,
+    su: &dyn EventSigner,
+) -> anyhow::Result<()> {
+    let prior: i64 = db
+        .query_one("SELECT cairn_vault_countersigner_prior($1)", &[&staff_id])
+        .await
+        .context("reading the countersigner state")?
+        .get(0);
+    let addr: Vec<u8> = db
+        .query_one(
+            "SELECT cairn_vault_countersigner_address($1, $2, $3)",
+            &[&staff_id, &grant, &prior],
+        )
+        .await
+        .context("computing the countersigner address")?
+        .get(0);
+    let token = approve(&addr, su)?;
+    db.execute(
+        "SELECT cairn_vault_set_countersigner($1, $2, $3, $4)",
+        &[&staff_id, &grant, &su_staff_id, &token],
+    )
+    .await
+    .map_err(|e| LocalDbFault::new("countersigner grant", e))?;
+    Ok(())
+}
+
+/// Console-only (owner connection, `cairn-node countersigner-set`): the same grant or withdrawal
+/// with nobody to approve it (`approved_by` `'console'`).
+pub async fn countersigner_console_set(
+    db: &Client,
+    staff_id: &str,
+    grant: bool,
+) -> anyhow::Result<()> {
+    db.execute(
+        "SELECT cairn_countersigner_console_set($1, $2)",
+        &[&staff_id, &grant],
+    )
+    .await
+    .map_err(|e| LocalDbFault::new("console countersigner grant", e))?;
+    Ok(())
+}
+
+/// One member in the countersigner list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CountersignerRow {
+    pub staff_id: String,
+    pub display_name: String,
+    pub role: String,
+    /// Holds the countersigner right now.
+    pub holds: bool,
+}
+
+/// Console-only (owner connection, `cairn-node countersigner-list`): every member who may hold the
+/// right (not superusers or admins) and whether they hold it now (`cairn_countersigner_staff`).
+pub async fn countersigner_list(db: &Client) -> anyhow::Result<Vec<CountersignerRow>> {
+    let rows = db
+        .query(
+            "SELECT staff_id, display_name, role, holds FROM cairn_countersigner_staff()",
+            &[],
+        )
+        .await
+        .context("reading the countersigner list")?;
+    Ok(rows
+        .iter()
+        .map(|r| CountersignerRow {
+            staff_id: r.get(0),
+            display_name: r.get(1),
+            role: r.get(2),
+            holds: r.get(3),
+        })
+        .collect())
+}
+
 /// Confirm (`confirm`) or repudiate key `kid`, signed by a superuser.
 pub async fn judge_key(
     db: &Client,

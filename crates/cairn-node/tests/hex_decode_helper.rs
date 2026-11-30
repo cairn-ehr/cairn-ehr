@@ -204,6 +204,10 @@ fn every_hex_door_still_calls_the_helper() {
         // syntax for type bytea` and no field name — leaving them to guess which of a
         // registry's rows is malformed with no node to inspect it on.
         ("052_restore_doors.sql", 4),
+        // Reattribution slice 3: the countersign's and the withdraw's appliers each decode the
+        // move's content address their payload names. They run on the REMOTE door, as db/048's
+        // withdrawal applier does.
+        ("093_reattribution_countersign.sql", 2),
     ]
     .iter()
     .map(|(f, n)| (f.to_string(), *n))

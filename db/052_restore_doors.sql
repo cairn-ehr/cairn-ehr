@@ -195,12 +195,14 @@ BEGIN
         IF v_op IS NULL OR v_op NOT IN ('enroll', 'supersede', 'revoke', 'rotate-key', 'confirm',
                                        'repudiate', 'grant-enroller', 'withdraw-enroller',
                                        'link-supervisor', 'unlink-supervisor', 'require-cosign',
-                                       'lift-cosign', 'grant-assigner', 'withdraw-assigner') THEN
+                                       'lift-cosign', 'grant-assigner', 'withdraw-assigner',
+                                       'grant-countersigner', 'withdraw-countersigner') THEN
             RAISE EXCEPTION 'restore_actor_registry: row % carries op %, not one of '
                 'enroll/supersede/revoke/rotate-key/confirm/repudiate/grant-enroller/'
                 'withdraw-enroller/link-supervisor/unlink-supervisor/require-cosign/lift-cosign/'
-                'grant-assigner/withdraw-assigner (the closed actor-event algebra, ADR-0011 + '
-                'sign-in slices 2 and 3c-3a)',
+                'grant-assigner/withdraw-assigner/grant-countersigner/withdraw-countersigner (the '
+                'closed actor-event algebra, ADR-0011 + sign-in slices 2 and 3c-3a + '
+                'reattribution slice 3)',
                 COALESCE(v_row ->> 'actor_event_id', '(no actor_event_id)'),
                 COALESCE(v_op, 'NULL');
         END IF;

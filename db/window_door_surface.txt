@@ -1,4 +1,4 @@
-# generation 91
+# generation 94
 col actor_current.actor_id
 col actor_current.kind
 col actor_current.pinned
@@ -835,6 +835,9 @@ fn cairn_person_charts(uuid) -> SETOF uuid
 fn cairn_projection_dispatch() -> trigger
 fn cairn_prospective_sensitivity(uuid,uuid) -> TABLE(grade text, subject_kind text, content_address bytea)
 fn cairn_provenance_rank(text) -> integer
+fn cairn_reattribution_needs(jsonb,uuid,uuid,uuid[]) -> jsonb
+fn cairn_reattribution_pending(uuid) -> TABLE(move uuid, from_chart uuid, to_chart uuid, mover_key text, recorded_at timestamp with time zone, basis text, reason text, events uuid[], tier3 boolean)
+fn cairn_reattribution_tier3(uuid,uuid,text) -> boolean
 fn cairn_recompute_component(uuid,bytea) -> void
 fn cairn_recompute_medication_group(uuid,bytea) -> void
 fn cairn_record_ceiling_flag(bytea,bigint,timestamp with time zone,text,text) -> void
@@ -872,6 +875,8 @@ fn cairn_thread_patient(uuid) -> uuid
 fn cairn_twin_is_present(text) -> boolean
 fn cairn_twin_provenance_of(bytea) -> TABLE(twin_authored boolean, verifiable boolean)
 fn cairn_vault_backoff_seconds(integer) -> integer
+fn cairn_vault_countersigner_address(text,boolean,bigint) -> bytea
+fn cairn_vault_countersigner_prior(text) -> bigint
 fn cairn_vault_enrol(text,text,text,jsonb,text,bytea,text,text,text,text,bytea) -> bytea
 fn cairn_vault_enrol_address(text,text,text) -> bytea
 fn cairn_vault_enrollers() -> TABLE(staff_id text, display_name text, enroller boolean)
@@ -891,6 +896,7 @@ fn cairn_vault_replaced_notice(text) -> TABLE(replaced_at timestamp with time zo
 fn cairn_vault_reseal(text,bytea,text,bytea) -> void
 fn cairn_vault_reseal_address(text,bytea) -> bytea
 fn cairn_vault_sequence_name(uuid,text) -> text
+fn cairn_vault_set_countersigner(text,boolean,text,bytea) -> void
 fn cairn_vault_set_enroller(text,boolean,text,bytea) -> void
 fn cairn_vault_staff_id(text) -> text
 fn cairn_vault_staff_id_taken(text) -> boolean

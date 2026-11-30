@@ -16,7 +16,7 @@
 --   3. the generic re-fold `cairn_refold_charts`, which rebuilds both charts' rows of every
 --      projection table the moved types write (ADR-0118 decision 8);
 --   4. the applier, which records the overlay and re-folds;
---   5. the local door's rules for `needs` = 0 (Task 6).
+--   5. the local door's rules (its tier, cairn_reattribution_needs, is db/094's).
 --
 -- Every statement is idempotent: the loader replays this file on every schema change.
 
@@ -223,6 +223,9 @@ REVOKE EXECUTE ON FUNCTION cairn_refold_charts(uuid[], text[]) FROM PUBLIC;
 --    arrives (premise 4). Re-running it is harmless (heal_safe): the upsert keeps the winner and
 --    the re-fold rebuilds the same rows.
 --
+--    It runs only for a move in effect (db/093's cairn_reattribution_in_effect): a `needs` 1 move
+--    waits here, writing nothing, until its countersign arrives.
+--
 --    In a full rebuild (cairn_reproject('', true)) this table is truncated with the others, and
 --    the `clinical.*` types replay BEFORE this one (types replay in event_type order), so the notes
 --    first land on their signed charts; this applier's re-fold then moves them. That is why the
@@ -240,6 +243,14 @@ DECLARE
     v_types  text[];
 BEGIN
     IF e.sealed THEN RETURN; END IF;  -- identity plane is clear; a sealed row is noise (db/025)
+    -- The move's own lock (db/093 section 3b), before the rule reads the countersign rows: a
+    -- countersign being applied in another session is waited for, then read committed. Taken
+    -- BEFORE the chart locks below (the one lock order).
+    PERFORM cairn_lock_reattribution(e.event_id);
+    -- Slice 3 (db/093): a move that is not in effect (pending its countersignature, or withdrawn)
+    -- writes no overlay and re-folds nothing. The countersign's applier calls this again when the
+    -- move's turn comes. The rule reads no eligibility: being dispatched is being eligible (R6).
+    IF NOT cairn_reattribution_in_effect(e) THEN RETURN; END IF;
     v_to := (p ->> 'to')::uuid;
     SELECT array_agg(x::uuid) INTO v_ids FROM jsonb_array_elements_text(p -> 'events') x;
 
@@ -294,18 +305,22 @@ ON CONFLICT (event_type, apply_fn) DO UPDATE SET
 WHERE (r.projection_tables, r.run_order, r.heal_safe)
       IS DISTINCT FROM (EXCLUDED.projection_tables, EXCLUDED.run_order, EXCLUDED.heal_safe);
 
--- 5. The LOCAL door's rules (ADR-0118 decision 9, `needs` = 0 only in this slice). Each failing
---    condition is its own refusal, in words a clinician can act on. A condition that would make the
---    move need countersignatures (tier 1 or 2) says so and that countersigning is not built yet
---    (slice 3): it is a refusal today, never a silent downgrade.
+-- 5. The LOCAL door's rules (ADR-0118 decision 9; ADR-0119). Each failing condition is its own
+--    refusal, in words a clinician can act on. The structural refusals come first (who moves,
+--    both charts registered, each event held, on `from` now and part of a note, the set one
+--    whole note), then the one-pending-per-note refusal, then the tier: the move states how many
+--    countersignatures it waits for (`needs`, 0 or 1), and stating FEWER than
+--    cairn_reattribution_needs computes (db/094) is refused, naming every reason. Stating more is
+--    allowed: a mover may ask a colleague to agree when the rules would not make them.
 --
 --    The mover is the event's signer, and must be the one responsibility-bearing contributor (with
 --    db/005's #195 binding that makes signer, attester and mover one enrolled human; the
 --    suppressing class already forces a human attester).
 --
---    The 24-hour window is measured on this node's own clock: the part's `recorded_at` (its local
---    arrival, stamped by the database) against clock_timestamp(). Never the part's HLC: the HLC
---    may run ahead of the clock (by up to the drift ceiling), so an old part could look young.
+--    The 24-hour window (cairn_reattribution_needs reads it) is measured on this node's own
+--    clock: the part's `recorded_at` (its local arrival, stamped by the database) against
+--    clock_timestamp(). Never the part's HLC: the HLC may run ahead of the clock (by up to the
+--    drift ceiling), so an old part could look young.
 --    shortcut: the window is a constant (`cairn_reattribution_window_ms`); when site policy gains
 --    a row for it (ADR-0118 calls it a policy value), read that instead.
 CREATE OR REPLACE FUNCTION cairn_reattribution_window_ms()
@@ -325,9 +340,14 @@ DECLARE
     v_ev      event_log;
     v_roots   uuid[];
     v_whole   uuid[];
+    v_other   uuid;
+    v_needs   jsonb;
 BEGIN
-    -- (0) Both charts EXCLUSIVE, lower uuid first, before anything below is read (db/005's
-    --     cairn_lock_chart: no door writes to either chart until this move commits or aborts).
+    -- (0) The move's own lock first (db/093 section 3b: the one lock order is move, then charts;
+    --     the applier takes it again, re-entrantly). Then both charts EXCLUSIVE, lower uuid first,
+    --     before anything below is read (db/005's cairn_lock_chart: no door writes to either chart
+    --     until this move commits or aborts).
+    PERFORM cairn_lock_reattribution(cairn_uuid_or_raise('event_id', b ->> 'event_id', 'reattribution'));
     PERFORM cairn_lock_chart(LEAST(p_from, p_to), true);
     PERFORM cairn_lock_chart(GREATEST(p_from, p_to), true);
 
@@ -350,20 +370,7 @@ BEGIN
         RAISE EXCEPTION 'reattribution: chart % is not registered on this node', p_to;
     END IF;
 
-    -- (c) The Tier-3 conditions this slice can see (ADR-0118 decision 9): each needs a countersignature
-    --     (ADR-0119, the two-person rule) and, in slice 3, the adjudication queue.
-    IF cairn_chart_synthetic(p_from) IS DISTINCT FROM cairn_chart_synthetic(p_to) THEN
-        RAISE EXCEPTION 'reattribution: the move crosses the line between a training chart and a real one, so it needs a countersignature, which this build cannot take yet';
-    END IF;
-    IF EXISTS (SELECT 1 FROM chart_dispute d
-                WHERE d.subject IN (p_from, p_to) AND d.state = 'open') THEN
-        RAISE EXCEPTION 'reattribution: a dispute is open on one of the charts, so the move needs a countersignature, which this build cannot take yet';
-    END IF;
-    IF p ->> 'basis' = 'identity-theft' THEN
-        RAISE EXCEPTION 'reattribution: a move for identity theft needs a countersignature, which this build cannot take yet';
-    END IF;
-
-    -- (d) Each event: held, on the "from" chart NOW, and a part of a note or a vouch of one.
+    -- (c) Each event: held, on the "from" chart NOW, and a part of a note or a vouch of one.
     FOREACH v_id IN ARRAY p_ids LOOP
         SELECT * INTO v_ev FROM event_log el WHERE el.event_id = v_id;
         IF NOT FOUND THEN
@@ -382,7 +389,7 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- (e) The set is ONE whole note (decision 1): exactly one part that adds to nothing, and
+    -- (d) The set is ONE whole note (decision 1): exactly one part that adds to nothing, and
     --     exactly its statement (cairn_note_statement), nothing left out and nothing extra.
     SELECT array_agg(n.event_id) INTO v_roots FROM clinical_note n
      WHERE n.event_id = ANY (p_ids)
@@ -403,33 +410,33 @@ BEGIN
             v_id, v_roots[1];
     END IF;
 
-    -- (f) Tier 0 (decision 9): the mover signed, or vouched for, every moved event, by a key not
-    --     since repudiated (ADR-0093: such a signature counts as unsigned), and each was recorded
-    --     within the window.
-    FOREACH v_id IN ARRAY p_ids LOOP
-        SELECT * INTO v_ev FROM event_log el WHERE el.event_id = v_id;
-        IF NOT (
-            (cairn_note_keys_share_actor(v_ev.signer_key_id, v_mover)
-             AND cairn_key_confirmation(v_ev.signer_key_id) IS DISTINCT FROM 'repudiated')
-            OR EXISTS (SELECT 1 FROM clinical_note_attestation a
-                        WHERE a.target = v_id
-                          AND a.target_address = v_ev.content_address  -- it names THIS version (ADR-0092)
-                          AND cairn_note_keys_share_actor(a.signer_key_id, v_mover)
-                          AND cairn_key_confirmation(a.signer_key_id) IS DISTINCT FROM 'repudiated')
-        ) THEN
-            RAISE EXCEPTION 'reattribution: event % was not signed or vouched for by the mover, so the move needs a countersignature, which this build cannot take yet', v_id;
-        END IF;
-        IF v_ev.recorded_at
-           < clock_timestamp() - make_interval(secs => cairn_reattribution_window_ms() / 1000.0) THEN
-            RAISE EXCEPTION 'reattribution: event % was recorded more than % hours ago, so the move needs a countersignature, which this build cannot take yet',
-                v_id, cairn_reattribution_window_ms() / 3600000;
-        END IF;
-    END LOOP;
+    -- (e) One pending move per note (slice 3 design §7): a move naming an event that a pending
+    --     move already names is refused, so a countersigner never sees two competing moves of one
+    --     note; to change the destination the mover withdraws the first move and files again.
+    --     No other move's lock is needed. Two LOCAL moves of one note serialize on the chart lock
+    --     of their shared `from` (each requires its events to read under its `from` now, (c)). A
+    --     follow-up committing meanwhile only takes a move OUT of pending, so reading it as still
+    --     pending is a refusal the mover can retry, never an admission. The one thing that puts a
+    --     move INTO pending unseen is a peer's, which no lock here could stop: a partition admits
+    --     it as stated anyway.
+    SELECT x::uuid, el.event_id INTO v_id, v_other
+      FROM event_log el, jsonb_array_elements_text(el.body -> 'events') x
+     WHERE el.event_id = ANY (cairn_reattribution_moves_naming(
+                                  (b ->> 'event_id')::uuid, p_ids))  -- db/093 6a
+       AND x::uuid = ANY (p_ids)
+       AND cairn_reattribution_pending_state(el) = 'pending'
+     ORDER BY x::uuid, el.event_id LIMIT 1;
+    IF FOUND THEN
+        RAISE EXCEPTION 'reattribution: event % is already in a move waiting for a countersignature (move %); withdraw it first (its mover or a countersigner can)',
+            v_id, v_other;
+    END IF;
 
-    -- (g) What the event states. Checked last, so a mover told "needs a countersignature" above
-    --     learns why, not merely that `needs` is wrong.
-    IF p ->> 'needs' <> '0' THEN
-        RAISE EXCEPTION 'reattribution: a move that waits for countersignatures is not built yet (needs %)', p ->> 'needs';
+    -- (f) The tier: the move may not state fewer countersignatures than it needs (db/094).
+    v_needs := cairn_reattribution_needs(b, p_from, p_to, p_ids);
+    IF (p ->> 'needs')::int < (v_needs ->> 'needs')::int THEN
+        RAISE EXCEPTION 'reattribution: this move needs a countersignature (needs 1), but states needs 0: %',
+            (SELECT string_agg(r, '; ' ORDER BY i)
+               FROM jsonb_array_elements_text(v_needs -> 'reasons') WITH ORDINALITY t(r, i));
     END IF;
 END;
 $$;
