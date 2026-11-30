@@ -335,16 +335,23 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_moves_naming(uuid, uuid[]) FROM P
 --    arrives after the re-read meets this move's deleted rows (uncommitted) and waits for them,
 --    then upserts as on any node.
 --
---    DEADLOCKS. Postgres detects each of these and aborts one side with 40P01, which the pull
---    retries like 40001; none is silent:
---      (i)  two withdraws of moves naming overlapping events, both still holding rows: each holds
---           its own move's lock and then wants the other's;
---      (ii) a withdraw against a peer move being applied: db/091's upsert row-locks an overlay
---           row, then that apply waits on a chart lock this withdraw holds, while this
---           withdraw's DELETE waits on that row lock;
---      (iii) a local follow-up door that took charts before the move lock, against a remote
---           countersign. R7 forbids that order, so it cannot happen: db/094's door takes the
---           move's lock FIRST, then the charts.
+--    DEADLOCKS (#1268). Postgres detects each of these and aborts one side with 40P01, which
+--    writes nothing; none is silent:
+--      (i)   two withdraws of moves naming overlapping events, each still holding overlay rows:
+--            each holds its own move's lock and then wants the other's;
+--      (ii)  a withdraw against a peer move being applied: db/091's upsert row-locks an overlay
+--            row, then that apply waits on a chart lock this withdraw holds, while this
+--            withdraw's DELETE waits on that row lock;
+--      (iii) a local follow-up against a peer's follow-up of the same move, through `hlc_state`:
+--            the local writer ticks `hlc_state` (node_hlc_tick, a row lock) inside its
+--            transaction before it reaches db/094's door and the move's lock; the remote apply
+--            takes the move's lock and the charts in its applier, then merges into `hlc_state`
+--            last (db/020).
+--    A fourth cycle, a local door taking charts before the move's lock against a remote
+--    countersign, is closed by R7: db/094's door takes the move's lock FIRST, then the charts.
+--    Who retries a 40P01: only the pull loops (they freeze the cursor and retry next pass). The
+--    local CLI door does not: the clinician runs it again. db/043's gate 4 records it in
+--    event_deferred.adjudication_error as if it were a refusal and retries next pass (#1194).
 --
 --    Each move re-run is passed as held: identity-plane, which no overlay moves (section 5's note).
 CREATE OR REPLACE FUNCTION reattribution_withdraw_apply(e event_log)

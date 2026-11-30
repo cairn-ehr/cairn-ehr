@@ -19,10 +19,10 @@ with "needs a countersignature, which this build cannot take yet". That covered 
 older than the window, and the Tier-3 cases (a dispute open on either chart, identity theft as the basis, a move
 across the training line). The refusal leaves content on the wrong chart, which is the harm #1226 names.
 
-ADR-0119 settled that such a move needs one countersignature, from a records officer or a senior clinician. It
-left open how the node knows who that is. A vault member's `role` is free text (db/061), and only `superuser` and
-`admin` mean anything to the floor. Matching words such as "records officer" would make a typo a silent safety
-switch, which is #1203's lesson.
+ADR-0119 settled that such a move needs one countersignature, from a records officer or a senior clinician. It left
+open how the node knows who that is. A vault member's `role` is free text (db/061), and only `superuser`, `admin`
+and `student` mean anything to the floor (db/061, db/072). Matching words such as "records officer" would make a
+typo a silent safety switch, which is #1203's lesson.
 
 ## Decision
 
@@ -32,18 +32,19 @@ switch, which is #1203's lesson.
    (`cairn_vault_set_countersigner`, for the window). The token is signed over an address that binds the staff ID,
    the direction and the family's prior row, under its own domain tag, so an enroller token never verifies there.
    The node's owner can do the same through a console door (`cairn_countersigner_console_set`, `approved_by`
-   `'console'`), which backs `cairn-node countersigner-set` and `countersigner-list`. Both doors run one body,
-   which refuses a no-op and refuses a superuser or an admin as holder. Who should hold the right is site policy.
+   `'console'`), which backs `cairn-node countersigner-set`; `countersigner-list` reads
+   `cairn_countersigner_staff()`. Both doors run one body, which refuses a no-op and refuses a superuser or an admin
+   as holder. Who should hold the right is site policy.
    - **Rejected, B: a closed role vocabulary** (a CHECK list on `role`). `role` is pinned on the wire at
      enrolment, the stored rows are free text, a change of role would mean re-enrolment, and "senior" is a matter
      of standing, not a job title.
    - **Rejected, C: "any different, unsupervised enrolled human".** It is the cheapest, but ADR-0119 decision 4
      would not be enforced.
-2. **A move states `needs` 0 or 1, and the local door computes the least.** `cairn_reattribution_needs` returns
-   the count, whether the move is Tier 3, and the reasons in a clinician's words: an event not signed or vouched for
-   by the mover, an event recorded more than 24 h ago, and the Tier-3 conditions. The move door refuses a move
-   stating fewer than it computes, naming every reason. Stating more is allowed. A `needs` 1 move is **pending**: it
-   moves nothing. A peer's move is admitted as stated.
+2. **A move states `needs` 0 or 1, and the local door computes the least.** `cairn_reattribution_needs` returns the
+   count, whether the move is Tier 3, and the reasons in a clinician's words: an event not signed or vouched for by
+   the mover by a key not since repudiated (ADR-0093), an event recorded more than 24 h ago, and the Tier-3
+   conditions. The move door refuses a move stating fewer than it computes, naming every reason. Stating more is
+   allowed. A `needs` 1 move is **pending**: it moves nothing. A peer's move is admitted as stated.
 3. **A countersignature is its own signed event**, `identity.reattribute-countersign.asserted`. Its payload is the
    move's event id and its content address: `event_log.content_address` in lowercase hex, the sha2-256 multihash
    `1220` followed by 64 hex digits. It has no reason field: the countersigner's assent is the act. It is on the
@@ -122,9 +123,9 @@ most 15 s from the tray to a signed countersign, is measured by slice 5, the fir
     standing. It is closed when [#168](https://github.com/cairn-ehr/cairn-ehr/issues/168) makes the person
     first-class, the same residual db/072 names for supervision.
   - **Deadlocks are detected, never silent.** Three cycles abort one side with `40P01`: two withdraws of moves
-    naming the same events; a withdraw against a peer's move being applied; and a local follow-up against a peer's
-    follow-up of the same move, through the `hlc_state` row a local writer ticks first and the remote door merges
-    last. The pull loops retry on their next cycle; the local door does not retry
+    naming overlapping events, each still holding overlay rows; a withdraw against a peer's move being applied; and
+    a local follow-up against a peer's follow-up of the same move, through the `hlc_state` row a local writer ticks
+    first and the remote door merges last. The pull loops retry on their next cycle; the local door does not retry
     ([#1268](https://github.com/cairn-ehr/cairn-ehr/issues/1268)).
   - **db/043's gate 4 records a class-40 error as the event's refusal** (the withdraw's `40001`, or a `40P01`) and
     retries it on its next pass ([#1194](https://github.com/cairn-ehr/cairn-ehr/issues/1194)).

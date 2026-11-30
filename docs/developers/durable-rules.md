@@ -12,15 +12,15 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 **⇒ #1219 / #1226 — REATTRIBUTION SLICE 3: ONE COUNTERSIGNATURE, AND WITHDRAW (db/092, db/093, db/094; db/004,
 db/005, db/052, db/091 in place; ADR-0120) — do not undo.**
-- **One state helper, `cairn_reattribution_pending_state` (db/093 section 4), and it reads only its tables.**
-  `withdrawn` / `needs none` / `countersigned` / `pending`; `cairn_reattribution_in_effect`, the move door's
-  one-pending refusal, the follow-up door and the pending read all ask it. It never asks whether an event is
-  replay-eligible (Ruling R6): the follow-up tables are written only by appliers, no applier runs for a deferred
-  event except at db/043's gate 4, which promotes it, and a rebuild replays eligible events only, so being
-  dispatched is being eligible. Only the follow-ups' appliers check the eligibility of the move they re-run.
-  **Tempting wrong fix:** add a `cairn_replay_eligible` clause to the rule "for safety". Gate 4 runs the appliers
-  while the deferral marker is still present, so a promoted move (or the countersign releasing it) then takes no
-  effect until a rebuild. Pins:
+- **One state helper, `cairn_reattribution_pending_state` (db/093 section 4), and it reads only its tables** (and
+  the actor registry, through `cairn_note_keys_share_actor`, #1267). `withdrawn` / `needs none` / `countersigned` /
+  `pending`; `cairn_reattribution_in_effect`, the move door's one-pending refusal, the follow-up door and the
+  pending read all ask it. It never asks whether an event is replay-eligible (Ruling R6): the follow-up tables are
+  written only by appliers, no applier runs for a deferred event except at db/043's gate 4, which promotes it, and a
+  rebuild replays eligible events only, so being dispatched is being eligible. Only the follow-ups' appliers check
+  the eligibility of the move they re-run. **Tempting wrong fix:** add a `cairn_replay_eligible` clause to the rule
+  "for safety". Gate 4 runs the appliers while the deferral marker is still present, so a promoted move (or the
+  countersign releasing it) then takes no effect until a rebuild. Pins:
   `reattribution_countersign_apply.rs::a_deferred_needs_zero_move_promoted_later_takes_effect`,
   `a_deferred_countersign_promoted_later_makes_its_move_take_effect` and
   `a_deferred_move_is_not_applied_by_its_countersign`.
@@ -53,17 +53,17 @@ db/005, db/052, db/091 in place; ADR-0120) — do not undo.**
   `reattribution_race.rs::a_countersign_and_a_write_to_either_chart_serialize`.
 - **db/093's withdraw applier raises the first `USING ERRCODE` in `db/`: `40001`.** Once the chart locks are held it
   reads the other moves again; if the set grew (a move arrived meanwhile), deleting the rows without re-running the
-  newcomer would leave its events on their signed chart. `40001` makes every caller retry: the pull freezes its
-  cursor, and gate 4 retries on its next pass (recording it as a refusal meanwhile, #1194). **Tempting wrong
-  fixes:** make it a plain `RAISE` (P0001 reads as a deliberate verdict on the event, so the pull would never retry
-  a valid withdraw), or copy `USING ERRCODE` onto a verdict (it would become a retry button). Pins:
-  `floor_refusals_carry_no_errcode.rs`'s `ALLOWED` row and
-  `reattribution_race.rs::a_withdraw_racing_an_older_moves_arrival_restores_it_or_is_retried`.
+  newcomer would leave its events on their signed chart. Both callers that can meet `40001` retry: the pull freezes
+  its cursor, and gate 4 retries on its next pass (recording it as a refusal meanwhile, #1194). A local withdraw
+  never reaches the undo: the local door refuses a move in effect. **Tempting wrong fixes:** make it a plain `RAISE`
+  (P0001 reads as a deliberate verdict on the event, so the pull would never retry a valid withdraw), or copy
+  `USING ERRCODE` onto a verdict (it would become a retry button). Pins: `floor_refusals_carry_no_errcode.rs`'s
+  `ALLOWED` row and `reattribution_race.rs::a_withdraw_racing_an_older_moves_arrival_restores_it_or_is_retried`.
 - **The actor-op lists are hand-copied, and `actor_op_lists_agree.rs` holds them equal.** `grant-countersigner` /
   `withdraw-countersigner` sit in db/004's op CHECK, shape CHECK and `cairn_actor_append`, and in db/052's restore
   door and its message. A copy that misses an op fails only when the op meets it, as a refused restore. **Tempting
   wrong fix:** add a new op to db/004 only, or exempt a list from the guard. Until #1127's single list lands, every
-  new naming of `withdraw-assigner` must be classified there.
+  new naming of `withdraw-assigner` must be classified in `actor_op_lists_agree.rs`'s `NAMINGS`.
 - **Arrival orders are forced by hand in the tests.** A rebuild replays types in `event_type` order, which is
   collation-dependent, so every convergence test applies the move and its follow-ups by hand in both orders, then
   compares with a rebuild. **Tempting wrong fix:** "simplify" a test to one rebuild and trust the sort. Pins:

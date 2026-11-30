@@ -19,9 +19,9 @@ makes those moves possible with the paper safeguard: a second person, a records 
 countersigns, and until they do the move is pending and moves nothing.
 
 **Why the countersigner's standing needs a mechanism.** A vault member's `role` is free text (db/061). Only
-`superuser` and `admin` mean anything to the floor. If the floor matched words such as "records officer", a typo
-or a local synonym would silently remove the safeguard. That is #1203's lesson, where free-text identifier
-systems silently disabled the hard veto.
+`superuser`, `admin` and `student` mean anything to the floor (db/061, db/072). If the floor matched words such as
+"records officer", a typo or a local synonym would silently remove the safeguard. That is #1203's lesson, where
+free-text identifier systems silently disabled the hard veto.
 
 ## Goals
 
@@ -113,8 +113,9 @@ systems silently disabled the hard veto.
 
 - **Payload** (frozen keys, in `cairn_event::reattribution`): `reattribution` (the move's event id) and
   `reattribution_address` (its content address: `event_log.content_address` in lowercase hex, the sha2-256 multihash
-  `1220` followed by 64 hex digits). There is no free text. The countersigner's assent is the act, and a reason the
-  countersigner wants recorded belongs in a note.
+  `1220` followed by 64 hex digits). There is no reason field (the floor checks only the two keys; the Rust payload
+  carries no other). The countersigner's assent is the act, and a reason the countersigner wants recorded belongs in
+  a note.
 - **Plane and class.** It is on the identity plane and in the clear (ADR-0052 §2), so a node acts on it without
   holding the note's key. It is classified `suppressing` with `targets_other_author = FALSE`, as the move is, so
   the door forces an enrolled human's attestation (ADR-0010) and ADR-0043's owner gate is not reached.

@@ -97,9 +97,9 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   decision, so it cannot be picked up as routine tech debt) and [#172](https://github.com/cairn-ehr/cairn-ehr/issues/172) (the future actor-write doors —
   rotate-key/`supersede`, actor-event sync apply — must mirror BOTH enroll collision checks; ADR-0054
   makes this live work). #79 (B2 Minors) is matcher-side.
-- **Identity C5+.** `reattribute` (§5.5) — **slices 2 and 3 BUILT.** Slice 2 (2026-11-30, PR #1261, `db/091`):
-  [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md) (spec v0.120; design PR #1257,
-  spikes PR #1257/#1260, retired in PR #1261). A note moves whole, by its author, within 24 h, by
+- **Identity C5+.** `reattribute` (§5.5) — **slices 2 and 3 BUILT.** Slice 2 (2026-11-30, PR #1261, `db/091`,
+  generation 91): [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md) (spec v0.120;
+  design PR #1257, spikes PR #1257/#1260, retired in PR #1261). A note moves whole, by its author, within 24 h, by
   `cairn-node note-reattribute`; one function names the chart an event is projected under, called by every
   invocation site; a move re-folds both charts' streams; the direct readers a note move reaches read the effective
   chart; a per-chart lock. Slice 3 (2026-12-01, PR #1264, `db/092`–`db/094`, generation 94, window floor 90):
