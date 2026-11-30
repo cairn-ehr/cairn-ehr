@@ -24,6 +24,7 @@
 --   5. the countersign's applier;
 --   6. the withdraw's applier (6b, with its helper 6a), which undoes a move a peer had already
 --      applied.
+-- This node's own door for both follow-ups (who may sign one, and when) is db/094's.
 --
 -- DETERMINISM (the design's anti-goal 2). Whether a move is in effect is a pure function of the
 -- events held: no applier here reads a key's repudiation, a capability's current state or the
@@ -51,9 +52,8 @@ ON CONFLICT (event_type) DO NOTHING;
 --    responsibility, and it is the signer.
 --
 --    A peer's follow-up is admitted as stated (ADR-0061 decision 3: strict submit, lenient
---    apply). THIS node cannot take one yet: the local door, with its locks and its who-may-sign
---    checks, is a later task, so until then a local submit is refused here rather than admitted
---    without them.
+--    apply). This node's own follow-up then meets the local door (db/094's
+--    cairn_check_reattribution_followup_local: its locks and its who-may-sign checks).
 CREATE OR REPLACE FUNCTION cairn_check_reattribution_followup(p_type text, b jsonb)
 RETURNS void LANGUAGE plpgsql
 SET search_path = public, pg_temp
@@ -84,10 +84,7 @@ BEGIN
         RAISE EXCEPTION '%: exactly one contributor must carry responsibility, and it must be the signer', v_label;
     END IF;
     IF current_setting('cairn.remote_apply', true) IS DISTINCT FROM 'on' THEN
-        IF p_type = 'identity.reattribute-countersign.asserted' THEN
-            RAISE EXCEPTION 'reattribution countersign: taking a countersignature on this node is not built yet';
-        END IF;
-        RAISE EXCEPTION 'reattribution withdraw: withdrawing a move on this node is not built yet';
+        PERFORM cairn_check_reattribution_followup_local(b);
     END IF;
 END;
 $$;
@@ -160,8 +157,14 @@ END;
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 
--- 4. THE rule: is the move `m` in effect? The one definition; db/091's applier asks it first and
---    writes nothing when the answer is no. True when both hold:
+-- 4. THE rule: where does the move `m` stand? The one definition, in four words:
+--      'withdrawn'     a withdrawal row names it;
+--      'needs none'    it states `needs` 0;
+--      'countersigned' it states 1 and a countersign row by a different actor names it;
+--      'pending'       it states 1 and neither row names it.
+--    `cairn_reattribution_in_effect` (db/091's applier asks it first, and writes nothing when the
+--    answer is no) is 'needs none' or 'countersigned'; the local doors (db/091 section 5, db/094)
+--    ask the state itself. So "in effect" is true when both hold:
 --      * no withdrawal row names `m` (by id AND address) filed under its own chart: a withdraw
 --        always wins;
 --      * `m` states `needs` 0, or a countersign row names it (id AND address), was filed under
@@ -184,23 +187,35 @@ REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 --    left are the follow-up appliers' own, on the moves they re-run (sections 5 and 6).
 --
 --    Reads only events held and their tables (DETERMINISM, above).
+CREATE OR REPLACE FUNCTION cairn_reattribution_pending_state(m event_log)
+RETURNS text LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT CASE
+        WHEN EXISTS (SELECT 1 FROM reattribution_withdrawal w
+                      WHERE w.reattribution = m.event_id
+                        AND w.reattribution_address = m.content_address
+                        AND w.filed_under = m.patient_id)
+            THEN 'withdrawn'  -- checked first: a withdraw always wins
+        WHEN (m.body ->> 'needs') IS NOT DISTINCT FROM '0'
+            THEN 'needs none'
+        WHEN EXISTS (SELECT 1 FROM reattribution_countersign s
+                      WHERE s.reattribution = m.event_id
+                        AND s.reattribution_address = m.content_address
+                        AND s.filed_under = m.patient_id
+                        AND s.signer_key_id IS DISTINCT FROM m.signer_key_id
+                        AND NOT cairn_note_keys_share_actor(s.signer_key_id, m.signer_key_id))
+            THEN 'countersigned'
+        ELSE 'pending'
+    END
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_pending_state(event_log) FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION cairn_reattribution_in_effect(m event_log)
 RETURNS boolean LANGUAGE sql STABLE
 SET search_path = public, pg_temp
 AS $$
-    SELECT NOT EXISTS (
-               SELECT 1 FROM reattribution_withdrawal w
-                WHERE w.reattribution = m.event_id
-                  AND w.reattribution_address = m.content_address
-                  AND w.filed_under = m.patient_id)
-       AND ((m.body ->> 'needs') IS NOT DISTINCT FROM '0'
-            OR EXISTS (
-               SELECT 1 FROM reattribution_countersign s
-                WHERE s.reattribution = m.event_id
-                  AND s.reattribution_address = m.content_address
-                  AND s.filed_under = m.patient_id
-                  AND s.signer_key_id IS DISTINCT FROM m.signer_key_id
-                  AND NOT cairn_note_keys_share_actor(s.signer_key_id, m.signer_key_id)))
+    SELECT cairn_reattribution_pending_state(m) IN ('needs none', 'countersigned')
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect(event_log) FROM PUBLIC;
 
@@ -313,8 +328,10 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_moves_naming(uuid, uuid[]) FROM P
 --    `to`. So once the chart locks are held and the rows deleted (the DELETE waits out a move
 --    that row-locked one of them, the case of an event not held yet, which no chart lock
 --    covers), the set is read again; if it grew, the apply is refused with 40001
---    (serialization_failure). The pull freezes its cursor on that and retries next pass, when the
---    newcomer is committed and read. Loud and self-healing, never silent. A move that arrives
+--    (serialization_failure). The pull freezes its cursor on that and retries next pass; a
+--    withdraw being promoted by db/043's gate 4 has the 40001 recorded in
+--    event_deferred.adjudication_error and is retried on gate 4's next pass. Either way the retry
+--    finds the newcomer committed and reads it. Loud and self-healing, never silent. A move that arrives
 --    after the re-read meets this move's deleted rows (uncommitted) and waits for them, then
 --    upserts as on any node.
 --
@@ -326,8 +343,8 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_moves_naming(uuid, uuid[]) FROM P
 --           row, then that apply waits on a chart lock this withdraw holds, while this
 --           withdraw's DELETE waits on that row lock;
 --      (iii) a local follow-up door that took charts before the move lock, against a remote
---           countersign. R7 forbids that order: Task 5's doors must take the move's lock FIRST,
---           then the charts.
+--           countersign. R7 forbids that order, so it cannot happen: db/094's door takes the
+--           move's lock FIRST, then the charts.
 --
 --    Each move re-run is passed as held: identity-plane, which no overlay moves (section 5's note).
 CREATE OR REPLACE FUNCTION reattribution_withdraw_apply(e event_log)

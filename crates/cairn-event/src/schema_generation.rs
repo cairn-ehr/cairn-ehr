@@ -39,10 +39,10 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/093_reattribution_countersign.sql` → 93).
+/// (`db/094_reattribution_doors.sql` → 94).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 93;
+pub const SCHEMA_GENERATION: i32 = 94;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
@@ -134,6 +134,14 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
         why: "not raised: db/093 (a move that waits for its countersign) adds two event types, \
               their tables and an applier, and makes db/091's applier wait for a `needs` 1 \
               move. It adds no door and changes none an older window calls",
+        old_window_misses: None,
+    },
+    FloorEntry {
+        generation: 94,
+        floor: 90,
+        why: "not raised: db/094 (this node's doors for a move's tier and its follow-ups) adds \
+              two window reads (cairn_reattribution_needs, cairn_reattribution_tier3) and \
+              replaces refusals inside submit_event. It removes no door an older window calls",
         old_window_misses: None,
     },
 ];

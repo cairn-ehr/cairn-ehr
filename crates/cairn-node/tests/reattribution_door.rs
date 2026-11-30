@@ -1,7 +1,8 @@
-//! The local door's rules for a reattribution (slice 2, `needs` = 0; db/091 section 5; ADR-0118
-//! decisions 1 and 9). One test per refusal, each naming what the clinician must hear. A
-//! condition that would make the move need countersignatures is refused with that reason, never
-//! downgraded, because countersigning is slice 3.
+//! The local door's rules for a reattribution (db/091 section 5; ADR-0118 decisions 1 and 9;
+//! ADR-0119). One test per refusal, each naming what the clinician must hear. A condition that
+//! makes the move need a countersignature is computed (`cairn_reattribution_needs`, db/094): a
+//! move stating `needs` 0 is refused naming the reason, and one stating 1 is admitted and waits,
+//! moving nothing (slice 3). The structural refusals are unchanged from slice 2.
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
@@ -23,6 +24,7 @@ use cairn_node::reattribution::reattribution_body;
 use common::{cs, submit_signed, EventSpec};
 use note_vouch_kit::{address_hex, member, submit_vouch, Vouch, ORIGIN};
 use reattribution_kit::*;
+use tokio_postgres::Client;
 use uuid::Uuid;
 
 /// The floor's refusal must contain `want`.
@@ -31,6 +33,68 @@ fn refused(got: Result<impl std::fmt::Debug, String>, want: &str) {
         Ok(v) => panic!("admitted ({v:?}); wanted a refusal containing {want:?}"),
         Err(e) => assert!(e.contains(want), "refusal {e:?} does not say {want:?}"),
     }
+}
+
+/// The move door's refusal of a move stating `needs` 0 where 1 is computed, naming `reason`.
+fn needs_one(reason: &str) -> String {
+    format!("this move needs a countersignature (needs 1), but states needs 0: {reason}")
+}
+
+/// The whole note `root` moved from `from` to `to`, signed by the mover, stating `needs` on
+/// `basis` (the CLI states what the database computes; this states what the test asks).
+async fn mv_stating(
+    c: &Client,
+    w: &World,
+    root: Uuid,
+    from: Uuid,
+    to: Uuid,
+    needs: u64,
+    basis: Basis,
+) -> Result<Uuid, String> {
+    let ids: Vec<String> = c
+        .query_one(
+            "SELECT array(SELECT x::text FROM unnest(cairn_note_statement($1::text::uuid)) x)",
+            &[&root.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let mut m = note_move(root, to);
+    m.basis = basis;
+    let id = Uuid::now_v7();
+    let hlc = db::next_hlc(c, ORIGIN).await.unwrap();
+    let mut body = reattribution_body(id, from, &m, &ids, &w.human_kid, hlc).unwrap();
+    body.payload["needs"] = needs.into();
+    let signed = sign(&body, &w.human_sk).unwrap();
+    let token = sign_attestation(
+        &event_address(&signed.signed_bytes),
+        &w.human_kid,
+        "attested",
+        &w.human_sk,
+    )
+    .unwrap();
+    let vk = w.human_sk.verifying_key().to_bytes().to_vec();
+    c.execute(
+        "SELECT submit_event($1,$2,$3)",
+        &[&signed.signed_bytes, &token, &vk],
+    )
+    .await
+    .map(|_| id)
+    .map_err(|e| common::db_msg(&e))
+}
+
+/// A `needs` 1 move was admitted and waits: it holds no overlay row and `to` lists no note.
+async fn assert_pending(c: &Client, id: Uuid, to: Uuid) {
+    let n: i64 = c
+        .query_one(
+            "SELECT (SELECT count(*) FROM event_reattribution WHERE by_event = $1::text::uuid) \
+                  + (SELECT count(*) FROM clinical_note WHERE patient_id = $2::text::uuid)",
+            &[&id.to_string(), &to.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 0, "a pending move moved something");
 }
 
 #[tokio::test]
@@ -106,8 +170,14 @@ async fn a_colleagues_signature_in_the_set_needs_a_countersignature() {
     .unwrap();
     refused(
         mv(&mut c, &w, root, w.b).await,
-        &format!("event {zeds} was not signed or vouched for by the mover, so the move needs a countersignature"),
+        &needs_one(&format!(
+            "event {zeds} was not signed or vouched for by the mover"
+        )),
     );
+    let id = mv_stating(&c, &w, root, w.a, w.b, 1, Basis::Misfiled)
+        .await
+        .expect("stating needs 1 is admitted");
+    assert_pending(&c, id, w.b).await;
 }
 
 /// Tier 1: a part older than the window. The window is shortened to zero for this one test (a
@@ -127,13 +197,18 @@ async fn a_part_older_than_the_window_needs_a_countersignature() {
     .unwrap();
     let mut fresh = db::connect(&base).await.unwrap();
     let got = mv(&mut fresh, &w, root, w.b).await;
+    let pending = mv_stating(&fresh, &w, root, w.a, w.b, 1, Basis::Misfiled).await;
     db::force_schema_replay(&c).await.unwrap();
     drop(db::connect_and_load_schema(&base).await.unwrap());
-    refused(got, "hours ago, so the move needs a countersignature");
+    refused(
+        got,
+        &needs_one(&format!("event {root} was recorded more than 0 hours ago")),
+    );
+    assert_pending(&c, pending.expect("stating needs 1 is admitted"), w.b).await;
 }
 
 #[tokio::test]
-async fn crossing_the_synthetic_line_is_refused() {
+async fn crossing_the_synthetic_line_needs_a_countersignature() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
@@ -142,12 +217,16 @@ async fn crossing_the_synthetic_line_is_refused() {
     let (root, _, _) = compound(&mut c, &w, w.a).await;
     refused(
         mv(&mut c, &w, root, training).await,
-        "crosses the line between a training chart and a real one",
+        &needs_one("the move crosses the line between a training chart and a real one"),
     );
+    let id = mv_stating(&c, &w, root, w.a, training, 1, Basis::Misfiled)
+        .await
+        .expect("stating needs 1 is admitted");
+    assert_pending(&c, id, training).await;
 }
 
 #[tokio::test]
-async fn an_open_dispute_on_the_destination_is_refused() {
+async fn an_open_dispute_on_the_destination_needs_a_countersignature() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
@@ -176,8 +255,12 @@ async fn an_open_dispute_on_the_destination_is_refused() {
     .unwrap();
     refused(
         mv(&mut c, &w, root, w.b).await,
-        "a dispute is open on one of the charts",
+        &needs_one("a dispute is open on one of the charts"),
     );
+    let id = mv_stating(&c, &w, root, w.a, w.b, 1, Basis::Misfiled)
+        .await
+        .expect("stating needs 1 is admitted");
+    assert_pending(&c, id, w.b).await;
 }
 
 #[tokio::test]
@@ -269,57 +352,26 @@ async fn an_unregistered_destination_is_refused() {
     );
 }
 
-/// The event states what it needs; this build takes no countersignature, so `needs` 1 is refused
-/// even where the move would qualify for 0, identity theft always needs one, and `needs` 2 is not a
-/// value at all (ADR-0119: the two-person rule).
+/// The event states what it needs (ADR-0119: at most one countersignature, so `needs` 2 is not a
+/// value, refused by the structural floor at both doors). Identity theft always needs one:
+/// stating 0 is refused naming it, and stating 1 is admitted and waits.
 #[tokio::test]
-async fn a_move_stating_countersignatures_or_identity_theft_is_refused() {
+async fn a_move_states_what_it_needs_and_two_is_not_a_value() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
     let w = world(&c).await;
-    let (root, vouch, addendum) = compound(&mut c, &w, w.a).await;
-    let ids: Vec<String> = [root, vouch, addendum]
-        .iter()
-        .map(Uuid::to_string)
-        .collect();
-    let submit = |needs: u64, basis: Basis, hlc: cairn_event::Hlc| {
-        let mut m = note_move(root, w.b);
-        m.basis = basis;
-        let mut body =
-            reattribution_body(Uuid::now_v7(), w.a, &m, &ids, &w.human_kid, hlc).unwrap();
-        body.payload["needs"] = needs.into();
-        let signed = sign(&body, &w.human_sk).unwrap();
-        let token = sign_attestation(
-            &event_address(&signed.signed_bytes),
-            &w.human_kid,
-            "attested",
-            &w.human_sk,
-        )
-        .unwrap();
-        (signed.signed_bytes, token)
-    };
-    let vk = w.human_sk.verifying_key().to_bytes().to_vec();
-    for (needs, basis, want) in [
-        (
-            1,
-            Basis::Misfiled,
-            "a move that waits for countersignatures is not built yet (needs 1)",
-        ),
-        // ADR-0119: at most one countersignature; 2 is refused by the structural floor (both doors).
-        (2, Basis::Misfiled, "needs must be 0 or 1"),
-        (
-            0,
-            Basis::IdentityTheft,
-            "a move for identity theft needs a countersignature",
-        ),
-    ] {
-        let hlc = db::next_hlc(&c, ORIGIN).await.unwrap();
-        let (bytes, token) = submit(needs, basis, hlc);
-        let got = c
-            .execute("SELECT submit_event($1,$2,$3)", &[&bytes, &token, &vk])
-            .await
-            .map_err(|e| common::db_msg(&e));
-        refused(got, want);
-    }
+    let (root, _vouch, _addendum) = compound(&mut c, &w, w.a).await;
+    refused(
+        mv_stating(&c, &w, root, w.a, w.b, 2, Basis::Misfiled).await,
+        "needs must be 0 or 1",
+    );
+    refused(
+        mv_stating(&c, &w, root, w.a, w.b, 0, Basis::IdentityTheft).await,
+        &needs_one("the basis is identity theft"),
+    );
+    let id = mv_stating(&c, &w, root, w.a, w.b, 1, Basis::IdentityTheft)
+        .await
+        .expect("stating needs 1 is admitted");
+    assert_pending(&c, id, w.b).await;
 }

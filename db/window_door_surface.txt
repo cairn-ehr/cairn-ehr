@@ -1,4 +1,4 @@
-# generation 93
+# generation 94
 col actor_current.actor_id
 col actor_current.kind
 col actor_current.pinned
@@ -835,6 +835,8 @@ fn cairn_person_charts(uuid) -> SETOF uuid
 fn cairn_projection_dispatch() -> trigger
 fn cairn_prospective_sensitivity(uuid,uuid) -> TABLE(grade text, subject_kind text, content_address bytea)
 fn cairn_provenance_rank(text) -> integer
+fn cairn_reattribution_needs(jsonb,uuid,uuid,uuid[]) -> jsonb
+fn cairn_reattribution_tier3(uuid,uuid,text) -> boolean
 fn cairn_recompute_component(uuid,bytea) -> void
 fn cairn_recompute_medication_group(uuid,bytea) -> void
 fn cairn_record_ceiling_flag(bytea,bigint,timestamp with time zone,text,text) -> void

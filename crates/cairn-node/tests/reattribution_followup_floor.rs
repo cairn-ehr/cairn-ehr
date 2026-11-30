@@ -1,6 +1,7 @@
 //! The structural floor of a move's follow-ups, `identity.reattribute-countersign.asserted` and
 //! `identity.reattribute-withdraw.asserted` (db/093 section 2; #1219, ADR-0119): what both doors
-//! refuse, and the strict door's refusal of a follow-up until this node's own door is built.
+//! refuse. This node's own door for them (who may sign one, and when) is db/094's, tested in
+//! `reattribution_countersign_door.rs`.
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
@@ -33,47 +34,6 @@ macro_rules! db_test {
         }
     };
 }
-
-// This node cannot take a follow-up yet (its door, with its locks and who-may-sign checks, is
-// a later task), so the strict door refuses both kinds by name rather than admit one unchecked.
-db_test!(
-    this_nodes_own_door_refuses_a_follow_up_until_its_door_is_built,
-    |c| {
-        let k = case(&mut c).await;
-        let m = peer_move(&c, &k, k.w.a, k.w.b, 1).await;
-        admit(&c, &m).await;
-        let id = m.id.to_string();
-        for (kind, want) in [
-            (
-                FollowUp::Countersign,
-                "taking a countersignature on this node is not built yet",
-            ),
-            (
-                FollowUp::Withdraw,
-                "withdrawing a move on this node is not built yet",
-            ),
-        ] {
-            let f = ReattributionFollowUp {
-                kind,
-                reattribution: &id,
-                reattribution_address: &m.address,
-            };
-            let e = wire(
-                &followup_body(&c, &f, k.w.a, &k.cs_kid).await,
-                &k.cs_sk,
-                &k.cs_kid,
-            );
-            let err = c
-                .execute(
-                    "SELECT submit_event($1, $2, $3)",
-                    &[&e.signed, &e.token, &e.vk],
-                )
-                .await
-                .expect_err("the strict door took a follow-up");
-            assert!(db_msg(&err).contains(want), "{kind:?}: {}", db_msg(&err));
-        }
-    }
-);
 
 // A peer's malformed follow-up is a legible refusal (P0001, which the puller skips past), never
 // a cast error (class 22, which would freeze the pull from that peer).

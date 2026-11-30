@@ -586,6 +586,14 @@ const SCHEMA: &[(&str, &str)] = &[
         "093_reattribution_countersign",
         include_str!("../../../db/093_reattribution_countersign.sql"),
     ),
+    // db/094 (#1219, ADR-0118/0119): this node's own doors for a move's tier and its
+    // follow-ups. `cairn_reattribution_needs` (the move door refuses a move stating fewer
+    // countersignatures than it computes; the window reads it before signing) and the local
+    // door for a countersign or a withdraw.
+    (
+        "094_reattribution_doors",
+        include_str!("../../../db/094_reattribution_doors.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.
