@@ -124,7 +124,10 @@ systems silently disabled the hard veto.
   2. The move is held, its content address matches, and it states `needs` 1.
   3. It is still **pending**: no countersign by a different actor is held for it.
   4. The countersigner is a **different actor** from the mover (`cairn_note_keys_share_actor` false) and their key
-     is current and not repudiated.
+     is current and not repudiated. An actor is a ROLE-ACTOR (`vault_member` has one row per role-actor): a person
+     enrolled under two clinical role-actors, holding the capability on one, passes as a second person when
+     countersigning their own move. Superusers and admins are already refused by the standing. Not guaranteed until
+     #168 makes the person first-class (the residual db/072 names for supervision).
   5. The countersigner **holds the capability** now (`cairn_countersigner_holds`, on this node's actor registry).
   6. **Nothing has moved since.** Every named event still reads under the move's `from`. If another move took the
      note elsewhere, or the source chart changed, the countersign is refused as stale, and the mover files a new

@@ -62,8 +62,8 @@ const ALLOWED: &[(&str, &str)] = &[(
      non-P0001 code, and cairn-sync's apply_failure_is_local claims class 40 (freeze, retry \
      next pass), as cairn-node's restore test does for 40001. A withdraw promoted by db/043's \
      gate 4 has the 40001 recorded in event_deferred.adjudication_error and is retried on the \
-     next pass. Only a peer's withdraw reaches \
-     it (the local door never withdraws a move in effect), so no clerk sees a retry button.",
+     next pass. Only a peer's withdraw reaches it (the local door never withdraws a move in \
+     effect), so no clerk sees a retry button.",
 )];
 
 /// Every `*.sql` directly under `db/`, as (file name, CODE with every SQL comment stripped).

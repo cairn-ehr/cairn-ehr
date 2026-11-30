@@ -677,8 +677,10 @@ db_test!(a_repudiated_or_revoked_mover_cannot_be_countersigned, |c| {
     ok(&c, &m, "the pending move").await;
     let aid = actor_of(&c, &k.w.human_kid).await;
     let cs = by(&c, FollowUp::Countersign, &m, &k, &rita).await;
+    let decline = by(&c, FollowUp::Withdraw, &m, &k, &rita).await;
     let want = "the mover's key has been repudiated or their enrolment revoked since move";
-    // Repudiated: re-keyed first, as db/004 orders it.
+    // Repudiated: re-keyed first, as db/004 orders it. The impostor's move can still be declined
+    // by a holder (Ruling R8): only a countersign is refused for a mover no longer good.
     c.batch_execute("BEGIN").await.unwrap();
     rotate(&c, &k.w.human_kid).await;
     c.execute(
@@ -687,9 +689,15 @@ db_test!(a_repudiated_or_revoked_mover_cannot_be_countersigned, |c| {
     )
     .await
     .unwrap();
+    c.batch_execute("SAVEPOINT countersign").await.unwrap();
     let got = submit(&c, &cs).await;
+    c.batch_execute("ROLLBACK TO SAVEPOINT countersign")
+        .await
+        .unwrap();
+    let declined = submit(&c, &decline).await;
     c.batch_execute("ROLLBACK").await.unwrap();
     refused(got, want);
+    declined.unwrap_or_else(|e| panic!("a holder's withdraw of an impostor's move: {e}"));
     // Revoked.
     c.batch_execute("BEGIN").await.unwrap();
     c.execute(

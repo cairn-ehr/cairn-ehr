@@ -56,6 +56,8 @@ $$;
 --     (db/091 section 5 says why `recorded_at` against the clock); then the Tier-3 reasons.
 --     An event not held here is skipped: the move door refuses it by name before asking this.
 --
+--     STABLE, but it reads clock_timestamp(): for doors and window reads only, never an applier
+--     or an index.
 --     SECURITY DEFINER: the window asks it before signing, and the reads it needs (actor_event,
 --     whole event_log rows) are not the window's. It returns only words about events and charts
 --     the caller names.
@@ -125,6 +127,11 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_needs(jsonb, uuid, uuid, uuid[]) 
 --      * a withdraw: the mover, or a holder in good standing (the decline, signed by who refused).
 --    The signer is the one responsibility-bearing contributor: db/093's structural floor, which
 --    runs before this, already refuses anything else.
+--    "Different actor" means a different ROLE-ACTOR (vault_member has one row per role-actor,
+--    db/061): a person enrolled under two clinical role-actors, holding the capability on one,
+--    passes as a second person when countersigning their own move. Superusers and admins are
+--    already refused by the standing. Not guaranteed until #168 makes the person first-class (the
+--    residual db/072 names for supervision).
 --
 --    Stale, grown and a mover no longer good refuse a COUNTERSIGN only: they are reasons the
 --    move must not take effect, and the remedy for each is to withdraw it and file a new move.

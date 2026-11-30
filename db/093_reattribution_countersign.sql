@@ -331,9 +331,9 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_moves_naming(uuid, uuid[]) FROM P
 --    (serialization_failure). The pull freezes its cursor on that and retries next pass; a
 --    withdraw being promoted by db/043's gate 4 has the 40001 recorded in
 --    event_deferred.adjudication_error and is retried on gate 4's next pass. Either way the retry
---    finds the newcomer committed and reads it. Loud and self-healing, never silent. A move that arrives
---    after the re-read meets this move's deleted rows (uncommitted) and waits for them, then
---    upserts as on any node.
+--    finds the newcomer committed and reads it. Loud and self-healing, never silent. A move that
+--    arrives after the re-read meets this move's deleted rows (uncommitted) and waits for them,
+--    then upserts as on any node.
 --
 --    DEADLOCKS. Postgres detects each of these and aborts one side with 40P01, which the pull
 --    retries like 40001; none is silent:
