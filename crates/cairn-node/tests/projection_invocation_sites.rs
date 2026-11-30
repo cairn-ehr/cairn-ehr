@@ -61,6 +61,11 @@ const DIRECT_CALLS: &[(&str, &str, &str)] = &[
         "a move is identity-plane, which no overlay moves (cairn_event_type_movable), so its \
          signed chart is its chart",
     ),
+    (
+        "db/093_reattribution_countersign.sql",
+        "event_reattribution_apply(v_other)",
+        "the withdraw's re-run of another move: identity-plane, so its signed chart is its chart",
+    ),
 ];
 
 /// Every migration, with its SQL comments removed (a commented-out dispatch is not a site).

@@ -8,7 +8,7 @@
 -- its content address, signed by a different actor (the two-person rule, ADR-0119). A pending move
 -- can instead be withdrawn. Two follow-up events, both on the identity plane and in the clear:
 --   * `identity.reattribute-countersign.asserted`
---   * `identity.reattribute-withdraw.asserted` (its applier is the next task's)
+--   * `identity.reattribute-withdraw.asserted`
 -- Both have the payload {reattribution: <the move's id>, reattribution_address: <its content
 -- address: the sha2-256 multihash `1220…`, 68 lowercase hex characters>} and are filed under the
 -- move's `from`.
@@ -21,7 +21,8 @@
 --      the move's applier take;
 --   4. THE rule for whether a move is in effect (`cairn_reattribution_in_effect`), which
 --      db/091's move applier asks first;
---   5. the countersign's applier.
+--   5. the countersign's applier;
+--   6. the withdraw's applier, which undoes a move a peer had already applied.
 --
 -- DETERMINISM (the design's anti-goal 2). Whether a move is in effect is a pure function of the
 -- events held: no applier here reads a key's repudiation, a capability's current state or the
@@ -160,7 +161,8 @@ REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 
 -- 4. THE rule: is the move `m` in effect? The one definition; db/091's applier asks it first and
 --    writes nothing when the answer is no. True when both hold:
---      * no withdrawal row names `m` (by id AND address): a withdraw always wins;
+--      * no withdrawal row names `m` (by id AND address) filed under its own chart: a withdraw
+--        always wins;
 --      * `m` states `needs` 0, or a countersign row names it (id AND address), was filed under
 --        the move's own chart (its `from`, which the move's floor makes its patient_id), and is
 --        signed by a different ACTOR from the mover: not the mover's key itself (which holds even
@@ -177,8 +179,8 @@ REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 --    truncates the tables and replays eligible events only. So being dispatched IS being
 --    eligible. Asking again here broke promotion: gate 4 runs the appliers while the marker is
 --    still present, so a promoted move (or the countersign that releases it) took no effect until
---    a rebuild, and the incremental state and a rebuild disagreed. The ONE eligibility check left
---    is the countersign applier's own on the move it re-runs (section 5).
+--    a rebuild, and the incremental state and a rebuild disagreed. The only eligibility checks
+--    left are the follow-up appliers' own, on the moves they re-run (sections 5 and 6).
 --
 --    Reads only events held and their tables (DETERMINISM, above).
 CREATE OR REPLACE FUNCTION cairn_reattribution_in_effect(m event_log)
@@ -188,7 +190,8 @@ AS $$
     SELECT NOT EXISTS (
                SELECT 1 FROM reattribution_withdrawal w
                 WHERE w.reattribution = m.event_id
-                  AND w.reattribution_address = m.content_address)
+                  AND w.reattribution_address = m.content_address
+                  AND w.filed_under = m.patient_id)
        AND ((m.body ->> 'needs') IS NOT DISTINCT FROM '0'
             OR EXISTS (
                SELECT 1 FROM reattribution_countersign s
@@ -209,12 +212,11 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect(event_log) FROM PUBLIC;
 --      * a rebuild replays the types in `event_type` order, which is collation-dependent, and
 --        either order is one of the two above.
 --    The move is re-run only when it is held under exactly the named address, the countersign is
---    filed under its `from`, and it is
---    replay-eligible: a rebuild skips a deferred move, so this path must too, or a countersign
---    arriving for a still-deferred move would apply it early. (This is the one eligibility check
---    in the rule's path, section 4; gate 4 promoting the MOVE runs the move's applier itself.)
---    The move's applier
---    then asks the rule above, so a countersign by the mover's own actor still moves nothing.
+--    filed under its `from`, and it is replay-eligible: a rebuild skips a deferred move, so this
+--    path must too, or a countersign arriving for a still-deferred move would apply it early.
+--    (This and section 6's are the only eligibility checks in the rule's path, section 4; gate 4
+--    promoting the MOVE runs the move's applier itself.) The move's applier then asks the rule
+--    above, so a countersign by the mover's own actor still moves nothing.
 --    The overlay keeps the MOVE's HLC (db/091), so a stale move countersigned late does not
 --    displace a newer move of the same note (#115). Re-running is harmless (heal_safe).
 --
@@ -257,6 +259,123 @@ REVOKE EXECUTE ON FUNCTION reattribution_countersign_apply(event_log) FROM PUBLI
 INSERT INTO cairn_projection_apply AS r (event_type, apply_fn, projection_tables, run_order, heal_safe)
 VALUES ('identity.reattribute-countersign.asserted', 'reattribution_countersign_apply',
         ARRAY['reattribution_countersign'], 10, TRUE)
+ON CONFLICT (event_type, apply_fn) DO UPDATE SET
+    projection_tables = EXCLUDED.projection_tables,
+    run_order         = EXCLUDED.run_order,
+    heal_safe         = EXCLUDED.heal_safe
+WHERE (r.projection_tables, r.run_order, r.heal_safe)
+      IS DISTINCT FROM (EXCLUDED.projection_tables, EXCLUDED.run_order, EXCLUDED.heal_safe);
+
+-- 6. The withdraw's applier: record the row, then, if the move had taken effect here, undo it.
+--    A withdraw ALWAYS wins. The row alone keeps the move from ever taking effect later: the rule
+--    (section 4) reads it, so a move or countersign arriving after it writes nothing. But across
+--    a partition this node may already have applied a countersign, and the move's overlay rows
+--    stand. The local door never withdraws a move in effect (a reverse move is the remedy), so
+--    only a peer's withdraw reaches the undo (or a rebuild that replays the withdraw after the
+--    move and its countersign), which makes the move as if it had never applied:
+--      1. delete the overlay rows the move holds (`by_event`);
+--      2. re-run every OTHER held, replay-eligible move in effect that names one of those events,
+--         in HLC order: its HLC-guarded upsert restores whichever overlay now wins (an older move
+--         the withdrawn one had displaced takes its events back);
+--      3. re-fold every chart involved, from the log, as a rebuild would.
+--    The result equals "withdraw only" and a full rebuild (reattribution_withdraw_apply.rs).
+--
+--    The undo acts only on the move held under exactly the named address, filed under the
+--    withdraw's own chart (the move's `from`, as the rule requires), and replay-eligible (as in
+--    section 5: a rebuild skips a deferred move). A move holding no overlay row (pending, or one
+--    whose every event a newer move won) has nothing to undo.
+--
+--    LOCK ORDER (section 3b): this move's lock first, then every other move's in uuid order, then
+--    the charts EXCLUSIVE in uuid order. Each chart a re-run move or the re-fold will lock is in
+--    the set, so their own locks re-enter and never wait out of order. The charts: both moves'
+--    `from` and `to`, and the signed and current chart of every event any of them names.
+--
+--    Each move re-run is passed as held: identity-plane, which no overlay moves (section 5's note).
+CREATE OR REPLACE FUNCTION reattribution_withdraw_apply(e event_log)
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_move    uuid;
+    v_address bytea;
+    v_held    event_log;
+    v_ids     uuid[];  -- the events whose overlay row the move holds
+    v_others  uuid[];  -- every other held, eligible move naming one of them
+    v_moves   uuid[];  -- the move and the others
+    v_id      uuid;
+    v_charts  uuid[];
+    v_types   text[];
+    v_other   event_log;
+BEGIN
+    IF e.sealed THEN RETURN; END IF;  -- identity plane is clear; a sealed row is noise (db/025)
+    v_move    := (e.body ->> 'reattribution')::uuid;  -- the floor checked it is one
+    v_address := cairn_decode_hex_or_raise('reattribution_address',
+                     e.body ->> 'reattribution_address', 'reattribution withdraw apply');
+    -- Before the row is written or the move read (section 3b): a countersign being applied in
+    -- another session is waited for, and then its overlay rows are read committed.
+    PERFORM cairn_lock_reattribution(v_move);
+    INSERT INTO reattribution_withdrawal
+        (event_id, reattribution, reattribution_address, signer_key_id, filed_under)
+    VALUES (e.event_id, v_move, v_address, e.signer_key_id, e.patient_id)
+    ON CONFLICT (event_id) DO NOTHING;  -- one event, one row: its content never changes
+
+    SELECT * INTO v_held FROM event_log el
+     WHERE el.event_id = v_move
+       AND el.event_type = 'identity.reattribute.asserted'
+       AND el.content_address = v_address
+       AND el.patient_id = e.patient_id;  -- filed under the move's `from`, as the rule requires
+    IF NOT FOUND OR NOT cairn_replay_eligible(v_held) THEN
+        RETURN;
+    END IF;
+    SELECT array_agg(r.event_id) INTO v_ids FROM event_reattribution r WHERE r.by_event = v_move;
+    IF v_ids IS NULL THEN
+        RETURN;  -- never in effect here, or every event lost to a newer move: nothing to undo
+    END IF;
+
+    SELECT array_agg(el.event_id ORDER BY el.event_id) INTO v_others FROM event_log el
+     WHERE el.event_type = 'identity.reattribute.asserted'
+       AND el.event_id <> v_move
+       AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(el.body -> 'events') x
+                    WHERE x::uuid = ANY (v_ids))
+       AND cairn_replay_eligible(el);
+    FOREACH v_id IN ARRAY coalesce(v_others, '{}') LOOP
+        PERFORM cairn_lock_reattribution(v_id);
+    END LOOP;
+    v_moves := v_move || coalesce(v_others, '{}');
+
+    SELECT array_agg(DISTINCT c ORDER BY c) INTO v_charts FROM (
+        SELECT (m.body ->> f)::uuid FROM event_log m, unnest(ARRAY['from', 'to']) f
+         WHERE m.event_id = ANY (v_moves)
+        UNION SELECT unnest(ARRAY[el.patient_id, (cairn_event_as_projected(el)).patient_id])
+                FROM event_log el
+               WHERE el.event_id IN (SELECT x::uuid FROM event_log m,
+                                            jsonb_array_elements_text(m.body -> 'events') x
+                                      WHERE m.event_id = ANY (v_moves))
+    ) s(c) WHERE c IS NOT NULL;
+    FOREACH v_id IN ARRAY v_charts LOOP
+        PERFORM cairn_lock_chart(v_id, true);
+    END LOOP;
+    SELECT array_agg(DISTINCT el.event_type) INTO v_types
+      FROM event_log el WHERE el.event_id = ANY (v_ids) AND cairn_event_type_movable(el.event_type);
+
+    DELETE FROM event_reattribution WHERE by_event = v_move;
+    FOR v_other IN
+        SELECT el.* FROM event_log el
+         WHERE el.event_id = ANY (v_others) AND cairn_reattribution_in_effect(el)
+         ORDER BY el.hlc_wall, el.hlc_counter, el.node_origin, el.event_id
+    LOOP
+        PERFORM event_reattribution_apply(v_other);
+    END LOOP;
+    IF v_types IS NOT NULL THEN
+        PERFORM cairn_refold_charts(v_charts, v_types);
+    END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION reattribution_withdraw_apply(event_log) FROM PUBLIC;
+
+INSERT INTO cairn_projection_apply AS r (event_type, apply_fn, projection_tables, run_order, heal_safe)
+VALUES ('identity.reattribute-withdraw.asserted', 'reattribution_withdraw_apply',
+        ARRAY['reattribution_withdrawal'], 10, TRUE)
 ON CONFLICT (event_type, apply_fn) DO UPDATE SET
     projection_tables = EXCLUDED.projection_tables,
     run_order         = EXCLUDED.run_order,

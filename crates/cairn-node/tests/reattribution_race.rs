@@ -22,6 +22,13 @@
 //! a rebuild show it. db/093's `cairn_lock_reattribution` serializes both appliers on the move's
 //! id, so the second runs after the first commits and reads it. Both orders are forced.
 //!
+//! # A withdraw and a countersign (slice 3, Task 4)
+//!
+//! A countersign and a withdraw of one held move can arrive in two sessions at once. A withdraw
+//! always wins, whichever commits first: the countersign's applier must wait and then see the
+//! withdrawal row, and the withdraw's applier must wait and then see (and undo) the overlay rows
+//! the countersign wrote. Both serialize on the move's lock. Both orders are forced.
+//!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
 mod common;
@@ -39,7 +46,8 @@ use cairn_node::medication::sealed_submit::seal_and_sign;
 use cairn_node::reattribution::submit_move;
 use common::cs;
 use countersign_kit::{
-    admit, case, countersign, listed, peer_move, reproject, settle, snapshot, table_rows,
+    admit, assert_same, case, converged_state, countersign, listed, overlay_rows, peer_move,
+    reproject, settle, snapshot, table_rows, withdraw,
 };
 use note_vouch_kit::{address_hex, member, vouch_body, Vouch, ORIGIN};
 use reattribution_kit::*;
@@ -251,7 +259,7 @@ async fn a_move_and_its_countersign_in_two_sessions(move_first: bool) {
         "event_reattribution".into(),
         table_rows(&watch, "event_reattribution").await,
     ));
-    countersign_kit::assert_same(&rebuilt, &after, "after the race, full rebuild");
+    assert_same(&rebuilt, &after, "after the race, full rebuild");
 }
 
 #[tokio::test]
@@ -262,4 +270,57 @@ async fn a_move_held_open_while_its_countersign_arrives_takes_effect() {
 #[tokio::test]
 async fn a_countersign_held_open_while_its_move_arrives_takes_effect() {
     a_move_and_its_countersign_in_two_sessions(false).await;
+}
+
+/// Admit a held move, then hold `withdraw_first`'s follow-up open on one connection while the
+/// other arrives on a second: whichever commits first, the move must end withdrawn, and a full
+/// rebuild must agree.
+async fn a_withdraw_and_a_countersign_in_two_sessions(withdraw_first: bool) {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let c2 = db::connect(&base).await.unwrap();
+    let watch = db::connect(&base).await.unwrap();
+    let k = case(&mut c1).await;
+    let before = settle(&c1).await;
+    let m = peer_move(&c1, &k, k.w.a, k.w.b, 1).await;
+    admit(&c1, &m).await;
+    let s = countersign(&c1, &k, &m).await;
+    let w = withdraw(&c1, &k, &m, k.w.a).await;
+    let (one, two) = if withdraw_first { (&w, &s) } else { (&s, &w) };
+
+    let tx = c1.transaction().await.unwrap();
+    admit(&tx, one).await;
+    let second = admit(&c2, two);
+    let first = async {
+        let waited = until_a_writer_waits(&watch, false).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let ((), waited) = tokio::join!(second, first);
+
+    assert!(waited, "the second session never met the first");
+    assert_eq!(
+        listed(&watch, k.w.a).await,
+        k.parts,
+        "a withdrawn move took effect"
+    );
+    assert_eq!(overlay_rows(&watch, m.id).await, 0, "the overlay rows");
+    assert_same(&snapshot(&watch).await, &before, "after the race");
+    let after = converged_state(&watch).await;
+    reproject(&watch, "", true).await;
+    assert_same(
+        &converged_state(&watch).await,
+        &after,
+        "after the race, full rebuild",
+    );
+}
+
+#[tokio::test]
+async fn a_withdraw_and_a_countersign_racing_end_withdrawn() {
+    a_withdraw_and_a_countersign_in_two_sessions(true).await;
+    a_withdraw_and_a_countersign_in_two_sessions(false).await;
 }

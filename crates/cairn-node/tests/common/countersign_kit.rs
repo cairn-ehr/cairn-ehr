@@ -45,7 +45,7 @@ pub async fn case(c: &mut Client) -> Case {
     let w = world(c).await;
     c.batch_execute(
         "DO $$ BEGIN IF to_regclass('public.reattribution_countersign') IS NOT NULL THEN \
-           TRUNCATE reattribution_countersign; END IF; END $$",
+           TRUNCATE reattribution_countersign, reattribution_withdrawal; END IF; END $$",
     )
     .await
     .unwrap();
@@ -140,6 +140,25 @@ pub async fn followup_body(
     }
 }
 
+/// A follow-up of kind `kind` to `m` naming `address`, signed by `sk`/`kid`, filed under `from`.
+pub async fn followup_as(
+    c: &Client,
+    kind: FollowUp,
+    m: &Wire,
+    address: &str,
+    from: Uuid,
+    sk: &SigningKey,
+    kid: &str,
+) -> Wire {
+    let id = m.id.to_string();
+    let f = ReattributionFollowUp {
+        kind,
+        reattribution: &id,
+        reattribution_address: address,
+    };
+    wire(&followup_body(c, &f, from, kid).await, sk, kid)
+}
+
 /// A countersign of `m` naming `address`, signed by `sk`/`kid`, filed under `from`.
 pub async fn countersign_as(
     c: &Client,
@@ -149,13 +168,21 @@ pub async fn countersign_as(
     sk: &SigningKey,
     kid: &str,
 ) -> Wire {
-    let id = m.id.to_string();
-    let f = ReattributionFollowUp {
-        kind: FollowUp::Countersign,
-        reattribution: &id,
-        reattribution_address: address,
-    };
-    wire(&followup_body(c, &f, from, kid).await, sk, kid)
+    followup_as(c, FollowUp::Countersign, m, address, from, sk, kid).await
+}
+
+/// The mover's withdraw of `m`, naming it correctly, filed under `from` (the move's `from`).
+pub async fn withdraw(c: &Client, k: &Case, m: &Wire, from: Uuid) -> Wire {
+    followup_as(
+        c,
+        FollowUp::Withdraw,
+        m,
+        &m.address,
+        from,
+        &k.w.human_sk,
+        &k.w.human_kid,
+    )
+    .await
 }
 
 /// The countersigner's countersign of `m`, naming it correctly.
@@ -233,11 +260,15 @@ pub async fn table_rows(c: &Client, t: &str) -> String {
     .get(0)
 }
 
-/// The note tables plus the reattribution overlay and the countersign rows: what a rebuild
-/// must reproduce after a move took effect.
+/// The note tables plus the reattribution overlay and the follow-ups' rows: what a rebuild
+/// must reproduce after a move took effect (or was withdrawn).
 pub async fn converged_state(c: &Client) -> Vec<(String, String)> {
     let mut s = snapshot(c).await;
-    for t in ["event_reattribution", "reattribution_countersign"] {
+    for t in [
+        "event_reattribution",
+        "reattribution_countersign",
+        "reattribution_withdrawal",
+    ] {
         s.push((t.to_string(), table_rows(c, t).await));
     }
     s
@@ -279,9 +310,9 @@ pub async fn listed(c: &Client, chart: Uuid) -> Vec<Uuid> {
     v
 }
 
-/// After a move took effect: a heal, a per-event heal of the moved parts, a rebuild of the
-/// reattribution prefix (both types, collation's order) and a full rebuild all leave the note
-/// tables, the overlay and the countersign rows as they are.
+/// After a move took effect (or was undone): a heal, a per-event heal of the moved parts, a rebuild of the
+/// reattribution prefix (every type, collation's order) and a full rebuild all leave the note
+/// tables, the overlay and the follow-ups' rows as they are.
 pub async fn assert_converged(c: &Client, k: &Case, what: &str) {
     let after = converged_state(c).await;
     reproject(c, "", false).await;
@@ -340,5 +371,26 @@ pub async fn countersign_rows(c: &Client, move_id: Uuid) -> i64 {
     )
     .await
     .unwrap_or_else(|e| panic!("reading reattribution_countersign: {}", db_msg(&e)))
+    .get(0)
+}
+
+pub async fn withdrawal_rows(c: &Client, move_id: Uuid) -> i64 {
+    c.query_one(
+        "SELECT count(*) FROM reattribution_withdrawal WHERE reattribution = $1::text::uuid",
+        &[&move_id.to_string()],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("reading reattribution_withdrawal: {}", db_msg(&e)))
+    .get(0)
+}
+
+/// How many overlay rows move `move_id` holds.
+pub async fn overlay_rows(c: &Client, move_id: Uuid) -> i64 {
+    c.query_one(
+        "SELECT count(*) FROM event_reattribution WHERE by_event = $1::text::uuid",
+        &[&move_id.to_string()],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("reading event_reattribution: {}", db_msg(&e)))
     .get(0)
 }

@@ -69,7 +69,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("db/087_note_vouched_attesters.sql", 1, "no patient_id"),
     ("db/089_matcher_role.sql", 1, "no patient_id"),
     ("db/091_reattribution.sql", 7, "the move itself: every read goes through cairn_event_as_projected / cairn_effective_chart"),
-    ("db/093_reattribution_countersign.sql", 1, "no patient_id: the named move by event id and address"),
+    ("db/093_reattribution_countersign.sql", 8, "a follow-up's move by its signed chart, which is its effective chart (a move is identity-plane and never itself moves); the withdraw's undo re-folds each named event's signed AND effective chart; the rest no patient_id"),
 ];
 
 /// How many times `text` reads the table `event_log` (`FROM`/`JOIN`, optionally `public.`).
