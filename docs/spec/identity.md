@@ -66,7 +66,8 @@ Registrations created during a partition are tagged and go to the **head of the 
 > The unit that moves is a whole statement (a medication thread, a note with its addenda and vouches, one
 > demographic assertion), not any single event; each sign-off beyond the mover's is a separate countersign event,
 > and the move stands *pending* until they arrive; Tier 3 keeps the two-person rule below, one countersignature
-> ([ADR-0119](decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), amending ADR-0118's two); the "everyone who viewed or acted on it" notification and the disclosure-scope query
+> ([ADR-0119](decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), amending ADR-0118's two), from a
+> records officer or senior clinician as in Tier 2; the "everyone who viewed or acted on it" notification and the disclosure-scope query
 > below are **not delivered** (nothing records viewing, and no inbox exists); Tier 1's care-context condition is
 > dropped until an encounter record exists; a move across the synthetic line (ADR-0115) is always Tier 3.
 

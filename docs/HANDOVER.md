@@ -162,8 +162,9 @@
 > **Not tested:** the safety and attachment-flag lists and the shred's tombstone filing (no fixture builds a note
 > with a safety signal or a flag); the restore-rig test is #1262; review residuals #1263. **Ruled 2026-11-30
 > ([ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), spec v0.121):** Tier 3 is §5.5's
-> two-person rule, one countersignature (a third signatory is impractical at remote sites); `needs` is 0 or 1. Open
-> for slice 3's design: must a Tier-3 countersigner hold a role? Filed on the way earlier: **#1258**. Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
+> two-person rule, one countersignature (a third signatory is impractical at remote sites); `needs` is 0 or 1. The
+> countersigner (Tiers 2 and 3) is a records officer or senior clinician; open for slice 3's design: how the node
+> knows that (vault `role` is free text; a string compare would be a silent safety switch, #1203). Filed on the way earlier: **#1258**. Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
 
 > [!NOTE]
 > **Merged 2026-10-18 → 10-31** (PRs #802 → #895; ROADMAP has each, durable-rules their blocks; ADR-0081, ADR-0082).

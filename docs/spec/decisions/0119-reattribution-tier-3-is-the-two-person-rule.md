@@ -33,6 +33,9 @@ change reaches no stored event, and it is made in the same PR.
    not state its tier.
 3. **The body's `needs` range narrows from 0–2 to 0–1, at both doors.** No event with `needs` 2 exists, so
    narrowing refuses nothing that was ever signed.
+4. **The countersigner, in Tier 2 and in Tier 3, is a records officer or a senior clinician** (maintainer,
+   2026-11-30). §5.5 already says this of Tier 2, and Tier 3 now matches it. The countersigner is a different
+   person from the mover.
 
 ## Consequences
 
@@ -42,8 +45,10 @@ change reaches no stored event, and it is made in the same PR.
   closed that, at the cost of moves that could not be made at all. The move and its countersignature are signed
   events that name both people, and the move is filed under the chart it leaves. (The marks a clinician sees on
   both charts are slice 5's.)
-- **Slice 3 (countersignatures) builds one countersign event, never two.** Whether a Tier-3 countersigner must
-  hold a particular role (§5.5 names "records officer / senior clinician" for Tier 2) is left to slice 3's design.
-  This ADR does not decide it.
+- **Slice 3 (countersignatures) builds one countersign event, never two**, and must give the node a way to know
+  that the countersigner is a records officer or a senior clinician. Nothing does today. A vault member's `role`
+  is free text (db/061), and only `superuser` and `admin` mean anything to the floor. Matching its words would
+  make a typo a silent safety switch (#1203's lesson), so the mechanism is a design question for slice 3, not a
+  string compare.
 - **The training line.** A move across it now needs two people, where ADR-0118 required three. ADR-0115
   decision 6 still makes reattribution the only repair for a wrong mark.
