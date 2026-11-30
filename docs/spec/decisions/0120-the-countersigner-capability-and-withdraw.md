@@ -45,7 +45,7 @@ typo a silent safety switch, which is #1203's lesson.
    the mover by a key not since repudiated (ADR-0093), an event recorded more than 24 h ago, and the Tier-3
    conditions. The move door refuses a move stating fewer than it computes, naming every reason. Stating more is
    allowed. A `needs` 1 move is **pending**: it moves nothing. A peer's move is admitted as stated.
-   - **A vouch counts only when it is `attested` and the part carries no other human's signature** (Ruling R11).
+   - **A vouch counts only when it is `attested` and the part carries no other human's signature** (Rulings R11 and R12).
      A colleague's sign-off of a part someone else signed is a second signature. Counting it would let one person
      co-sign a misfiled note, then move it alone. `attested` alone is not enough: db/071 admits an `attested`
      sign-off of a part another human signed from a raw client (ADR-0092, not guaranteed (g)). This function is the
@@ -163,3 +163,19 @@ most 15 s from the tray to a signed countersign, is measured by slice 5, the fir
   [#1127](https://github.com/cairn-ehr/cairn-ehr/issues/1127)'s single list lands, `actor_op_lists_agree.rs` holds
   every complete copy equal to db/004's op CHECK.
 - **Next:** slice 4 (medication, allergy and demographics), slice 5 (the window), slice 6 (the wrong-mark repair).
+
+## Rulings made during the build
+
+The code and the permanent docs cite these by number. They were settled while the slice was built, and each is
+defined here so no label points outside this record.
+
+- **R6.** The in-effect rule reads only its tables and never re-checks eligibility. Rows are written only by
+  appliers, which run only for an event being applied, so being dispatched is being eligible. Only a follow-up's
+  applier checks that the move it re-runs is replay-eligible.
+- **R7.** Every path takes the move lock(s) before any chart lock.
+- **R8.** A withdraw is not refused as stale, grown or for a repudiated mover; only a countersign is. A pending move
+  must always be clearable, and withdrawing an impostor's move is wanted.
+- **R9.** A local follow-up filed under a chart other than the move's `from` is refused.
+- **R11.** A vouch counts toward "the mover signed or vouched for it" only when its role is `attested`.
+- **R12.** A vouch also does not count when the part was signed by another human. db/071 admits an `attested`
+  sign-off of another human's signed part (ADR-0092 (g)), so R11 alone left the bypass.

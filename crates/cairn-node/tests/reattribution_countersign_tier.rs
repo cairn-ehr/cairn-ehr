@@ -159,7 +159,7 @@ db_test!(
     }
 );
 
-// Ruling R11: only the mover's OWN signature of a part, or their first signature of a part no
+// Rulings R11 and R12: only the mover's OWN signature of a part, or their first signature of a part no
 // other human signed, makes it theirs to move alone. Dr M signing off Dr A's signed note is a
 // second signature, so Dr M moving it still needs a countersignature: as a co-sign (the node's
 // shape), and as an `attested` sign-off, which db/071 admits from a raw client (ADR-0092 (g)).
@@ -303,5 +303,144 @@ db_test!(
         assert!(listed(&c, k.w.b).await.is_empty());
         assert_same(&snapshot(&c).await, &before, "moved back");
         assert_converged(&c, &k, "moved back").await;
+    }
+);
+
+// ---------------------------------------------------------------------------------------------
+// Pins for Rulings R11 and R12 (ADR-0120, "Rulings made during the build")
+// ---------------------------------------------------------------------------------------------
+
+/// `cairn_reattribution_needs` for a mover key over named events (the helper in the door kit
+/// fixes the mover and the note's whole set; these pins need their own).
+async fn needs_for(c: &tokio_postgres::Client, mover: &str, k: &Case, ids: &[Uuid]) -> i64 {
+    let ids: Vec<String> = ids.iter().map(Uuid::to_string).collect();
+    let n: String = c
+        .query_one(
+            "SELECT cairn_reattribution_needs( \
+                 jsonb_build_object('signer_key_id', $1::text, 'payload', \
+                                    jsonb_build_object('basis', 'misfiled')), \
+                 $2::text::uuid, $3::text::uuid, $4::text[]::uuid[])::text",
+            &[&mover, &k.w.a.to_string(), &k.w.b.to_string(), &ids],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    serde_json::from_str::<serde_json::Value>(&n).unwrap()["needs"]
+        .as_i64()
+        .unwrap()
+}
+
+// Ruling R11: only an `attested` vouch counts. A `co-signed` row on a part no human signed is a
+// shape the strict door refuses (db/071: a co-signature is for a part a human signed), but a
+// peer can deliver it: the remote door checks structure only. It must not make the part the
+// mover's to move alone. Mutation check: delete `a.role = 'attested'` in db/094 and this fails.
+db_test!(
+    a_peers_cosign_of_an_unsigned_part_does_not_make_it_the_movers,
+    |c| {
+        let k = case(&mut c).await;
+        let colleague = member(&c, "drq", "Dr Colleague", "registrar").await;
+        let part = timer_part(&mut c, &k.w.node_sk, k.w.a).await; // node-signed: no human signer
+        assert_eq!(
+            needs_for(&c, &colleague.kid, &k, &[part]).await,
+            1,
+            "the premise: an unsigned part is not the colleague's"
+        );
+        let v = Vouch {
+            patient: k.w.a,
+            target: part,
+            address: address_hex(&c, part).await,
+            act: VouchAct::SignOff,
+            role: VouchRole::CoSigned,
+            sk: &colleague.sk,
+            kid: &colleague.kid,
+        };
+        // The strict door refuses it, which is why only a peer can deliver it.
+        assert!(
+            submit_vouch(&c, &v).await.is_err(),
+            "the strict door admitted a co-sign of an unsigned part"
+        );
+        let hlc = db::next_hlc(&c, note_vouch_kit::ORIGIN).await.unwrap();
+        let body = note_vouch_kit::vouch_body(Uuid::now_v7(), hlc, &v);
+        let mut w = wire(&body, &colleague.sk, &colleague.kid);
+        w.token = cairn_event::sign_attestation(
+            &hex::decode(&w.address).unwrap(),
+            &colleague.kid,
+            "co-signed",
+            &colleague.sk,
+        )
+        .unwrap();
+        admit(&c, &w).await;
+        let rows: i64 = c
+            .query_one(
+                "SELECT count(*) FROM clinical_note_attestation \
+              WHERE target = $1::text::uuid AND role = 'co-signed'",
+                &[&part.to_string()],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(
+            rows, 1,
+            "the premise: the remote door projected the co-sign"
+        );
+        assert_eq!(
+            needs_for(&c, &colleague.kid, &k, &[part]).await,
+            1,
+            "a co-sign row made the part the mover's"
+        );
+    }
+);
+
+// Ruling R12: a part another human signed stays another's after that key is repudiated, because
+// `cairn_note_key_is_human` reads the append-only enrolment history, not the current key state.
+// Mutation check: AND the R12 clause in db/094 with a not-repudiated test and this fails.
+db_test!(
+    a_vouch_over_a_since_repudiated_humans_part_still_needs_a_countersign,
+    |c| {
+        let k = case(&mut c).await;
+        let root = signed(&mut c, &k.w, k.w.a, None).await; // signed by the world's human
+        let colleague = member(&c, "drr", "Dr Colleague", "registrar").await;
+        let v = Vouch {
+            patient: k.w.a,
+            target: root,
+            address: address_hex(&c, root).await,
+            act: VouchAct::SignOff,
+            role: VouchRole::Attested,
+            sk: &colleague.sk,
+            kid: &colleague.kid,
+        };
+        submit_vouch(&c, &v).await.expect("the attested sign-off");
+        assert_eq!(
+            needs_for(&c, &colleague.kid, &k, &[root]).await,
+            1,
+            "before repudiation"
+        );
+        // Repudiate the author's key (re-key first, as db/004 orders it).
+        let aid: Vec<u8> = c
+            .query_one(
+                "SELECT actor_id FROM actor_event WHERE signing_key_id = $1 AND op = 'enroll'",
+                &[&k.w.human_kid],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        rotate(&c, &k.w.human_kid).await;
+        c.execute(
+            "SELECT cairn_actor_append($1, 'repudiate', $2, 'console', NULL)",
+            &[&aid, &k.w.human_kid],
+        )
+        .await
+        .unwrap();
+        let state: String = c
+            .query_one("SELECT cairn_key_confirmation($1)", &[&k.w.human_kid])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(state, "repudiated", "the fixture's premise");
+        assert_eq!(
+            needs_for(&c, &colleague.kid, &k, &[root]).await,
+            1,
+            "a repudiated signer's part became the vouching colleague's"
+        );
     }
 );

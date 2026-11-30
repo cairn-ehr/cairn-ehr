@@ -58,7 +58,7 @@ $$;
 --     (db/091 section 5 says why `recorded_at` against the clock); then the Tier-3 reasons.
 --     An event not held here is skipped: the move door refuses it by name before asking this.
 --
---     "Vouched for" is Ruling R11: a vouch counts only when it is `attested` AND the part carries
+--     "Vouched for" is Rulings R11 and R12: a vouch counts only when it is `attested` AND the part carries
 --     no other human's signature. A colleague's sign-off of a part someone else signed is a SECOND
 --     signature (`co-signed`, or `attested`, which db/071 admits from a raw client: ADR-0092
 --     not-guaranteed (g)); counting it would let one person co-sign a note, then move it alone. A
@@ -94,7 +94,7 @@ BEGIN
             OR EXISTS (SELECT 1 FROM clinical_note_attestation a
                         WHERE a.target = v_id
                           AND a.target_address = v_ev.content_address  -- it names THIS version (ADR-0092)
-                          AND a.role = 'attested'                        -- Ruling R11
+                          AND a.role = 'attested'                        -- Rulings R11 and R12
                           AND NOT (cairn_note_key_is_human(v_ev.signer_key_id)  -- no other human
                                    AND NOT cairn_note_keys_share_actor(v_ev.signer_key_id, v_mover))
                           AND cairn_note_keys_share_actor(a.signer_key_id, v_mover)

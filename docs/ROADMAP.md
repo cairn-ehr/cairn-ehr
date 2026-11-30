@@ -111,7 +111,8 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   #1265 (a generation-91 node applies a `needs` 1 move at once), #1266 (a clock stepped back blocks a withdraw of
   the right), #1267 (a late actor link), #1268 (detected deadlock cycles), #1269 (a peer's addendum crossing a
   pending move), #1270 (a late withdraw undoes a countersigned move unmarked), #1271 (a colleague's sign-off of an
-  unsigned part, for a ruling), #1272 (no backup round-trip test); commented #168, #1194, #1127. Rules: `developers/durable-rules.md`'s slice 3 and slice 2 blocks.
+  unsigned part, for a ruling), #1272 (no backup round-trip test); commented #168, #1194, #1127.
+  Rules: `developers/durable-rules.md`'s slice 3 and slice 2 blocks.
   Next slices: → 4 medication/allergy/demographics → 5 window (gesture, tray, *under-review* marks; the ≤ 15 s
   countersign measurement) → 6 the wrong-mark repair. It answers the misfiled-note half of **#1226** (Critical; a
   note wrong for every patient still cannot be retracted); a reversal / de-repudiation event; a chart-history VIEW
