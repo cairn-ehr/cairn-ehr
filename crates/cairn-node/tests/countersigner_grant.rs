@@ -302,3 +302,31 @@ async fn the_library_grants_through_both_doors_and_lists() {
         vec![("bwong", "clinician", false), ("jsmith", "clinician", true)]
     );
 }
+
+/// Review finding: standing holds the "never a superuser or admin" rule itself. The restore door
+/// replays rows by SHAPE only, so a grant row on a superuser's or an admin's actor can reach the
+/// registry without passing the doors' role check; it must still confer nothing.
+#[tokio::test]
+async fn a_grant_row_on_a_superuser_or_admin_confers_no_standing() {
+    db_gated!();
+    let (_g, c, _, _) = fresh().await;
+    two(&c).await;
+    enrol(&c, "aadmin", "admin", ADMIN, "boss", BOSS)
+        .await
+        .unwrap();
+    for (who, v) in [("boss", BOSS), ("aadmin", ADMIN)] {
+        let actor = actor_of(&c, who).await;
+        c.execute(
+            "SELECT cairn_actor_append($1, 'grant-countersigner', NULL, 'console', NULL)",
+            &[&actor],
+        )
+        .await
+        .unwrap();
+        assert!(holds(&c, who).await, "the row is there");
+        assert_eq!(
+            standing(&c, v).await.as_deref(),
+            Some("does not hold the countersigner right"),
+            "{who}"
+        );
+    }
+}

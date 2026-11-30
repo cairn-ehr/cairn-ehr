@@ -66,7 +66,9 @@ $$;
 --      co-signing, so they countersign nobody's move;
 --   4. the member's latest require-cosign / lift-cosign row is require-cosign (db/072): someone
 --      under supervision cannot vouch for someone else's;
---   5. the member does not hold the right.
+--   5. the member does not hold the right — and a superuser or an admin never does, whatever the
+--      registry says: the doors refuse them as holders, but the restore door replays rows by shape
+--      only (db/052), so a grant row on such an actor can still arrive and must confer nothing.
 -- Invoker, owner only: the countersign door is a SECURITY DEFINER that calls it.
 CREATE OR REPLACE FUNCTION cairn_countersigner_standing(p_signer_key text)
 RETURNS text LANGUAGE sql STABLE AS $$
@@ -77,7 +79,8 @@ RETURNS text LANGUAGE sql STABLE AS $$
         WHEN COALESCE((SELECT l.op FROM cairn_supervision_latest(m.actor_id, 'require-cosign', NULL) l)
                       = 'require-cosign', false)
             THEN 'is under supervision (their own notes need co-signing)'
-        WHEN NOT cairn_countersigner_holds(m.actor_id) THEN 'does not hold the countersigner right'
+        WHEN m.role IN ('superuser', 'admin') OR NOT cairn_countersigner_holds(m.actor_id)
+            THEN 'does not hold the countersigner right'
     END
       FROM (SELECT 1) one LEFT JOIN vault_member m ON m.signing_key_id = p_signer_key;
 $$;
