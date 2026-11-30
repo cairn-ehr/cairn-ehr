@@ -122,31 +122,39 @@ CREATE INDEX IF NOT EXISTS reattribution_withdrawal_reattribution_idx
     ON reattribution_withdrawal (reattribution);
 
 -- 4. THE rule: is the move `m` in effect? The one definition; db/091's applier asks it first and
---    writes nothing when the answer is no. True when all three hold:
---      * `m` is replay-eligible (a rebuild skips a deferred move, so the incremental path does too);
---      * no replay-eligible withdrawal names `m` (by id AND address): a withdraw always wins;
---      * `m` states `needs` 0, or a replay-eligible countersign names it (id AND address) and its
---        signer is a different ACTOR from the mover's (a second key of the mover is still the
---        mover: cairn_note_keys_share_actor, db/071).
+--    writes nothing when the answer is no. True when both hold:
+--      * no withdrawal row names `m` (by id AND address): a withdraw always wins;
+--      * `m` states `needs` 0, or a countersign row names it (id AND address) and its signer is a
+--        different ACTOR from the mover's (a second key of the mover is still the mover:
+--        cairn_note_keys_share_actor, db/071).
 --    An address that is not the move's names some other version of "the move" and counts for
---    nothing. Reads only events held and their tables (DETERMINISM, above). A missing or odd
---    `needs` is not 0, so such a move waits: the safe direction.
+--    nothing. A missing or odd `needs` is not 0, so such a move waits: the safe direction.
+--
+--    THE TABLES ARE THE AUTHORITY, so no clause here asks whether an event is replay-eligible
+--    (Ruling R6). Their rows are written only by the follow-ups' appliers, and no applier runs for
+--    a deferred event except at db/043's gate 4, which promotes it: the dispatch trigger never
+--    sees one (a deferred type is unclassified, so it has no applier registered), and the heal
+--    runners, cairn_reproject and the re-fold all filter on cairn_replay_eligible. A rebuild
+--    truncates the tables and replays eligible events only. So being dispatched IS being
+--    eligible. Asking again here broke promotion: gate 4 runs the appliers while the marker is
+--    still present, so a promoted move (or the countersign that releases it) took no effect until
+--    a rebuild, and the incremental state and a rebuild disagreed. The ONE eligibility check left
+--    is the countersign applier's own on the move it re-runs (section 5).
+--
+--    Reads only events held and their tables (DETERMINISM, above).
 CREATE OR REPLACE FUNCTION cairn_reattribution_in_effect(m event_log)
 RETURNS boolean LANGUAGE sql STABLE
 SET search_path = public, pg_temp
 AS $$
-    SELECT cairn_replay_eligible(m)
-       AND NOT EXISTS (
-           SELECT 1 FROM reattribution_withdrawal w JOIN event_log we ON we.event_id = w.event_id
-            WHERE w.reattribution = m.event_id
-              AND w.reattribution_address = m.content_address
-              AND cairn_replay_eligible(we))
+    SELECT NOT EXISTS (
+               SELECT 1 FROM reattribution_withdrawal w
+                WHERE w.reattribution = m.event_id
+                  AND w.reattribution_address = m.content_address)
        AND ((m.body ->> 'needs') IS NOT DISTINCT FROM '0'
             OR EXISTS (
-               SELECT 1 FROM reattribution_countersign s JOIN event_log se ON se.event_id = s.event_id
+               SELECT 1 FROM reattribution_countersign s
                 WHERE s.reattribution = m.event_id
                   AND s.reattribution_address = m.content_address
-                  AND cairn_replay_eligible(se)
                   AND NOT cairn_note_keys_share_actor(s.signer_key_id, m.signer_key_id)))
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect(event_log) FROM PUBLIC;
@@ -160,7 +168,10 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect(event_log) FROM PUBLIC;
 --      * a rebuild replays the types in `event_type` order, which is collation-dependent, and
 --        either order is one of the two above.
 --    The move is re-run only when it is held under exactly the named address and is
---    replay-eligible: a rebuild skips a deferred move, so this path must too. The move's applier
+--    replay-eligible: a rebuild skips a deferred move, so this path must too, or a countersign
+--    arriving for a still-deferred move would apply it early. (This is the one eligibility check
+--    in the rule's path, section 4; gate 4 promoting the MOVE runs the move's applier itself.)
+--    The move's applier
 --    then asks the rule above, so a countersign by the mover's own actor still moves nothing.
 --    The overlay keeps the MOVE's HLC (db/091), so a stale move countersigned late does not
 --    displace a newer move of the same note (#115). Re-running is harmless (heal_safe).

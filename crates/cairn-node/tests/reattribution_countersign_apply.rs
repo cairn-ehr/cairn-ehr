@@ -32,8 +32,9 @@ mod note_vouch_kit;
 mod reattribution_kit;
 
 use cairn_node::db;
-use common::submit_registration;
+use common::{db_msg, submit_registration};
 use countersign_kit::*;
+use tokio_postgres::Client;
 use uuid::Uuid;
 
 macro_rules! db_test {
@@ -321,3 +322,86 @@ db_test!(a_stale_countersigned_move_does_not_beat_a_newer_move, |c| {
     assert_same(&snapshot(&c).await, &after, "the stale move, full rebuild");
     assert_eq!(listed(&c, chart_c).await, k.parts);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Ruling R6: a deferred event promoted later takes effect, with no heal run
+// ---------------------------------------------------------------------------------------------
+
+/// Mark `id` as admitted uninterpreted (db/020's marker) and rebuild, so the tables hold what a
+/// node that deferred it would hold: nothing from it.
+async fn defer(c: &Client, id: Uuid, event_type: &str) {
+    c.execute(
+        "INSERT INTO event_deferred (event_id, event_type) VALUES ($1::text::uuid, $2)",
+        &[&id.to_string(), &event_type],
+    )
+    .await
+    .unwrap();
+    reproject(c, "", true).await;
+}
+
+/// Promote every deferred event through db/043 (gate 4 runs its heal-safe appliers while its
+/// marker is still present), as cairn-sync's pass does: no heal follows.
+async fn promote(c: &Client) {
+    let n = c
+        .query("SELECT * FROM cairn_readjudicate_deferred()", &[])
+        .await
+        .unwrap_or_else(|e| panic!("re-adjudication: {}", db_msg(&e)))
+        .len();
+    assert_eq!(n, 1, "one type promoted");
+}
+
+db_test!(
+    a_deferred_needs_zero_move_promoted_later_takes_effect,
+    |c| {
+        let k = case(&mut c).await;
+        settle(&c).await;
+        let m = peer_move(&c, &k, k.w.a, k.w.b, 0).await;
+        admit(&c, &m).await;
+        defer(&c, m.id, "identity.reattribute.asserted").await;
+        assert_eq!(
+            listed(&c, k.w.a).await,
+            k.parts,
+            "the deferred move took effect"
+        );
+        promote(&c).await;
+        assert_eq!(
+            listed(&c, k.w.b).await,
+            k.parts,
+            "the promoted move did nothing"
+        );
+        let after = snapshot(&c).await;
+        reproject(&c, "", true).await;
+        assert_same(&snapshot(&c).await, &after, "a promoted move, full rebuild");
+    }
+);
+
+db_test!(
+    a_deferred_countersign_promoted_later_makes_its_move_take_effect,
+    |c| {
+        let k = case(&mut c).await;
+        settle(&c).await;
+        let m = peer_move(&c, &k, k.w.a, k.w.b, 1).await;
+        admit(&c, &m).await;
+        let cs = countersign(&c, &k, &m).await;
+        admit(&c, &cs).await;
+        defer(&c, cs.id, "identity.reattribute-countersign.asserted").await;
+        assert_eq!(
+            listed(&c, k.w.a).await,
+            k.parts,
+            "a deferred countersign counted"
+        );
+        promote(&c).await;
+        assert_eq!(
+            listed(&c, k.w.b).await,
+            k.parts,
+            "the promoted countersign did nothing"
+        );
+        let after = snapshot(&c).await;
+        reproject(&c, "", true).await;
+        assert_same(
+            &snapshot(&c).await,
+            &after,
+            "a promoted countersign, full rebuild",
+        );
+    }
+);

@@ -243,9 +243,9 @@ DECLARE
     v_types  text[];
 BEGIN
     IF e.sealed THEN RETURN; END IF;  -- identity plane is clear; a sealed row is noise (db/025)
-    -- Slice 3 (db/093): a move that is not in effect (pending its countersignature, withdrawn,
-    -- or deferred) writes no overlay and re-folds nothing. The countersign's applier calls this
-    -- again when the move's turn comes.
+    -- Slice 3 (db/093): a move that is not in effect (pending its countersignature, or withdrawn)
+    -- writes no overlay and re-folds nothing. The countersign's applier calls this again when the
+    -- move's turn comes. The rule reads no eligibility: being dispatched is being eligible (R6).
     IF NOT cairn_reattribution_in_effect(e) THEN RETURN; END IF;
     v_to := (p ->> 'to')::uuid;
     SELECT array_agg(x::uuid) INTO v_ids FROM jsonb_array_elements_text(p -> 'events') x;
