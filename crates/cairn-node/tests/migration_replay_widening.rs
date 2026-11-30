@@ -57,6 +57,9 @@ const WIDENED: &[(&str, &str)] = &[
     ("medication_charting", "stat"),
     // ADR-0115: the patient is synthetic. Added by ALTER in db/045, never in its CREATE.
     ("patient_registration", "synthetic"),
+    // Reattribution slice 3: the chart a follow-up was filed under, paired ALTERs in db/093.
+    ("reattribution_countersign", "filed_under"),
+    ("reattribution_withdrawal", "filed_under"),
 ];
 
 #[tokio::test]

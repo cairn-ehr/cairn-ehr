@@ -20,7 +20,7 @@ use cairn_event::{sign, sign_attestation, ClockGrade, EventBody, SigningKey};
 use cairn_node::db;
 use cairn_node::note::read::list_patient_notes;
 use cairn_node::reattribution::reattribution_body;
-use tokio_postgres::Client;
+use tokio_postgres::{Client, GenericClient};
 use uuid::Uuid;
 
 pub const NOTES: [&str; 1] = ["clinical.note"];
@@ -86,8 +86,9 @@ pub fn wire(body: &EventBody, sk: &SigningKey, kid: &str) -> Wire {
     }
 }
 
-/// Admit `e` through the remote door, as a peer's event arrives.
-pub async fn admit(c: &Client, e: &Wire) {
+/// Admit `e` through the remote door, as a peer's event arrives (on a client or inside an open
+/// transaction).
+pub async fn admit(c: &(impl GenericClient + Sync), e: &Wire) {
     c.execute(
         "SELECT apply_remote_event($1, $2, $3, NULL)",
         &[&e.signed, &e.token, &e.vk],
@@ -207,25 +208,39 @@ pub async fn snapshot(c: &Client) -> Vec<(String, String)> {
     );
     let mut out = Vec::new();
     for t in tables {
-        let rows: String = c
-            .query_one(
-                &format!(
-                    "SELECT coalesce(jsonb_agg(x ORDER BY x::text), '[]')::text FROM ( \
-                       SELECT to_jsonb(t) - (SELECT coalesce(array_agg(column_name::text), '{{}}') \
-                           FROM information_schema.columns \
-                          WHERE table_schema = 'public' AND table_name = '{t}' \
-                            AND (is_identity = 'YES' OR column_default ~* \
-                                '(nextval|now\\(\\)|clock_timestamp|gen_random_uuid|current_timestamp)')) \
-                         AS x FROM {t} t) s"
-                ),
-                &[],
-            )
-            .await
-            .unwrap_or_else(|e| panic!("snapshot of {t}: {}", db_msg(&e)))
-            .get(0);
+        let rows = table_rows(c, &t).await;
         out.push((t, rows));
     }
     out
+}
+
+/// One table as a sorted multiset of its rows, the volatile-default columns left out.
+pub async fn table_rows(c: &Client, t: &str) -> String {
+    c.query_one(
+        &format!(
+            "SELECT coalesce(jsonb_agg(x ORDER BY x::text), '[]')::text FROM ( \
+               SELECT to_jsonb(t) - (SELECT coalesce(array_agg(column_name::text), '{{}}') \
+                   FROM information_schema.columns \
+                  WHERE table_schema = 'public' AND table_name = '{t}' \
+                    AND (is_identity = 'YES' OR column_default ~* \
+                        '(nextval|now\\(\\)|clock_timestamp|gen_random_uuid|current_timestamp)')) \
+                 AS x FROM {t} t) s"
+        ),
+        &[],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("snapshot of {t}: {}", db_msg(&e)))
+    .get(0)
+}
+
+/// The note tables plus the reattribution overlay and the countersign rows: what a rebuild
+/// must reproduce after a move took effect.
+pub async fn converged_state(c: &Client) -> Vec<(String, String)> {
+    let mut s = snapshot(c).await;
+    for t in ["event_reattribution", "reattribution_countersign"] {
+        s.push((t.to_string(), table_rows(c, t).await));
+    }
+    s
 }
 
 /// Assert two snapshots equal, naming the first table that differs.
@@ -266,11 +281,11 @@ pub async fn listed(c: &Client, chart: Uuid) -> Vec<Uuid> {
 
 /// After a move took effect: a heal, a per-event heal of the moved parts, a rebuild of the
 /// reattribution prefix (both types, collation's order) and a full rebuild all leave the note
-/// tables as they are.
+/// tables, the overlay and the countersign rows as they are.
 pub async fn assert_converged(c: &Client, k: &Case, what: &str) {
-    let after = snapshot(c).await;
+    let after = converged_state(c).await;
     reproject(c, "", false).await;
-    assert_same(&snapshot(c).await, &after, &format!("{what}, heal"));
+    assert_same(&converged_state(c).await, &after, &format!("{what}, heal"));
     let ids: Vec<String> = k.set.iter().map(Uuid::to_string).collect();
     for t in ["clinical_note", "clinical_note_attestation"] {
         c.execute(
@@ -288,18 +303,22 @@ pub async fn assert_converged(c: &Client, k: &Case, what: &str) {
     .await
     .unwrap_or_else(|e| panic!("per-event heal: {}", db_msg(&e)));
     assert_same(
-        &snapshot(c).await,
+        &converged_state(c).await,
         &after,
         &format!("{what}, per-event heal"),
     );
     reproject(c, "identity.reattribute", true).await;
     assert_same(
-        &snapshot(c).await,
+        &converged_state(c).await,
         &after,
         &format!("{what}, reattribution rebuild"),
     );
     reproject(c, "", true).await;
-    assert_same(&snapshot(c).await, &after, &format!("{what}, full rebuild"));
+    assert_same(
+        &converged_state(c).await,
+        &after,
+        &format!("{what}, full rebuild"),
+    );
 }
 
 /// Apply `events` in order inside a transaction that is rolled back; return the note tables and

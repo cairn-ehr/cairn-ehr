@@ -405,3 +405,67 @@ db_test!(
         );
     }
 );
+
+// ---------------------------------------------------------------------------------------------
+// Review round 1: filing (M2) and the same key (M3)
+// ---------------------------------------------------------------------------------------------
+
+db_test!(
+    a_countersign_filed_under_another_chart_counts_for_nothing,
+    |c| {
+        let k = case(&mut c).await;
+        let before = settle(&c).await;
+        let m = peer_move(&c, &k, k.w.a, k.w.b, 1).await;
+        admit(&c, &m).await;
+        // Filed under the destination, not the move's `from`.
+        let stray = countersign_as(&c, &m, &m.address, k.w.b, &k.cs_sk, &k.cs_kid).await;
+        admit(&c, &stray).await;
+        assert_eq!(
+            countersign_rows(&c, m.id).await,
+            1,
+            "the countersign is recorded"
+        );
+        assert_same(
+            &snapshot(&c).await,
+            &before,
+            "a countersign filed elsewhere",
+        );
+        reproject(&c, "", true).await;
+        assert_same(
+            &snapshot(&c).await,
+            &before,
+            "filed elsewhere, full rebuild",
+        );
+    }
+);
+
+// The rule itself, for a key the actor registry does not hold (so cairn_note_keys_share_actor
+// cannot say it is the mover's): the move's own key still cannot countersign it.
+db_test!(
+    the_movers_own_key_cannot_countersign_even_unregistered,
+    |c| {
+        let k = case(&mut c).await;
+        let m = peer_move(&c, &k, k.w.a, k.w.b, 1).await;
+        admit(&c, &m).await;
+        let ghost = "ghost-key-not-in-the-registry";
+        c.execute(
+            "INSERT INTO reattribution_countersign \
+           (event_id, reattribution, reattribution_address, signer_key_id, filed_under) \
+         VALUES (gen_random_uuid(), $1::text::uuid, decode($2, 'hex'), $3, $4::text::uuid)",
+            &[&m.id.to_string(), &m.address, &ghost, &k.w.a.to_string()],
+        )
+        .await
+        .unwrap_or_else(|e| panic!("seeding the row: {}", db_msg(&e)));
+        let in_effect: bool = c
+            .query_one(
+                "SELECT cairn_reattribution_in_effect( \
+                      jsonb_populate_record(el, jsonb_build_object('signer_key_id', $2::text))) \
+               FROM event_log el WHERE el.event_id = $1::text::uuid",
+                &[&m.id.to_string(), &ghost],
+            )
+            .await
+            .unwrap_or_else(|e| panic!("asking the rule: {}", db_msg(&e)))
+            .get(0);
+        assert!(!in_effect, "the mover's own key countersigned their move");
+    }
+);

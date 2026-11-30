@@ -10,13 +10,15 @@
 --   * `identity.reattribute-countersign.asserted`
 --   * `identity.reattribute-withdraw.asserted` (its applier is the next task's)
 -- Both have the payload {reattribution: <the move's id>, reattribution_address: <its content
--- address, lowercase hex>} and are filed under the move's `from`.
+-- address: the sha2-256 multihash `1220…`, 68 lowercase hex characters>} and are filed under the
+-- move's `from`.
 --
 -- Sections:
 --   1. the two types, classified suppressing (a countersign removes content from a chart's
 --      display, as the move does, so db/005 forces an enrolled human's attestation, ADR-0010);
 --   2. their structural floor, run at BOTH doors;
---   3. the two tables the follow-ups' appliers write;
+--   3. the two tables the follow-ups' appliers write, and the per-move lock their appliers and
+--      the move's applier take;
 --   4. THE rule for whether a move is in effect (`cairn_reattribution_in_effect`), which
 --      db/091's move applier asks first;
 --   5. the countersign's applier.
@@ -100,15 +102,22 @@ ON CONFLICT (event_type) DO UPDATE SET
 WHERE (cairn_event_twin_check.check_fn, cairn_event_twin_check.twin_required_msg)
       IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
 
--- 3. One row per follow-up event, written by its applier: which move it names (id and address)
---    and who signed it. Ordinary truncatable projections: a rebuild refills them from the log.
---    Indexed on the move, which is how the rule below reads them.
+-- 3. One row per follow-up event, written by its applier: which move it names (id and address),
+--    who signed it, and the chart it was filed under (the rule checks that is the move's `from`,
+--    so it reads the tables alone). Ordinary truncatable projections: a rebuild refills them from
+--    the log. Indexed on the move, which is how the rule below reads them.
+--
+--    `filed_under` also has a paired ALTER (#207, migration_replay_widening.rs): a database that
+--    loaded an earlier build of this file has the table without it. Such a database's old rows
+--    read NULL there, which the rule counts for nothing until the next rebuild refills them.
 CREATE TABLE IF NOT EXISTS reattribution_countersign (
     event_id              UUID  PRIMARY KEY,  -- the countersign event
     reattribution         UUID  NOT NULL,     -- the move it names (it may not have arrived yet)
     reattribution_address BYTEA NOT NULL,     -- the move's content address, as named
-    signer_key_id         TEXT  NOT NULL      -- the countersigner's key
+    signer_key_id         TEXT  NOT NULL,     -- the countersigner's key
+    filed_under           UUID  NOT NULL      -- the countersign's own patient_id
 );
+ALTER TABLE reattribution_countersign ADD COLUMN IF NOT EXISTS filed_under UUID;
 CREATE INDEX IF NOT EXISTS reattribution_countersign_reattribution_idx
     ON reattribution_countersign (reattribution);
 
@@ -116,17 +125,47 @@ CREATE TABLE IF NOT EXISTS reattribution_withdrawal (
     event_id              UUID  PRIMARY KEY,  -- the withdraw event
     reattribution         UUID  NOT NULL,
     reattribution_address BYTEA NOT NULL,
-    signer_key_id         TEXT  NOT NULL
+    signer_key_id         TEXT  NOT NULL,
+    filed_under           UUID  NOT NULL
 );
+ALTER TABLE reattribution_withdrawal ADD COLUMN IF NOT EXISTS filed_under UUID;
 CREATE INDEX IF NOT EXISTS reattribution_withdrawal_reattribution_idx
     ON reattribution_withdrawal (reattribution);
+
+-- 3b. One lock per move. A move and its countersign can be applied in two sessions at once (two
+--     peers, or a peer and this node). Under READ COMMITTED neither sees the other's uncommitted
+--     row: the move's applier finds no countersign, the countersign's applier finds no move, both
+--     commit, and the move never takes effect here while every other node and a rebuild show it.
+--     So the move's applier (db/091) and every follow-up's applier take this lock on the MOVE's id
+--     before they read anything; the second waits, then reads the first's committed rows.
+--
+--     LOCK ORDER: this lock FIRST, then the charts (cairn_lock_chart, lower uuid first). A
+--     follow-up cannot lock a chart first anyway: it does not know `to` until it has read the
+--     move. Every door that takes both must take them in this order: the local move door (db/091
+--     section 5) takes its own id's lock before the charts, and the follow-ups' local doors must
+--     too. Skipped under `cairn.reprojecting`, as the chart lock is: a whole-log replay would take
+--     one per move, and it holds cairn_lock_erasure_heal EXCLUSIVE, which the re-fold takes too.
+CREATE OR REPLACE FUNCTION cairn_lock_reattribution(p_move uuid)
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF p_move IS NULL OR current_setting('cairn.reprojecting', true) = 'on' THEN
+        RETURN;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('cairn.reattribution:' || p_move::text, 0));
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 
 -- 4. THE rule: is the move `m` in effect? The one definition; db/091's applier asks it first and
 --    writes nothing when the answer is no. True when both hold:
 --      * no withdrawal row names `m` (by id AND address): a withdraw always wins;
---      * `m` states `needs` 0, or a countersign row names it (id AND address) and its signer is a
---        different ACTOR from the mover's (a second key of the mover is still the mover:
---        cairn_note_keys_share_actor, db/071).
+--      * `m` states `needs` 0, or a countersign row names it (id AND address), was filed under
+--        the move's own chart (its `from`, which the move's floor makes its patient_id), and is
+--        signed by a different ACTOR from the mover: not the mover's key itself (which holds even
+--        for a key the actor registry does not hold), nor another key of the mover's actor
+--        (cairn_note_keys_share_actor, db/071).
 --    An address that is not the move's names some other version of "the move" and counts for
 --    nothing. A missing or odd `needs` is not 0, so such a move waits: the safe direction.
 --
@@ -155,6 +194,8 @@ AS $$
                SELECT 1 FROM reattribution_countersign s
                 WHERE s.reattribution = m.event_id
                   AND s.reattribution_address = m.content_address
+                  AND s.filed_under = m.patient_id
+                  AND s.signer_key_id IS DISTINCT FROM m.signer_key_id
                   AND NOT cairn_note_keys_share_actor(s.signer_key_id, m.signer_key_id)))
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect(event_log) FROM PUBLIC;
@@ -167,7 +208,8 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect(event_log) FROM PUBLIC;
 --        else happens; when the move arrives its own applier finds the row;
 --      * a rebuild replays the types in `event_type` order, which is collation-dependent, and
 --        either order is one of the two above.
---    The move is re-run only when it is held under exactly the named address and is
+--    The move is re-run only when it is held under exactly the named address, the countersign is
+--    filed under its `from`, and it is
 --    replay-eligible: a rebuild skips a deferred move, so this path must too, or a countersign
 --    arriving for a still-deferred move would apply it early. (This is the one eligibility check
 --    in the rule's path, section 4; gate 4 promoting the MOVE runs the move's applier itself.)
@@ -192,14 +234,19 @@ BEGIN
     v_move    := (e.body ->> 'reattribution')::uuid;  -- the floor checked it is one
     v_address := cairn_decode_hex_or_raise('reattribution_address',
                      e.body ->> 'reattribution_address', 'reattribution countersign apply');
-    INSERT INTO reattribution_countersign (event_id, reattribution, reattribution_address, signer_key_id)
-    VALUES (e.event_id, v_move, v_address, e.signer_key_id)
+    -- Before the row is written or the move read (section 3b): a move being applied in another
+    -- session is waited for, and then read committed.
+    PERFORM cairn_lock_reattribution(v_move);
+    INSERT INTO reattribution_countersign
+        (event_id, reattribution, reattribution_address, signer_key_id, filed_under)
+    VALUES (e.event_id, v_move, v_address, e.signer_key_id, e.patient_id)
     ON CONFLICT (event_id) DO NOTHING;  -- one event, one row: its content never changes
 
     SELECT * INTO v_held FROM event_log el
      WHERE el.event_id = v_move
        AND el.event_type = 'identity.reattribute.asserted'
-       AND el.content_address = v_address;
+       AND el.content_address = v_address
+       AND el.patient_id = e.patient_id;  -- filed under the move's `from`, as the rule requires
     IF FOUND AND cairn_replay_eligible(v_held) THEN
         PERFORM event_reattribution_apply(v_held);
     END IF;

@@ -14,9 +14,19 @@
 //! only thing that can make it wait: it asserts an ADVISORY wait. The addendum test goes through
 //! `sign_note` as the window does, and asserts only that the writer waited and was refused.
 //!
+//! # A move and its countersign (slice 3)
+//!
+//! A peer's `needs` 1 move and its countersign can arrive in two sessions at once. Without a lock
+//! the move's applier finds no countersign row (uncommitted) and the countersign's applier finds no
+//! move (uncommitted): both commit, and the move never takes effect here while every other node and
+//! a rebuild show it. db/093's `cairn_lock_reattribution` serializes both appliers on the move's
+//! id, so the second runs after the first commits and reads it. Both orders are forced.
+//!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
 mod common;
+#[path = "common/countersign_kit.rs"]
+mod countersign_kit;
 #[path = "common/note_vouch_kit.rs"]
 mod note_vouch_kit;
 #[path = "common/reattribution_kit.rs"]
@@ -28,6 +38,9 @@ use cairn_node::db;
 use cairn_node::medication::sealed_submit::seal_and_sign;
 use cairn_node::reattribution::submit_move;
 use common::cs;
+use countersign_kit::{
+    admit, case, countersign, listed, peer_move, reproject, settle, snapshot, table_rows,
+};
 use note_vouch_kit::{address_hex, member, vouch_body, Vouch, ORIGIN};
 use reattribution_kit::*;
 use std::time::Duration;
@@ -183,4 +196,70 @@ async fn a_sign_off_filed_while_its_part_moves_waits_and_is_refused() {
         .unwrap()
         .get(0);
     assert_eq!(stray, 0, "a vouch row on the chart the part left");
+}
+
+/// Hold `move_first`'s first event open on one connection, admit the other on a second, commit
+/// both: the move must take effect, and a full rebuild must agree.
+async fn a_move_and_its_countersign_in_two_sessions(move_first: bool) {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let c2 = db::connect(&base).await.unwrap();
+    let watch = db::connect(&base).await.unwrap();
+    let k = case(&mut c1).await;
+    settle(&c1).await;
+    let m = peer_move(&c1, &k, k.w.a, k.w.b, 1).await;
+    let s = countersign(&c1, &k, &m).await;
+    let (one, two) = if move_first { (&m, &s) } else { (&s, &m) };
+
+    let tx = c1.transaction().await.unwrap();
+    admit(&tx, one).await;
+    let second = admit(&c2, two);
+    let first = async {
+        let waited = until_a_writer_waits(&watch, false).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let ((), waited) = tokio::join!(second, first);
+
+    assert!(waited, "the second session never met the first");
+    assert_eq!(
+        listed(&watch, k.w.b).await,
+        k.parts,
+        "the countersigned move did not take effect"
+    );
+    let overlay: i64 = watch
+        .query_one(
+            "SELECT count(*) FROM event_reattribution WHERE by_event = $1::text::uuid",
+            &[&m.id.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(overlay as usize, k.set.len(), "the overlay rows");
+    let mut after = snapshot(&watch).await;
+    after.push((
+        "event_reattribution".into(),
+        table_rows(&watch, "event_reattribution").await,
+    ));
+    reproject(&watch, "", true).await;
+    let mut rebuilt = snapshot(&watch).await;
+    rebuilt.push((
+        "event_reattribution".into(),
+        table_rows(&watch, "event_reattribution").await,
+    ));
+    countersign_kit::assert_same(&rebuilt, &after, "after the race, full rebuild");
+}
+
+#[tokio::test]
+async fn a_move_held_open_while_its_countersign_arrives_takes_effect() {
+    a_move_and_its_countersign_in_two_sessions(true).await;
+}
+
+#[tokio::test]
+async fn a_countersign_held_open_while_its_move_arrives_takes_effect() {
+    a_move_and_its_countersign_in_two_sessions(false).await;
 }

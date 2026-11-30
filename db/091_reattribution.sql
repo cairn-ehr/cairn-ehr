@@ -243,6 +243,10 @@ DECLARE
     v_types  text[];
 BEGIN
     IF e.sealed THEN RETURN; END IF;  -- identity plane is clear; a sealed row is noise (db/025)
+    -- The move's own lock (db/093 section 3b), before the rule reads the countersign rows: a
+    -- countersign being applied in another session is waited for, then read committed. Taken
+    -- BEFORE the chart locks below (the one lock order).
+    PERFORM cairn_lock_reattribution(e.event_id);
     -- Slice 3 (db/093): a move that is not in effect (pending its countersignature, or withdrawn)
     -- writes no overlay and re-folds nothing. The countersign's applier calls this again when the
     -- move's turn comes. The rule reads no eligibility: being dispatched is being eligible (R6).
@@ -333,8 +337,11 @@ DECLARE
     v_roots   uuid[];
     v_whole   uuid[];
 BEGIN
-    -- (0) Both charts EXCLUSIVE, lower uuid first, before anything below is read (db/005's
-    --     cairn_lock_chart: no door writes to either chart until this move commits or aborts).
+    -- (0) The move's own lock first (db/093 section 3b: the one lock order is move, then charts;
+    --     the applier takes it again, re-entrantly). Then both charts EXCLUSIVE, lower uuid first,
+    --     before anything below is read (db/005's cairn_lock_chart: no door writes to either chart
+    --     until this move commits or aborts).
+    PERFORM cairn_lock_reattribution(cairn_uuid_or_raise('event_id', b ->> 'event_id', 'reattribution'));
     PERFORM cairn_lock_chart(LEAST(p_from, p_to), true);
     PERFORM cairn_lock_chart(GREATEST(p_from, p_to), true);
 
