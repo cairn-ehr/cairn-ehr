@@ -34,7 +34,6 @@ mod reattribution_kit;
 use cairn_node::db;
 use common::{db_msg, submit_registration};
 use countersign_kit::*;
-use tokio_postgres::Client;
 use uuid::Uuid;
 
 macro_rules! db_test {
@@ -76,7 +75,8 @@ db_test!(a_needs_one_move_moves_nothing, |c| {
 
 db_test!(move_then_countersign_equals_a_needs_zero_move, |c| {
     let k = case(&mut c).await;
-    let before = settle(&c).await;
+    settle(&c).await;
+    let before = converged_state(&c).await;
     let m1 = peer_move(&c, &k, k.w.a, k.w.b, 1).await;
     let m0 = peer_move(&c, &k, k.w.a, k.w.b, 0).await;
     let cs = countersign(&c, &k, &m1).await;
@@ -85,22 +85,29 @@ db_test!(move_then_countersign_equals_a_needs_zero_move, |c| {
     let (pending, _) = twin(&c, &k, &[&m1]).await;
     assert_same(&pending, &before, "the move alone");
     let (got, got_b) = twin(&c, &k, &[&m1, &cs]).await;
-    assert_same(&got, &want, "move then countersign");
+    // m0 and m1 are different moves, so the overlay's by_event differs: compare the notes.
+    assert_same(&notes_of(&got), &notes_of(&want), "move then countersign");
     assert_eq!(got_b, k.parts);
 });
 
 db_test!(countersign_then_move_converges, |c| {
     let k = case(&mut c).await;
-    let before = settle(&c).await;
+    settle(&c).await;
+    let before = converged_state(&c).await;
     let m1 = peer_move(&c, &k, k.w.a, k.w.b, 1).await;
     let m0 = peer_move(&c, &k, k.w.a, k.w.b, 0).await;
     let cs = countersign(&c, &k, &m1).await;
     let (want, _) = twin(&c, &k, &[&m0]).await;
     let (waiting, _) = twin(&c, &k, &[&cs]).await;
-    assert_same(&waiting, &before, "the countersign alone");
+    assert_same(&moved(&waiting), &moved(&before), "the countersign alone");
     let (first, _) = twin(&c, &k, &[&m1, &cs]).await;
     let (second, second_b) = twin(&c, &k, &[&cs, &m1]).await;
-    assert_same(&second, &want, "countersign then move");
+    // m0 and m1 are different moves, so the overlay's by_event differs: compare the notes.
+    assert_same(
+        &notes_of(&second),
+        &notes_of(&want),
+        "countersign then move",
+    );
     assert_same(&second, &first, "the two arrival orders");
     assert_eq!(second_b, k.parts);
     admit(&c, &cs).await;
@@ -326,29 +333,6 @@ db_test!(a_stale_countersigned_move_does_not_beat_a_newer_move, |c| {
 // ---------------------------------------------------------------------------------------------
 // Ruling R6: a deferred event promoted later takes effect, with no heal run
 // ---------------------------------------------------------------------------------------------
-
-/// Mark `id` as admitted uninterpreted (db/020's marker) and rebuild, so the tables hold what a
-/// node that deferred it would hold: nothing from it.
-async fn defer(c: &Client, id: Uuid, event_type: &str) {
-    c.execute(
-        "INSERT INTO event_deferred (event_id, event_type) VALUES ($1::text::uuid, $2)",
-        &[&id.to_string(), &event_type],
-    )
-    .await
-    .unwrap();
-    reproject(c, "", true).await;
-}
-
-/// Promote every deferred event through db/043 (gate 4 runs its heal-safe appliers while its
-/// marker is still present), as cairn-sync's pass does: no heal follows.
-async fn promote(c: &Client) {
-    let n = c
-        .query("SELECT * FROM cairn_readjudicate_deferred()", &[])
-        .await
-        .unwrap_or_else(|e| panic!("re-adjudication: {}", db_msg(&e)))
-        .len();
-    assert_eq!(n, 1, "one type promoted");
-}
 
 db_test!(
     a_deferred_needs_zero_move_promoted_later_takes_effect,

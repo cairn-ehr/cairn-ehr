@@ -89,17 +89,39 @@ pub fn wire(body: &EventBody, sk: &SigningKey, kid: &str) -> Wire {
 /// Admit `e` through the remote door, as a peer's event arrives (on a client or inside an open
 /// transaction).
 pub async fn admit(c: &(impl GenericClient + Sync), e: &Wire) {
+    try_admit(c, e)
+        .await
+        .unwrap_or_else(|err| panic!("admitted at the remote door: {}", db_msg(&err)));
+}
+
+/// [`admit`], returning the refusal instead (a race test asserts its SQLSTATE).
+pub async fn try_admit(
+    c: &(impl GenericClient + Sync),
+    e: &Wire,
+) -> Result<(), tokio_postgres::Error> {
     c.execute(
         "SELECT apply_remote_event($1, $2, $3, NULL)",
         &[&e.signed, &e.token, &e.vk],
     )
     .await
-    .unwrap_or_else(|err| panic!("admitted at the remote door: {}", db_msg(&err)));
+    .map(|_| ())
 }
 
 /// A peer's move of the whole note from `from` to `to`, by the mover, stating `needs`.
 pub async fn peer_move(c: &Client, k: &Case, from: Uuid, to: Uuid, needs: u8) -> Wire {
-    let events: Vec<String> = k.set.iter().map(Uuid::to_string).collect();
+    peer_move_of(c, k, from, to, needs, &k.set).await
+}
+
+/// [`peer_move`] naming only `events` (a peer's move is admitted as stated, any subset).
+pub async fn peer_move_of(
+    c: &Client,
+    k: &Case,
+    from: Uuid,
+    to: Uuid,
+    needs: u8,
+    events: &[Uuid],
+) -> Wire {
+    let events: Vec<String> = events.iter().map(Uuid::to_string).collect();
     let hlc = db::next_hlc(c, "peer").await.unwrap();
     let mut body = reattribution_body(
         Uuid::now_v7(),
@@ -264,14 +286,33 @@ pub async fn table_rows(c: &Client, t: &str) -> String {
 /// must reproduce after a move took effect (or was withdrawn).
 pub async fn converged_state(c: &Client) -> Vec<(String, String)> {
     let mut s = snapshot(c).await;
-    for t in [
-        "event_reattribution",
-        "reattribution_countersign",
-        "reattribution_withdrawal",
-    ] {
+    for t in ["event_reattribution"].iter().chain(FOLLOWUPS.iter()) {
         s.push((t.to_string(), table_rows(c, t).await));
     }
     s
+}
+
+/// The follow-up tables: two event sets that differ only in their follow-ups differ here by
+/// construction, so [`moved`] leaves them out to compare where the notes read.
+pub const FOLLOWUPS: [&str; 2] = ["reattribution_countersign", "reattribution_withdrawal"];
+
+/// `state` without the follow-up tables: the note tables and the overlay.
+pub fn moved(state: &[(String, String)]) -> Vec<(String, String)> {
+    without(state, &FOLLOWUPS)
+}
+
+/// `state`'s note tables alone: for two different moves of one note, whose overlay rows differ
+/// in `by_event` by construction.
+pub fn notes_of(state: &[(String, String)]) -> Vec<(String, String)> {
+    without(&moved(state), &["event_reattribution"])
+}
+
+fn without(state: &[(String, String)], tables: &[&str]) -> Vec<(String, String)> {
+    state
+        .iter()
+        .filter(|(t, _)| !tables.contains(&t.as_str()))
+        .cloned()
+        .collect()
 }
 
 /// Assert two snapshots equal, naming the first table that differs.
@@ -352,14 +393,15 @@ pub async fn assert_converged(c: &Client, k: &Case, what: &str) {
     );
 }
 
-/// Apply `events` in order inside a transaction that is rolled back; return the note tables and
-/// what B lists as they stood before the rollback.
+/// Apply `events` in order inside a transaction that is rolled back; return the
+/// [`converged_state`] (note tables, overlay, follow-up rows) and what B lists as they stood
+/// before the rollback.
 pub async fn twin(c: &Client, k: &Case, events: &[&Wire]) -> (Vec<(String, String)>, Vec<Uuid>) {
     c.batch_execute("BEGIN").await.unwrap();
     for e in events {
         admit(c, e).await;
     }
-    let out = (snapshot(c).await, listed(c, k.w.b).await);
+    let out = (converged_state(c).await, listed(c, k.w.b).await);
     c.batch_execute("ROLLBACK").await.unwrap();
     out
 }
@@ -393,4 +435,27 @@ pub async fn overlay_rows(c: &Client, move_id: Uuid) -> i64 {
     .await
     .unwrap_or_else(|e| panic!("reading event_reattribution: {}", db_msg(&e)))
     .get(0)
+}
+
+/// Mark `id` as admitted uninterpreted (db/020's marker) and rebuild, so the tables hold what a
+/// node that deferred it would hold: nothing from it.
+pub async fn defer(c: &Client, id: Uuid, event_type: &str) {
+    c.execute(
+        "INSERT INTO event_deferred (event_id, event_type) VALUES ($1::text::uuid, $2)",
+        &[&id.to_string(), &event_type],
+    )
+    .await
+    .unwrap();
+    reproject(c, "", true).await;
+}
+
+/// Promote every deferred event through db/043 (gate 4 runs its heal-safe appliers while its
+/// marker is still present), as cairn-sync's pass does: no heal follows.
+pub async fn promote(c: &Client) {
+    let n = c
+        .query("SELECT * FROM cairn_readjudicate_deferred()", &[])
+        .await
+        .unwrap_or_else(|e| panic!("re-adjudication: {}", db_msg(&e)))
+        .len();
+    assert_eq!(n, 1, "one type promoted");
 }

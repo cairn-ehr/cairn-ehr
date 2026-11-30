@@ -22,7 +22,8 @@
 --   4. THE rule for whether a move is in effect (`cairn_reattribution_in_effect`), which
 --      db/091's move applier asks first;
 --   5. the countersign's applier;
---   6. the withdraw's applier, which undoes a move a peer had already applied.
+--   6. the withdraw's applier (6b, with its helper 6a), which undoes a move a peer had already
+--      applied.
 --
 -- DETERMINISM (the design's anti-goal 2). Whether a move is in effect is a pure function of the
 -- events held: no applier here reads a key's repudiation, a capability's current state or the
@@ -266,7 +267,22 @@ ON CONFLICT (event_type, apply_fn) DO UPDATE SET
 WHERE (r.projection_tables, r.run_order, r.heal_safe)
       IS DISTINCT FROM (EXCLUDED.projection_tables, EXCLUDED.run_order, EXCLUDED.heal_safe);
 
--- 6. The withdraw's applier: record the row, then, if the move had taken effect here, undo it.
+-- 6a. Every other held, replay-eligible move naming one of `p_ids`, by uuid (the withdraw's lock
+--     order). Replay-eligible because a rebuild skips a deferred move, so the undo must too.
+CREATE OR REPLACE FUNCTION cairn_reattribution_moves_naming(p_move uuid, p_ids uuid[])
+RETURNS uuid[] LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT array_agg(el.event_id ORDER BY el.event_id) FROM event_log el
+     WHERE el.event_type = 'identity.reattribute.asserted'
+       AND el.event_id <> p_move
+       AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(el.body -> 'events') x
+                    WHERE x::uuid = ANY (p_ids))
+       AND cairn_replay_eligible(el)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_moves_naming(uuid, uuid[]) FROM PUBLIC;
+
+-- 6b. The withdraw's applier: record the row, then, if the move had taken effect here, undo it.
 --    A withdraw ALWAYS wins. The row alone keeps the move from ever taking effect later: the rule
 --    (section 4) reads it, so a move or countersign arriving after it writes nothing. But across
 --    a partition this node may already have applied a countersign, and the move's overlay rows
@@ -285,10 +301,33 @@ WHERE (r.projection_tables, r.run_order, r.heal_safe)
 --    section 5: a rebuild skips a deferred move). A move holding no overlay row (pending, or one
 --    whose every event a newer move won) has nothing to undo.
 --
---    LOCK ORDER (section 3b): this move's lock first, then every other move's in uuid order, then
---    the charts EXCLUSIVE in uuid order. Each chart a re-run move or the re-fold will lock is in
---    the set, so their own locks re-enter and never wait out of order. The charts: both moves'
---    `from` and `to`, and the signed and current chart of every event any of them names.
+--    LOCK ORDER (section 3b; Ruling R7: every path takes move locks before chart locks): this
+--    move's lock first, then every other move's in uuid order, then the charts EXCLUSIVE in uuid
+--    order. The charts: every move's `from` and `to`, and the signed and current chart of every
+--    event any of them names, so the re-runs' and the re-fold's own chart locks re-enter.
+--
+--    A MOVE ARRIVING MEANWHILE. The other moves are read before the chart locks, so a move being
+--    applied in another session, uncommitted then, is not among them. If it is older than this
+--    one it lost every event to it, and deleting this move's rows without re-running it would
+--    leave its events on their signed chart while every other node and a rebuild put them on its
+--    `to`. So once the chart locks are held and the rows deleted (the DELETE waits out a move
+--    that row-locked one of them, the case of an event not held yet, which no chart lock
+--    covers), the set is read again; if it grew, the apply is refused with 40001
+--    (serialization_failure). The pull freezes its cursor on that and retries next pass, when the
+--    newcomer is committed and read. Loud and self-healing, never silent. A move that arrives
+--    after the re-read meets this move's deleted rows (uncommitted) and waits for them, then
+--    upserts as on any node.
+--
+--    DEADLOCKS. Postgres detects each of these and aborts one side with 40P01, which the pull
+--    retries like 40001; none is silent:
+--      (i)  two withdraws of moves naming overlapping events, both still holding rows: each holds
+--           its own move's lock and then wants the other's;
+--      (ii) a withdraw against a peer move being applied: db/091's upsert row-locks an overlay
+--           row, then that apply waits on a chart lock this withdraw holds, while this
+--           withdraw's DELETE waits on that row lock;
+--      (iii) a local follow-up door that took charts before the move lock, against a remote
+--           countersign. R7 forbids that order: Task 5's doors must take the move's lock FIRST,
+--           then the charts.
 --
 --    Each move re-run is passed as held: identity-plane, which no overlay moves (section 5's note).
 CREATE OR REPLACE FUNCTION reattribution_withdraw_apply(e event_log)
@@ -300,6 +339,7 @@ DECLARE
     v_address bytea;
     v_held    event_log;
     v_ids     uuid[];  -- the events whose overlay row the move holds
+    v_gone    uuid[];  -- the rows the DELETE removed (under every lock)
     v_others  uuid[];  -- every other held, eligible move naming one of them
     v_moves   uuid[];  -- the move and the others
     v_id      uuid;
@@ -332,12 +372,7 @@ BEGIN
         RETURN;  -- never in effect here, or every event lost to a newer move: nothing to undo
     END IF;
 
-    SELECT array_agg(el.event_id ORDER BY el.event_id) INTO v_others FROM event_log el
-     WHERE el.event_type = 'identity.reattribute.asserted'
-       AND el.event_id <> v_move
-       AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(el.body -> 'events') x
-                    WHERE x::uuid = ANY (v_ids))
-       AND cairn_replay_eligible(el);
+    v_others := cairn_reattribution_moves_naming(v_move, v_ids);
     FOREACH v_id IN ARRAY coalesce(v_others, '{}') LOOP
         PERFORM cairn_lock_reattribution(v_id);
     END LOOP;
@@ -358,7 +393,15 @@ BEGIN
     SELECT array_agg(DISTINCT el.event_type) INTO v_types
       FROM event_log el WHERE el.event_id = ANY (v_ids) AND cairn_event_type_movable(el.event_type);
 
-    DELETE FROM event_reattribution WHERE by_event = v_move;
+    WITH gone AS (DELETE FROM event_reattribution WHERE by_event = v_move RETURNING event_id)
+    SELECT array_agg(event_id) INTO v_gone FROM gone;
+    IF NOT (coalesce(v_gone, '{}') <@ v_ids
+            AND coalesce(cairn_reattribution_moves_naming(v_move, v_ids || coalesce(v_gone, '{}')),
+                         '{}') <@ coalesce(v_others, '{}')) THEN
+        RAISE EXCEPTION USING ERRCODE = 'serialization_failure', MESSAGE = format(
+            'reattribution withdraw: a move naming the same events as move %s arrived while it was being undone; retry the apply',
+            v_move);
+    END IF;
     FOR v_other IN
         SELECT el.* FROM event_log el
          WHERE el.event_id = ANY (v_others) AND cairn_reattribution_in_effect(el)

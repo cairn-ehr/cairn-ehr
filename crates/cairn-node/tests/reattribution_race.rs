@@ -29,6 +29,13 @@
 //! withdrawal row, and the withdraw's applier must wait and then see (and undo) the overlay rows
 //! the countersign wrote. Both serialize on the move's lock. Both orders are forced.
 //!
+//! An OLDER move of the same note can also arrive while a withdraw is applied (review round 1,
+//! finding I1). The withdraw reads which other moves name its events before it holds the chart
+//! locks; the older move, uncommitted then, is not among them. Without a re-check under the
+//! locks the withdraw deletes the newer move's rows and re-runs nobody: the note reads on its
+//! signed chart while every other node and a rebuild put it on the older move's destination.
+//! The withdraw must either see the older move or refuse with 40001 so the sync pass retries it.
+//!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
 mod common;
@@ -47,7 +54,7 @@ use cairn_node::reattribution::submit_move;
 use common::cs;
 use countersign_kit::{
     admit, assert_same, case, converged_state, countersign, listed, overlay_rows, peer_move,
-    reproject, settle, snapshot, table_rows, withdraw,
+    reproject, settle, snapshot, table_rows, try_admit, withdraw,
 };
 use note_vouch_kit::{address_hex, member, vouch_body, Vouch, ORIGIN};
 use reattribution_kit::*;
@@ -323,4 +330,59 @@ async fn a_withdraw_and_a_countersign_in_two_sessions(withdraw_first: bool) {
 async fn a_withdraw_and_a_countersign_racing_end_withdrawn() {
     a_withdraw_and_a_countersign_in_two_sessions(true).await;
     a_withdraw_and_a_countersign_in_two_sessions(false).await;
+}
+
+#[tokio::test]
+async fn a_withdraw_racing_an_older_moves_arrival_restores_it_or_is_retried() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let c2 = db::connect(&base).await.unwrap();
+    let watch = db::connect(&base).await.unwrap();
+    let k = case(&mut c1).await;
+    settle(&c1).await;
+    let chart_c = Uuid::now_v7();
+    common::submit_registration(&c1, &k.w.node_sk, &k.w.node_kid, chart_c, 0).await;
+    // Minted first, so older by HLC: when it arrives it loses every event to `newer`.
+    let older = peer_move(&c1, &k, k.w.a, chart_c, 0).await;
+    let newer = peer_move(&c1, &k, k.w.a, k.w.b, 0).await;
+    admit(&c1, &newer).await;
+    let w = withdraw(&c1, &k, &newer, k.w.a).await;
+
+    let tx = c1.transaction().await.unwrap();
+    admit(&tx, &older).await;
+    let second = try_admit(&c2, &w);
+    let first = async {
+        let waited = until_a_writer_waits(&watch, false).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let (res, waited) = tokio::join!(second, first);
+
+    assert!(waited, "the withdraw never met the older move");
+    if let Err(e) = res {
+        assert_eq!(
+            e.code(),
+            Some(&tokio_postgres::error::SqlState::T_R_SERIALIZATION_FAILURE),
+            "the withdraw failed otherwise: {}",
+            common::db_msg(&e)
+        );
+        eprintln!("the withdraw refused with 40001: {}", common::db_msg(&e));
+        admit(&c2, &w).await; // the sync pass's retry
+    }
+    assert_eq!(
+        listed(&watch, chart_c).await,
+        k.parts,
+        "the withdraw lost the older move"
+    );
+    let after = converged_state(&watch).await;
+    reproject(&watch, "", true).await;
+    assert_same(
+        &converged_state(&watch).await,
+        &after,
+        "after the race, full rebuild",
+    );
 }
