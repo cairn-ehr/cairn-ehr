@@ -85,9 +85,12 @@ systems silently disabled the hard veto.
   own domain tag, so an enroller token can never verify as a countersigner token.
 - **Reads.** `cairn_countersigner_holds(actor_id)` returns whether the latest grant or withdraw row is a grant. It
   is the one predicate the countersign door calls. A list function feeds the CLI.
-- **CLI.** `cairn-node vault-set-countersigner --staff-id … --grant|--withdraw` (superuser key), following
-  `vault_admin::set_enroller`. The superuser panel's toggle (`superuser.js`) waits for slice 5, as do the other
-  window gestures.
+- **Two doors, as supervision has.** The token door above is for the window (`cairn_window`; its superuser-panel
+  toggle waits for slice 5, as do the other window gestures). An **owner-console door**,
+  `cairn_countersigner_console_set(staff, grant)` (`approved_by` `'console'`, owner only, as
+  `cairn_supervision_console_act` is), backs the CLI: `cairn-node countersigner-set --staff-id … --grant|--withdraw`
+  and `cairn-node countersigner-list`. `set_enroller` has no CLI verb, so the console door is how a site
+  without the window grants the right.
 - **Who should hold it** is site policy. A records officer and the senior clinicians are the intent (ADR-0119
   decision 4). The floor neither knows nor cares what their titles are.
 
