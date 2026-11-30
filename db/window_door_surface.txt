@@ -1,4 +1,4 @@
-# generation 90
+# generation 91
 col actor_current.actor_id
 col actor_current.kind
 col actor_current.pinned
@@ -744,6 +744,7 @@ fn cairn_by_reference_renditions(jsonb,text) -> TABLE(attachment_index integer, 
 fn cairn_ceiling_classify(bigint,text,timestamp with time zone) -> text
 fn cairn_ceiling_upper_ms(bigint,text) -> bigint
 fn cairn_chart_check_pending(uuid) -> boolean
+fn cairn_chart_of(uuid,uuid) -> uuid
 fn cairn_chart_set_doubts(uuid[]) -> TABLE(low uuid, high uuid, kind text, hlc_wall bigint)
 fn cairn_chart_set_has_doubted_link(uuid[]) -> boolean
 fn cairn_chart_set_unverified_links(uuid[]) -> TABLE(low uuid, high uuid, system text)
@@ -764,6 +765,7 @@ fn cairn_drug_medication_search(text,integer) -> TABLE(code text, display text, 
 fn cairn_drug_search(text,integer) -> TABLE(system text, code text, display text, matched text)
 fn cairn_duplicate_check_status() -> record
 fn cairn_effective_sensitivity(uuid) -> TABLE(grade text, subject_kind text, content_address bytea)
+fn cairn_event_charts(uuid) -> SETOF uuid
 fn cairn_event_safety(uuid) -> TABLE(rung text, class text, severity text, event_type text, grade text, subject_kind text)
 fn cairn_event_thread(uuid) -> uuid
 fn cairn_event_type_has_no_thread(text) -> boolean

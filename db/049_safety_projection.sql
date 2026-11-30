@@ -357,9 +357,9 @@ LANGUAGE sql STABLE AS $$
            OR (s.subject_kind = 'thread'
                AND (p_thread IS NULL
                     OR COALESCE(cairn_thread_patient(s.subject_id), p_patient) <> p_patient))
-           OR (s.subject_kind = 'event' AND NOT EXISTS (
-                   SELECT 1 FROM event_log x
-                   WHERE x.event_id = s.subject_id AND x.patient_id = p_patient))
+           -- db/048 section 11's arm, mirrored (#404): "has read under this chart" (#1219).
+           OR (s.subject_kind = 'event'
+               AND p_patient NOT IN (SELECT cairn_event_charts(s.subject_id)))
     )
     -- The LEFT JOIN LATERAL over a one-row constant is what makes this return EXACTLY ONE
     -- row even when nothing applies, so callers can use query_one and read 'routine' rather
@@ -520,7 +520,12 @@ SECURITY DEFINER SET search_path = public, pg_temp
 AS $$
     SELECT e.event_id, s.rung, s.class, s.severity, s.event_type, s.grade, s.subject_kind
     FROM event_log e, LATERAL cairn_event_safety(e.event_id) s
-    WHERE e.patient_id = p_patient AND e.safety IS NOT NULL
+    -- The events that read under this chart NOW (#1219): signed here and not moved away, or
+    -- moved here. The second conjunct keeps the index paths; the first decides.
+    WHERE cairn_effective_chart(e) = p_patient
+      AND (e.patient_id = p_patient
+           OR e.event_id IN (SELECT r.event_id FROM event_reattribution r WHERE r.to_patient = p_patient))
+      AND e.safety IS NOT NULL
     ORDER BY cairn_safety_severity_rank(s.severity) DESC, e.event_id;
 $$;
 

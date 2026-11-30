@@ -126,13 +126,15 @@ pub async fn shred_event(
 ) -> anyhow::Result<Uuid> {
     validate_basis(basis)?;
 
-    // 1. The tombstone lands in the target's own chart — read patient_id off the
-    //    target's event_log row. `query_opt` (not `query_one`) so an unknown target is
-    //    a clean `None`, not a driver error, letting us give the legible refusal below.
+    // 1. The tombstone lands in the target's own chart — the chart it reads under NOW, so a
+    //    reattributed note's tombstone is filed where the note is shown (#1219, ADR-0118).
+    //    `query_opt` (not `query_one`) so an unknown target is a clean `None`, not a driver
+    //    error, letting us give the legible refusal below.
     let target_s = target.to_string();
     let target_row: Option<(String, bool)> = client
         .query_opt(
-            "SELECT patient_id::text, sealed FROM event_log WHERE event_id = $1::text::uuid",
+            "SELECT cairn_effective_chart(el)::text, el.sealed FROM event_log el \
+              WHERE el.event_id = $1::text::uuid",
             &[&target_s],
         )
         .await?

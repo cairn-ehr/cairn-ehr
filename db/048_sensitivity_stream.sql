@@ -753,18 +753,35 @@ $$;
 CREATE OR REPLACE FUNCTION cairn_effective_sensitivity(p_event_id uuid)
 RETURNS TABLE (grade text, subject_kind text, content_address bytea)
 LANGUAGE sql STABLE AS $$
+    -- #1219 (ADR-0118): `patient_id` is the chart the event reads under NOW, so a reattributed
+    -- event takes its destination's chart-wide grades. A grade naming THIS event follows it,
+    -- though: `followed` reads it from every other chart the event has read under, so a move
+    -- never strips a note's own protection.
     WITH ev AS (
-        SELECT e.event_id, e.patient_id, e.event_type, cairn_event_thread(e.event_id) AS thread
+        -- Two columns, never the whole row: this function runs with the caller's rights, and a
+        -- whole-row reference needs SELECT on `safety`, which cairn_agent is refused (db/005's
+        -- cairn_chart_of says why).
+        SELECT e.event_id, cairn_chart_of(e.event_id, e.patient_id) AS patient_id, e.event_type,
+               cairn_event_thread(e.event_id) AS thread
         FROM event_log e WHERE e.event_id = p_event_id
     ),
     standing AS (
         SELECT s.* FROM ev, LATERAL cairn_sensitivity_standing(ev.patient_id) s
+    ),
+    followed AS (
+        SELECT s.* FROM ev, LATERAL cairn_event_charts(ev.event_id) c(chart),
+                    LATERAL cairn_sensitivity_standing(c.chart) s
+        WHERE c.chart IS DISTINCT FROM ev.patient_id
+          AND s.subject_kind = 'event' AND s.subject_id = ev.event_id
     ),
     applicable AS (
         -- event-scoped, correctly targeted (subject_id names THIS event)
         SELECT s.grade, s.subject_kind, s.content_address
         FROM standing s, ev
         WHERE s.subject_kind = 'event' AND s.subject_id = ev.event_id
+        UNION ALL
+        -- event-scoped, filed on another chart this event has read under (#1219)
+        SELECT f.grade, f.subject_kind, f.content_address FROM followed f
         UNION ALL
         -- chart-scoped, correctly targeted (subject_id names THIS chart)
         SELECT s.grade, s.subject_kind, s.content_address
@@ -825,9 +842,10 @@ LANGUAGE sql STABLE AS $$
         FROM standing s, ev
         WHERE s.subject_kind NOT IN ('event', 'thread', 'patient')
            OR (s.subject_kind = 'patient' AND s.subject_id <> ev.patient_id)
-           OR (s.subject_kind = 'event' AND NOT EXISTS (
-                   SELECT 1 FROM event_log x
-                   WHERE x.event_id = s.subject_id AND x.patient_id = ev.patient_id))
+           -- "On this chart" is "has read under this chart" (#1219): moving a graded note
+           -- out must not make its grade coarsen every other note on the chart it left.
+           OR (s.subject_kind = 'event'
+               AND ev.patient_id NOT IN (SELECT cairn_event_charts(s.subject_id)))
            OR (s.subject_kind = 'thread'
                AND COALESCE(cairn_thread_patient(s.subject_id), ev.patient_id)
                    <> ev.patient_id)
@@ -1249,7 +1267,8 @@ BEGIN
         -- raises. That also makes the rule self-satisfying: once the target lands, a re-attempt
         -- either passes (right chart) or refuses (wrong chart), never flip-flops.
         IF v_kind = 'event' THEN
-            SELECT e.patient_id INTO v_target FROM event_log e WHERE e.event_id = v_subject;
+            -- The chart the event reads under NOW (#1219): a moved note is graded where it is.
+            SELECT cairn_effective_chart(e) INTO v_target FROM event_log e WHERE e.event_id = v_subject;
             IF v_target IS NOT NULL AND v_target IS DISTINCT FROM v_chart THEN
                 RAISE EXCEPTION 'sensitivity: event % is on chart %, not this chart (%) — the event you meant to grade would have stayed ungraded; correct --subject-id or --patient',
                     v_subject, v_target, v_chart;

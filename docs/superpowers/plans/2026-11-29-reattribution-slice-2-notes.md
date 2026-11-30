@@ -22,6 +22,25 @@ also carries crossing the synthetic line; medication, allergy and demographic st
 and the marks on both charts (slice 5); the wrong-mark repair end to end (slice 6). The local door REFUSES each
 of these by name in this slice, never silently.
 
+## As built (2026-11-30, PR #1261): where the build departs from this plan
+
+- The overlay table and `cairn_event_as_projected` are in **db/005**, not db/091: cairn-sync's loader carries db/005's
+  dispatcher and not db/091. Readers outside the projections call **`cairn_effective_chart(el)`** (db/005), not an
+  `event_log_effective` view.
+- **Premise 5 is TRUE**: the overlay is an ordinary, truncatable projection, and its applier re-folds on every
+  application, after the `clinical.*` types have replayed.
+- The 24-hour window reads **`recorded_at`** against `clock_timestamp()`, not the part's HLC (which may run ahead).
+- A sensitivity grade that names a moved event **follows the event** (`cairn_event_charts`, db/005); only chart-wide
+  grades follow the chart. A `clinical.note-discard.asserted` is refused by name (it names no part).
+- Task 5's race tests found that local writers already queue behind a move on the `hlc_state` row; the sign-off race
+  mints its HLC first so it pins the chart lock itself.
+- Task 7's restore-rig test is not written (#1262); restore enters through `apply_remote_event`, the path the
+  peer-move tests exercise. The spikes retired: the premises file deleted, the mechanism file ported to
+  `reattribution_other_streams.rs`.
+
+- **Amended by ADR-0119 (maintainer, 2026-11-30):** a move needs at most one countersignature, so `needs` is 0 or 1
+  (slice 3 builds `needs` 1), not the "1/2" this plan names below.
+
 ## Premises, and how each was established
 
 | # | Premise | How known |

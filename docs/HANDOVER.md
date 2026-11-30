@@ -147,21 +147,24 @@
 > has no John Doe door). **Accepted as not guaranteed:** an older build shows a synthetic chart as real; charts the
 > importer loaded before the mark are unmarked; a wrong mark has no repair until reattribution is built.
 >
-> **Reattribution (§5.5) — DESIGNED, nothing built
-> ([ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md), spec v0.120, 2026-11-29).**
-> Design PR #1257 (six maintainer decisions; premises run, three false). PR #1260: the revised mechanism run as
-> spike 2 (`tests/reattribution_mechanism.rs`: one "event as projected" function routed through the trigger, the heal
-> runner and `cairn_reproject`; a move re-folds both charts' streams; heal, a first heal-runner projection and a
-> prefix rebuild converge, the move back restores the prior state; four mutations each caught), two rulings (tier 1's
-> care-context condition dropped; the re-fold serves every stream), ADR-0118, and the slice-2 plan
-> [`superpowers/plans/2026-11-29-reattribution-slice-2-notes.md`](superpowers/plans/2026-11-29-reattribution-slice-2-notes.md).
-> **⇒ next on this thread: build slice 2** (notes, needs 0, CLI). Its premise 5 is SUSPECT: a full
-> `cairn_reproject('', true)` replays `clinical.*` before `identity.*`, so a truncated overlay would put moved notes
-> back. Write that test first. No per-chart lock exists; the plan's Task 5 adds one. The design's seven direct
-> readers of `event_log.patient_id` are NOT the whole list (the PR's final review found more, `cairn_effective_sensitivity`
-> among them): Task 1's inventory is the proof. **Maintainer to confirm:** tier 3 is two countersignatures, so
-> three people with the mover, not §5.5's two-person rule (ADR-0118 now says so). Filed on the way: **#1258** (two
-> comments, db/048 and db/025, contradict their code). Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
+> **Reattribution (§5.5) — slice 2 BUILT 2026-11-30 (PR #1261, `db/091`, generation 91, floor 90;
+> [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md)).** A note misfiled by its author
+> moves, whole (addenda and vouches), within 24 h, by `cairn-node note-reattribute`; the window has no gesture yet
+> (slice 5). The overlay `event_reattribution` and `cairn_event_as_projected` live in **db/005** (cairn-sync loads
+> it); every invocation site routes through it; the applier re-folds on every application, which is why a full rebuild
+> keeps a moved note (premise 5, true). Direct `event_log` readers are counted per file (`event_chart_readers.rs`);
+> those a note move reaches read `cairn_effective_chart`; a sensitivity grade NAMING a note follows the note. Rules:
+> the #1219/#1226 block in `developers/durable-rules.md`. The spikes retired (premises deleted; the mechanism's
+> demographics and medication tests now run through a peer's move, `reattribution_other_streams.rs`).
+> **⇒ next on this thread: slice 3 (ONE countersignature, `needs` 1, the synthetic line)**, then 4 (medication,
+> allergy, demographics: their readers are marked "other streams" in the inventory; a peer's move of a statement whose
+> re-fold closure holds `medication_group_member` RAISES and is penned), 5 (window), 6 (the wrong-mark repair).
+> **Not tested:** the safety and attachment-flag lists and the shred's tombstone filing (no fixture builds a note
+> with a safety signal or a flag); the restore-rig test is #1262; review residuals #1263. **Ruled 2026-11-30
+> ([ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), spec v0.121):** Tier 3 is §5.5's
+> two-person rule, one countersignature (a third signatory is impractical at remote sites); `needs` is 0 or 1. The
+> countersigner (Tiers 2 and 3) is a records officer or senior clinician; open for slice 3's design: how the node
+> knows that (vault `role` is free text; a string compare would be a silent safety switch, #1203). Filed on the way earlier: **#1258**. Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
 
 > [!NOTE]
 > **Merged 2026-10-18 → 10-31** (PRs #802 → #895; ROADMAP has each, durable-rules their blocks; ADR-0081, ADR-0082).
@@ -178,8 +181,8 @@
 > 0. Check `gh pr list` before trusting this list (house rule 8).
 > 1. **Gating any pilot: the 2026-11-28 whole-project review**
 >    ([`code_reviews/2026-11-28-whole-project-review.md`](code_reviews/2026-11-28-whole-project-review.md), PR #1242).
->    Critical: **#1226** (wrong-chart entry has no repair: reattribution is designed, ADR-0118, slice 2 next; a note
->    wrong for every patient still cannot be retracted). #1227 FIXED (ADR-0117, `db/089`; **a worker login needs
+>    Critical: **#1226** (wrong-chart entry: a note misfiled by its author now moves, reattribution slice 2, PR #1261;
+>    countersigned moves and the other streams are slices 3–4; a note wrong for every patient still cannot be retracted). #1227 FIXED (ADR-0117, `db/089`; **a worker login needs
 >    `GRANT cairn_matcher`**; filed #1250, auto-apply enrols an unseen matcher version). #1230 FIXED (db/034 in place;
 >    its author half is **#1254**, a decision). Important, open: **#1228** (a same-generation older binary undoes an
 >    in-place floor fix) · **#1229** (lock-then-read doors trust the caller's isolation; extends #1196) · **#1231**,
@@ -237,7 +240,7 @@
 >    `cairn_test`'s fixtures).
 >
 > **⇒ DURABLE RULES — READ BEFORE TOUCHING THE CODE THEY NAME:**
-> [`developers/durable-rules.md`](developers/durable-rules.md) carries every slice's "do not undo" block (#1230, #1227, #1021, #912 + #1175, #909 slice C2, #909 slice C1, #909 slice B, #909 slice A, #1138, charting 3, charting 2, batch charting 3, 2b, 2a, batch charting 1, charting 1b, charting 1a, allergy 3, allergy 2, allergy 1, sign-in 3c-3c, 3c-3a, 3c-3b, 3c-2, 3c-1, 3b-2b, 3b-2a, 3b-1, 3a, 2, 1, #898/#899, #745·#752·#740, R7, R6, R5b,
+> [`developers/durable-rules.md`](developers/durable-rules.md) carries every slice's "do not undo" block (#1219/#1226 reattribution, #1230, #1227, #1021, #912 + #1175, #909 slice C2, #909 slice C1, #909 slice B, #909 slice A, #1138, charting 3, charting 2, batch charting 3, 2b, 2a, batch charting 1, charting 1b, charting 1a, allergy 3, allergy 2, allergy 1, sign-in 3c-3c, 3c-3a, 3c-3b, 3c-2, 3c-1, 3b-2b, 3b-2a, 3b-1, 3a, 2, 1, #898/#899, #745·#752·#740, R7, R6, R5b,
 > R5a, #725, R4, R3, R1b, R2a, R2b-1, R2b-2, R1, the funnel) and the **eighteen traps**, each with its pin and its
 > tempting wrong fix. A slice that adds rules adds its block there, not here.
 >
@@ -339,8 +342,8 @@ Critical). The milestone-scoped review 2026-11-15 filed #1128–#1139.
 
 ---
 
-**Session date:** 2026-11-29, latest (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
-**Spec:** **v0.120** (newest ADR-0118, reattribution, nothing built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **90**, window floor **90** (`db/090`, PR #1252; 89 `db/089`, PR #1251). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
+**Session date:** 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Spec:** **v0.121** (newest ADR-0119, reattribution's Tier 3 is the two-person rule; ADR-0118's notes slice built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **91**, window floor **90** (`db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
 a banner on the chart shows each one for a human to judge, a tray at the front door lists them all, and a
@@ -370,48 +373,39 @@ ROADMAP carries the per-slice narrative and every open issue number; this keeps 
 slice's own rules are its block in `developers/durable-rules.md`). **Every session since 10-16 found HANDOVER stale on
 arrival** (a merged PR still "awaiting") — house rule 8's check is not optional.
 
-### 2026-11-29 (latest) — reattribution: spike 2, ADR-0118, the slice-2 plan
-- **⇒ A mechanism test that is green on its first run is untested until mutated.** Spike 2 passed at once; of
-  four mutations, one (the heal runner un-routed) left the notes test green, because note appliers ignore a row
-  they already hold. The check had to heal the event as a FIRST projection (a late key's path) to see anything.
-- **⇒ Fixtures truncate `event_log` but not every projection table**, so the shared test database holds rows whose
-  events are gone. A test comparing against a rebuild must rebuild its own baseline first.
-- **⇒ `cairn_reproject` replays types in `event_type` order** (`clinical.*` before `identity.*`). Anything other
-  projections read during a full rebuild (an overlay) must survive it or be rebuilt first.
-- **⇒ Undo an experiment by restoring the backup, never by an inverse substitution**: a reverse `perl s///` hit
-  the first match and swapped an anchor with its replacement. (`$TMPDIR` is not the scratchpad; say where a backup
-  lands.)
+### 2026-11-30 (latest) — reattribution slice 2 (PR #1261)
+- **⇒ A lock pinned by a race test can be shadowed by an incidental one.** Every local writer ticks the `hlc_state`
+  row inside its transaction, so it queued behind the move there and the chart lock looked unneeded; a race test
+  whose writer minted its HLC FIRST is the only one that goes red without the lock. Remove the incidental serializer
+  from a race test before trusting its mutation.
+- **⇒ An HLC is not a clock.** A "within 24 hours" rule read the part's HLC wall, which may run ahead of the clock by
+  the drift ceiling, so an old part looked young. A policy window reads `recorded_at` against `clock_timestamp()`.
+- **⇒ "Read the effective chart" is not uniformly right.** A sensitivity grade naming an event is filed on the chart
+  the event sat on; reading only the destination's grades strips it (the disclosure direction). Ask per reader what
+  its chart MEANS before switching it.
+- **⇒ A whole-row reference is a grant on every column.** Passing `e` (an `event_log` row) to a helper inside an
+  invoker-rights function the window calls failed as `cairn_agent`, which is refused `safety`. Pass the columns.
+  Only the full gate caught it (`claim_authority.rs`): no targeted suite runs the read as `cairn_agent`.
+- **⇒ A peer's move is admitted as stated, so a "never moves" rule must live where the overlay is READ**, not at a
+  door (review finding: a peer could have moved a chart-wide grade off its chart).
+- **⇒ A spike that patches the product by text anchors must retire in the PR that lands the product**, or the gate
+  goes red on it. And `git add` aborts whole on one bad pathspec: check `git status` after every add.
 
-### 2026-11-29 — #1230, a repudiated key's medication sign-off counts as unsigned
-- **⇒ A view the window reads cannot gain a column cheaply**: not in place (a new window on an older database
-  finds no column), and not in a later file (view widening breaks the earlier file's replay). Keep the safety
-  verdict in the view's existing boolean, and have the read ask the same function again for the words.
-- **⇒ ADR-0093's "only the real person re-signs" is about authorship.** A list sign-off is a review, which anyone
-  may give afresh. Ask what a signature claims before copying a sibling stream's clearing rule.
-
-### 2026-11-29 — #1227, the matcher's writes leave the window's inherited role (ADR-0117)
-- **⇒ A column grant on a state column is a state machine handed to the client.** The issue's own fix (window
-  `UPDATE (status, …)`) would still have let a terminal reopen a rejected auto-candidate for the owner's auto-apply,
-  or close a live proposal. The write went behind a definer door that reads the pair and direction from an attested
-  judgement written by the same transaction (`xmin = pg_current_xact_id()`).
-- **⇒ `SELECT … FOR UPDATE` needs UPDATE privilege**: revoking a table's UPDATE also breaks a lock-order lock taken
-  on it; the lock needs its own door.
-- **⇒ A test that loads its own migration hides a missing loader registration.** db/089 was not in `db.rs`'s
-  `SCHEMA` list, yet every DB test passed: the replay test (first alphabetically) `load_migration`'d it into the
-  shared database. Only the DB-free `full_schema_list_carries_the_repo_generation` caught it. Run `--lib` early, and
-  after a fix, reset the scratch DB to the pre-fix state before re-running.
-- **⇒ Never `cp -c -R target`**: this tree's `target/` is well over 133 GB and the clone ran past 25 minutes. A
-  fresh `CARGO_TARGET_DIR` built `cairn-node`'s tests in ~10 minutes.
-
-### 2026-11-29 — ethnicity, a self-identified demographic (#1224)
-- **⇒ Check the branch before every commit, not once per session.** PR #1246 (design + plan) was merged
-  mid-session and the working copy was switched to `main` and pulled between turns; the build's four commits
-  landed on local `main` and `git push` sent them to `origin/main` with no PR, review or full gate. The fresh
-  review ran afterwards; its fixes are PR #1248. `git branch --show-current` before each commit.
-- **⇒ "Patient-stated authoritative" in prose is not an ordering.** §4.2 said it of gender identity while
-  db/013 ranks it by recency alone, so a later import displaces the patient (#1245). A new field copying the
-  prose would have copied the defect; ethnicity got its own `self-identified` ordering (ADR-0116). Check the
-  SQL, not the table row, before reusing a field's rule.
+### 2026-11-29 — spike 2 + ADR-0118 (PR #1260), #1230 (PR #1255), #1227 (PR #1251), #1224 (PRs #1246, #1248), condensed 2026-11-30
+- **⇒ A mechanism test green on its first run is untested until mutated**; a heal over rows an applier already holds
+  proves nothing (heal a FIRST projection). Fixtures truncate `event_log` but not every projection: rebuild your own
+  baseline. `cairn_reproject` replays types in `event_type` order. Undo an experiment by restoring the backup, never
+  by an inverse substitution.
+- **⇒ A view the window reads cannot gain a column cheaply** (#1230): keep the safety verdict in its existing boolean
+  and ask the same function again for the words. ADR-0093's "only the real person re-signs" is about authorship; a
+  list sign-off is a review anyone may give afresh.
+- **⇒ A column grant on a state column is a state machine handed to the client** (#1227: a definer door reading the
+  attested judgement from the same transaction, `xmin = pg_current_xact_id()`); `SELECT … FOR UPDATE` needs UPDATE
+  privilege. A test that loads its own migration hides a missing loader registration: run `--lib` early
+  (`full_schema_list_carries_the_repo_generation`). Never `cp -c -R target` (>133 GB).
+- **⇒ Check the branch before every commit** (#1246 merged mid-session; four commits went to `origin/main` unreviewed,
+  fixed in #1248). **"Patient-stated authoritative" in prose is not an ordering** (#1245: db/013 ranks by recency);
+  check the SQL before reusing a field's rule.
 
 ### 2026-11-28 — the whole-project review (PR #1242)
 - **⇒ An inherited role is a grant nobody reviewed.** `GRANT cairn_agent TO cairn_window` (db/062) carried the

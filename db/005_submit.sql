@@ -262,6 +262,191 @@ $$;
 -- safety-relevant filter under #265.
 REVOKE EXECUTE ON FUNCTION cairn_replay_eligible(event_log) FROM PUBLIC;
 
+-- #1219 / ADR-0118 decision 7 — "this event as it is to be projected".
+--
+-- A reattribution (`identity.reattribute.asserted`, db/091) moves a whole clinical statement to
+-- another chart. `event_log` refuses every UPDATE, so the move is an OVERLAY: this table says, per
+-- moved event, which chart it now reads under, and which reattribution said so. Every site that
+-- invokes a projection function passes the row through `cairn_event_as_projected` first (the
+-- trigger dispatcher and the per-event heal runner below, and `cairn_reproject` in db/039), so a
+-- projection never sees the signed chart of a moved event. No projection function is edited.
+-- `projection_invocation_sites.rs` fails on a new invocation site that does not call it.
+--
+-- Both live HERE, not in db/091 with the rest of reattribution, because cairn-sync's loader carries
+-- this file and db/039 but not db/091: the dispatcher below must find the function and its table
+-- on every database it runs on. The applier that WRITES the overlay is db/091's.
+--
+-- One row per moved event. Where several reattributions name one event, the latest by HLC wins
+-- with the content address as the tiebreak (#115, `cairn_hlc_overlay_wins`), so the overlay is
+-- arrival-order independent. A move back to the signed chart is a row too (it names that chart).
+CREATE TABLE IF NOT EXISTS event_reattribution (
+    event_id       UUID    PRIMARY KEY,  -- the moved event (it may not have arrived yet)
+    to_patient     UUID    NOT NULL,     -- the chart it reads under
+    by_event       UUID    NOT NULL,     -- the winning reattribution
+    by_hlc_wall    BIGINT  NOT NULL,
+    by_hlc_counter INTEGER NOT NULL,
+    by_origin      TEXT    NOT NULL,
+    by_address     BYTEA   NOT NULL
+);
+
+-- Which events an overlay can move: the clinical statement streams (`clinical.*`, `demographic.*`),
+-- never a chart's registration or any other identity-plane event (ADR-0118 decision 5), nor a
+-- sensitivity grade, an erasure or a legacy type. Enforced HERE, where the overlay is read, rather
+-- than at a door: a peer's move is admitted as stated (ADR-0118 decision 9) and may name an event
+-- this node does not hold yet, so its type cannot be checked on arrival. A grade or a registration a
+-- peer names simply never moves. (PR #1261 review: without this a peer could detach a chart-wide
+-- grade from its chart, the disclosure direction.)
+CREATE OR REPLACE FUNCTION cairn_event_type_movable(p_type text)
+RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+    SELECT p_type LIKE 'clinical.%' OR p_type LIKE 'demographic.%'
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_event_type_movable(text) FROM PUBLIC;
+
+-- The event as projections must see it: the row with `patient_id` replaced by the overlay's chart
+-- when one names it and its type is movable, unchanged otherwise. Called once per event per
+-- invocation, so it is at most one primary-key probe. Schema-qualified instead of a `SET
+-- search_path` clause (which costs a GUC switch per call, on a 2M-row rebuild): every caller
+-- already pins its own path.
+CREATE OR REPLACE FUNCTION cairn_event_as_projected(e event_log)
+RETURNS event_log LANGUAGE plpgsql STABLE AS $$
+DECLARE v_to uuid;
+BEGIN
+    IF NOT public.cairn_event_type_movable(e.event_type) THEN
+        RETURN e;
+    END IF;
+    SELECT r.to_patient INTO v_to FROM public.event_reattribution r WHERE r.event_id = e.event_id;
+    IF FOUND THEN
+        e.patient_id := v_to;
+    END IF;
+    RETURN e;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_event_as_projected(event_log) FROM PUBLIC;
+
+-- The same answer for a reader OUTSIDE the projections: the chart an event reads under now. A
+-- query that reads `event_log.patient_id` to decide where content is shown or filed reads this
+-- instead (`event_chart_readers.rs` lists every such query and which chart it needs).
+--
+-- Two spellings. `cairn_chart_of(event_id, signed chart)` is for a reader that runs with its
+-- CALLER's rights (db/048's cairn_effective_sensitivity, which the window calls as cairn_agent):
+-- it takes two columns, because a whole-row `event_log` reference needs SELECT on EVERY column and
+-- cairn_agent is deliberately refused `safety` (db/049 §8). It is a SECURITY DEFINER so the window
+-- needs no grant on the overlay. `cairn_effective_chart(e)` is the owner-side shorthand for doors
+-- and definers that already hold the row.
+CREATE OR REPLACE FUNCTION cairn_chart_of(p_event uuid, p_signed uuid)
+RETURNS uuid LANGUAGE sql STABLE
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+    SELECT COALESCE(
+        (SELECT r.to_patient FROM event_reattribution r JOIN event_log e USING (event_id)
+          WHERE r.event_id = p_event AND cairn_event_type_movable(e.event_type)),
+        p_signed)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_chart_of(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_chart_of(uuid, uuid) TO cairn_agent;
+
+CREATE OR REPLACE FUNCTION cairn_effective_chart(e event_log)
+RETURNS uuid LANGUAGE sql STABLE AS $$
+    SELECT cairn_chart_of(e.event_id, e.patient_id)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_effective_chart(event_log) FROM PUBLIC;
+
+-- Every chart an event has EVER read under: its signed chart, and the destination of every
+-- adjudicated reattribution naming it. A sensitivity grade names an event while it sits on one
+-- chart and is filed there; it must stay attached to the event wherever the event moves, or a
+-- move would quietly strip a note's protection (db/048 section 11 reads this). Deferred
+-- (unadjudicated) reattributions are left out, and a `to` that is not a uuid is skipped rather
+-- than cast: a peer's body this node never checked must not raise inside a read.
+--
+-- A SECURITY DEFINER for cairn_chart_of's reason: db/048 calls it with the window's rights, and it
+-- reads `event_deferred`, which the window is not granted. It returns chart ids only.
+CREATE OR REPLACE FUNCTION cairn_event_charts(p_event uuid)
+RETURNS SETOF uuid LANGUAGE sql STABLE
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+    SELECT e.patient_id FROM event_log e WHERE e.event_id = p_event
+    UNION
+    SELECT (r.body ->> 'to')::uuid FROM event_log r
+     WHERE r.event_type = 'identity.reattribute.asserted' AND NOT r.sealed
+       AND r.body -> 'events' ? p_event::text
+       AND pg_input_is_valid(r.body ->> 'to', 'uuid')
+       AND NOT EXISTS (SELECT 1 FROM event_deferred d WHERE d.event_id = r.event_id)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_event_charts(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_event_charts(uuid) TO cairn_agent;
+
+-- #1219 / ADR-0118 — one lock per chart, so a move and a write to either chart never interleave.
+--
+-- WHY. A move (db/091) reads both charts (is the note's set closed? is it all the mover's?) and
+-- re-folds their rows. A door writing to one of them at the same time decides things against the
+-- chart a note is on (an addendum adds to a note on THIS chart; a vouch is filed under its part's
+-- chart). Under READ COMMITTED, an addendum signed on A while its note is being moved to B reads
+-- the note still on A, passes, and commits after the move: an addendum on A to a note on B, and a
+-- set the move called closed that is not. So every door takes this lock SHARED on the chart its
+-- event will read under, before any floor check reads a chart, and a move takes it EXCLUSIVE on
+-- both its charts; whichever comes second runs on a fresh read of the first's committed rows.
+-- Pinned by tests/reattribution_race.rs.
+--
+-- Skipped under `cairn.reprojecting`: a whole-log replay would take one per chart and exhaust
+-- max_locks_per_transaction (db/082's note), and it holds cairn_lock_erasure_heal EXCLUSIVE, which
+-- the re-fold takes too, so a move cannot run beside it anyway.
+CREATE OR REPLACE FUNCTION cairn_lock_chart(p_chart uuid, p_exclusive boolean)
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF p_chart IS NULL OR current_setting('cairn.reprojecting', true) = 'on' THEN
+        RETURN;
+    END IF;
+    IF p_exclusive THEN
+        PERFORM pg_advisory_xact_lock(hashtextextended('cairn.chart:' || p_chart::text, 0));
+    ELSE
+        PERFORM pg_advisory_xact_lock_shared(hashtextextended('cairn.chart:' || p_chart::text, 0));
+    END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_lock_chart(uuid, boolean) FROM PUBLIC;
+
+-- The doors' half: SHARED on the chart the event in body `b` will read under (an overlay may
+-- already name it, premise 4), re-read after the wait, because the move it waited for may have
+-- changed the answer. A reattribution takes nothing here: its own floor (db/091) takes both its
+-- charts EXCLUSIVE, in order, and a shared lock taken first would let two moves of one chart
+-- deadlock on the upgrade. An id that is not a uuid takes nothing: the door refuses it itself.
+CREATE OR REPLACE FUNCTION cairn_lock_event_chart(b jsonb)
+RETURNS void LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_event uuid;
+    v_signed uuid;
+    v_chart uuid;
+    v_now   uuid;
+BEGIN
+    IF b ->> 'event_type' = 'identity.reattribute.asserted'
+       OR NOT pg_input_is_valid(b ->> 'event_id', 'uuid')
+       OR NOT pg_input_is_valid(b ->> 'patient_id', 'uuid') THEN
+        RETURN;
+    END IF;
+    v_event  := (b ->> 'event_id')::uuid;
+    v_signed := (b ->> 'patient_id')::uuid;
+    IF NOT cairn_event_type_movable(b ->> 'event_type') THEN
+        PERFORM cairn_lock_chart(v_signed, false);  -- an overlay never moves it
+        RETURN;
+    END IF;
+    v_chart  := COALESCE((SELECT r.to_patient FROM event_reattribution r WHERE r.event_id = v_event),
+                         v_signed);
+    LOOP
+        PERFORM cairn_lock_chart(v_chart, false);
+        -- A fresh statement, so a fresh snapshot: sees a move that committed while we waited.
+        v_now := COALESCE((SELECT r.to_patient FROM event_reattribution r WHERE r.event_id = v_event),
+                          v_signed);
+        EXIT WHEN v_now = v_chart;
+        v_chart := v_now;
+    END LOOP;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_lock_event_chart(jsonb) FROM PUBLIC;
+
 -- The ONE projection trigger: look up the registered apply fns for this event's
 -- type and run each. Deterministic order (run_order, then name — mirrors the
 -- old alphabetical trigger-name firing order). Types with no registered rows
@@ -287,7 +472,7 @@ BEGIN
         WHERE event_type = NEW.event_type
         ORDER BY run_order, apply_fn
     LOOP
-        EXECUTE format('SELECT %I($1)', r.apply_fn) USING NEW;
+        EXECUTE format('SELECT %I($1)', r.apply_fn) USING cairn_event_as_projected(NEW);
     END LOOP;
     RETURN NULL;
 END;
@@ -354,7 +539,7 @@ BEGIN
         WHERE event_type = e.event_type AND heal_safe
         ORDER BY run_order, apply_fn
     LOOP
-        EXECUTE format('SELECT %I($1)', v_fn) USING e;
+        EXECUTE format('SELECT %I($1)', v_fn) USING cairn_event_as_projected(e);
     END LOOP;
 END;
 $$;
@@ -1349,6 +1534,9 @@ BEGIN
     IF v_mode IS NULL THEN
         RAISE EXCEPTION 'submit_event: unknown event_type % (no classification — fail closed)', v_type;
     END IF;
+
+    -- 3a. #1219: the chart lock, before any check below reads a chart (cairn_lock_event_chart).
+    PERFORM cairn_lock_event_chart(b);
 
     -- Does any contributor claim a responsibility (bearing role with attestation)?
     v_bears := EXISTS (

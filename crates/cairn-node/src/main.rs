@@ -185,6 +185,15 @@ async fn provision_login_verb(
 /// `link-charts`, `unlink-charts`, …). Mirrors `load_signing_key` but keyed on the SEPARATE
 /// attester passphrase (flag / CAIRN_ATTESTER_PASSPHRASE / prompt) so the attester key is
 /// distinct from the node's own operational key.
+/// clap's parser for `--basis`: the wire word, or a refusal that lists the five.
+fn parse_basis(word: &str) -> Result<cairn_event::reattribution::Basis, String> {
+    use cairn_event::reattribution::Basis;
+    Basis::from_wire(word).ok_or_else(|| {
+        let all: Vec<&str> = Basis::ALL.iter().map(|b| b.wire()).collect();
+        format!("must be one of {}", all.join(", "))
+    })
+}
+
 fn load_attester_key(
     path: &std::path::Path,
     passphrase: Option<String>,
@@ -2247,6 +2256,41 @@ enum Cmd {
         /// No expiry: unconfirmed keys sign until confirmed or repudiated.
         #[arg(long)]
         none: bool,
+    },
+
+    /// Move a note that was signed into the wrong chart, whole, to the right one (§5.5
+    /// reattribution; ADR-0118). The note moves with every addendum to it and every signature on
+    /// them, by one event you sign and attest; nothing is deleted, and the chart it leaves keeps
+    /// a record of the move. Moving it back is another move.
+    ///
+    /// This build moves only YOUR OWN notes (every part signed or vouched for by you), recorded
+    /// in the last 24 hours, between two charts on the same side of the training line, with no
+    /// dispute open on either. Anything else needs a countersignature from one colleague (the
+    /// two-person rule, ADR-0119), which is not built yet, and is refused with the reason.
+    /// Medication, allergy and demographic entries cannot be moved yet, and the window does not yet
+    /// mark a moved note.
+    ///
+    /// Moving a note shows it to everyone who can read the destination chart, and it takes that
+    /// chart's chart-wide sensitivity grade in place of the one it leaves.
+    NoteReattribute {
+        /// The note to move (its first part; addenda and signatures come with it).
+        #[arg(long)]
+        note: Uuid,
+        /// The chart it belongs to.
+        #[arg(long)]
+        to: Uuid,
+        /// Why, in your words. Kept in the record, in clear text, and it replicates.
+        #[arg(long)]
+        reason: String,
+        /// misfiled | wrong-chart | wrong-mark | identity-theft | other.
+        #[arg(long, default_value = "misfiled", value_parser = parse_basis)]
+        basis: cairn_event::reattribution::Basis,
+        /// Your signing key (enrolled via `enroll-human`): you sign and attest the move.
+        #[arg(long)]
+        attester_key: PathBuf,
+        /// Passphrase to unseal --attester-key (else CAIRN_ATTESTER_PASSPHRASE, else prompt).
+        #[arg(long, env = "CAIRN_ATTESTER_PASSPHRASE", hide_env_values = true)]
+        attester_passphrase: Option<String>,
     },
 
     /// Console-only: how long a note draft nobody types into waits before it goes into the record
@@ -5308,6 +5352,51 @@ async fn run() -> anyhow::Result<()> {
             match days {
                 Some(n) => println!("unconfirmed keys stop signing {n} days after approval"),
                 None => println!("unconfirmed keys never expire"),
+            }
+        }
+        Cmd::NoteReattribute {
+            note,
+            to,
+            reason,
+            basis,
+            attester_key,
+            attester_passphrase,
+        } => {
+            // The mover signs AND attests: a human key, pre-checked as enrolled so the refusal is
+            // legible before anything is signed (the floor refuses a non-human attester too).
+            let human_sk = load_attester_key(&attester_key, attester_passphrase)?;
+            let human_kid = hex::encode(human_sk.verifying_key().to_bytes());
+            let mut db = cairn_node::db::connect(&cli.conn).await?;
+            if !cairn_node::identify::attester_is_enrolled_human(&db, &human_kid).await? {
+                anyhow::bail!(
+                    "--attester-key is not an enrolled human actor; run `enroll-human` first"
+                );
+            }
+            let id = cairn_node::identity::load_local(&db).await?;
+            let moved = cairn_node::reattribution::move_note(
+                &mut db,
+                &cairn_node::chart_link::Reviewer {
+                    human_sk: &human_sk,
+                    human_kid: &human_kid,
+                },
+                &id.node_id_hex,
+                &cairn_node::reattribution::NoteMove {
+                    root: note,
+                    to,
+                    reason: &reason,
+                    basis,
+                },
+            )
+            .await?;
+            println!(
+                "moved note {note} from chart {} to chart {to} (event {}): {} event{}",
+                moved.from,
+                moved.event_id,
+                moved.events.len(),
+                if moved.events.len() == 1 { "" } else { "s" }
+            );
+            for e in &moved.events {
+                println!("  {e}");
             }
         }
         Cmd::NoteSetQuarantine {

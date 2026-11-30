@@ -222,11 +222,13 @@ BEGIN
         --      RAISE is what the sync puller pens and re-offers (#948), and a peer's event is
         --      carried, not re-judged. correction-of and transcript-of are not tightened
         --      (nothing writes them yet).
+        --      "This chart" is the chart the note reads under NOW (#1219, ADR-0118): after a
+        --      reattribution its addenda are written on the chart it was moved to.
         IF v_authoring AND (v_ref ->> 'rel') = 'addendum-to' AND NOT EXISTS (
-            SELECT 1 FROM event_log
-             WHERE event_id = v_ref_id
-               AND event_type = 'clinical.note.asserted'
-               AND patient_id = (b ->> 'patient_id')::uuid) THEN
+            SELECT 1 FROM event_log el
+             WHERE el.event_id = v_ref_id
+               AND el.event_type = 'clinical.note.asserted'
+               AND cairn_effective_chart(el) = (b ->> 'patient_id')::uuid) THEN
             RAISE EXCEPTION 'note assertion: an addendum-to target must be a note on this chart, got %', v_ref ->> 'event';
         END IF;
     END LOOP;

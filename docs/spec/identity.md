@@ -61,11 +61,13 @@ Registrations created during a partition are tagged and go to the **head of the 
 ## 5.5 Reattribution — one primitive, tiered workflows
 
 > [!NOTE]
-> **Refined by [ADR-0118](decisions/0118-reattribution-moves-whole-statements-by-overlay.md)** (not yet built).
+> **Refined by [ADR-0118](decisions/0118-reattribution-moves-whole-statements-by-overlay.md)** (notes built, slice 2;
+> countersignatures and the other streams not yet).
 > The unit that moves is a whole statement (a medication thread, a note with its addenda and vouches, one
 > demographic assertion), not any single event; each sign-off beyond the mover's is a separate countersign event,
-> and the move stands *pending* until they arrive; Tier 3 takes two countersignatures (three people, not the
-> two-person rule below); the "everyone who viewed or acted on it" notification and the disclosure-scope query
+> and the move stands *pending* until they arrive; Tier 3 keeps the two-person rule below, one countersignature
+> ([ADR-0119](decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), amending ADR-0118's two), from a
+> records officer or senior clinician as in Tier 2; the "everyone who viewed or acted on it" notification and the disclosure-scope query
 > below are **not delivered** (nothing records viewing, and no inbox exists); Tier 1's care-context condition is
 > dropped until an encounter record exists; a move across the synthetic line (ADR-0115) is always Tier 3.
 
@@ -100,7 +102,7 @@ The **reattribution event** — "event set E belongs to UUID-B, not UUID-A" — 
 | `link` / `unlink` | Duplicates, John Doe identification, confessions; a human `unlink` of a never-linked pair records "different people" | Auto above threshold, else human; an attested assertion outranks an un-attested one ([ADR-0076](decisions/0076-duplicate-repair-a-linked-chart-reads-as-one-and-a-human-judgement-outranks-a-machine.md)); an `unlink` neither of whose subjects is held here may be filed under the held chart it was judged from when that record reads both — a `link` never ([ADR-0077](decisions/0077-an-unlink-may-be-filed-under-the-record-it-was-judged-from.md)) |
 | `identify` | Identity-pending → confirmed | Human; method recorded |
 | `repudiate` | Known-false assertions → alias pool | Human |
-| `reattribute` | Misfiled documentation; wrong-chart contamination; identity theft | Tiered: self-service (author, windowed) / one sign-off / two-person rule ([§5.5](#55-reattribution-one-primitive-tiered-workflows); refined by [ADR-0118](decisions/0118-reattribution-moves-whole-statements-by-overlay.md): whole statements, and two countersignatures at Tier 3) |
+| `reattribute` | Misfiled documentation; wrong-chart contamination; identity theft | Tiered: self-service (author, windowed) / one sign-off / two-person rule ([§5.5](#55-reattribution-one-primitive-tiered-workflows); refined by [ADR-0118](decisions/0118-reattribution-moves-whole-statements-by-overlay.md): whole statements; Tier 3 is one countersignature, [ADR-0119](decisions/0119-reattribution-tier-3-is-the-two-person-rule.md)) |
 | `dispute` | Patient-initiated review | Triage to queue |
 
 **Chart trust states (projection-side contract):** *confirmed* / *unconfirmed* (identity-pending) / *under-review* (coherence failure, open dispute, pending reattribution). The chart always tells the clinician how much to trust the identity behind it. Responsibility-state composes into this contract: an event whose authorship is un-vouched (a non-human author with no responsibility-bearing human) renders with an explicit *unattested* marker — a form of acknowledged uncertainty (principle 4), distinct from *wrong* ([§5.10](#510-authorship-and-responsibility-state-the-consumer-side)).
