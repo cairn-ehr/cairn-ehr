@@ -70,6 +70,14 @@ db/005, db/052, db/091 in place; ADR-0120) — do not undo.**
   `reattribution_countersign_apply.rs::countersign_then_move_converges`,
   `reattribution_withdraw_apply.rs::withdraw_then_countersign_converges` and
   `countersign_then_withdraw_equals_withdraw_only_equals_rebuild`.
+- **A vouch makes a part the mover's only when `attested` AND the part carries no other human's signature** (Ruling
+  R11, `cairn_reattribution_needs`, db/094 section 1c: the one definition, read by the move door and the CLI).
+  **Tempting wrong fixes:** count any vouch by the mover (a colleague co-signs a misfiled note, then moves it alone
+  with `needs` 0), or drop the no-other-human clause as implied by `attested` (db/071 admits an `attested` sign-off
+  of another human's signed part from a raw client, ADR-0092 (g)). Pin:
+  `reattribution_countersign_tier.rs::a_colleague_who_signed_off_anothers_signed_note_still_needs_a_countersign`
+  (both roles); the unsigned-part residual is
+  `residual_a_colleagues_sign_off_of_an_unsigned_part_lets_them_move_it_alone` (#1271).
 - **A withdraw is not refused as stale, grown, or for a repudiated mover; only a countersign is** (Ruling R8, db/094
   section 2). **Tempting wrong fix:** "symmetry". A pending move that cannot be withdrawn stays pending for good,
   and the one-pending refusal then blocks every new move of that note. Pins:

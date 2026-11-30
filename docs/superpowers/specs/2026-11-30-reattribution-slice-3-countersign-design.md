@@ -238,7 +238,9 @@ free-text identifier systems silently disabled the hard veto.
   eligible events only, so being dispatched is being eligible. The follow-ups' appliers check the eligibility of the
   move they re-run. **A withdraw always wins.** Across a partition, a countersign on one node and a withdraw on
   another can both be signed. Every node that holds both treats the move as withdrawn, so the note stays where it
-  was and the mover can file again. Both signed events stay in the record, naming both people.
+  was and the mover can file again. Both signed events stay in the record, naming both people. As built, a late
+  withdraw can therefore undo a move a peer already applied, silently, and the mover alone can sign it; slice 5
+  marks it ([#1270](https://github.com/cairn-ehr/cairn-ehr/issues/1270), ADR-0120 "Not guaranteed").
 - **Undoing an effect at a peer.** The local door never withdraws a move in effect, but a peer that has already
   applied the countersign may later receive the withdraw. The withdraw's applier then makes the move as if it had
   never applied, in four steps:

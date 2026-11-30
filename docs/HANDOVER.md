@@ -167,11 +167,13 @@
 > countersign), then **6** (the wrong-mark repair). **Open:** a generation-91 node applies a peer's `needs` 1 move
 > at once (**#1265**) · a clock stepped back blocks withdrawing the right (**#1266**) · a late actor link vs a
 > rebuild (**#1267**) · three detected deadlock cycles, the local door does not retry (**#1268**) · a peer's
-> addendum crossing a pending move (**#1269**) · two role-actors of one person countersign their own move (**#168**,
-> commented) · gate 4 records class 40 as a refusal (**#1194**, commented) · the hand-copied op lists (**#1127**,
-> commented). From slice 2: the restore-rig test **#1262**, review residuals **#1263**, **#1258**. **Not tested:**
-> the safety and attachment-flag lists and the shred's tombstone filing (no fixture builds a note with a safety
-> signal or a flag). Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
+> addendum crossing a pending move (**#1269**) · a late withdraw silently undoes a countersigned move; slice 5 marks
+> it (**#1270**) · a colleague's sign-off of an unsigned part lets them move it alone, for a ruling (**#1271**) · no
+> backup round-trip test of a move, countersign and withdraw (**#1272**) · two role-actors of one person countersign
+> their own move (**#168**, commented) · gate 4 records class 40 as a refusal (**#1194**, commented) · the hand-copied
+> op lists (**#1127**, commented). From slice 2: the restore-rig test **#1262**, review residuals **#1263**,
+> **#1258**. **Not tested:** the safety and attachment-flag lists and the shred's tombstone filing (no fixture builds
+> a note with a safety signal or a flag). Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
 
 > [!NOTE]
 > **Merged 2026-10-18 → 10-31** (PRs #802 → #895; ROADMAP has each, durable-rules their blocks; ADR-0081, ADR-0082).
@@ -394,6 +396,9 @@ arrival** (a merged PR still "awaiting") — house rule 8's check is not optiona
   withdraw (#1266). Trace it to the line before filing.
 - **⇒ A repo-root `.cargo/config.toml` is an env change for all three trees and CI** (R10): put a test's stack size
   in the test.
+- **⇒ A ruling's predicate is a claim too.** R11 said "count a vouch only when `attested`"; db/071 admits an
+  `attested` sign-off of another human's signed part from a raw client (ADR-0092 (g)), so the final review's own
+  fix still let one person co-sign a note and move it alone. The test ran both roles; only the second went red.
 
 ### 2026-11-30 — reattribution slice 2 (PR #1261)
 - **⇒ A lock pinned by a race test can be shadowed by an incidental one.** Every local writer ticks the `hlc_state`

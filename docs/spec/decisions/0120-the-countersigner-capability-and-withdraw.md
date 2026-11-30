@@ -45,6 +45,11 @@ typo a silent safety switch, which is #1203's lesson.
    the mover by a key not since repudiated (ADR-0093), an event recorded more than 24 h ago, and the Tier-3
    conditions. The move door refuses a move stating fewer than it computes, naming every reason. Stating more is
    allowed. A `needs` 1 move is **pending**: it moves nothing. A peer's move is admitted as stated.
+   - **A vouch counts only when it is `attested` and the part carries no other human's signature** (Ruling R11).
+     A colleague's sign-off of a part someone else signed is a second signature. Counting it would let one person
+     co-sign a misfiled note, then move it alone. `attested` alone is not enough: db/071 admits an `attested`
+     sign-off of a part another human signed from a raw client (ADR-0092, not guaranteed (g)). This function is the
+     one definition: the move door and the CLI both read it.
 3. **A countersignature is its own signed event**, `identity.reattribute-countersign.asserted`. Its payload is the
    move's event id and its content address: `event_log.content_address` in lowercase hex, the sha2-256 multihash
    `1220` followed by 64 hex digits. It has no reason field: the countersigner's assent is the act. It is on the
@@ -140,6 +145,20 @@ most 15 s from the tray to a signed countersign, is measured by slice 5, the fir
     grown check sees only what this node holds, and a peer's move applies as named
     ([#1269](https://github.com/cairn-ehr/cairn-ehr/issues/1269); slice 2's race is
     [#1263](https://github.com/cairn-ehr/cairn-ehr/issues/1263) item 1).
+  - **A late withdraw silently undoes a countersigned move.** Node X applies a countersign, and the note reads on
+    `to`. The mover, on node Y, which has not seen the countersign, withdraws: Y's door sees `pending` and admits
+    it. On sync, X's withdraw applier deletes the overlay, and the note returns to `from`. That is decision 6
+    working as designed, and one person can trigger it. Nothing yet tells the clinicians on X; slice 5 is to mark
+    it on both charts ([#1270](https://github.com/cairn-ehr/cairn-ehr/issues/1270)).
+  - **A colleague's sign-off of an unsigned part counts as theirs.** A non-author can attest a part that went in
+    unsigned: db/071 asks who drafted a part only for an `addendum`, never for a `sign-off`, and "Sign off this
+    note" plans `attested` for a part with no human signer it can place (ADR-0092 decision 11). So a colleague who
+    signs off a timer-committed note may then move it alone, `needs` 0, when no other reason applies. Whether that
+    should count is the maintainer's question ([#1271](https://github.com/cairn-ehr/cairn-ehr/issues/1271)); a
+    test pins today's behaviour.
+  - **No test round-trips a backup holding a move, a countersign and a withdraw.** It should hold by replay, since
+    the appliers read only the events held and their tables, but nothing pins it
+    ([#1272](https://github.com/cairn-ehr/cairn-ehr/issues/1272)).
 - **Held by hand:** the two new ops are copied into db/004's lists and db/052's restore door. Until
   [#1127](https://github.com/cairn-ehr/cairn-ehr/issues/1127)'s single list lands, `actor_op_lists_agree.rs` holds
   every complete copy equal to db/004's op CHECK.
