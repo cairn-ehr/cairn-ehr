@@ -2317,12 +2317,12 @@ enum Cmd {
     /// a record of the move. Moving it back is another move.
     ///
     /// Your own note, recorded in the last 24 hours, between two charts on the same side of the
-    /// training line, with no dispute open on either, moves at once. Anything beyond that WAITS
-    /// for a countersignature from someone holding the countersigner right (a records officer or
-    /// senior clinician; the two-person rule, ADR-0119): nothing moves until they give it, and
-    /// you can withdraw the move meanwhile (`reattribution-withdraw`). `reattribution-pending`
-    /// lists what waits. Medication, allergy and demographic entries cannot be moved yet, and the
-    /// window does not yet mark a moved note.
+    /// training line, with no dispute open on either, on a basis other than identity theft, moves
+    /// at once. Anything beyond that WAITS for a countersignature from someone holding the
+    /// countersigner right (a records officer or senior clinician; the two-person rule,
+    /// ADR-0119): nothing moves until they give it, and you can withdraw the move meanwhile
+    /// (`reattribution-withdraw`). `reattribution-pending` lists what waits. Medication, allergy
+    /// and demographic entries cannot be moved yet, and the window does not yet mark a moved note.
     ///
     /// Moving a note shows it to everyone who can read the destination chart, and it takes that
     /// chart's chart-wide sensitivity grade in place of the one it leaves.
@@ -7080,6 +7080,28 @@ mod tests {
             .unwrap()
             .join()
             .unwrap()
+    }
+
+    /// `note-reattribute --help` names every self-service condition the tier (db/094) checks,
+    /// identity theft included: a clinician who reads "moves at once" must not be surprised.
+    #[test]
+    fn note_reattribute_help_names_the_identity_theft_condition() {
+        on_main_sized_stack(|| {
+            use clap::CommandFactory;
+            let mut cli = super::Cli::command();
+            let help = cli
+                .find_subcommand_mut("note-reattribute")
+                .expect("the subcommand exists")
+                .render_long_help()
+                .to_string()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert!(
+                help.contains("on a basis other than identity theft, moves at once"),
+                "{help}"
+            );
+        })
     }
 
     /// `--help` prints `[env: NAME=<value>]` for a set variable unless `hide_env_values` is on, so a

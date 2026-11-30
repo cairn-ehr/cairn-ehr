@@ -132,16 +132,17 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
         generation: 93,
         floor: 90,
         why: "not raised: db/093 (a move that waits for its countersign) adds two event types, \
-              their tables and an applier, and makes db/091's applier wait for a `needs` 1 \
-              move. It adds no door and changes none an older window calls",
+              their tables and two appliers (countersign, withdraw), and makes db/091's applier \
+              wait for a `needs` 1 move. It adds no door and changes none an older window calls",
         old_window_misses: None,
     },
     FloorEntry {
         generation: 94,
         floor: 90,
         why: "not raised: db/094 (this node's doors for a move's tier and its follow-ups) adds \
-              two window reads (cairn_reattribution_needs, cairn_reattribution_tier3) and \
-              replaces refusals inside submit_event. It removes no door an older window calls",
+              three window reads (cairn_reattribution_needs, cairn_reattribution_tier3, \
+              cairn_reattribution_pending) and replaces refusals inside submit_event. It \
+              removes no door an older window calls",
         old_window_misses: None,
     },
 ];
