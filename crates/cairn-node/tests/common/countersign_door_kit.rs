@@ -28,7 +28,6 @@ use uuid::Uuid;
 
 /// A `#[tokio::test]` on a fresh, schema-loaded connection `$c`, gated on `$CAIRN_TEST_PG` and
 /// serialized via `db::test_serial_guard`.
-
 macro_rules! db_test {
     ($name:ident, |$c:ident| $body:block) => {
         #[tokio::test]
