@@ -268,11 +268,8 @@ GRANT EXECUTE ON FUNCTION cairn_medication_thread_readable_count(uuid) TO cairn_
 --     functional index (only the six content-event types the fn sums) makes each
 --     commitment a bounded index lookup. `(body ->> 'medication_id')` is immutable and
 --     the ::uuid cast is immutable, so the expression is indexable.
---     ADR-0052 caveat: the commitment fn now reads the thread key through
---     cairn_clear_payload (sealed rows carry ciphertext in body), so this index only
---     accelerates the UNSEALED path; sealed-thread commitment is a small scan for now
---     (pre-clinical, acceptable — a sealed-aware index on the event_clear shadow is the
---     follow-up if the staleness view ever becomes a hot path).
+--     ADR-0052: sealed rows are read through cairn_clear_payload, so this index speeds only the
+--     UNSEALED path; a sealed thread is a small scan (an event_clear index if it becomes hot).
 --     Named _idx2 since #803 added the two withhold types: an IF NOT EXISTS index never
 --     picks up an edited predicate, so a changed predicate needs a new name (db/059 drops
 --     the old one).
@@ -418,6 +415,10 @@ SELECT DISTINCT ON (a.medication_id)
         -- predicate as medication_attestation_misfiled (7b): an UNKNOWN thread chart is never
         -- disagreement, hence COALESCE to false rather than letting NULL decide.
         OR COALESCE(cairn_medication_thread_patient(a.medication_id) <> a.patient_id, false)
+        -- #1219: a sign-off moved with its line was given looking at another patient's chart: its
+        -- signed chart is not the one the re-fold projected it under. Moved back, they agree.
+        OR a.patient_id IS DISTINCT FROM
+           (SELECT el.patient_id FROM event_log el WHERE el.event_id = a.event_id)
         -- #1230 (ADR-0093 applied to the list): a vouch by a key repudiated since it signed
         -- counts as unsigned. The signature still verifies (it proves the key, not who held
         -- it), so only the registry knows; the newest vouch by a standing key clears it.

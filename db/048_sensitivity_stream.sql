@@ -1121,11 +1121,21 @@ RETURNS bigint
 LANGUAGE sql STABLE
 SECURITY DEFINER SET search_path = public, pg_temp
 AS $$
-    SELECT count(*)
-      FROM event_log e
-     WHERE e.patient_id = p_patient
-       AND e.event_type LIKE 'clinical.medication%'
-       AND e.sealed
+    -- On the chart each event is on NOW (#1219): candidates signed under it UNION moved to it
+    -- first, then cairn_chart_of (db/095's cairn_allergy_unreadable_count shape).
+    WITH e AS MATERIALIZED (
+        SELECT x.event_id, x.patient_id FROM (
+            SELECT s.event_id, s.patient_id, s.event_type, s.sealed
+              FROM event_log s WHERE s.patient_id = p_patient
+            UNION
+            SELECT m.event_id, m.patient_id, m.event_type, m.sealed
+              FROM event_reattribution r JOIN event_log m ON m.event_id = r.event_id
+             WHERE r.to_patient = p_patient
+        ) x
+        WHERE x.event_type LIKE 'clinical.medication%' AND x.sealed
+    )
+    SELECT count(*) FROM e
+     WHERE cairn_chart_of(e.event_id, e.patient_id) = p_patient
        AND NOT EXISTS (SELECT 1 FROM event_clear c WHERE c.event_id = e.event_id);
 $$;
 
