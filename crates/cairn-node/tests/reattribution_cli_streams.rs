@@ -1,7 +1,10 @@
-//! `cairn-node reattribute <event>` (slice 4a, Task 5; #1219), driven through the real binary:
-//! one verb moves the whole statement ANY of its events belongs to (a note from an addendum, an
-//! allergy line from its challenge, a demographic entry), a kind this build does not move is
-//! refused in the door's own words, and the old `note-reattribute --note` spelling still works.
+//! `cairn-node reattribute <event>` (slice 4a, Task 5; slice 4b, Task 5; #1219), driven through
+//! the real binary: one verb moves the whole statement ANY of its events belongs to (a note from
+//! an addendum, an allergy line from its challenge, a medication line from a dose change, a
+//! demographic entry), a kind this build does not move is refused in the door's own words, and
+//! the old `note-reattribute --note` spelling still works. A medication line holding a given dose
+//! moves only when `--dose-received-by` says who received it; the tray and the countersigner are
+//! shown what the mover stated.
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
@@ -10,20 +13,30 @@ mod allergy_line_kit;
 mod common;
 #[path = "common/demographic_kit.rs"]
 mod demographic_kit;
+#[path = "common/given_kit.rs"]
+mod given_kit;
+#[path = "common/med_restore_kit.rs"]
+mod med_restore_kit;
 #[path = "common/medication_kit.rs"]
 mod medication_kit;
+#[path = "common/medication_line_kit.rs"]
+mod medication_line_kit;
 #[path = "common/note_vouch_kit.rs"]
 mod note_vouch_kit;
 #[path = "common/reattribution_cli_kit.rs"]
 mod reattribution_cli_kit;
 #[path = "common/reattribution_kit.rs"]
 mod reattribution_kit;
+#[allow(unused_macros)] // this suite builds its own world, not set_aside_kit's `rig!`
+#[macro_use]
+#[path = "common/set_aside_kit.rs"]
+mod set_aside_kit;
 
 use cairn_node::db;
 use cairn_node::fsio::atomic_write;
 use cairn_node::patient::demographic::DemographicFact;
 use common::cs;
-use reattribution_cli_kit::{provisioned, run, text};
+use reattribution_cli_kit::{provisioned, run, run_verb, text};
 use reattribution_kit::*;
 use std::process::{Command, Output};
 use uuid::Uuid;
@@ -189,4 +202,140 @@ async fn note_reattribute_still_works() {
     let (stdout, stderr) = text(&run(&base, &w, allergy, w.b, dir.path()));
     let want = format!("moved the statement of event {allergy} from chart");
     assert!(stdout.contains(&want), "stdout {stdout}\nstderr {stderr}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Slice 4b: a medication line
+// ---------------------------------------------------------------------------------------------
+
+/// The fixed line the tray and the countersigner print for a move that states `word`.
+fn stated(word: &str) -> String {
+    format!("the mover states who received the dose recorded as given: {word}")
+}
+
+#[tokio::test]
+async fn reattribute_on_a_dose_change_moves_the_whole_line() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
+    let w = world(&c).await;
+    let l = medication_line_kit::line(&mut c, &w, w.a).await;
+    let dir = tempfile::tempdir().unwrap();
+
+    let out = reattribute(&base, &w, l.dose_change, w.b, dir.path());
+    let (stdout, stderr) = text(&out);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stdout {stdout}\nstderr {stderr}"
+    );
+    assert!(stdout.contains("5 events"), "{stdout}");
+    for id in l.all() {
+        assert!(
+            stdout.contains(&format!("  {id}")),
+            "{id} not listed: {stdout}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_given_dose_without_the_flag_is_refused_in_the_doors_words() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
+    let w = world(&c).await;
+    let l = medication_line_kit::line(&mut c, &w, w.a).await;
+    medication_line_kit::given(&mut c, &w, w.a, l.thread).await;
+    let dir = tempfile::tempdir().unwrap();
+
+    let out = reattribute(&base, &w, l.dose_change, w.b, dir.path());
+    let (_, stderr) = text(&out);
+    assert_ne!(out.status.code(), Some(0), "refused, so not success");
+    assert!(
+        stderr.contains("the move must state who received it"),
+        "{stderr}"
+    );
+}
+
+#[tokio::test]
+async fn with_destination_it_waits_and_the_tray_says_what_was_stated() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
+    let w = world(&c).await;
+    let l = medication_line_kit::line(&mut c, &w, w.a).await;
+    medication_line_kit::given(&mut c, &w, w.a, l.thread).await;
+    let dir = tempfile::tempdir().unwrap();
+
+    let (event, to) = (l.dose_change.to_string(), w.b.to_string());
+    let out = run_verb(
+        &base,
+        &w.human_sk,
+        dir.path(),
+        "reattribute",
+        &[
+            &event,
+            "--to",
+            &to,
+            "--reason",
+            REASON,
+            "--dose-received-by",
+            "destination",
+        ],
+    );
+    let (stdout, stderr) = text(&out);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stdout {stdout}\nstderr {stderr}"
+    );
+    assert!(stdout.contains("pending"), "{stdout}");
+
+    let tray = Command::new(env!("CARGO_BIN_EXE_cairn-node"))
+        .args(["--conn", &base, "reattribution-pending"])
+        .output()
+        .unwrap();
+    let (tray, stderr) = text(&tray);
+    assert!(
+        tray.contains(&stated("destination")),
+        "tray {tray}\nstderr {stderr}"
+    );
+
+    // The countersigner reads the same line before signing.
+    let rita = note_vouch_kit::member(&c, "rita", "Dr Rita", "senior-clinician").await;
+    c.execute("SELECT cairn_countersigner_console_set('rita', true)", &[])
+        .await
+        .unwrap();
+    let id: String = c
+        .query_one(
+            "SELECT move::text FROM cairn_reattribution_pending(NULL) LIMIT 1",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let out = run_verb(
+        &base,
+        &rita.sk,
+        dir.path(),
+        "reattribution-countersign",
+        &["--move", &id],
+    );
+    let (stdout, stderr) = text(&out);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stdout {stdout}\nstderr {stderr}"
+    );
+    let (said, signed) = (
+        stdout.find(&stated("destination")),
+        stdout.find(&format!("move {id} countersigned")),
+    );
+    assert!(
+        said.is_some() && said < signed,
+        "the statement is not shown before the countersign: {stdout}"
+    );
 }

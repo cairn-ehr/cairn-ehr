@@ -50,6 +50,26 @@ pub fn run(base: &str, w: &World, note: Uuid, to: Uuid, dir: &std::path::Path) -
         .expect("the binary runs")
 }
 
+/// Run `verb` with `args` as the holder of `sk` (the 32-byte seed in a key file, as `run` writes
+/// one).
+pub fn run_verb(
+    base: &str,
+    sk: &cairn_event::SigningKey,
+    dir: &std::path::Path,
+    verb: &str,
+    args: &[&str],
+) -> Output {
+    let key = dir.join(format!("{verb}.key"));
+    atomic_write(&key, &sk.to_bytes(), Some(0o600)).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_cairn-node"))
+        .args(["--conn", base, verb])
+        .args(args)
+        .arg("--attester-key")
+        .arg(&key)
+        .output()
+        .expect("the binary runs")
+}
+
 pub fn text(o: &Output) -> (String, String) {
     (
         String::from_utf8_lossy(&o.stdout).into_owned(),

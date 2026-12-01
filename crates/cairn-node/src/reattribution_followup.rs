@@ -29,6 +29,11 @@ pub struct MoveInfo {
     pub basis: String,
     pub reason: String,
     pub events: Vec<Uuid>,
+    /// The move's `dose_received_by` word as stored (slice 4b): who the mover states received a
+    /// dose the moved line records as given. `None` when the move does not carry the key. Kept a
+    /// string, never parsed: a peer may send a word this build does not know, and the
+    /// countersigner must still see it.
+    pub dose_received_by: Option<String>,
 }
 
 /// One move waiting for a countersignature, as `cairn_reattribution_pending` lists it.
@@ -43,6 +48,8 @@ pub struct PendingMove {
     pub reason: String,
     pub events: Vec<Uuid>,
     pub tier3: bool,
+    /// As [`MoveInfo::dose_received_by`].
+    pub dose_received_by: Option<String>,
 }
 
 fn uuids(v: Vec<String>) -> anyhow::Result<Vec<Uuid>> {
@@ -57,7 +64,8 @@ pub async fn read_move(client: &tokio_postgres::Client, move_id: Uuid) -> anyhow
             "SELECT body ->> 'from', body ->> 'to', signer_key_id, body ->> 'basis', \
                     body ->> 'reason', \
                     array(SELECT x FROM jsonb_array_elements_text(body -> 'events') \
-                                        WITH ORDINALITY t(x, i) ORDER BY i) \
+                                        WITH ORDINALITY t(x, i) ORDER BY i), \
+                    body ->> 'dose_received_by' \
                FROM event_log \
               WHERE event_id = $1::text::uuid AND event_type = 'identity.reattribute.asserted' \
                 AND NOT sealed",
@@ -75,6 +83,7 @@ pub async fn read_move(client: &tokio_postgres::Client, move_id: Uuid) -> anyhow
         basis: r.get(3),
         reason: r.get(4),
         events: uuids(r.get(5))?,
+        dose_received_by: r.get(6),
     })
 }
 
@@ -196,7 +205,8 @@ pub async fn withdraw_move(
     follow_up(client, signer, node_origin, FollowUp::Withdraw, move_id).await
 }
 
-/// The moves waiting for a countersignature, optionally only those touching `chart`.
+/// The moves waiting for a countersignature, optionally only those touching `chart`. What the
+/// mover stated about a given dose is read from the listed move's own body, by its id.
 pub async fn pending(
     client: &tokio_postgres::Client,
     chart: Option<Uuid>,
@@ -204,9 +214,12 @@ pub async fn pending(
     let chart = chart.map(|c| c.to_string());
     let rows = client
         .query(
-            "SELECT move::text, from_chart::text, to_chart::text, mover_key, recorded_at::text, \
-                    basis, reason, array(SELECT x::text FROM unnest(events) x), tier3 \
-               FROM cairn_reattribution_pending($1::text::uuid)",
+            "SELECT p.move::text, p.from_chart::text, p.to_chart::text, p.mover_key, \
+                    p.recorded_at::text, p.basis, p.reason, \
+                    array(SELECT x::text FROM unnest(p.events) x), p.tier3, \
+                    (SELECT el.body ->> 'dose_received_by' FROM event_log el \
+                      WHERE el.event_id = p.move) \
+               FROM cairn_reattribution_pending($1::text::uuid) p",
             &[&chart],
         )
         .await
@@ -223,6 +236,7 @@ pub async fn pending(
                 reason: r.get(6),
                 events: uuids(r.get(7))?,
                 tier3: r.get(8),
+                dose_received_by: r.get(9),
             })
         })
         .collect()
