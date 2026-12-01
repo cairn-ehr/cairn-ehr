@@ -2377,7 +2377,8 @@ enum Cmd {
         #[arg(long, default_value = "misfiled", value_parser = parse_basis)]
         basis: cairn_event::reattribution::Basis,
         /// destination | source | unknown: who received the dose a medication line records as
-        /// given. Asked only of a line with a dose recorded as given (and not struck).
+        /// given. Give it only when the line records a dose as given (and not struck): on any
+        /// other move it is refused.
         #[arg(long, value_parser = parse_dose_received_by)]
         dose_received_by: Option<cairn_event::reattribution::DoseReceivedBy>,
         /// Your signing key (enrolled via `enroll-human`): you sign and attest the move.

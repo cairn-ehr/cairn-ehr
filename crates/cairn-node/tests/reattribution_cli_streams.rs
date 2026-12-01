@@ -339,3 +339,39 @@ async fn with_destination_it_waits_and_the_tray_says_what_was_stated() {
         "the statement is not shown before the countersign: {stdout}"
     );
 }
+
+#[tokio::test]
+async fn the_flag_on_a_line_with_no_given_dose_is_refused_in_the_doors_words() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
+    let w = world(&c).await;
+    let l = medication_line_kit::line(&mut c, &w, w.a).await;
+    let dir = tempfile::tempdir().unwrap();
+
+    let (event, to) = (l.dose_change.to_string(), w.b.to_string());
+    let out = run_verb(
+        &base,
+        &w.human_sk,
+        dir.path(),
+        "reattribute",
+        &[
+            &event,
+            "--to",
+            &to,
+            "--reason",
+            REASON,
+            "--dose-received-by",
+            "destination",
+        ],
+    );
+    let (_, stderr) = text(&out);
+    assert_ne!(out.status.code(), Some(0), "refused, so not success");
+    assert!(
+        stderr.contains(
+            "the move states who received a dose (dose_received_by), but none of its events records a dose as given"
+        ),
+        "{stderr}"
+    );
+}

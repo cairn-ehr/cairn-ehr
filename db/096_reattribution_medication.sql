@@ -8,9 +8,10 @@
 --     an event belongs to"; this file only answers "which medication events are one line", and
 --     nothing but `cairn_statement_of` (and tests) calls it;
 --   * what a standing given dose is (section 4), read by the refusal below and by db/094's tier;
---   * the line's own refusals (section 5): a line reconciled with another stays, and a line
---     holding a standing given dose moves only to the patient who received it. Run where a move
---     is filed (db/091 section 5) and where it is countersigned (db/094 section 2).
+--   * the line's own refusals (section 5): a line reconciled with another stays, a line holding
+--     a standing given dose moves only to the patient who received it, and a move may not state
+--     who received a dose none of its events records. Run where a move is filed (db/091 section
+--     5) and where it is countersigned (db/094 section 2).
 --
 -- WHAT A LINE IS. A medication's record is not one event but a THREAD (`medication_id`): the
 -- assertion that began it, and every dose change, correction, hold, release, coding, sign-off,
@@ -204,13 +205,17 @@ CREATE INDEX IF NOT EXISTS medication_given_event_idx ON medication_given (event
 --         group whose members are all threads of this line moves whole, so it is no refusal;
 --      2. `dose_received_by` is present, not JSON null, and not one of the three words (the
 --         floor, db/091 section 2, already refused a non-string at both doors);
---      3-5. the move names a standing given dose (section 4) and does not say the patient on the
+--      3. `dose_received_by` states a word, but the move names NO standing given dose: a
+--         statement about nothing, which a tray would show a countersigner as if a dose existed.
+--         So a note's, allergy's or demographic's move, or a line with no given dose (or only
+--         struck ones), may not carry the key;
+--      4-6. the move names a standing given dose (section 4) and does not say the patient on the
 --         DESTINATION chart received it: it says nothing, `source`, or `unknown`. A given dose
 --         is a fact about the patient who received it; it must stay visible on that chart.
---    Otherwise NULL: with no standing given dose, a well-formed `dose_received_by` is ignored.
---    Each `%` is the first match in uuid order. A non-medication event has no thread and no
---    given row, so a note's, allergy's or demographic's move passes 1, 3-5 untouched; only
---    medication events have their (clear) payload read. Door-internal: no grant.
+--    Otherwise NULL. Each `%` is the first match in uuid order. A non-medication event has no
+--    thread and no given row, so a note's, allergy's or demographic's move without the key
+--    passes untouched; only medication events have their (clear) payload read. Door-internal:
+--    no grant.
 CREATE OR REPLACE FUNCTION cairn_reattribution_medication_refusal(p_ids uuid[], p_payload jsonb)
 RETURNS text LANGUAGE plpgsql STABLE
 SET search_path = public, pg_temp
@@ -249,10 +254,18 @@ BEGIN
         RETURN 'dose_received_by must be destination, source or unknown';
     END IF;
 
-    -- 3-5. A standing given dose the move does not send to the patient who received it.
     SELECT x INTO v_given FROM unnest(p_ids) x
      WHERE cairn_medication_given_standing(x) ORDER BY x LIMIT 1;
-    IF NOT FOUND OR v_word = 'destination' THEN
+    -- 3. A word (one of the three, after 2) about a dose no named event records as given.
+    IF NOT FOUND THEN
+        IF v_word IS NOT NULL THEN
+            RETURN 'the move states who received a dose (dose_received_by), but none of its events records a dose as given';
+        END IF;
+        RETURN NULL;
+    END IF;
+
+    -- 4-6. A standing given dose the move does not send to the patient who received it.
+    IF v_word = 'destination' THEN
         RETURN NULL;
     END IF;
     IF v_word = 'source' THEN

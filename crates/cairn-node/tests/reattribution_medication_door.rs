@@ -7,7 +7,8 @@
 //!   separated: moved alone it would leave one golden medication spread over two patients;
 //! * a STANDING given dose (a `medication_given` row no strike names) is a fact about the patient
 //!   who received it. The move must say who that was (`dose_received_by`), and only
-//!   `destination` lets the line go; it also needs a countersignature (db/094's tier).
+//!   `destination` lets the line go; it also needs a countersignature (db/094's tier). A move
+//!   that says who received a dose when none of its events records one standing is refused.
 //!
 //! `dose_received_by` is shaped at both doors (a present value must be a JSON string, db/091
 //! section 2); its words and the line rules are this node's own door's only, so a peer's move is
@@ -65,6 +66,8 @@ fn stays_unknown(given: Uuid) -> String {
 }
 const WORDS: &str = "reattribution: dose_received_by must be destination, source or unknown";
 const NOT_A_STRING: &str = "reattribution: dose_received_by must be a string";
+/// The refusal (no label) of a move that states who received a dose no event of it records.
+const STATES_NO_DOSE: &str = "the move states who received a dose (dose_received_by), but none of its events records a dose as given";
 
 /// `set` with `more`, sorted: a line with the events added to it.
 fn with(set: &[Uuid], more: &[Uuid]) -> Vec<Uuid> {
@@ -357,7 +360,7 @@ db_test!(a_strike_un_stands_only_the_dose_it_names, |c| {
     );
 });
 
-// Rules 3-5 reach the countersign door only through a PEER's pending move (admitted as stated):
+// Rules 4-6 reach the countersign door only through a PEER's pending move (admitted as stated):
 // the local door would have refused it. A holder's countersign is refused; a withdraw is not.
 db_test!(
     a_peers_move_of_a_given_dose_that_does_not_say_who_received_it_is_not_countersigned_here,
@@ -402,21 +405,53 @@ db_test!(a_word_outside_the_three_is_refused, |c| {
     );
 });
 
-// The real builder and `submit_move`: a well-formed answer is ignored when no dose was given.
-db_test!(the_key_is_ignored_when_no_dose_was_given, |c| {
+// A statement about who received a dose that no event records as given is a statement about
+// nothing: this node's door refuses it, so no tray shows a countersigner a dose that does not
+// exist. A peer's such move is admitted as stated, and not countersigned here.
+db_test!(the_key_is_refused_when_no_dose_was_given, |c| {
     let k = case(&mut c).await;
     let w = &k.w;
+    let rita = holder(&c, "rita", "senior-clinician").await;
+    let no_dose = format!("reattribution: {STATES_NO_DOSE}");
+    // A line with no given dose, through the real builder and `submit_move`.
     let l = line(&mut c, w, w.a).await;
     let ids: Vec<String> = l.all().iter().map(Uuid::to_string).collect();
     let mut m = note_move(l.statement, w.b);
     m.dose_received_by = Some(DoseReceivedBy::Source);
     let tx = c.transaction().await.unwrap();
-    let (_, needs) = submit_move(&tx, &w.mover(), "test-node", w.a, w.b, &m, &ids)
+    let got = submit_move(&tx, &w.mover(), "test-node", w.a, w.b, &m, &ids).await;
+    tx.rollback().await.unwrap();
+    refused(got.map(|_| ()).map_err(|e| format!("{e:#}")), &no_dose);
+    // A line whose only given dose was struck.
+    let (d, g, set) = dosed(&mut c, &k).await;
+    let set = with(&set, &[strike(&mut c, w, w.a, d.thread, g).await]);
+    let dest = Some(DoseReceivedBy::Destination);
+    refused(
+        submit(&c, &moving(&c, &k, &set, 0, dest).await).await,
+        &no_dose,
+    );
+    // A note.
+    let needs = needs_of_set(&c, &k, w.a, w.b, "misfiled", &k.set).await["needs"]
+        .as_u64()
+        .unwrap() as u8;
+    refused(
+        submit(&c, &moving(&c, &k, &k.set, needs, dest).await).await,
+        &no_dose,
+    );
+    // A peer's note move carrying it waits as stated; the countersign here is refused, the
+    // withdraw is not.
+    let body = body_of(&c, &k, &k.set, 1, dest, "peer").await;
+    let peer = wire(&body, &w.human_sk, &w.human_kid);
+    try_admit(&c, &peer)
         .await
-        .unwrap_or_else(|e| panic!("the move: {e:#}"));
-    tx.commit().await.unwrap();
-    assert_eq!(needs.needs, 0);
-    assert_eq!(listed_threads(&c, w.b).await, vec![l.thread]);
+        .expect("the peer's move is admitted");
+    let cs = follow(&c, FollowUp::Countersign, &peer, &k, &rita.sk, &rita.kid).await;
+    refused(
+        submit(&c, &cs).await,
+        &format!("reattribution countersign: {STATES_NO_DOSE}"),
+    );
+    let wd = follow(&c, FollowUp::Withdraw, &peer, &k, &rita.sk, &rita.kid).await;
+    ok(&c, &wd, "the holder's withdraw").await;
 });
 
 // A dose given while the move waits is a new event of the line: the countersign door's
