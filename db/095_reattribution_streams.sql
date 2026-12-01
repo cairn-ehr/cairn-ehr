@@ -169,9 +169,12 @@ REVOKE EXECUTE ON FUNCTION cairn_statement_of(uuid) FROM PUBLIC;
 --    (cairn_node::allergy::read).
 --
 --    The chart an event is on now is not `event_log.patient_id` once it has been moved, so the
---    count asks cairn_chart_of. First the two index paths, as cairn_refold_charts takes them
---    (signed under one of the charts, or moved to one), then the deciding test; never
---    cairn_chart_of over every allergy event on the node.
+--    count asks cairn_chart_of. It first gathers the candidates: the allergy events signed under
+--    one of the charts (`event_log_patient_idx`) or moved to one (the overlay, each joined to its
+--    event by primary key). Only those reach the deciding test: never cairn_chart_of over every
+--    allergy event on the node. Two arms of a UNION in a MATERIALIZED CTE, not one OR: a sublink
+--    inside an OR is never pulled up, and the planner then scans every allergy event; the CTE is
+--    a fence, so no plan can move the test ahead of the gathering.
 --
 --    SECURITY DEFINER: the window (cairn_window) reads this, and it has no grant on the overlay
 --    `event_reattribution`. It returns a number, never a row.
@@ -179,11 +182,21 @@ CREATE OR REPLACE FUNCTION cairn_allergy_unreadable_count(p_charts uuid[])
 RETURNS bigint LANGUAGE sql STABLE
 SECURITY DEFINER SET search_path = public, pg_temp
 AS $$
-    SELECT count(*) FROM event_log e
-     WHERE (e.patient_id = ANY (p_charts)
-            OR e.event_id IN (SELECT r.event_id FROM event_reattribution r
-                               WHERE r.to_patient = ANY (p_charts)))
-       AND cairn_chart_of(e.event_id, e.patient_id) = ANY (p_charts)
+    WITH e AS MATERIALIZED (
+        SELECT x.event_id, x.patient_id, x.event_type FROM (
+            SELECT s.event_id, s.patient_id, s.event_type
+              FROM event_log s WHERE s.patient_id = ANY (p_charts)
+            UNION
+            -- shortcut: no index on event_reattribution.to_patient (one row per moved event, scanned whole); add one when moves are common.
+            SELECT m.event_id, m.patient_id, m.event_type
+              FROM event_reattribution r JOIN event_log m ON m.event_id = r.event_id
+             WHERE r.to_patient = ANY (p_charts)
+        ) x
+        WHERE x.event_type IN ('clinical.allergy.asserted', 'clinical.allergy-none.asserted',
+                               'clinical.allergy-challenge.asserted', 'clinical.allergy-retraction.asserted')
+    )
+    SELECT count(*) FROM e
+     WHERE cairn_chart_of(e.event_id, e.patient_id) = ANY (p_charts)
        AND ((e.event_type = 'clinical.allergy.asserted'
              AND NOT EXISTS (SELECT 1 FROM clinical_allergy a WHERE a.event_id = e.event_id))
          OR (e.event_type = 'clinical.allergy-none.asserted'

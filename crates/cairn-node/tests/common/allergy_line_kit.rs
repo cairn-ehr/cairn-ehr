@@ -169,7 +169,7 @@ pub async fn challenge(c: &mut Client, w: &World, chart: Uuid, target: Uuid) -> 
 }
 
 /// An entered-in-error withdrawal of `target` on `chart`.
-pub async fn retraction(c: &mut Client, w: &World, chart: Uuid, target: Uuid) -> Uuid {
+async fn retraction(c: &mut Client, w: &World, chart: Uuid, target: Uuid) -> Uuid {
     try_retraction(c, w, chart, target)
         .await
         .expect("the withdrawal is signed")

@@ -72,7 +72,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("db/091_reattribution.sql", 7, "the move itself: every read goes through cairn_event_as_projected / cairn_effective_chart; the door's one-pending read finds other moves by id (identity-plane, no patient_id)"),
     ("db/093_reattribution_countersign.sql", 8, "a follow-up's move by its signed chart, which is its effective chart (a move is identity-plane and never itself moves); the withdraw's undo re-folds each named event's signed AND effective chart; the rest no patient_id"),
     ("db/094_reattribution_doors.sql", 4, "the tier reads a part's signer and recorded_at, no chart; the follow-up door reads its move by id, and each named event's chart NOW (cairn_effective_chart): a countersign is stale if the note moved; the pending read filters on a move's body `from`/`to`, never patient_id (a move is identity-plane and never itself moves)"),
-    ("db/095_reattribution_streams.sql", 3, "cairn_statement_of reads the event and each member by id, and keeps the members whose chart NOW (cairn_chart_of over the signed patient_id) is the event's; cairn_allergy_unreadable_count counts on the chart each event is on NOW (cairn_chart_of): effective"),
+    ("db/095_reattribution_streams.sql", 4, "cairn_statement_of reads the event and each member by id, and keeps the members whose chart NOW (cairn_chart_of over the signed patient_id) is the event's; cairn_allergy_unreadable_count gathers its candidates (signed under the charts by patient_id, moved to them by id) and counts those whose chart NOW (cairn_chart_of) is one of them: effective"),
 ];
 
 /// How many times `text` reads the table `event_log` (`FROM`/`JOIN`, optionally `public.`).

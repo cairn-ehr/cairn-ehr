@@ -153,8 +153,8 @@ db_test!(moved_onto_a_chart_that_says_no_known_allergies, |c| {
     );
 });
 
-// The count is read with the window's own rights: `cairn_window` has no grant on the overlay, so
-// it reads where an event is now only through the SECURITY DEFINER function.
+// The count is read with the window's own rights: `cairn_window` holds no grant on the overlay
+// table `event_reattribution`, which the count must read to find an event moved to the chart.
 db_test!(
     an_unreadable_moved_allergy_is_counted_on_the_destination,
     |c| {
