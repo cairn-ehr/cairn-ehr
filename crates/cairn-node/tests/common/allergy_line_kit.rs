@@ -85,6 +85,19 @@ pub async fn entry(
     term: &str,
     corrects: Option<Uuid>,
 ) -> Uuid {
+    try_entry(c, w, chart, term, corrects)
+        .await
+        .expect("the allergy entry is signed")
+}
+
+/// [`entry`], returning the door's refusal instead (`{e:#}`, so the database's words are in it).
+pub async fn try_entry(
+    c: &mut Client,
+    w: &World,
+    chart: Uuid,
+    term: &str,
+    corrects: Option<Uuid>,
+) -> Result<Uuid, String> {
     let corrects = corrects.map(|u| u.to_string());
     let e = AllergyEntry {
         allergen_kind: AllergenKind::Drug,
@@ -107,12 +120,19 @@ pub async fn entry(
         &w.author(),
     )
     .await
-    .expect("the allergy entry is signed")
+    .map_err(|e| format!("{e:#}"))
 }
 
 /// A "no known drug allergies" statement on `chart` and a withdrawal of it: (none, retraction).
 pub async fn none_with_retraction(c: &mut Client, w: &World, chart: Uuid) -> (Uuid, Uuid) {
-    let none = sign_allergy_none(
+    let none = none(c, w, chart).await;
+    let retraction = retraction(c, w, chart, none).await;
+    (none, retraction)
+}
+
+/// A "no known drug allergies" statement on `chart`.
+pub async fn none(c: &mut Client, w: &World, chart: Uuid) -> Uuid {
+    sign_allergy_none(
         c,
         NodeKey::Full(&w.node_sk),
         &w.node_kid,
@@ -122,9 +142,7 @@ pub async fn none_with_retraction(c: &mut Client, w: &World, chart: Uuid) -> (Uu
         &w.author(),
     )
     .await
-    .expect("the none-known statement is signed");
-    let retraction = retraction(c, w, chart, none).await;
-    (none, retraction)
+    .expect("the none-known statement is signed")
 }
 
 /// A de-label of `target` on `chart`: "tolerated amoxicillin in March 2022".
@@ -151,7 +169,19 @@ pub async fn challenge(c: &mut Client, w: &World, chart: Uuid, target: Uuid) -> 
 }
 
 /// An entered-in-error withdrawal of `target` on `chart`.
-async fn retraction(c: &mut Client, w: &World, chart: Uuid, target: Uuid) -> Uuid {
+pub async fn retraction(c: &mut Client, w: &World, chart: Uuid, target: Uuid) -> Uuid {
+    try_retraction(c, w, chart, target)
+        .await
+        .expect("the withdrawal is signed")
+}
+
+/// [`retraction`], returning the door's refusal instead (`{e:#}`).
+pub async fn try_retraction(
+    c: &mut Client,
+    w: &World,
+    chart: Uuid,
+    target: Uuid,
+) -> Result<Uuid, String> {
     let t = target.to_string();
     let r = AllergyRetraction {
         target: &t,
@@ -167,7 +197,7 @@ async fn retraction(c: &mut Client, w: &World, chart: Uuid, target: Uuid) -> Uui
         &w.author(),
     )
     .await
-    .expect("the withdrawal is signed")
+    .map_err(|e| format!("{e:#}"))
 }
 
 /// `cairn_statement_of(event)`, as sorted ids (the function sorts; this keeps the order).

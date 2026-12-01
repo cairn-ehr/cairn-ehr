@@ -1,4 +1,4 @@
-# generation 94
+# generation 95
 col actor_current.actor_id
 col actor_current.kind
 col actor_current.pinned
@@ -737,6 +737,7 @@ col ui_gesture_timing.p95_ms
 col ui_gesture_timing.size_bucket
 fn actor_event_is_append_only() -> trigger
 fn blob_note_reference(bytea,text,bigint) -> void
+fn cairn_allergy_unreadable_count(uuid[]) -> bigint
 fn cairn_attachment_flag_health() -> TABLE(event_type text, reason text, flagged bigint, first_flagged timestamp with time zone, last_flagged timestamp with time zone, example_event uuid)
 fn cairn_authorship_bound(jsonb,text,bytea) -> boolean
 fn cairn_blob_present_guard() -> trigger

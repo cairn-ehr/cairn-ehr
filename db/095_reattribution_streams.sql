@@ -6,6 +6,8 @@
 --   1. `cairn_statement_of`: the whole statement an event belongs to (ADR-0118 decision 1: a
 --      statement moves whole). The move door, the countersign door and the CLI all read it, so
 --      "what moves together" has ONE definition, here.
+--   2. `cairn_allergy_unreadable_count`: the window's count of a chart's allergy events it cannot
+--      read, on the chart each event is on NOW (design "Design — 4a" §4).
 --
 -- Every statement is idempotent: the loader replays this file on every schema change.
 
@@ -159,5 +161,40 @@ BEGIN
 END;
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_statement_of(uuid) FROM PUBLIC;
+
+-- 2. How many allergy events (all four types) read under one of `p_charts` NOW yet have no row in
+--    their projection. An applier projects every body it can read (db/074 step 7, db/075 step 8),
+--    so a missing row is a body this node cannot read: no custody yet, or shredded (the shred
+--    scrubs the row, db/037). The strip says "cannot be read", never "not yet asked"
+--    (cairn_node::allergy::read).
+--
+--    The chart an event is on now is not `event_log.patient_id` once it has been moved, so the
+--    count asks cairn_chart_of. First the two index paths, as cairn_refold_charts takes them
+--    (signed under one of the charts, or moved to one), then the deciding test; never
+--    cairn_chart_of over every allergy event on the node.
+--
+--    SECURITY DEFINER: the window (cairn_window) reads this, and it has no grant on the overlay
+--    `event_reattribution`. It returns a number, never a row.
+CREATE OR REPLACE FUNCTION cairn_allergy_unreadable_count(p_charts uuid[])
+RETURNS bigint LANGUAGE sql STABLE
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+    SELECT count(*) FROM event_log e
+     WHERE (e.patient_id = ANY (p_charts)
+            OR e.event_id IN (SELECT r.event_id FROM event_reattribution r
+                               WHERE r.to_patient = ANY (p_charts)))
+       AND cairn_chart_of(e.event_id, e.patient_id) = ANY (p_charts)
+       AND ((e.event_type = 'clinical.allergy.asserted'
+             AND NOT EXISTS (SELECT 1 FROM clinical_allergy a WHERE a.event_id = e.event_id))
+         OR (e.event_type = 'clinical.allergy-none.asserted'
+             AND NOT EXISTS (SELECT 1 FROM clinical_allergy_none a WHERE a.event_id = e.event_id))
+         OR (e.event_type = 'clinical.allergy-challenge.asserted'
+             AND NOT EXISTS (SELECT 1 FROM clinical_allergy_challenge a WHERE a.event_id = e.event_id))
+         OR (e.event_type = 'clinical.allergy-retraction.asserted'
+             AND NOT EXISTS (SELECT 1 FROM clinical_allergy_retraction a WHERE a.event_id = e.event_id)))
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_allergy_unreadable_count(uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_allergy_unreadable_count(uuid[]) TO cairn_window;
+REVOKE EXECUTE ON FUNCTION cairn_allergy_unreadable_count(uuid[]) FROM cairn_agent; -- #1129
 
 COMMIT;

@@ -44,8 +44,10 @@ REVOKE EXECUTE ON FUNCTION cairn_allergy_target_problem(jsonb) FROM PUBLIC;
 --    wrong patient is the #689 failure.
 CREATE OR REPLACE FUNCTION cairn_allergy_target_type(p jsonb, b jsonb)
 RETURNS text LANGUAGE sql STABLE AS $$
+    -- The chart the target is on NOW: a moved line is withdrawn and de-labelled where it is (#1219).
     SELECT event_type FROM event_log
-     WHERE event_id = (p ->> 'target')::uuid AND patient_id = (b ->> 'patient_id')::uuid;
+     WHERE event_id = (p ->> 'target')::uuid
+       AND cairn_chart_of(event_id, patient_id) = (b ->> 'patient_id')::uuid;
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_allergy_target_type(jsonb, jsonb) FROM PUBLIC;
 
