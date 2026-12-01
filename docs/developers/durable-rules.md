@@ -14,26 +14,30 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 db/091, db/094 in place; ADR-0121) — do not undo.**
 - **"A whole statement" has ONE definition: `cairn_statement_of` (db/095 section 1).** The move door's check (d)
   (db/091 section 5), the countersign door's check (4) (db/094) and the CLI's `move_statement` all read it;
-  `cairn_note_statement` is called only by it and by tests. **A new stream adds a branch there and nowhere else**
-  (slice 4b's medication thread is the next). **Tempting wrong fix:** put a per-stream test in a door, or re-add a
-  type refusal to check (c). The doors and the CLI then disagree about what a move must name, which is the anti-goal
-  the design names. Pins: `reattribution_statement_of.rs` (from every member of a line, a note, a "none", a
-  demographic entry; empty for what cannot move),
-  `reattribution_streams_door.rs::leaving_out_any_member_is_refused_by_name` and `an_extra_event_is_refused`,
+  `cairn_note_statement` is called only by it and by tests. **A new stream's statement shape is a branch there and
+  nowhere else; stream-specific refusals live in the door** (slice 4b's medication thread is the next). **Tempting
+  wrong fix:** put a per-stream statement test in a door, or re-add a type refusal to check (c). The doors and the CLI
+  then disagree about what a move must name, which is the anti-goal the design names. Pins:
+  `reattribution_statement_of.rs` (from every member of a line, a note, a "none", a demographic entry; empty for what
+  cannot move), `reattribution_streams_door.rs::leaving_out_any_member_is_refused_by_name` and
+  `an_extra_event_is_refused`,
   `reattribution_cli_streams.rs::reattribute_on_an_allergy_challenge_moves_the_whole_line`.
-- **It always contains its argument, and an empty statement is refused** (db/095's `p_event = ANY (v_members)`
-  test). A challenge whose target is not an entry, a retraction of a retraction, an unheld or unreadable event and a
-  medication event (until 4b) all have `'{}'`. **Tempting wrong fix:** fall back to the target's statement "so the
-  peer's event can still move". The doors would then compare a set against a statement that does not hold the event
-  the mover named. Pins:
+- **It always contains its argument, and an empty statement is refused** (db/095's `p_event = ANY (v_members)` test).
+  A challenge whose target is not an entry, a retraction of a retraction, an unheld or unreadable event, a part whose
+  target or note root this node cannot read, a sealed or deferred demographic entry and a medication event (until 4b)
+  all have `'{}'`. **Tempting wrong fix:** fall back to the target's statement "so the peer's event can still move".
+  The doors would then compare a set against a statement that does not hold the event the mover named. Pins:
   `reattribution_statement_of.rs::a_challenge_of_something_that_is_not_an_entry_has_no_statement`,
-  `a_retraction_of_something_unheld_has_no_statement`, `nothing_for_what_cannot_move`;
-  `reattribution_streams_door.rs::an_unreadable_allergy_is_refused`, `a_medication_event_is_refused`.
+  `a_retraction_of_a_retraction_has_no_statement`, `a_retraction_of_something_unreadable_has_no_statement`,
+  `a_part_whose_note_root_is_unreadable_has_no_statement`, `a_deferred_demographic_event_has_no_statement` (a sealed
+  one has no pin), `nothing_for_what_cannot_move`; `reattribution_streams_door.rs::an_unreadable_allergy_is_refused`,
+  `a_medication_event_is_refused`.
 - **A statement is scoped to one chart**: the members reading under the named event's chart now (`cairn_chart_of`).
   The filter is in `cairn_statement_of`, not in `cairn_note_statement`. **Tempting wrong fix:** drop it "so a move
-  always takes everything". A statement already split across two charts (a part left behind, #1269) could then
-  never move again: check (c) refuses a set naming both halves, check (d) one half. Pins:
+  always takes everything". A statement already split across two charts (a part left behind, #1269) could then never
+  move again: check (c) refuses a set naming both halves, check (d) one half. Pins:
   `reattribution_statement_of.rs::a_statement_is_scoped_to_its_chart`,
+  `a_line_split_across_a_correction_is_two_statements` (also the guard for a walk confined to one chart, #1278),
   `reattribution_streams_door.rs::a_part_left_behind_is_sent_after_its_line_and_the_move_reversed`.
 - **A door that asks "is the target on this chart" reads `cairn_chart_of(event_id, patient_id)`**, never
   `event_log.patient_id` (db/074's correction door, db/075's `cairn_allergy_target_type`). **Tempting wrong fix:**
@@ -57,24 +61,38 @@ db/091, db/094 in place; ADR-0121) — do not undo.**
   chart left with no name is only deleted from). Pins:
   `reattribution_demographic_move.rs::both_charts_are_queued_even_one_left_with_no_name`,
   `a_withdraw_that_undoes_an_effect_queues_both`, `an_unregistered_chart_is_not_queued`.
-- **A refusal sentence must be true in every case that reaches it.** The countersign door's left-out refusal says
-  *"leaves out event X, which belongs to the same statement now (added since, or never named)"*, not "has grown
-  since the move": a peer's move is admitted as stated and may never have named the part. **Tempting wrong fix:**
-  restore the shorter "grown" wording. Pins:
+- **A refusal sentence must be true in every case that reaches it, and its remedy must be safe.** The countersign
+  door's left-out refusal says *"leaves out event X, which belongs to the same statement now (added since, or never
+  named)"*, not "has grown since the move": a peer's move is admitted as stated and may never have named the part. Its
+  stale refusal says *"event X is not part of the statement it names now (or cannot be read on this node)"*, not "no
+  longer". An EMPTY statement is not stale and has its own refusal, with no advice to withdraw (a withdraw would
+  cancel a move that may be valid where the line can be read): *"move M names event X (type T), which cannot be moved
+  in this build, or it or the statement it belongs to cannot be read on this node; it cannot be countersigned here"*.
+  The move door and the CLI say *"… cannot be moved in this build, or it or the statement it belongs to cannot be read
+  on this node"*, true for a readable part whose entry or note is not. **Tempting wrong fixes:** restore the shorter
+  "grown" wording, or fold the empty statement back into "stale". Pins:
   `reattribution_countersign_door.rs::a_peers_move_of_less_or_more_than_one_note_is_refused`,
   `a_note_grown_since_the_move_is_refused_naming_the_new_part`;
-  `reattribution_streams_door.rs::a_countersign_after_a_new_correction_is_refused`.
-- **The callsign and struck-name refusals are LOCAL-door rules** (db/091 check (c), inside
-  `cairn_check_reattribution_local`, which runs only when `cairn.remote_apply` is not on). A peer's move of either is
-  admitted as stated (ADR-0118 decision 9). The callsign test is db/030's predicate, `facets.use = 'callsign'` AND
-  `provenance = 'system:john-doe-registration'`; a name merely typed with use `callsign` moves. **Tempting wrong
-  fixes:** write "a callsign never moves" in a reader's comment and rely on it (a peer can move one), or widen the
-  test to `use = 'callsign'` alone without asking the maintainer. Pins:
-  `reattribution_demographic_move.rs::a_john_doe_callsign_is_refused`, `a_struck_name_is_refused`.
-- **`cairn_reattribution_needs` is not edited for demographics: every demographic move computes `needs` 1** (#1276).
-  The verbs sign demographic entries with a device actor's or the node's key, so no mover signed one. **Tempting
-  wrong fix:** count an entry signed at the mover's device as the mover's. Anyone at that terminal could then move
-  any entry it wrote, alone. Pin:
+  `reattribution_streams_door.rs::a_countersign_after_a_new_correction_is_refused`,
+  `an_unreadable_entry_cannot_be_countersigned_but_can_be_withdrawn`, `an_unreadable_allergy_is_refused`;
+  `reattribution_cli_streams.rs::reattribute_on_a_medication_event_is_refused_in_the_doors_words`.
+- **A check that guards what may move runs at every door through which the move can take effect (filing AND
+  countersign), from one function.** The callsign and struck-name refusals are `cairn_reattribution_name_refusal`
+  (db/091 section 5a), called by the move door's check (c) and again by the countersign door's check (3): every move
+  of a demographic entry written by this build's verbs waits for a countersignature, and a name can be struck while it
+  waits. At the countersign door it refuses a countersign only; a withdraw is still admitted. Both are LOCAL-door
+  rules (the move door runs only when `cairn.remote_apply` is not on, and the countersign door only for this node's
+  own follow-up), so a peer's move or countersign of either is admitted as stated (ADR-0118 decision 9). The callsign
+  test is db/030's predicate, `facets.use = 'callsign'` AND `provenance = 'system:john-doe-registration'`; a name
+  merely typed with use `callsign` is not refused. **Tempting wrong fixes:** check only where the move is filed; write
+  "a callsign never moves" in a reader's comment and rely on it (a peer can move one); or widen the test to
+  `use = 'callsign'` alone without asking the maintainer. Pins:
+  `reattribution_demographic_move.rs::a_john_doe_callsign_is_refused`, `a_struck_name_is_refused`,
+  `a_name_struck_while_its_move_waits_is_not_countersigned`, `a_name_typed_with_use_callsign_is_not_refused`.
+- **`cairn_reattribution_needs` is not edited for demographics: every move of a demographic entry written by this
+  build's verbs computes `needs` 1** (#1276). The verbs sign demographic entries with a device actor's or the node's
+  key, so no mover signed one. **Tempting wrong fix:** count an entry signed at the mover's device as the mover's.
+  Anyone at that terminal could then move any entry it wrote, alone. Pin:
   `reattribution_demographic_move.rs::a_demographic_move_always_needs_a_second_person`.
 
 **⇒ #1219 / #1226 — REATTRIBUTION SLICE 3: ONE COUNTERSIGNATURE, AND WITHDRAW (db/092, db/093, db/094; db/004,

@@ -152,10 +152,11 @@
 > **generation 95, window floor 90**, [ADR-0121](spec/decisions/0121-a-statement-is-one-definition-and-one-chart.md),
 > spec v0.123): an allergy line (with its corrections, de-labels and retractions), a "no known allergies" statement
 > and a demographic entry move, by `cairn-node reattribute <any event of it>` (`note-reattribute` is its alias).
-> `cairn_statement_of` is the ONE definition of a whole statement, scoped to the named event's chart now; a
-> demographic move always needs a countersignature (**#1276**); a callsign and a struck name are refused at this
-> node's door only; db/074, db/075 and the unreadable-allergy count read the chart an event is on now; the re-fold
-> queues the duplicate check. **Slice 2** (PR #1261, `db/091`,
+> `cairn_statement_of` is the ONE definition of a whole statement, scoped to the named event's chart now; a move of a
+> demographic entry written by this build's verbs always needs a countersignature (**#1276**); a callsign and a struck
+> name are refused at this node's doors only, when the move is filed and again at the countersign; an empty statement
+> is refused at the countersign in its own words, never as stale; db/074, db/075 and the unreadable-allergy count read
+> the chart an event is on now; the re-fold queues the duplicate check. **Slice 2** (PR #1261, `db/091`,
 > [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md)): a note moves whole by
 > overlay (`event_reattribution` and `cairn_event_as_projected` live in **db/005**; every invocation site routes
 > through it; the applier re-folds on every application; direct `event_log` readers are counted per file,
@@ -171,12 +172,14 @@
 > penned), then **5** (the window: gesture, tray, *under-review* marks; owes the §1.2 measurements, ≤ 10 s to move,
 > ≤ 15 s from the tray to a countersign), then **6** (the wrong-mark repair). **Open from 4a:** #1276 (a
 > demographic move needs two people) · **#1277** (`cairn_refold_charts` cannot use the chart index) · **#1269**
-> (parts left behind; commented with the allergy under-warn case: a late correction stays on the old chart). Not
-> guaranteed (ADR-0121): an unreadable part stays behind; a peer's retraction of a retraction is in no statement; a
-> pre-95 window counts a moved unreadable allergy on the chart it left; no test reaches the countersign door's
-> empty-statement path. **Open from 3:** #1265 (a generation-91 node applies a `needs` 1 move at once) · #1266 · #1267
-> · #1268 · #1270 (a late withdraw silently undoes a countersigned move) · #1271 (a ruling) · #1272 · #1273 · #1274
-> · #168, #1194, #1127 (commented). **From 2:** #1262, #1263, #1258. **Not tested:** the safety and attachment-flag
+> (parts left behind; commented with the allergy under-warn case: a late correction stays on the old chart) ·
+> **#1278** (the statement walks scan whole tables) · **#1279** (split `reattribution_countersign_door.rs`, 563
+> lines). Not guaranteed (ADR-0121): an unreadable part, and a readable one hanging off it, stays behind; a peer's
+> retraction of a retraction is in no statement; a pre-95 window counts a moved unreadable allergy on the chart it
+> left; a generation-94 node cannot countersign an allergy or demographic move. **Open from 3:** #1265 (a
+> generation-91 node applies a `needs` 1 move at once) · #1266 · #1267 · #1268 · #1270 (a late withdraw silently
+> undoes a countersigned move) · #1271 (a ruling) · #1272 · #1273 · #1274 · #168, #1194, #1127 (commented). **From
+> 2:** #1262, #1263, #1258. **Not tested:** the safety and attachment-flag
 > lists and the shred's tombstone filing. Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
 
 > [!NOTE]

@@ -109,9 +109,12 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   db/094 in place, generation 95, window floor 90,
   [ADR-0121](spec/decisions/0121-a-statement-is-one-definition-and-one-chart.md), spec v0.123): allergy lines, "no
   known allergies" statements and demographic entries move by `cairn-node reattribute <event>`; `cairn_statement_of`
-  is the one definition of a whole statement, scoped to one chart; every demographic move needs a countersignature
-  (filed #1276); the re-fold queues the duplicate check; filed #1277 (the re-fold cannot use the chart index),
-  commented #1269 (a late allergy correction under-warns on the destination). Rules: `developers/durable-rules.md`'s
+  is the one definition of a whole statement, scoped to one chart; every move of a demographic entry written by
+  this build's verbs needs a countersignature (filed #1276); a callsign and a struck name are refused when the move
+  is filed and again at the countersign, and an empty statement is refused at the countersign in its own words; the
+  re-fold queues the duplicate check; filed #1277 (the re-fold cannot use the chart index), #1278 (the statement
+  walks scan whole tables) and #1279 (a test file to split), commented #1269 (a late allergy correction
+  under-warns on the destination). Rules: `developers/durable-rules.md`'s
   slice 4a, 3 and 2 blocks. It answers the misfiled-entry half of **#1226** (Critical) for notes, allergies and
   demographics (a note wrong for every patient still cannot be retracted); a reversal / de-repudiation event; a
   chart-history VIEW rendering struck names (data already present); an accept-at-cap boundary test; the §5.2

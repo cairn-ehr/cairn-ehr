@@ -14,10 +14,10 @@
 
 ## Context
 
-Slices 2 and 3 move a misfiled note ([ADR-0120](0120-the-countersigner-capability-and-withdraw.md)). Every other
-event was refused at this node's door with "only a note can be moved in this build". An allergy filed under the
-wrong chart therefore left a false allergy on one patient and none on the other, and a misfiled demographic entry
-stayed where it was. The apply side was already general: `cairn_event_type_movable` (db/005) admits every
+Slices 2 and 3 move a misfiled note ([ADR-0120](0120-the-countersigner-capability-and-withdraw.md)). Any other
+type of event was refused at this node's door with "only a note can be moved in this build". An allergy filed under
+the wrong chart therefore left a false allergy on one patient and none on the other, and a misfiled demographic
+entry stayed where it was. The apply side was already general: `cairn_event_type_movable` (db/005) admits every
 `clinical.*` and `demographic.*` type.
 
 What was missing was at this node's door and in its readers. The door knew one kind of statement, a note
@@ -41,31 +41,34 @@ demographics, 4b for medication.
    | anything else (medication until 4b) | nothing |
 
    Notes and allergies are read from their projections, as `cairn_note_statement` is, so a member this node cannot
-   read is not in the statement. `cairn_note_statement` stays, and `cairn_statement_of` calls it. **A new stream
-   adds a branch in `cairn_statement_of` and nowhere else.**
+   read is not in the statement. `cairn_note_statement` stays, and `cairn_statement_of` calls it. **A new stream's
+   statement shape is a branch in `cairn_statement_of` and nowhere else; stream-specific refusals live in the
+   door.**
    - **Rejected: per-stream branches inside the door.** The countersign door and the CLI would each need the same
      branches, three copies of one rule that could disagree about what a move must name.
    - **Rejected: a registry table from event type to a statement function.** Four shapes do not earn a table and
      dynamic SQL inside a door.
-2. **A statement always contains the event it was asked about, and the function fails closed.** When the shape
-   above would not include the event, the statement is empty. That covers a challenge whose target is a "no known
-   allergies" statement or another challenge, and a retraction whose target is a retraction: db/075 checks a
-   target's type only at the authoring door, so a peer can deliver any of these. The statement is also empty when
-   the event is not held, when its type is not movable at all (`cairn_event_type_movable`), when it is of a type
-   this build does not move (medication), or when it is a note part or an allergy event this node cannot read (no
-   row in its projection). An empty statement is refused by both doors.
-3. **A statement is scoped to one chart.** Of the members the table gives, only those reading under the same chart
-   as the named event now (`cairn_chart_of`) are returned. Without it, a statement already split across two charts
-   could never move again: check (c) refuses a set naming events on two charts, and check (d) refuses a set naming
-   one half as leaving out the other. With it, a part left behind on A (a peer's addendum or correction that
-   arrived after its statement moved, #1269) is a statement of its own there and can be sent after its line, and
-   the original move can be reversed. A local move still takes every member on the chart, so it cannot split a
-   statement that is whole on one chart. The filter is in `cairn_statement_of`, so it applies to notes too:
-   `note-reattribute` on a note that is already split now names the half on the named event's chart, where
-   before every set it could name was refused.
+2. **A statement always contains the event it was asked about, and the function fails closed.** When the shape above
+   would not include the event, the statement is empty. That covers a challenge whose target is a "no known allergies"
+   statement or another challenge, and a retraction whose target is a retraction: db/075 checks a target's type only
+   at the authoring door, so a peer can deliver any of these. The statement is also empty when the event is not held,
+   when its type is not movable at all (`cairn_event_type_movable`), when it is of a type this build does not move
+   (medication), when it is a note part or an allergy event this node cannot read (no row in its projection) or a
+   demographic entry this node has not read (sealed) or not yet accepted (deferred), or when the part it hangs off
+   (its target, or the note above it) is not held or cannot be read here. An empty statement is refused by both doors.
+3. **A statement is scoped to one chart.** Of the members the table gives, only those reading under the same chart as
+   the named event now (`cairn_chart_of`) are returned. Without it, a statement already split across two charts could
+   never move again: check (c) refuses a set naming events on two charts, and check (d) refuses a set naming one half
+   as leaving out the other. With it, a part left behind on A (a peer's addendum or correction that arrived after its
+   statement moved, #1269) is a statement of its own there and can be sent after its line, and the original move can
+   be reversed. A local move still takes every member on the chart, so it cannot split a statement that is whole on
+   one chart, apart from the parts this node cannot read and the parts in no statement (see Not guaranteed). The
+   filter is in `cairn_statement_of`, so it applies to notes too: `note-reattribute` on a note that is already split
+   now names the half on the named event's chart, where before every set it could name was refused.
 4. **The move door's check (d) is equality with one statement.** The set named must equal
    `cairn_statement_of` of its first event. The door refuses, in these words:
-   - an empty statement: *"event X (type T) cannot be moved in this build, or cannot be read on this node"*;
+   - an empty statement: *"event X (type T) cannot be moved in this build, or it or the statement it belongs to
+     cannot be read on this node"*;
    - a member left out: *"the move leaves out event X, which belongs to the same statement; a statement moves
      whole"*;
    - an extra event: *"event X is not part of the statement event Y belongs to (or cannot be read on this node)"*.
@@ -73,38 +76,50 @@ demographics, 4b for medication.
    Equality with one statement replaces slice 2's "exactly one part that is not an addendum" test. Check (c)
    keeps "held", "reads under `from` now" and the discarded-draft refusal, and loses the type refusal, which an
    empty statement now gives.
-5. **The countersign door's check (4) reads the same function**, on the move's first named event, and refuses
-   with: *"move M leaves out event X, which belongs to the same statement now (added since, or never named);
-   withdraw the move and file a new one"*. The plan's sentence, "the statement has grown since move", was
-   replaced during the build, because it is not true of every move that reaches it: a peer's move is admitted as
-   stated (ADR-0118 decision 9), and it may simply never have named the part. When the statement is empty (an
-   event this node cannot read, or a type it does not move), no event is left out, and the door's next check
-   refuses the move as stale: *"move M is stale: event X is no longer part of the statement it names (or cannot be
-   read on this node); withdraw it and file a new move"*.
-6. **Two demographic names do not move through this node's door** (ADR-0118 decision 5). Both refusals are in
-   check (c), for a `demographic.field.asserted` event whose `field` is `name`:
+5. **The countersign door's check (4) reads the same function**, on the move's first named event, and refuses with:
+   *"move M leaves out event X, which belongs to the same statement now (added since, or never named); withdraw the
+   move and file a new one"*. The plan's sentence, "the statement has grown since move", was replaced during the
+   build, because it is not true of every move that reaches it: a peer's move is admitted as stated (ADR-0118 decision
+   9), and it may simply never have named the part. A named event outside the statement is refused as stale: *"move M
+   is stale: event X is not part of the statement it names now (or cannot be read on this node); withdraw it and file
+   a new move"*. An empty statement is not stale (this node cannot read the event or what it hangs off, or this build
+   does not move its type, and the move may be valid on a node that can), so it has its own refusal, which gives no
+   advice to withdraw, since a withdraw would cancel the move on every node: *"move M names event X (type T), which
+   cannot be moved in this build, or it or the statement it belongs to cannot be read on this node; it cannot be
+   countersigned here"*. Each of these refuses a countersign only; a withdraw of the same move is still admitted.
+   (Both sentences were revised after the final review: the empty statement had fallen through to the stale sentence,
+   which told a countersigner to withdraw a valid move.)
+6. **Two demographic names do not move through this node's doors** (the struck name is ADR-0118 decision 5; the
+   callsign refusal is this ADR's). Both refusals are one function, `cairn_reattribution_name_refusal` (db/091 section
+   5a), for a `demographic.field.asserted` event whose `field` is `name`, and **they run when the move is filed AND
+   when it is countersigned, on this node**: the move door runs it in check (c), and the countersign door runs it
+   again in its check (3), against the move's `from`, because every move of a demographic entry written by this
+   build's verbs waits for a countersignature and a name can be struck while it waits. At the countersign door it
+   refuses the countersign only; a withdraw is still admitted.
    - **A John Doe's callsign.** A name whose `facets.use` is `callsign` and whose `provenance` is
      `system:john-doe-registration`, the predicate db/030 uses to find the callsign the registration wrote, is
      refused: *"a callsign names the chart, not the person; it does not move"*. Moved, it would put a placeholder
      into the destination's matching input and leave the John Doe chart with no header name. A name typed in with
-     use `callsign` but without that provenance is not refused, and moves.
+     use `callsign` but without that provenance is not refused: its move is filed like any other.
    - **A name struck as false on the chart it is on.** When `name_repudiation` (db/025) holds a row for `from` and
-     exactly the entry's value, the door refuses: *"this name was struck as false on the chart it is on; it stays
+     exactly the entry's value, the doors refuse: *"this name was struck as false on the chart it is on; it stays
      there, with the entry that says why"*. Moved, it would escape a strike keyed on its source chart and read as
      current. The comparison is plain equality on the stored value, as the name projection's anti-join uses.
 
-   These refusals bind this node's own door only. The structural floor runs the local checks only when
-   `cairn.remote_apply` is not on, so a peer's move of a callsign or a struck name is admitted as stated
-   (ADR-0118 decision 9), as any peer's move is.
-7. **Every demographic move needs a countersignature,** and this ADR keeps that rather than loosening the tier.
-   `cairn_reattribution_needs` (db/094) is not edited. It counts an event as the mover's only when a key of the
-   mover's actor signed it, or when the mover vouched for it with an `attested` note vouch, which only a note part
-   can carry. The verbs that write demographic entries sign them with a machine's key, never a clinician's:
-   `cairn-node patient-demographics` with an enrolled device actor's key, the terminal service's registration
+   These refusals bind this node's own doors only. The structural floor runs the move door's local checks only when
+   `cairn.remote_apply` is not on, and db/093 calls the countersign door only for this node's own follow-up, so a
+   peer's move of a callsign or a struck name, and a peer's countersign of one, is admitted as stated (ADR-0118
+   decision 9), as any peer's event is.
+7. **Every move of a demographic entry written by this build's verbs needs a countersignature,** and this ADR keeps
+   that rather than loosening the tier. `cairn_reattribution_needs` (db/094) is not edited. It counts an event as the
+   mover's only when a key of the mover's actor signed it, or when the mover vouched for it with an `attested` note
+   vouch, which this node's door admits only on a note part (a peer's vouch is admitted as stated). The verbs that
+   write demographic entries sign them with a machine's key, never a clinician's: `cairn-node patient-demographics`,
+   `patient-register` and `register-john-doe` with an enrolled device actor's key; the terminal service's registration
    with the node's. A test pins that an entry signed by the node's key needs 1, with the reason *"event X was not
-   signed or vouched for by the mover"*. The record does not say which person entered the entry, so nobody can
-   move it as their own. A clerk who put an address on the wrong chart therefore needs a second person, where paper
-   needs none (filed as [#1276](https://github.com/cairn-ehr/cairn-ehr/issues/1276)).
+   signed or vouched for by the mover"*. The record does not say which person entered the entry, so nobody can move it
+   as their own. A clerk who put an address on the wrong chart therefore needs a second person, where paper needs none
+   (filed as [#1276](https://github.com/cairn-ehr/cairn-ehr/issues/1276)).
 8. **The allergy readers that decide "on this chart" read the chart an event is on now.**
    - db/074's correction door looks for the `correction-of` target among allergy entries whose
      `cairn_chart_of(event_id, patient_id)` is the correction's chart; db/075's `cairn_allergy_target_type`, which
@@ -121,13 +136,12 @@ demographics, 4b for medication.
      overlay sub-select inside an `OR` is never pulled up by the planner, which then scans every allergy event on
      the node. `event_reattribution` has no index on `to_patient` yet; a `shortcut:` comment in db/095 says to add
      one when moves are common.
-9. **The re-fold queues the duplicate check.** A moved name, sex, date of birth or identifier changes what both
-   charts match. db/056's triggers fire on INSERT and UPDATE, and a chart the move left with no row of a table
-   (A's only name moved away) is only deleted from, so it would never be checked again. `cairn_refold_charts`
-   (db/091 section 3) therefore inserts a `change` row into `match_pending`, and notifies, for every chart it
-   re-folds that has a `patient_chart` row, whenever its table closure holds `patient_name`,
-   `patient_demographic` or `patient_identifier`. It is in the re-fold, not in the move's applier, because a
-   withdraw's undo (db/093) calls the re-fold directly.
+9. **The re-fold queues the duplicate check.** A moved name, sex, date of birth or identifier changes what both charts
+   match. db/056's triggers fire on INSERT and UPDATE, and a chart the move left with no row of a table (A's only name
+   moved away) is only deleted from, so it would never be checked again. `cairn_refold_charts` (db/091 section 3)
+   therefore inserts a `change` row into `match_pending` for every chart it re-folds that has a `patient_chart` row,
+   and notifies once, whenever its table closure holds `patient_name`, `patient_demographic` or `patient_identifier`.
+   It is in the re-fold, not in the move's applier, because a withdraw's undo (db/093) calls the re-fold directly.
 10. **One CLI verb, `cairn-node reattribute <event> --to <chart>`,** moves the statement any of its events belongs
     to. `note-reattribute` is an alias of it, and `--note <id>` is kept as the older spelling. The CLI reads the
     event's chart now and its statement in one read, and the floor checks the same set again.
@@ -138,18 +152,18 @@ demographics, 4b for medication.
 
 The paper counterpart is the allergy sticker or the registration sheet taken out of the wrong folder and put in the
 right one, with a slip left where it was: *removed to another chart*, date, initials. Paper takes 3 acts (pull, file,
-leave the slip). The architecture forces 1 signed act for an allergy line whose every event the mover signed within
-the last 24 h (the slip and the destination's mark are derived), and 2 where a countersignature is needed. A
-demographic entry always takes 2, which is heavier than paper in people, though the count does not exceed paper's
-(#1276). The mover names one event and a destination; the database finds the rest of the statement. The budget, 10 s
-from deciding to move to seeing the line on the right chart (§5.5's tier-1 target), is measured by slice 5, the first
-runnable clinical surface.
+leave the slip). The architecture forces 1 signed act for an allergy line whose every event the mover signed and this
+node recorded within the last 24 h, with no Tier-3 condition (the slip and the destination's mark are derived), and 2
+where a countersignature is needed. A demographic entry written by this build's verbs takes 2, which is heavier than
+paper in people, though the count does not exceed paper's (#1276). The mover names one event and a destination; the
+database finds the rest of the statement. The budget, 10 s from deciding to move to seeing the line on the right chart
+(§5.5's tier-1 target), is measured by slice 5, the first runnable clinical surface.
 
 ## Consequences
 
-- **Built:** `cairn_statement_of`, `cairn_allergy_unreadable_count`, the edited doors and readers, the re-fold's
-  queueing and the `reattribute` verb (`db/095`, generation 95). The window draws no mark on a moved allergy or
-  demographic entry yet, as it draws none on a moved note: slice 5.
+- **Built:** `cairn_statement_of`, `cairn_allergy_unreadable_count`, `cairn_reattribution_name_refusal`, the edited
+  doors and readers, the re-fold's queueing and the `reattribute` verb (`db/095`, generation 95). The window draws no
+  mark on a moved allergy or demographic entry yet, as it draws none on a moved note: slice 5.
 - **Not guaranteed:**
   - **A part that arrives after its statement moved is left behind** on the source chart
     ([#1269](https://github.com/cairn-ehr/cairn-ehr/issues/1269),
@@ -159,6 +173,12 @@ runnable clinical surface.
     Nothing yet tells anyone a part was left behind.
   - **A part this node holds but cannot read is not in the statement and stays behind** when its statement moves,
     as for notes since slice 2.
+  - **A readable part that hangs off an unreadable one is in no statement** (a retraction or challenge of an
+    unreadable entry, an addendum or vouch under an unreadable note part), so it cannot be moved on this node and
+    stays behind when the rest of its statement moves.
+  - **A withdraw's undo leaves behind a part written on the destination while the move stood** (a correction
+    written on B, then a peer's withdraw returns the entry to A without it), the mirror of
+    [#1269](https://github.com/cairn-ehr/cairn-ehr/issues/1269).
   - **A peer-signed retraction of a retraction, or a peer's challenge of a "no known allergies" statement or of
     another challenge,** is in no statement (decision 2). It cannot be moved, and it stays on the source chart when
     the line it hangs off moves.
@@ -169,10 +189,20 @@ runnable clinical surface.
     Against a generation-95 node it counts a moved unreadable allergy on the chart it left, and not on the one it
     reads under. The window floor stays 90 by design (decision 11).
   - **An older node (generation 91 to 94) applies a peer's allergy or demographic move,** because its apply side is
-    already general, but its own door still refuses to make one, its db/074 and db/075 doors look for a target on
-    the chart it was signed under, and its re-fold does not queue the duplicate check.
-  - **No test reaches the countersign door's empty-statement path** for a peer's `needs` 1 move of a statement this
-    node cannot read or does not move. By reading the code it refuses with the stale sentence (decision 5).
+    already general, but its own door still refuses to make one, and its re-fold does not queue the duplicate check.
+  - **An older node's (generation 91 to 94) allergy doors still read the signed chart,** so there a moved line can be
+    corrected, de-labelled or entered in error only from the chart it left.
+  - **A generation-91 node applies a peer's `needs` 1 move at once**
+    ([#1265](https://github.com/cairn-ehr/cairn-ehr/issues/1265)), so there every peer demographic move takes effect
+    without the second person.
+  - **A generation-94 node's countersign door still checks for one whole note,** so a holder there cannot
+    countersign a peer's allergy or demographic move.
+  - **A peer-delivered `attested` vouch by the mover that names a non-note event counts toward `needs`,** so a move
+    of that event can state `needs` 0 (noted on [#1276](https://github.com/cairn-ehr/cairn-ehr/issues/1276)).
+  - **During an upgrade's schema replay there is a moment when db/091 and db/094 are replaced and db/095 is not yet,**
+    and a move or countersign submitted then fails with a raw "function does not exist" (a retry succeeds).
+  - **The allergy walk in `cairn_statement_of` and `cairn_note_statement` scan their tables whole** (no index on
+    `refs` or on a challenge's or retraction's `target`; [#1278](https://github.com/cairn-ehr/cairn-ehr/issues/1278)).
   - **`cairn_refold_charts` cannot use the chart index:** its candidate filter puts the overlay sub-select inside
     an `OR` (slice 2's code, unchanged here;
     [#1277](https://github.com/cairn-ehr/cairn-ehr/issues/1277)).
