@@ -304,7 +304,8 @@ db_test!(
 
 // A peer's `needs` 1 move is admitted as stated, whatever it names, so this door is the only
 // thing between a local countersigner and a move of part of a note, or of one note plus a part
-// of another. Either would split a note across two charts.
+// of another. Either would split a note across two charts. The part-of-a-note move reads as
+// grown (the statement holds a part the move does not name); the remedy is the same.
 db_test!(a_peers_move_of_less_or_more_than_one_note_is_refused, |c| {
     let k = case(&mut c).await;
     let rita = holder(&c, "rita", "senior-clinician").await;
@@ -314,8 +315,8 @@ db_test!(a_peers_move_of_less_or_more_than_one_note_is_refused, |c| {
     refused(
         submit(&c, &by(&c, FollowUp::Countersign, &part, &k, &rita).await).await,
         &format!(
-            "reattribution countersign: move {} does not name one whole note readable on this node",
-            part.id
+            "reattribution countersign: the statement has grown since move {}: event {} was added to it; withdraw the move and file a new one",
+            part.id, k.root
         ),
     );
     let other = signed(&mut c, &k.w, k.w.a, None).await;
@@ -327,8 +328,8 @@ db_test!(a_peers_move_of_less_or_more_than_one_note_is_refused, |c| {
     refused(
         submit(&c, &by(&c, FollowUp::Countersign, &over, &k, &rita).await).await,
         &format!(
-            "reattribution countersign: move {} is stale: event {foreign} is no longer part of note {}",
-            over.id, k.root
+            "reattribution countersign: move {} is stale: event {foreign} is no longer part of the statement it names (or cannot be read on this node); withdraw it and file a new move",
+            over.id
         ),
     );
     assert_eq!(
@@ -386,8 +387,8 @@ db_test!(
         refused(
             submit(&c, &by(&c, FollowUp::Countersign, &m, &k, &rita).await).await,
             &format!(
-                "reattribution countersign: note {} has grown since move {}: event {late} was added to it",
-                k.root, m.id
+                "reattribution countersign: the statement has grown since move {}: event {late} was added to it; withdraw the move and file a new one",
+                m.id
             ),
         );
         ok(

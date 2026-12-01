@@ -2,7 +2,9 @@
 //! ADR-0119). One test per refusal, each naming what the clinician must hear. A condition that
 //! makes the move need a countersignature is computed (`cairn_reattribution_needs`, db/094): a
 //! move stating `needs` 0 is refused naming the reason, and one stating 1 is admitted and waits,
-//! moving nothing (slice 3). The structural refusals are unchanged from slice 2.
+//! moving nothing (slice 3). The structural refusals are slice 2's, except that the set is now
+//! any one whole statement (slice 4a, db/095's cairn_statement_of; its own suite is
+//! `reattribution_streams_door.rs`).
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
@@ -108,7 +110,9 @@ async fn a_part_left_out_is_refused_naming_it() {
     let (root, vouch, addendum) = compound(&mut c, &w, w.a).await;
     refused(
         mv_set(&mut c, &w, w.a, w.b, &[root, addendum]).await,
-        &format!("leaves out event {vouch}, which belongs to note {root}"),
+        &format!(
+            "the move leaves out event {vouch}, which belongs to the same statement; a statement moves whole"
+        ),
     );
 }
 
@@ -118,10 +122,15 @@ async fn an_addendum_without_its_note_is_refused() {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
     let w = world(&c).await;
-    let (_root, _vouch, addendum) = compound(&mut c, &w, w.a).await;
+    let (root, vouch, addendum) = compound(&mut c, &w, w.a).await;
+    // The addendum's statement is its whole note (db/095 walks up to the root), so the door
+    // names the lowest-sorted part the move leaves out.
+    let first_left_out = root.min(vouch);
     refused(
         mv_set(&mut c, &w, w.a, w.b, &[addendum]).await,
-        "exactly one part that is not an addendum, found 0",
+        &format!(
+            "the move leaves out event {first_left_out}, which belongs to the same statement; a statement moves whole"
+        ),
     );
 }
 
@@ -143,7 +152,9 @@ async fn a_part_of_another_note_is_refused_naming_it() {
             &[root, vouch, addendum, others_addendum],
         )
         .await,
-        &format!("event {others_addendum} is not part of note {root}"),
+        &format!(
+            "event {others_addendum} is not part of the statement event {root} belongs to (or cannot be read on this node)"
+        ),
     );
 }
 
@@ -299,7 +310,9 @@ async fn a_non_note_event_and_an_unheld_event_are_refused() {
         .unwrap();
     refused(
         mv_set(&mut c, &w, w.a, w.b, &[registration]).await,
-        "only a note can be moved in this build",
+        &format!(
+            "event {registration} (type identity.registration.asserted) cannot be moved in this build, or cannot be read on this node"
+        ),
     );
     let nowhere = Uuid::now_v7();
     refused(

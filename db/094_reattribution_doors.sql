@@ -175,7 +175,6 @@ DECLARE
     v_ids      uuid[];
     v_id       uuid;
     v_chart    uuid;
-    v_roots    uuid[];
     v_whole    uuid[];
 BEGIN
     -- (0) Locks: the move, its row, both charts (above).
@@ -256,26 +255,23 @@ BEGIN
             END IF;
         END LOOP;
 
-        -- (4) Nothing has grown since: the note's whole statement now (cairn_note_statement, db/091
-        --     section 2b) is still the named set. An addendum or vouch added while the move waited
-        --     would otherwise be left behind on `from`, pointing at a note on `to`. The root is the
-        --     one named part that is not an addendum, as the move door found it.
-        SELECT array_agg(n.event_id) INTO v_roots FROM clinical_note n
-         WHERE n.event_id = ANY (v_ids) AND NOT n.refs @> '[{"rel": "addendum-to"}]'::jsonb;
-        IF cardinality(v_roots) IS DISTINCT FROM 1 THEN
-            RAISE EXCEPTION '%: move % does not name one whole note readable on this node',
-                v_label, v_move;
-        END IF;
-        v_whole := cairn_note_statement(v_roots[1]);
+        -- (4) Nothing has grown since: the whole statement the move's first event belongs to now
+        --     (cairn_statement_of, db/095, as the move door reads it) is still the named set. An
+        --     addendum, vouch, correction, de-label or withdrawal added while the move waited would
+        --     otherwise be left behind on `from`, pointing at a statement on `to`. A peer's move
+        --     (admitted as stated) that names only part of a statement reads as grown too: the
+        --     remedy is the same. A statement that is empty (an event this node cannot read, or a
+        --     type it does not move) leaves every named event "no longer part of it": stale.
+        v_whole := cairn_statement_of(v_ids[1]);
         SELECT x INTO v_id FROM unnest(v_whole) x WHERE x <> ALL (v_ids) ORDER BY x LIMIT 1;
         IF FOUND THEN
-            RAISE EXCEPTION '%: note % has grown since move %: event % was added to it; withdraw the move and file a new one',
-                v_label, v_roots[1], v_move, v_id;
+            RAISE EXCEPTION '%: the statement has grown since move %: event % was added to it; withdraw the move and file a new one',
+                v_label, v_move, v_id;
         END IF;
         SELECT x INTO v_id FROM unnest(v_ids) x WHERE x <> ALL (v_whole) ORDER BY x LIMIT 1;
         IF FOUND THEN
-            RAISE EXCEPTION '%: move % is stale: event % is no longer part of note % (or cannot be read on this node); withdraw it and file a new move',
-                v_label, v_move, v_id, v_roots[1];
+            RAISE EXCEPTION '%: move % is stale: event % is no longer part of the statement it names (or cannot be read on this node); withdraw it and file a new move',
+                v_label, v_move, v_id;
         END IF;
 
         -- (5) The mover is still good: their key not repudiated (the impostor case), and their

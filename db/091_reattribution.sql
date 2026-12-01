@@ -307,9 +307,10 @@ WHERE (r.projection_tables, r.run_order, r.heal_safe)
 
 -- 5. The LOCAL door's rules (ADR-0118 decision 9; ADR-0119). Each failing condition is its own
 --    refusal, in words a clinician can act on. The structural refusals come first (who moves,
---    both charts registered, each event held, on `from` now and part of a note, the set one
---    whole note), then the one-pending-per-note refusal, then the tier: the move states how many
---    countersignatures it waits for (`needs`, 0 or 1), and stating FEWER than
+--    both charts registered, each event held and on `from` now, the set one whole statement as
+--    db/095's cairn_statement_of defines it: a note, an allergy line, a "none known" statement
+--    or a demographic entry), then the one-pending-per-note refusal, then the tier: the move
+--    states how many countersignatures it waits for (`needs`, 0 or 1), and stating FEWER than
 --    cairn_reattribution_needs computes (db/094) is refused, naming every reason. Stating more is
 --    allowed: a mover may ask a colleague to agree when the rules would not make them.
 --
@@ -338,7 +339,7 @@ DECLARE
     v_bearing jsonb;
     v_id      uuid;
     v_ev      event_log;
-    v_roots   uuid[];
+    v_type    text;     -- p_ids[1]'s event type, for (d)'s refusal
     v_whole   uuid[];
     v_other   uuid;
     v_needs   jsonb;
@@ -370,7 +371,8 @@ BEGIN
         RAISE EXCEPTION 'reattribution: chart % is not registered on this node', p_to;
     END IF;
 
-    -- (c) Each event: held, on the "from" chart NOW, and a part of a note or a vouch of one.
+    -- (c) Each event: held, and on the "from" chart NOW. Whether its type moves at all is (d)'s:
+    --     a type this build does not move has no statement.
     FOREACH v_id IN ARRAY p_ids LOOP
         SELECT * INTO v_ev FROM event_log el WHERE el.event_id = v_id;
         IF NOT FOUND THEN
@@ -383,31 +385,29 @@ BEGIN
         IF v_ev.event_type = 'clinical.note-discard.asserted' THEN
             RAISE EXCEPTION 'reattribution: event % records a discarded draft, which is not part of any note; moving one is not built yet', v_id;
         END IF;
-        IF v_ev.event_type NOT IN ('clinical.note.asserted', 'clinical.note-attestation.asserted') THEN
-            RAISE EXCEPTION 'reattribution: only a note can be moved in this build; event % is %',
-                v_id, v_ev.event_type;
-        END IF;
+        v_type := COALESCE(v_type, v_ev.event_type);  -- the first iteration is p_ids[1]
     END LOOP;
 
-    -- (d) The set is ONE whole note (decision 1): exactly one part that adds to nothing, and
-    --     exactly its statement (cairn_note_statement), nothing left out and nothing extra.
-    SELECT array_agg(n.event_id) INTO v_roots FROM clinical_note n
-     WHERE n.event_id = ANY (p_ids)
-       AND NOT n.refs @> '[{"rel": "addendum-to"}]'::jsonb;
-    IF cardinality(v_roots) IS DISTINCT FROM 1 THEN
-        RAISE EXCEPTION 'reattribution: the events must be one note: exactly one part that is not an addendum, found %',
-            COALESCE(cardinality(v_roots), 0);
+    -- (d) The set is ONE whole statement (decision 1): exactly the statement its first event
+    --     belongs to (cairn_statement_of, db/095, the ONE definition: from any member, on that
+    --     member's chart only), nothing left out and nothing extra. Equality with one statement
+    --     also means one note root, one allergy line. An empty statement is a type this build
+    --     does not move (medication until slice 4b), or an event this node cannot read (no key,
+    --     no projection row): fail closed.
+    v_whole := cairn_statement_of(p_ids[1]);
+    IF cardinality(v_whole) = 0 THEN
+        RAISE EXCEPTION 'reattribution: event % (type %) cannot be moved in this build, or cannot be read on this node',
+            p_ids[1], v_type;
     END IF;
-    v_whole := cairn_note_statement(v_roots[1]);
     SELECT x INTO v_id FROM unnest(v_whole) x WHERE x <> ALL (p_ids) ORDER BY x LIMIT 1;
     IF FOUND THEN
-        RAISE EXCEPTION 'reattribution: the move leaves out event %, which belongs to note %; a note moves whole',
-            v_id, v_roots[1];
+        RAISE EXCEPTION 'reattribution: the move leaves out event %, which belongs to the same statement; a statement moves whole',
+            v_id;
     END IF;
     SELECT x INTO v_id FROM unnest(p_ids) x WHERE x <> ALL (v_whole) ORDER BY x LIMIT 1;
     IF FOUND THEN
-        RAISE EXCEPTION 'reattribution: event % is not part of note % (or cannot be read on this node)',
-            v_id, v_roots[1];
+        RAISE EXCEPTION 'reattribution: event % is not part of the statement event % belongs to (or cannot be read on this node)',
+            v_id, p_ids[1];
     END IF;
 
     -- (e) One pending move per note (slice 3 design §7): a move naming an event that a pending
