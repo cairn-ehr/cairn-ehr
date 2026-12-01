@@ -148,7 +148,7 @@
 > importer loaded before the mark are unmarked; a wrong mark has no repair until reattribution is built.
 >
 > **Reattribution (§5.5) — slices 2, 3 and 4a BUILT; ⇒ NEXT on this thread: slice 4b (medication).** **Slice 4a**
-> (2026-12-01, **draft PR #1275, NOT MERGED yet**, `db/095` with db/074, db/075, db/091, db/094 in place,
+> (2026-12-01, **PR #1275**, `db/095` with db/074, db/075, db/091, db/094 in place,
 > **generation 95, window floor 90**, [ADR-0121](spec/decisions/0121-a-statement-is-one-definition-and-one-chart.md),
 > spec v0.123): an allergy line (with its corrections, de-labels and retractions), a "no known allergies" statement
 > and a demographic entry move, by `cairn-node reattribute <any event of it>` (`note-reattribute` is its alias).
@@ -198,7 +198,7 @@
 > 1. **Gating any pilot: the 2026-11-28 whole-project review**
 >    ([`code_reviews/2026-11-28-whole-project-review.md`](code_reviews/2026-11-28-whole-project-review.md), PR #1242).
 >    Critical: **#1226** (wrong-chart entry: a misfiled note moves, slices 2 and 3, PRs #1261, #1264; an allergy line
->    or demographic entry moves in slice 4a, draft PR #1275, not merged; medication is slice 4b; a note wrong for every
+>    or demographic entry moves in slice 4a, PR #1275; medication is slice 4b; a note wrong for every
 >    patient still cannot be retracted). #1227 FIXED (ADR-0117, `db/089`; **a worker login needs
 >    `GRANT cairn_matcher`**; filed #1250, auto-apply enrols an unseen matcher version). #1230 FIXED (db/034 in place;
 >    its author half is **#1254**, a decision). Important, open: **#1228** (a same-generation older binary undoes an
@@ -359,7 +359,7 @@ Critical). The milestone-scoped review 2026-11-15 filed #1128–#1139.
 
 ---
 
-**Session date:** 2026-12-01 (reattribution slice 4a built, draft PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Session date:** 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
 **Spec:** **v0.123** (newest ADR-0121, a statement is one definition and one chart; reattribution slices 2, 3 and 4a built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **95**, window floor **90** (`db/095`, PR #1275; 94 `db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
@@ -390,7 +390,7 @@ ROADMAP carries the per-slice narrative and every open issue number; this keeps 
 slice's own rules are its block in `developers/durable-rules.md`). **Every session since 10-16 found HANDOVER stale on
 arrival** (a merged PR still "awaiting") — house rule 8's check is not optional.
 
-### 2026-12-01 (latest) — reattribution slice 4a (draft PR #1275)
+### 2026-12-01 (latest) — reattribution slice 4a (PR #1275)
 - **⇒ A refusal sentence copied from a plan is a claim about every caller.** "The statement has grown since the
   move" was false for a peer's move that never named the part; the sentence now says both. Walk every path that
   reaches a refusal before freezing its words.
