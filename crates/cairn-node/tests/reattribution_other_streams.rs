@@ -50,6 +50,7 @@ async fn peer_move(c: &Client, w: &Two, from: Uuid, ids: &[Uuid], to: Uuid) {
         to,
         reason: "moved on the peer",
         basis: Basis::Misfiled,
+        dose_received_by: None,
     };
     let hlc = db::next_hlc(c, "peer").await.unwrap();
     let body = reattribution_body(Uuid::now_v7(), from, &m, &events, 0, &w.human_kid, hlc).unwrap();

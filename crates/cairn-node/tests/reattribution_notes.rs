@@ -258,6 +258,7 @@ async fn an_event_that_arrives_after_a_peers_move_projects_on_the_destination() 
         to: w.b,
         reason: "moved on the peer",
         basis: Basis::Misfiled,
+        dose_received_by: None,
     };
     let hlc = db::next_hlc(&c, "peer").await.unwrap();
     let body = reattribution_body(

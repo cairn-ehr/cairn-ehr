@@ -20,8 +20,8 @@
 use crate::chart_link::Reviewer;
 use crate::db_diagnosis::LocalDbFault;
 use cairn_event::reattribution::{
-    reattribution_assertion_body, render_reattribution_twin, Basis, ReattributionAssertion,
-    REATTRIBUTE_EVENT_TYPE,
+    reattribution_assertion_body, render_reattribution_twin, Basis, DoseReceivedBy,
+    ReattributionAssertion, REATTRIBUTE_EVENT_TYPE,
 };
 use cairn_event::{event_address, sign, sign_attestation, EventBody, Hlc};
 use uuid::Uuid;
@@ -34,6 +34,9 @@ pub struct StatementMove<'a> {
     pub to: Uuid,
     pub reason: &'a str,
     pub basis: Basis,
+    /// Who received a dose the moved medication line records as given (db/096 refuses a line
+    /// holding a standing given dose unless this says `Destination`); `None` states nothing.
+    pub dose_received_by: Option<DoseReceivedBy>,
 }
 
 /// A move the floor admitted.
@@ -80,6 +83,7 @@ pub fn reattribution_body(
         reason: m.reason,
         basis: m.basis,
         needs,
+        dose_received_by: m.dose_received_by,
     };
     let payload = reattribution_assertion_body(&a)?;
     Ok(EventBody {
@@ -250,6 +254,7 @@ mod tests {
             to,
             reason: "wrong patient's folder",
             basis: Basis::Misfiled,
+            dose_received_by: Some(DoseReceivedBy::Destination),
         };
         let events = vec![m.event.to_string()];
         let hlc = Hlc {
@@ -264,6 +269,12 @@ mod tests {
         assert_eq!(b.payload["needs"], 1);
         assert_eq!(b.event_type, "identity.reattribute.asserted");
         assert_eq!(b.contributors[0]["responsibility"]["held_by"], "kid");
-        assert!(b.plaintext_twin.unwrap().contains("wrong patient's folder"));
+        assert_eq!(b.payload["dose_received_by"], "destination");
+        let twin = b.plaintext_twin.unwrap();
+        assert!(twin.contains("wrong patient's folder"));
+        assert!(
+            twin.contains("the patient on the destination chart"),
+            "{twin}"
+        );
     }
 }

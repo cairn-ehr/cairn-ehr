@@ -2,10 +2,15 @@
 -- Cairn — §5.5 reattribution, slice 4b: a medication line moves as one statement
 -- (#1219; ADR-0118 decision 1: a statement moves whole).
 --
--- What this file adds: the medication LINE, which db/095's `cairn_statement_of` reads as the
--- statement of a medication event. db/095 stays the ONE definition of "the whole statement an
--- event belongs to"; this file only answers "which medication events are one line", and
--- nothing but `cairn_statement_of` (and tests) calls it.
+-- What this file adds:
+--   * the medication LINE (sections 1-3), which db/095's `cairn_statement_of` reads as the
+--     statement of a medication event. db/095 stays the ONE definition of "the whole statement
+--     an event belongs to"; this file only answers "which medication events are one line", and
+--     nothing but `cairn_statement_of` (and tests) calls it;
+--   * what a standing given dose is (section 4), read by the refusal below and by db/094's tier;
+--   * the line's own refusals (section 5): a line reconciled with another stays, and a line
+--     holding a standing given dose moves only to the patient who received it. Run where a move
+--     is filed (db/091 section 5) and where it is countersigned (db/094 section 2).
 --
 -- WHAT A LINE IS. A medication's record is not one event but a THREAD (`medication_id`): the
 -- assertion that began it, and every dose change, correction, hold, release, coding, sign-off,
@@ -165,5 +170,103 @@ AS $$
            IN (SELECT t.thread FROM threads t);
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_medication_line_events(uuid, uuid) FROM PUBLIC;
+
+-- 4. Is `p_event` a STANDING given dose: a `medication_given` row (db/082) that no
+--    `medication_given_retraction` names as its `target`? A dose struck as entered in error was
+--    never given, so nothing about it binds a patient. The ONE definition: the refusal below and
+--    db/094's tier (cairn_reattribution_needs) both read it. Read from the projections, so a
+--    given dose this node cannot read is not standing here (a move then names an event it cannot
+--    read, which db/095 refuses), and a strike it cannot read leaves the dose standing (fails
+--    closed: the move must still say who received it).
+CREATE OR REPLACE FUNCTION cairn_medication_given_standing(p_event uuid)
+RETURNS boolean LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT EXISTS (SELECT 1 FROM medication_given g
+                    WHERE g.event_id = p_event
+                      AND NOT EXISTS (SELECT 1 FROM medication_given_retraction r
+                                       WHERE r.target = g.event_id))
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_medication_given_standing(uuid) FROM PUBLIC;
+-- It is asked of every event every move names, of any stream (the tier and the refusal), so
+-- `medication_given` is read by event id; db/082 indexes it by patient and thread only.
+CREATE INDEX IF NOT EXISTS medication_given_event_idx ON medication_given (event_id);
+
+-- 5. What this node's doors refuse about moving the events `p_ids` (one whole statement: the
+--    callers check that first), stated by the move's payload `p_payload`, as the refusal (no
+--    label), or NULL. ONE function, run where a move is filed (db/091 section 5, after check
+--    (d)) AND where it is countersigned (db/094 section 2, after check (4)): a line can be
+--    reconciled, or given a dose, while its move waits. Both are LOCAL-door rules: a peer's move
+--    is admitted as stated (ADR-0118 decision 9). Tested in this order:
+--      1. a thread of the moved line shares a reconciliation group (db/033) with a thread NOT
+--         in the move: moved alone, one "same drug" group would span two patients. The threads
+--         of the named events are every thread of the line (the set is the whole statement); a
+--         group whose members are all threads of this line moves whole, so it is no refusal;
+--      2. `dose_received_by` is present, not JSON null, and not one of the three words (the
+--         floor, db/091 section 2, already refused a non-string at both doors);
+--      3-5. the move names a standing given dose (section 4) and does not say the patient on the
+--         DESTINATION chart received it: it says nothing, `source`, or `unknown`. A given dose
+--         is a fact about the patient who received it; it must stay visible on that chart.
+--    Otherwise NULL: with no standing given dose, a well-formed `dose_received_by` is ignored.
+--    Each `%` is the first match in uuid order. A non-medication event has no thread and no
+--    given row, so a note's, allergy's or demographic's move passes 1, 3-5 untouched; only
+--    medication events have their (clear) payload read. Door-internal: no grant.
+CREATE OR REPLACE FUNCTION cairn_reattribution_medication_refusal(p_ids uuid[], p_payload jsonb)
+RETURNS text LANGUAGE plpgsql STABLE
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_kind   text := jsonb_typeof(p_payload -> 'dose_received_by');  -- NULL when absent
+    v_word   text := CASE WHEN jsonb_typeof(p_payload -> 'dose_received_by') = 'string'
+                          THEN p_payload ->> 'dose_received_by' END;
+    v_thread uuid;
+    v_group  uuid;
+    v_given  uuid;
+BEGIN
+    -- 1. Reconciled with another line. Each event's thread is read on the chart it reads under
+    --    now (cairn_chart_of), as cairn_statement_of placed it.
+    WITH threads AS MATERIALIZED (
+        SELECT DISTINCT cairn_medication_event_thread(
+                   el.event_type, cairn_clear_payload(el),
+                   cairn_chart_of(el.event_id, el.patient_id)) AS thread
+          FROM event_log el
+         WHERE el.event_id = ANY (p_ids) AND el.event_type LIKE 'clinical.medication%'
+    )
+    SELECT gm.medication_id, gm.group_id INTO v_thread, v_group
+      FROM threads t JOIN medication_group_member gm ON gm.medication_id = t.thread
+     WHERE EXISTS (SELECT 1 FROM medication_group_member o
+                    WHERE o.group_id = gm.group_id
+                      AND NOT EXISTS (SELECT 1 FROM threads t2 WHERE t2.thread = o.medication_id))
+     ORDER BY gm.medication_id LIMIT 1;
+    IF FOUND THEN
+        RETURN format('medication line %s is reconciled with another line (group %s); they must be separated before it can move',
+                      v_thread, v_group);
+    END IF;
+
+    -- 2. A word outside the three.
+    IF COALESCE(v_kind, 'null') <> 'null'
+       AND (v_word IS NULL OR v_word NOT IN ('destination', 'source', 'unknown')) THEN
+        RETURN 'dose_received_by must be destination, source or unknown';
+    END IF;
+
+    -- 3-5. A standing given dose the move does not send to the patient who received it.
+    SELECT x INTO v_given FROM unnest(p_ids) x
+     WHERE cairn_medication_given_standing(x) ORDER BY x LIMIT 1;
+    IF NOT FOUND OR v_word = 'destination' THEN
+        RETURN NULL;
+    END IF;
+    IF v_word = 'source' THEN
+        RETURN format('event %s records a dose as given, and the move states that the patient on the source chart received it; the line stays on that chart, where the dose was given (stop it there if it is still current, and chart it afresh on the other chart)',
+                      v_given);
+    END IF;
+    IF v_word = 'unknown' THEN
+        RETURN format('event %s records a dose as given, and the move states that it is not known who received it; the line stays on the source chart, where the dose must stay visible (stop it there if it is still current, and chart it afresh on the other chart)',
+                      v_given);
+    END IF;
+    RETURN format('event %s records a dose as given; the move must state who received it (dose_received_by)',
+                  v_given);
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_medication_refusal(uuid[], jsonb) FROM PUBLIC;
 
 COMMIT;

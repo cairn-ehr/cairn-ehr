@@ -157,6 +157,7 @@ pub fn note_move(root: Uuid, to: Uuid) -> StatementMove<'static> {
         to,
         reason: REASON,
         basis: Basis::Misfiled,
+        dose_received_by: None,
     }
 }
 
