@@ -144,14 +144,14 @@ async fn reattribute_on_a_demographic_event_prints_pending() {
 }
 
 #[tokio::test]
-async fn reattribute_on_a_medication_event_is_refused_in_the_doors_words() {
+async fn reattribute_on_a_reconciliation_event_is_refused_in_the_doors_words() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
     provisioned(&c).await;
     let w = world(&c).await;
-    // The EVENT, not add_med's thread id.
-    let med = medication_kit::add_med_event(&mut c, &w.node_sk, &w.node_kid, w.a).await;
+    // A reconciliation names two medication lines, so it belongs to no statement (slice 4b).
+    let med = medication_kit::reconciliation_event(&mut c, &w.node_sk, &w.node_kid, w.a).await;
     let dir = tempfile::tempdir().unwrap();
 
     let out = reattribute(&base, &w, med, w.b, dir.path());

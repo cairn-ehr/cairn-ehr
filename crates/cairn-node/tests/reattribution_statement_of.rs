@@ -20,7 +20,6 @@ mod reattribution_kit;
 
 use allergy_line_kit::{challenge, entry, line, none_with_retraction, statement_of};
 use cairn_node::db;
-use cairn_node::medication::{reconcile_medications, ReconcileInput};
 use cairn_node::patient::demographic::{assert_demographics, DemographicFact};
 use common::cs;
 use countersign_kit::{admit, case, peer_move_of};
@@ -154,26 +153,8 @@ async fn nothing_for_what_cannot_move() {
     let w = world(&c).await;
     // A reconciliation names two medication lines, so it is part of neither (slice 4b). The
     // EVENT, held here, so the case does not only re-test "not held".
-    let x = medication_kit::add_med(&mut c, &w.node_sk, &w.node_kid, w.a).await;
-    let y = medication_kit::add_med(&mut c, &w.node_sk, &w.node_kid, w.a).await;
-    let pairing = ReconcileInput {
-        provenance: "clinician-judgment",
-        reason: None,
-    };
-    let reconciled = reconcile_medications(
-        &mut c,
-        &w.node_sk,
-        &w.node_kid,
-        "test-node",
-        w.a,
-        x,
-        y,
-        &pairing,
-        None,
-        None,
-    )
-    .await
-    .expect("the reconciliation is signed");
+    let reconciled =
+        medication_kit::reconciliation_event(&mut c, &w.node_sk, &w.node_kid, w.a).await;
     let held: bool = c
         .query_one(
             "SELECT EXISTS (SELECT 1 FROM event_log WHERE event_id = $1::text::uuid)",

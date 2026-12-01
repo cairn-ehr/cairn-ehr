@@ -191,10 +191,37 @@ pub async fn line(c: &mut Client, w: &World, chart: Uuid) -> Line {
 /// Build a line on `chart` and replace it by a restore (see [`Restored`] for the roles).
 pub async fn restored(c: &mut Client, w: &World, chart: Uuid) -> Restored {
     let original = line(c, w, chart).await;
+    let (version, version_event, checked) = version_and_check(c, w, chart, original.thread).await;
+    // The restore: the original's stop, then the new thread naming the version, in ONE
+    // transaction (db/080's pairing is checked at COMMIT).
+    let restore_thread = Uuid::now_v7();
+    let stop = crate::med_restore_kit::stop_body(c, &w.node_kid, chart, original.thread).await;
+    let line_body =
+        crate::med_restore_kit::restore_body_on(c, &w.node_kid, chart, version, restore_thread)
+            .await;
+    let ids = authored(c, w, vec![stop, line_body]).await;
+    Restored {
+        original,
+        version,
+        version_event,
+        checked,
+        stop: ids[0],
+        restore_thread,
+        restore_event: ids[1],
+    }
+}
+
+/// A version set aside beside `thread` on `chart`, and a check of it ("checked: not current").
+/// Returns (version_id, the version event, the check event).
+pub async fn version_and_check(
+    c: &mut Client,
+    w: &World,
+    chart: Uuid,
+    thread: Uuid,
+) -> (Uuid, Uuid, Uuid) {
     let version = Uuid::now_v7();
     let body =
-        crate::set_aside_kit::version_body(c, &w.node_kid, chart, version, original.thread, |_| {})
-            .await;
+        crate::set_aside_kit::version_body(c, &w.node_kid, chart, version, thread, |_| {}).await;
     let version_event = authored(c, w, vec![body]).await[0];
     let check = VersionCheck {
         version_id: version,
@@ -213,23 +240,7 @@ pub async fn restored(c: &mut Client, w: &World, chart: Uuid) -> Restored {
     .await
     .expect("the check is signed")
     .event_id;
-    // The restore: the original's stop, then the new thread naming the version, in ONE
-    // transaction (db/080's pairing is checked at COMMIT).
-    let restore_thread = Uuid::now_v7();
-    let stop = crate::med_restore_kit::stop_body(c, &w.node_kid, chart, original.thread).await;
-    let line_body =
-        crate::med_restore_kit::restore_body_on(c, &w.node_kid, chart, version, restore_thread)
-            .await;
-    let ids = authored(c, w, vec![stop, line_body]).await;
-    Restored {
-        original,
-        version,
-        version_event,
-        checked,
-        stop: ids[0],
-        restore_thread,
-        restore_event: ids[1],
-    }
+    (version, version_event, checked)
 }
 
 /// An ordinary given dose of `thread` on `chart` (no stop completed); the given event's id.

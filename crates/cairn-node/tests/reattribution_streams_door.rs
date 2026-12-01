@@ -2,8 +2,8 @@
 //! ADR-0118 decision 1; db/091 section 5 (d), db/094 check (4)). Both read the ONE definition of
 //! a whole statement, `cairn_statement_of` (db/095): an allergy line moves whole, a "none known"
 //! statement moves with its withdrawal, a part left behind by a peer's move is a statement of its
-//! own on the chart it was left on, and a medication (until slice 4b) or an allergy this node
-//! cannot read is refused by name. The tier (`cairn_reattribution_needs`, db/094) is unchanged:
+//! own on the chart it was left on, and a medication reconciliation (it names two lines) or an
+//! allergy this node cannot read is refused by name. The tier (`cairn_reattribution_needs`, db/094) is unchanged:
 //! a line a colleague withdrew needs their countersignature.
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
@@ -143,12 +143,13 @@ db_test!(an_extra_event_is_refused, |c| {
     );
 });
 
-db_test!(a_medication_event_is_refused, |c| {
+// A reconciliation names two medication lines, so it belongs to no statement (slice 4b).
+db_test!(a_reconciliation_event_is_refused, |c| {
     let w = world(&c).await;
-    let med = medication_kit::add_med_event(&mut c, &w.node_sk, &w.node_kid, w.a).await;
+    let rec = medication_kit::reconciliation_event(&mut c, &w.node_sk, &w.node_kid, w.a).await;
     refused(
-        mv_set(&mut c, &w, w.a, w.b, &[med]).await.map(drop),
-        &cannot_move(med, "clinical.medication.asserted"),
+        mv_set(&mut c, &w, w.a, w.b, &[rec]).await.map(drop),
+        &cannot_move(rec, "clinical.medication-reconciliation.asserted"),
     );
 });
 

@@ -31,7 +31,7 @@ db/091, db/094 in place; ADR-0121) — do not undo.**
   `a_retraction_of_a_retraction_has_no_statement`, `a_retraction_of_something_unreadable_has_no_statement`,
   `a_part_whose_note_root_is_unreadable_has_no_statement`, `a_deferred_demographic_event_has_no_statement` (a sealed
   one has no pin), `nothing_for_what_cannot_move`; `reattribution_streams_door.rs::an_unreadable_allergy_is_refused`,
-  `a_medication_event_is_refused`.
+  `a_reconciliation_event_is_refused`.
 - **A statement is scoped to one chart**: the members reading under the named event's chart now (`cairn_chart_of`).
   The filter is in `cairn_statement_of`, not in `cairn_note_statement`. **Tempting wrong fix:** drop it "so a move
   always takes everything". A statement already split across two charts (a part left behind, #1269) could then never
@@ -75,7 +75,7 @@ db/091, db/094 in place; ADR-0121) — do not undo.**
   `a_note_grown_since_the_move_is_refused_naming_the_new_part`;
   `reattribution_streams_door.rs::a_countersign_after_a_new_correction_is_refused`,
   `an_unreadable_entry_cannot_be_countersigned_but_can_be_withdrawn`, `an_unreadable_allergy_is_refused`;
-  `reattribution_cli_streams.rs::reattribute_on_a_medication_event_is_refused_in_the_doors_words`.
+  `reattribution_cli_streams.rs::reattribute_on_a_reconciliation_event_is_refused_in_the_doors_words`.
 - **A check that guards what may move runs at every door through which the move can take effect (filing AND
   countersign), from one function.** The callsign and struck-name refusals are `cairn_reattribution_name_refusal`
   (db/091 section 5a), called by the move door's check (c) and again by the countersign door's check (3): every move

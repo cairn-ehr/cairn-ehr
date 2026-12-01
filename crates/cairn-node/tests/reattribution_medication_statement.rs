@@ -41,7 +41,8 @@ use cairn_event::EventBody;
 use cairn_node::db;
 use countersign_kit::{admit, case, peer_move_of};
 use medication_line_kit::{
-    event_ids_of_thread, given, line, reconcile, restored, separate, strike,
+    authored, event_ids_of_thread, given, line, reconcile, restored, separate, strike,
+    version_and_check,
 };
 use reattribution_kit::{world, World};
 use serde_json::{json, Value};
@@ -98,6 +99,78 @@ async fn a_restored_line_is_one_statement_from_any_event() {
     for id in r.all() {
         assert_eq!(statement_of(&c, id).await, r.all(), "from {id}");
     }
+}
+
+// Review F1: a peer may send two versions sharing one version_id (db/080), each beside its own
+// line, and one restore of that id then replaces BOTH lines. The three threads are one line, so
+// the statement is the same from any of them: a walk that only goes up then down from its
+// argument would miss Y when started from X, and a move named from X would leave Y behind.
+#[tokio::test]
+async fn two_lines_restored_as_one_are_one_statement_from_any_event() {
+    let Some(base) = base() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let x = line(&mut c, &w, w.a).await;
+    let y = line(&mut c, &w, w.a).await;
+    let version = Uuid::now_v7();
+    let beside_x =
+        set_aside_kit::version_body(&c, &w.node_kid, w.a, version, x.thread, |_| {}).await;
+    let vx = authored(&mut c, &w, vec![beside_x]).await[0];
+    // The second version reuses the id, so only the remote door admits it.
+    let beside_y =
+        set_aside_kit::version_body(&c, &w.node_kid, w.a, version, y.thread, |_| {}).await;
+    let vy = peer(&c, &w, &beside_y).await;
+    // The restore owes a stop for each companion (db/080), all in one transaction.
+    let stop_x = med_restore_kit::stop_body(&c, &w.node_kid, w.a, x.thread).await;
+    let stop_y = med_restore_kit::stop_body(&c, &w.node_kid, w.a, y.thread).await;
+    let r = med_restore_kit::restore_body_on(&c, &w.node_kid, w.a, version, Uuid::now_v7()).await;
+    let ids = authored(&mut c, &w, vec![stop_x, stop_y, r]).await;
+    let want = sorted([x.all(), y.all(), vec![vx, vy], ids.clone()].concat());
+    for (what, id) in [("X", x.statement), ("Y", y.dose_change), ("R", ids[2])] {
+        assert_eq!(statement_of(&c, id).await, want, "from an event of {what}");
+    }
+}
+
+// Review F3(a): a check hangs off the version with its version_id on ITS OWN chart, even when
+// another chart holds a version with the same id beside a lower thread.
+#[tokio::test]
+async fn a_check_hangs_off_the_version_on_its_own_chart() {
+    let Some(base) = base() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let r = restored(&mut c, &w, w.a).await;
+    let elsewhere =
+        set_aside_kit::version_body(&c, &w.node_kid, w.b, r.version, Uuid::from_u128(1), |_| {})
+            .await;
+    peer(&c, &w, &elsewhere).await;
+    assert_eq!(statement_of(&c, r.checked).await, r.all());
+}
+
+// Review F3(b): a peer's move took the version alone to B. Its check, left on A, still finds the
+// version (on another chart now) and so the thread it was set aside beside: it stays in that
+// line's statement on A, never '{}'. The version on B is a statement of its own there.
+#[tokio::test]
+async fn a_check_left_behind_by_its_version_is_a_statement_of_its_own() {
+    let Some(base) = base() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let k = case(&mut c).await;
+    let l = line(&mut c, &k.w, k.w.a).await;
+    let (_, version_event, checked) = version_and_check(&mut c, &k.w, k.w.a, l.thread).await;
+    admit(
+        &c,
+        &peer_move_of(&c, &k, k.w.a, k.w.b, 0, &[version_event]).await,
+    )
+    .await;
+    let on_a = sorted([l.all(), vec![checked]].concat());
+    assert_eq!(statement_of(&c, checked).await, on_a, "the check, on A");
+    assert_eq!(
+        statement_of(&c, version_event).await,
+        vec![version_event],
+        "the version, on B"
+    );
 }
 
 #[tokio::test]
@@ -258,6 +331,7 @@ async fn a_malformed_peer_payload_raises_nothing() {
         .get(0);
     assert!(deferred, "the unknown type is admitted deferred");
     assert_eq!(statement_of(&c, l.statement).await, l.all());
+    assert_eq!(statement_of(&c, odd).await, Vec::<Uuid>::new());
 }
 
 #[tokio::test]

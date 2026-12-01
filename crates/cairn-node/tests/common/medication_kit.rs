@@ -11,8 +11,8 @@ use crate::common;
 use cairn_event::medication::HoldUntil;
 use cairn_event::{generate_key, sign, EventBody, Hlc, SigningKey};
 use cairn_node::medication::{
-    assert_medication, cease_medication, withhold_medication, AssertMedicationInput,
-    CeaseMedicationInput, WithholdMedicationInput,
+    assert_medication, cease_medication, reconcile_medications, withhold_medication,
+    AssertMedicationInput, CeaseMedicationInput, ReconcileInput, WithholdMedicationInput,
 };
 use cairn_node::node_key::NodeKey;
 use tokio_postgres::Client;
@@ -156,6 +156,26 @@ pub async fn add_med_event(c: &mut Client, sk: &SigningKey, kid: &str, patient: 
     .get::<_, String>(0)
     .parse()
     .unwrap()
+}
+
+/// Two new medication threads on `patient` and a reconciliation of them ("the same drug");
+/// returns the reconciliation EVENT's id. It names two lines, so it belongs to no statement
+/// (db/096): what the reattribution suites use for "an event that cannot move".
+pub async fn reconciliation_event(
+    c: &mut Client,
+    sk: &SigningKey,
+    kid: &str,
+    patient: Uuid,
+) -> Uuid {
+    let x = add_med(c, sk, kid, patient).await;
+    let y = add_med(c, sk, kid, patient).await;
+    let pairing = ReconcileInput {
+        provenance: "clinician-judgment",
+        reason: None,
+    };
+    reconcile_medications(c, sk, kid, "test-node", patient, x, y, &pairing, None, None)
+        .await
+        .expect("the reconciliation is signed")
 }
 
 /// A fresh registered chart with one asserted medication. Returns (patient, thread).
