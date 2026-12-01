@@ -201,10 +201,11 @@ BEGIN
         IF v_ref_ok IS NOT TRUE THEN
             RAISE EXCEPTION 'allergy assertion: refs must be [] or one {rel: correction-of, event}';
         END IF;
+        -- The chart the target is on NOW: a moved line is corrected where it is (#1219).
         IF NOT EXISTS (SELECT 1 FROM event_log
                         WHERE event_id = (v_ref ->> 'event')::uuid
                           AND event_type = 'clinical.allergy.asserted'
-                          AND patient_id = (b ->> 'patient_id')::uuid) THEN
+                          AND cairn_chart_of(event_id, patient_id) = (b ->> 'patient_id')::uuid) THEN
             RAISE EXCEPTION 'allergy assertion: correction-of target % is not an allergy entry on this chart',
                 v_ref ->> 'event';
         END IF;

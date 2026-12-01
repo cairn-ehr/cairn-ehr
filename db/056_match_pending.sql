@@ -85,6 +85,7 @@ REVOKE EXECUTE ON FUNCTION cairn_match_enqueue() FROM PUBLIC;
 -- registration, the legacy patient.amended, and every note.added (last_activity, note_count), so
 -- an UPDATE hook there would queue a duplicate check on every note. The matcher reads only the
 -- chart list from patient_chart, so a new chart is the only patient_chart event it cares about.
+-- A table added here that a moved type writes belongs in db/091's cairn_refold_charts list too.
 CREATE OR REPLACE TRIGGER match_enqueue AFTER INSERT ON patient_chart
     FOR EACH ROW EXECUTE FUNCTION cairn_match_enqueue('patient_id');
 CREATE OR REPLACE TRIGGER match_enqueue AFTER INSERT OR UPDATE ON patient_name

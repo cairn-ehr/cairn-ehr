@@ -124,6 +124,24 @@ pub async fn move_of(
     wire(&body, sk, kid)
 }
 
+/// The mover's move of exactly `set` (any statement) from `from` to `to`, stating `needs`, built
+/// for the strict door.
+pub async fn stating(c: &Client, k: &Case, from: Uuid, to: Uuid, set: &[Uuid], needs: u8) -> Wire {
+    let w = &k.w;
+    move_of(
+        c,
+        set[0],
+        set,
+        from,
+        to,
+        needs,
+        Basis::Misfiled,
+        &w.human_sk,
+        &w.human_kid,
+    )
+    .await
+}
+
 /// The note's author moves it from A to B, stating `needs` (the rules compute 0 for them).
 pub async fn by_mover(c: &Client, k: &Case, needs: u8) -> Wire {
     move_as(
@@ -181,7 +199,19 @@ pub async fn needs_of(
     to: Uuid,
     basis: &str,
 ) -> serde_json::Value {
-    let ids: Vec<String> = k.set.iter().map(Uuid::to_string).collect();
+    needs_of_set(c, k, from, to, basis, &k.set).await
+}
+
+/// [`needs_of`] for moving exactly `set` (any statement, not the case's note).
+pub async fn needs_of_set(
+    c: &Client,
+    k: &Case,
+    from: Uuid,
+    to: Uuid,
+    basis: &str,
+    set: &[Uuid],
+) -> serde_json::Value {
+    let ids: Vec<String> = set.iter().map(Uuid::to_string).collect();
     c.query_one(
         "SELECT cairn_reattribution_needs( \
              jsonb_build_object('signer_key_id', $1::text, 'payload', \

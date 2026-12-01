@@ -243,7 +243,7 @@ async fn a_moved_note_compound_converges_and_moves_back() {
 async fn an_event_that_arrives_after_a_peers_move_projects_on_the_destination() {
     use cairn_event::reattribution::Basis;
     use cairn_node::patient::demographic::{build_demographic_event, DemographicFact};
-    use cairn_node::reattribution::{reattribution_body, NoteMove};
+    use cairn_node::reattribution::{reattribution_body, StatementMove};
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
@@ -253,8 +253,8 @@ async fn an_event_that_arrives_after_a_peers_move_projects_on_the_destination() 
         .unwrap();
     let later = Uuid::now_v7();
 
-    let m = NoteMove {
-        root: later,
+    let m = StatementMove {
+        event: later,
         to: w.b,
         reason: "moved on the peer",
         basis: Basis::Misfiled,

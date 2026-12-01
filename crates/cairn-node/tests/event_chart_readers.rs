@@ -27,7 +27,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("cairn-gui/cairn-gui-tauri/src/allergy_overlays_tests.rs", 1, "test module"),
     ("cairn-gui/cairn-gui-tauri/src/med_list_db_tests.rs", 1, "test module"),
     ("cairn-gui/cairn-gui-tauri/src/med_stat_db_tests.rs", 2, "test module"),
-    ("crates/cairn-node/src/allergy/read.rs", 5, "UNREADABLE_SQL counts a chart's unreadable allergy events: other streams"),
+    ("crates/cairn-node/src/allergy/read.rs", 4, "each list joins its event by id for the signer key and filters on the projection's patient_id: already effective (the unreadable count is db/095's)"),
     ("crates/cairn-node/src/event_lookup.rs", 1, "`cairn-node event` names the SIGNED chart (did my write land)"),
     ("crates/cairn-node/src/localstate_read.rs", 1, "no patient_id"),
     ("crates/cairn-node/src/medication/stat_read.rs", 3, "no patient_id"),
@@ -35,7 +35,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("crates/cairn-node/src/note/read.rs", 3, "filters on the projection's patient_id: already effective"),
     ("crates/cairn-node/src/note/vouch.rs", 1, "no patient_id"),
     ("crates/cairn-node/src/patient/candidate_read.rs", 1, "a chart's latest photo (identity.evidence never moves): signed"),
-    ("crates/cairn-node/src/reattribution.rs", 1, "the note to move: reads cairn_effective_chart"),
+    ("crates/cairn-node/src/reattribution.rs", 1, "the statement to move: reads cairn_effective_chart"),
     ("crates/cairn-node/src/reattribution_followup.rs", 2, "a move read by id for its body `from`/`to` and address, never patient_id (a move is identity-plane and never itself moves)"),
     ("crates/cairn-node/src/restore/clinical.rs", 1, "no patient_id"),
     ("crates/cairn-node/src/sensitivity/readback.rs", 1, "no patient_id"),
@@ -62,8 +62,8 @@ const READERS: &[(&str, usize, &str)] = &[
     ("db/065_note_draft.sql", 3, "a draft's spent event, same transaction: signed"),
     ("db/066_note_draft_parts.sql", 1, "does the chart exist: signed (registration never moves)"),
     ("db/071_clinical_note_attestation.sql", 1, "a vouch filed under its part's chart: effective"),
-    ("db/074_clinical_allergy.sql", 1, "a correction on this chart: other streams"),
-    ("db/075_allergy_overlays.sql", 1, "an overlay's target on this chart: other streams"),
+    ("db/074_clinical_allergy.sql", 1, "a correction's target on this chart: effective (cairn_chart_of)"),
+    ("db/075_allergy_overlays.sql", 1, "an overlay's target on this chart: effective (cairn_chart_of)"),
     ("db/078_medication_draft_list.sql", 2, "does the chart exist: signed"),
     ("db/080_medication_version_settle.sql", 1, "no patient_id"),
     ("db/082_medication_given.sql", 2, "the stop a give completes, same transaction: signed"),
@@ -71,7 +71,8 @@ const READERS: &[(&str, usize, &str)] = &[
     ("db/089_matcher_role.sql", 1, "no patient_id"),
     ("db/091_reattribution.sql", 7, "the move itself: every read goes through cairn_event_as_projected / cairn_effective_chart; the door's one-pending read finds other moves by id (identity-plane, no patient_id)"),
     ("db/093_reattribution_countersign.sql", 8, "a follow-up's move by its signed chart, which is its effective chart (a move is identity-plane and never itself moves); the withdraw's undo re-folds each named event's signed AND effective chart; the rest no patient_id"),
-    ("db/094_reattribution_doors.sql", 4, "the tier reads a part's signer and recorded_at, no chart; the follow-up door reads its move by id, and each named event's chart NOW (cairn_effective_chart): a countersign is stale if the note moved; the pending read filters on a move's body `from`/`to`, never patient_id (a move is identity-plane and never itself moves)"),
+    ("db/094_reattribution_doors.sql", 4, "the tier reads a part's signer and recorded_at, no chart; the follow-up door reads its move by id, and each named event by id for its chart NOW (cairn_effective_chart: a countersign is stale if it moved) and a name's clear body (the struck-name and callsign test); the pending read filters on a move's body `from`/`to`, never patient_id (a move is identity-plane and never itself moves)"),
+    ("db/095_reattribution_streams.sql", 4, "cairn_statement_of reads the event and each member by id, and keeps the members whose chart NOW (cairn_chart_of over the signed patient_id) is the event's; cairn_allergy_unreadable_count gathers its candidates (signed under the charts by patient_id, moved to them by id) and counts those whose chart NOW (cairn_chart_of) is one of them: effective"),
 ];
 
 /// How many times `text` reads the table `event_log` (`FROM`/`JOIN`, optionally `public.`).

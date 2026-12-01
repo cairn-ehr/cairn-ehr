@@ -21,7 +21,8 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AllergyRow {
     pub event_id: Uuid,
-    /// The chart it was written on (a linked chart's, when the read combines them).
+    /// The chart it reads under now (after any move; a linked chart's, when the read combines
+    /// them).
     pub chart: Uuid,
     pub allergen_kind: String,
     pub term: String,
@@ -212,21 +213,11 @@ const RETRACTIONS_SQL: &str =
      FROM clinical_allergy_retraction a JOIN event_log e ON e.event_id = a.event_id \
      WHERE a.patient_id = ANY($1::text[]::uuid[]) ORDER BY a.hlc_wall, a.hlc_counter, a.event_id";
 
-/// The events of all four allergy types on the member charts with no row in their projection. An
-/// applier projects every body it can read (db/074 step 7, db/075 step 8), so a missing row is a
-/// body this node cannot read: no custody, or shredded (the shred scrubs the row, db/037). Read off
-/// `event_log`, which the window's role already reads for the signer key above; compared as uuid so
-/// the lookup rides `event_log_patient_idx`.
-const UNREADABLE_SQL: &str = "SELECT count(*) FROM event_log e \
-     WHERE e.patient_id = ANY($1::text[]::uuid[]) AND ( \
-        (e.event_type = 'clinical.allergy.asserted' \
-         AND NOT EXISTS (SELECT 1 FROM clinical_allergy a WHERE a.event_id = e.event_id)) \
-     OR (e.event_type = 'clinical.allergy-none.asserted' \
-         AND NOT EXISTS (SELECT 1 FROM clinical_allergy_none a WHERE a.event_id = e.event_id)) \
-     OR (e.event_type = 'clinical.allergy-challenge.asserted' \
-         AND NOT EXISTS (SELECT 1 FROM clinical_allergy_challenge a WHERE a.event_id = e.event_id)) \
-     OR (e.event_type = 'clinical.allergy-retraction.asserted' \
-         AND NOT EXISTS (SELECT 1 FROM clinical_allergy_retraction a WHERE a.event_id = e.event_id)))";
+/// The events of all four allergy types on the member charts with no row in their projection: a
+/// body this node cannot read (no custody, or shredded). Counted on the chart each event is on
+/// NOW (a moved line is said where it was moved to) by db/095's `cairn_allergy_unreadable_count`,
+/// a SECURITY DEFINER because the window's role has no grant on the reattribution overlay.
+const UNREADABLE_SQL: &str = "SELECT cairn_allergy_unreadable_count($1::text[]::uuid[])";
 
 fn wall_time(ms: i64) -> anyhow::Result<DateTime<Utc>> {
     DateTime::from_timestamp_millis(ms).context("an allergy row's hlc_wall is out of range")

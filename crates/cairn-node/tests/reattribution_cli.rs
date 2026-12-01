@@ -10,6 +10,8 @@ mod common;
 mod countersign_kit;
 #[path = "common/note_vouch_kit.rs"]
 mod note_vouch_kit;
+#[path = "common/reattribution_cli_kit.rs"]
+mod reattribution_cli_kit;
 #[path = "common/reattribution_kit.rs"]
 mod reattribution_kit;
 
@@ -18,44 +20,10 @@ use cairn_node::fsio::atomic_write;
 use common::cs;
 use countersign_kit::case;
 use note_vouch_kit::member;
+use reattribution_cli_kit::{provisioned, run, text};
 use reattribution_kit::*;
 use std::process::{Command, Output};
 use uuid::Uuid;
-
-/// The verbs read this node's identity (`local_node`) for the HLC origin, and other suites clear
-/// that table. Provision a node when none is there, so this suite does not lean on whichever
-/// suite ran before it (it failed with "node not provisioned" when run on its own).
-async fn provisioned(c: &tokio_postgres::Client) {
-    if cairn_node::identity::load_local_opt(c)
-        .await
-        .unwrap()
-        .is_some()
-    {
-        return;
-    }
-    db::reset_node_federation_tables(c).await.unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let (sk, kid) = cairn_node::keystore::generate_plaintext(&dir.path().join("node.key")).unwrap();
-    cairn_node::identity::provision(c, &sk, &kid, "cli", "127.0.0.1:7999")
-        .await
-        .unwrap();
-}
-
-/// Run `note-reattribute` as the fixture's note author, whose in-memory key is written to a
-/// plaintext key file (the 32-byte seed, as `keystore::generate_plaintext` writes one).
-fn run(base: &str, w: &World, note: Uuid, to: Uuid, dir: &std::path::Path) -> Output {
-    let key = dir.join("author.key");
-    atomic_write(&key, &w.human_sk.to_bytes(), Some(0o600)).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_cairn-node"))
-        .args(["--conn", base, "note-reattribute", "--note"])
-        .arg(note.to_string())
-        .arg("--to")
-        .arg(to.to_string())
-        .args(["--reason", REASON, "--attester-key"])
-        .arg(&key)
-        .output()
-        .expect("the binary runs")
-}
 
 #[tokio::test]
 async fn a_note_moved_by_the_cli_names_what_moved() {
@@ -154,7 +122,8 @@ fn a_basis_outside_the_five_is_refused_naming_them() {
 // Slice 3 (#1219): a move that needs a countersignature waits; countersign, withdraw, pending.
 // ---------------------------------------------------------------------------------------------
 
-/// Run `verb` with `args` as the holder of `sk` (the 32-byte seed in a key file, as above).
+/// Run `verb` with `args` as the holder of `sk` (the 32-byte seed in a key file, as `run` writes
+/// one).
 fn run_verb(
     base: &str,
     sk: &cairn_event::SigningKey,
@@ -171,13 +140,6 @@ fn run_verb(
         .arg(&key)
         .output()
         .expect("the binary runs")
-}
-
-fn text(o: &Output) -> (String, String) {
-    (
-        String::from_utf8_lossy(&o.stdout).into_owned(),
-        String::from_utf8_lossy(&o.stderr).into_owned(),
-    )
 }
 
 /// A registrar (who signed none of the note) moves the case's note A to B through the CLI. It
