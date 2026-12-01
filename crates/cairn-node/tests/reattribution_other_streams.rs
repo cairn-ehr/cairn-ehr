@@ -25,16 +25,19 @@
 mod common;
 #[path = "common/convergence_kit.rs"]
 mod convergence_kit;
+#[path = "common/demographic_kit.rs"]
+mod demographic_kit;
 #[path = "common/medication_kit.rs"]
 mod medication_kit;
 
 use cairn_event::reattribution::Basis;
 use cairn_event::SigningKey;
 use cairn_node::db;
-use cairn_node::patient::demographic::{assert_demographics, DemographicFact};
+use cairn_node::patient::demographic::DemographicFact;
 use cairn_node::reattribution::{reattribution_body, NoteMove};
 use common::{cs, db_msg, note_setup, submit_registration};
 use convergence_kit::{assert_converged, assert_same, settle, snapshot};
+use demographic_kit::{count, fact, standing_sex};
 use tokio_postgres::Client;
 use uuid::Uuid;
 
@@ -118,13 +121,14 @@ async fn moved_demographics_converge_and_the_source_keeps_its_own() {
         use_: Some("legal".into()),
     };
     // One call per assertion, so each is its own event, in HLC order: "female" wins on recency.
-    fact(&mut c, &w, w.a, sex("male")).await;
-    fact(&mut c, &w, w.b, sex("male")).await;
-    let female = fact(&mut c, &w, w.a, sex("female")).await;
-    let tess = fact(&mut c, &w, w.a, name("Tess Training")).await;
+    fact(&mut c, &w.node_sk, &w.node_kid, w.a, sex("male")).await;
+    fact(&mut c, &w.node_sk, &w.node_kid, w.b, sex("male")).await;
+    let female = fact(&mut c, &w.node_sk, &w.node_kid, w.a, sex("female")).await;
+    let tess = fact(&mut c, &w.node_sk, &w.node_kid, w.a, name("Tess Training")).await;
     let address = fact(
         &mut c,
-        &w,
+        &w.node_sk,
+        &w.node_kid,
         w.a,
         DemographicFact::Address {
             display: "1 Spike St".into(),
@@ -132,7 +136,7 @@ async fn moved_demographics_converge_and_the_source_keeps_its_own() {
         },
     )
     .await;
-    fact(&mut c, &w, w.b, name("Bea Bright")).await;
+    fact(&mut c, &w.node_sk, &w.node_kid, w.b, name("Bea Bright")).await;
     let prefixes = ["demographic."];
     let before = settle(&c, &prefixes).await;
     // Without this, finding 2 could pass with no winner moved at all.
@@ -181,42 +185,6 @@ async fn moved_demographics_converge_and_the_source_keeps_its_own() {
         "B's own displaced winner returns"
     );
     assert_converged(&c, &prefixes, &moved, "demographics moved back").await;
-}
-
-/// Assert one demographic fact on `chart` as the node; returns the event ids.
-async fn fact(c: &mut Client, w: &Two, chart: Uuid, fact: DemographicFact) -> Vec<Uuid> {
-    assert_demographics(
-        c,
-        &w.node_sk,
-        &w.node_kid,
-        "test-node",
-        chart,
-        &[fact],
-        "patient-stated",
-    )
-    .await
-    .unwrap()
-}
-
-async fn standing_sex(c: &Client, chart: Uuid) -> Option<String> {
-    c.query_opt(
-        "SELECT value FROM patient_demographic \
-          WHERE patient_id = $1::text::uuid AND field = 'administrative-sex'",
-        &[&chart.to_string()],
-    )
-    .await
-    .unwrap()
-    .map(|r| r.get(0))
-}
-
-async fn count(c: &Client, table: &str, chart: Uuid) -> i64 {
-    c.query_one(
-        &format!("SELECT count(*) FROM {table} WHERE patient_id = $1::text::uuid"),
-        &[&chart.to_string()],
-    )
-    .await
-    .unwrap()
-    .get(0)
 }
 
 // ---------------------------------------------------------------------------------------------

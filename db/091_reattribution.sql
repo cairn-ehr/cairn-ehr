@@ -163,6 +163,19 @@ BEGIN
         v_tables := v_next;
     END LOOP;
 
+    -- A moved name, sex, date of birth or identifier changes what BOTH charts match, so each
+    -- chart this node holds (a patient_chart row; db/056 reads a chart without one as "not held
+    -- here") gets a duplicate-check notice, as db/056's cairn_match_enqueue writes one. db/056's
+    -- triggers are not enough: they fire on INSERT and UPDATE, and the re-fold below only
+    -- deletes the rows of a chart the move left with NO row of a table (A's only name moved
+    -- away), so that chart would never be re-checked. It is here, not in the move's applier,
+    -- because a withdraw's undo (db/093) calls this function directly.
+    IF v_tables && ARRAY['patient_name', 'patient_demographic', 'patient_identifier'] THEN
+        INSERT INTO match_pending (patient_id, reason)
+        SELECT pc.patient_id, 'change' FROM patient_chart pc WHERE pc.patient_id = ANY (p_charts);
+        PERFORM pg_notify('cairn_match_pending', '');
+    END IF;
+
     -- No shred may run beside a re-fold, which reads both charts and rewrites their rows as a
     -- reprojection does: the same lock, in the same mode, as cairn_reproject (db/005's
     -- cairn_lock_erasure_heal has both interleavings). Re-entrant inside cairn_reproject.
@@ -384,6 +397,26 @@ BEGIN
         END IF;
         IF v_ev.event_type = 'clinical.note-discard.asserted' THEN
             RAISE EXCEPTION 'reattribution: event % records a discarded draft, which is not part of any note; moving one is not built yet', v_id;
+        END IF;
+        -- Two demographic names never move (ADR-0118 decision 5). Their bodies are clear, so the
+        -- door reads them here; the keys are the ones db/012's patient_name_apply reads, and the
+        -- callsign's marks are the ones john_doe.rs writes (CALLSIGN_USE, CALLSIGN_PROVENANCE).
+        --   * A John Doe's callsign ("Unknown-…") is born with the registration and names the
+        --     CHART, not a person: moved, it would put a placeholder into the destination's
+        --     matching input and leave the John Doe chart with no header name.
+        --   * A name struck as false on `from` (db/025's name_repudiation, keyed by the chart and
+        --     the exact value, the same plain equality patient_name_current's anti-join uses): the
+        --     strike is about the person who gave `from` that name and stays on `from`, so the
+        --     name stays with it; moved, B would show and match on a known-false name.
+        IF v_ev.event_type = 'demographic.field.asserted' AND v_ev.body ->> 'field' = 'name' THEN
+            IF v_ev.body -> 'facets' ->> 'use' = 'callsign'
+               AND v_ev.body ->> 'provenance' = 'system:john-doe-registration' THEN
+                RAISE EXCEPTION 'reattribution: a callsign names the chart, not the person; it does not move';
+            END IF;
+            IF EXISTS (SELECT 1 FROM name_repudiation r
+                        WHERE r.subject = p_from AND r.value = v_ev.body ->> 'value') THEN
+                RAISE EXCEPTION 'reattribution: this name was struck as false on the chart it is on; it stays there, with the entry that says why';
+            END IF;
         END IF;
         v_type := COALESCE(v_type, v_ev.event_type);  -- the first iteration is p_ids[1]
     END LOOP;
