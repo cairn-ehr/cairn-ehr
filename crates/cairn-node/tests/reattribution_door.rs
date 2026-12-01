@@ -311,7 +311,7 @@ async fn a_non_note_event_and_an_unheld_event_are_refused() {
     refused(
         mv_set(&mut c, &w, w.a, w.b, &[registration]).await,
         &format!(
-            "event {registration} (type identity.registration.asserted) cannot be moved in this build, or cannot be read on this node"
+            "event {registration} (type identity.registration.asserted) cannot be moved in this build, or it or the statement it belongs to cannot be read on this node"
         ),
     );
     let nowhere = Uuid::now_v7();

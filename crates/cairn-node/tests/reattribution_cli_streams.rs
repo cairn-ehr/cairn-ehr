@@ -14,6 +14,8 @@ mod demographic_kit;
 mod medication_kit;
 #[path = "common/note_vouch_kit.rs"]
 mod note_vouch_kit;
+#[path = "common/reattribution_cli_kit.rs"]
+mod reattribution_cli_kit;
 #[path = "common/reattribution_kit.rs"]
 mod reattribution_kit;
 
@@ -21,55 +23,25 @@ use cairn_node::db;
 use cairn_node::fsio::atomic_write;
 use cairn_node::patient::demographic::DemographicFact;
 use common::cs;
+use reattribution_cli_kit::{provisioned, run, text};
 use reattribution_kit::*;
 use std::process::{Command, Output};
 use uuid::Uuid;
 
-/// The verbs read this node's identity for the HLC origin; provision one when none is there.
-async fn provisioned(c: &tokio_postgres::Client) {
-    if cairn_node::identity::load_local_opt(c)
-        .await
-        .unwrap()
-        .is_some()
-    {
-        return;
-    }
-    db::reset_node_federation_tables(c).await.unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let (sk, kid) = cairn_node::keystore::generate_plaintext(&dir.path().join("node.key")).unwrap();
-    cairn_node::identity::provision(c, &sk, &kid, "cli", "127.0.0.1:7999")
-        .await
-        .unwrap();
-}
-
-/// Run `cairn-node <verb> <first...> --to .. --reason ..` as the fixture's human, whose key is
+/// Run `cairn-node reattribute <event> --to .. --reason ..` as the fixture's human, whose key is
 /// written to a plaintext key file (the 32-byte seed).
-fn run(
-    base: &str,
-    w: &World,
-    verb: &str,
-    first: &[String],
-    to: Uuid,
-    dir: &std::path::Path,
-) -> Output {
+fn reattribute(base: &str, w: &World, event: Uuid, to: Uuid, dir: &std::path::Path) -> Output {
     let key = dir.join("author.key");
     atomic_write(&key, &w.human_sk.to_bytes(), Some(0o600)).unwrap();
     Command::new(env!("CARGO_BIN_EXE_cairn-node"))
-        .args(["--conn", base, verb])
-        .args(first)
+        .args(["--conn", base, "reattribute"])
+        .arg(event.to_string())
         .arg("--to")
         .arg(to.to_string())
         .args(["--reason", REASON, "--attester-key"])
         .arg(&key)
         .output()
         .expect("the binary runs")
-}
-
-fn text(o: &Output) -> (String, String) {
-    (
-        String::from_utf8_lossy(&o.stdout).into_owned(),
-        String::from_utf8_lossy(&o.stderr).into_owned(),
-    )
 }
 
 #[tokio::test]
@@ -82,15 +54,8 @@ async fn reattribute_on_a_note_root_and_on_an_addendum_moves_the_same_note() {
     let (root, vouch, addendum) = compound(&mut c, &w, w.a).await;
     let dir = tempfile::tempdir().unwrap();
 
-    // From the ADDENDUM (not the root): the whole note still moves.
-    let out = run(
-        &base,
-        &w,
-        "reattribute",
-        &[addendum.to_string()],
-        w.b,
-        dir.path(),
-    );
+    // From the ADDENDUM (not the root): the whole note still moves, and it is named a note.
+    let out = reattribute(&base, &w, addendum, w.b, dir.path());
     let (stdout, stderr) = text(&out);
     assert_eq!(
         out.status.code(),
@@ -99,7 +64,7 @@ async fn reattribute_on_a_note_root_and_on_an_addendum_moves_the_same_note() {
     );
     assert!(
         stdout.contains(&format!(
-            "moved the statement of event {addendum} from chart {} to chart {}",
+            "moved note {addendum} from chart {} to chart {}",
             w.a, w.b
         )),
         "{stdout}"
@@ -129,14 +94,7 @@ async fn reattribute_on_an_allergy_challenge_moves_the_whole_line() {
     let l = allergy_line_kit::line(&mut c, &w, w.a).await;
     let dir = tempfile::tempdir().unwrap();
 
-    let out = run(
-        &base,
-        &w,
-        "reattribute",
-        &[l.challenge.to_string()],
-        w.b,
-        dir.path(),
-    );
+    let out = reattribute(&base, &w, l.challenge, w.b, dir.path());
     let (stdout, stderr) = text(&out);
     assert_eq!(
         out.status.code(),
@@ -171,14 +129,7 @@ async fn reattribute_on_a_demographic_event_prints_pending() {
     .await;
     let dir = tempfile::tempdir().unwrap();
 
-    let out = run(
-        &base,
-        &w,
-        "reattribute",
-        &[ids[0].to_string()],
-        w.b,
-        dir.path(),
-    );
+    let out = reattribute(&base, &w, ids[0], w.b, dir.path());
     let (stdout, stderr) = text(&out);
     assert_eq!(
         out.status.code(),
@@ -203,17 +154,15 @@ async fn reattribute_on_a_medication_event_is_refused_in_the_doors_words() {
     let med = medication_kit::add_med_event(&mut c, &w.node_sk, &w.node_kid, w.a).await;
     let dir = tempfile::tempdir().unwrap();
 
-    let out = run(
-        &base,
-        &w,
-        "reattribute",
-        &[med.to_string()],
-        w.b,
-        dir.path(),
-    );
+    let out = reattribute(&base, &w, med, w.b, dir.path());
     let (_, stderr) = text(&out);
     assert_ne!(out.status.code(), Some(0), "refused, so not success");
-    assert!(stderr.contains("cannot be moved in this build"), "{stderr}");
+    assert!(
+        stderr.contains(&format!(
+            "event {med} cannot be moved in this build, or it or the statement it belongs to cannot be read on this node"
+        )),
+        "{stderr}"
+    );
 }
 
 #[tokio::test]
@@ -226,14 +175,7 @@ async fn note_reattribute_still_works() {
     let (root, _, _) = compound(&mut c, &w, w.a).await;
     let dir = tempfile::tempdir().unwrap();
 
-    let out = run(
-        &base,
-        &w,
-        "note-reattribute",
-        &["--note".to_string(), root.to_string()],
-        w.b,
-        dir.path(),
-    );
+    let out = run(&base, &w, root, w.b, dir.path());
     let (stdout, stderr) = text(&out);
     assert_eq!(
         out.status.code(),
@@ -241,4 +183,10 @@ async fn note_reattribute_still_works() {
         "stdout {stdout}\nstderr {stderr}"
     );
     assert!(stdout.contains(&format!("moved note {root}")), "{stdout}");
+
+    // The old spelling names what it moved by what the event is, not by how it was typed.
+    let allergy = allergy_line_kit::entry(&mut c, &w, w.a, "latex", None).await;
+    let (stdout, stderr) = text(&run(&base, &w, allergy, w.b, dir.path()));
+    let want = format!("moved the statement of event {allergy} from chart");
+    assert!(stdout.contains(&want), "stdout {stdout}\nstderr {stderr}");
 }

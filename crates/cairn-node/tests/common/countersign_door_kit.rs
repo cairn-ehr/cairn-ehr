@@ -124,6 +124,24 @@ pub async fn move_of(
     wire(&body, sk, kid)
 }
 
+/// The mover's move of exactly `set` (any statement) from `from` to `to`, stating `needs`, built
+/// for the strict door.
+pub async fn stating(c: &Client, k: &Case, from: Uuid, to: Uuid, set: &[Uuid], needs: u8) -> Wire {
+    let w = &k.w;
+    move_of(
+        c,
+        set[0],
+        set,
+        from,
+        to,
+        needs,
+        Basis::Misfiled,
+        &w.human_sk,
+        &w.human_kid,
+    )
+    .await
+}
+
 /// The note's author moves it from A to B, stating `needs` (the rules compute 0 for them).
 pub async fn by_mover(c: &Client, k: &Case, needs: u8) -> Wire {
     move_as(

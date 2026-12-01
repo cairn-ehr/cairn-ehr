@@ -151,10 +151,10 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_needs(jsonb, uuid, uuid, uuid[]) 
 --    already refused by the standing. Not guaranteed until #168 makes the person first-class (the
 --    residual db/072 names for supervision).
 --
---    Stale, grown and a mover no longer good refuse a COUNTERSIGN only: they are reasons the
---    move must not take effect, and the remedy for each is to withdraw it and file a new move.
---    A withdraw refused for them would leave the move pending for good, and the one-pending rule
---    (db/091 section 5(e)) would then refuse every new move of that note.
+--    Stale, grown, an empty statement, a name the move door refuses (db/091 section 5a) and a
+--    mover no longer good refuse a COUNTERSIGN only: they are reasons the move must not take
+--    effect here. A withdraw refused for them would leave the move pending for good, and the
+--    one-pending rule (db/091 section 5(e)) would then refuse every new move of that statement.
 CREATE OR REPLACE FUNCTION cairn_check_reattribution_followup_local(b jsonb)
 RETURNS void LANGUAGE plpgsql
 SET search_path = public, pg_temp
@@ -174,6 +174,9 @@ DECLARE
     v_standing text;
     v_ids      uuid[];
     v_id       uuid;
+    v_ev       event_log;
+    v_type     text;     -- v_ids[1]'s event type, for (4)'s refusal
+    v_refusal  text;
     v_chart    uuid;
     v_whole    uuid[];
 BEGIN
@@ -190,8 +193,8 @@ BEGIN
     -- A deferred move has not passed this node's floor: its body is unchecked (so nothing below
     -- may cast it), the tray does not list it, and no applier acts on it until db/043's gate 4
     -- promotes it. A countersign recorded now would be judged against today's chart and take
-    -- effect at some later promotion, with nothing re-checking that the note has not moved or
-    -- grown meanwhile. A withdraw loses nothing by waiting: a deferred move is not in effect.
+    -- effect at some later promotion, with nothing re-checking that the statement has not moved
+    -- or grown meanwhile. A withdraw loses nothing by waiting: a deferred move is not in effect.
     IF NOT cairn_replay_eligible(m) THEN
         RAISE EXCEPTION '%: move % has not been accepted on this node yet (it is deferred); try again once it has',
             v_label, v_move;
@@ -232,11 +235,13 @@ BEGIN
 
         -- (3) Nothing has moved since: every named event still reads under the move's `from`.
         FOREACH v_id IN ARRAY v_ids LOOP
-            SELECT cairn_effective_chart(el) INTO v_chart FROM event_log el WHERE el.event_id = v_id;
+            SELECT * INTO v_ev FROM event_log el WHERE el.event_id = v_id;
             IF NOT FOUND THEN
                 RAISE EXCEPTION '%: move % is stale: event % is not held on this node; withdraw it and file a new move',
                     v_label, v_move, v_id;
             END IF;
+            v_chart := cairn_effective_chart(v_ev);
+            v_type  := COALESCE(v_type, v_ev.event_type);  -- the first iteration is v_ids[1]
             IF v_chart IS DISTINCT FROM v_from THEN
                 RAISE EXCEPTION '%: move % is stale: event % now reads under chart %, not %; withdraw it and file a new move',
                     v_label, v_move, v_id, v_chart, v_from;
@@ -253,17 +258,29 @@ BEGIN
                 RAISE EXCEPTION '%: move % is stale: a later move has since moved event %; withdraw it and file a new move',
                     v_label, v_move, v_id;
             END IF;
+            -- A callsign, or a name struck as false on `from` since the move was filed: the move
+            -- door's own test (db/091 section 5a), run again, as the move takes effect only now.
+            v_refusal := cairn_reattribution_name_refusal(v_from, v_ev.event_type, v_ev.body);
+            IF v_refusal IS NOT NULL THEN
+                RAISE EXCEPTION '%: %', v_label, v_refusal;
+            END IF;
         END LOOP;
 
         -- (4) Nothing is left out: the whole statement the move's first event belongs to now
-        --     (cairn_statement_of, db/095, as the move door reads it) is still the named set. The
-        --     first refusal covers two cases in one true sentence: the statement GREW since the
-        --     move was filed (an addendum, vouch, correction, de-label or withdrawal added while it
-        --     waited, which would be left behind on `from`, pointing at a statement on `to`), or a
-        --     peer's move, admitted as stated, NEVER NAMED the whole statement. The remedy is the
-        --     same. A statement that is empty (an event this node cannot read, or a type it does
-        --     not move) leaves every named event "no longer part of it": stale.
+        --     (cairn_statement_of, db/095, as the move door reads it) is still the named set.
+        --     An EMPTY statement is not stale: this node cannot read the event (or what it hangs
+        --     off), or this build does not move its type, and the move may be valid on a node that
+        --     can. So it gets its own refusal, with no advice to withdraw (a withdraw would cancel
+        --     it fleet-wide). The first set refusal covers two cases in one true sentence: the
+        --     statement GREW since the move was filed (an addendum, vouch, correction, de-label or
+        --     withdrawal added while it waited, which would be left behind on `from`, pointing at a
+        --     statement on `to`), or a peer's move, admitted as stated, NEVER NAMED the whole
+        --     statement. The remedy is the same.
         v_whole := cairn_statement_of(v_ids[1]);
+        IF cardinality(v_whole) = 0 THEN
+            RAISE EXCEPTION '%: move % names event % (type %), which cannot be moved in this build, or it or the statement it belongs to cannot be read on this node; it cannot be countersigned here',
+                v_label, v_move, v_ids[1], v_type;
+        END IF;
         SELECT x INTO v_id FROM unnest(v_whole) x WHERE x <> ALL (v_ids) ORDER BY x LIMIT 1;
         IF FOUND THEN
             RAISE EXCEPTION '%: move % leaves out event %, which belongs to the same statement now (added since, or never named); withdraw the move and file a new one',
@@ -271,7 +288,7 @@ BEGIN
         END IF;
         SELECT x INTO v_id FROM unnest(v_ids) x WHERE x <> ALL (v_whole) ORDER BY x LIMIT 1;
         IF FOUND THEN
-            RAISE EXCEPTION '%: move % is stale: event % is no longer part of the statement it names (or cannot be read on this node); withdraw it and file a new move',
+            RAISE EXCEPTION '%: move % is stale: event % is not part of the statement it names now (or cannot be read on this node); withdraw it and file a new move',
                 v_label, v_move, v_id;
         END IF;
 
@@ -316,8 +333,8 @@ REVOKE EXECUTE ON FUNCTION cairn_check_reattribution_followup_local(jsonb) FROM 
 --    countersign's applier, db/093 section 5): a countersign could not release it, so it is not
 --    shown as waiting for one.
 --
---    SEVERAL PER NOTE. The one-pending-per-note rule (db/091 section 5(e)) is this node's door's
---    only: a peer's pending move of the same note is admitted as stated (ADR-0061 decision 3), so
+--    SEVERAL PER STATEMENT. The one-pending rule (db/091 section 5(e)) is this node's door's only:
+--    a peer's pending move of the same statement is admitted as stated (ADR-0061 decision 3), so
 --    every pending move is listed.
 --
 --    `mover_key` is the move's signer key; the window names the person (slice 5). The charts

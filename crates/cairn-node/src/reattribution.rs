@@ -8,11 +8,11 @@
 //! an overlay, and every projection then reads the statement under the new chart.
 //!
 //! Flow of [`move_statement`]: in one transaction, read the event's current chart and its
-//! statement (its closed set) from the database (the same function the floor checks the set against, so the two cannot
-//! disagree), build the body (pure: [`reattribution_body`]), sign and attest it with the mover's
-//! key, and submit it through the 3-argument `submit_event` door. The floor (db/091) decides
-//! whether this move may be made by this person now; this module never second-guesses it, and
-//! its refusal reaches the caller in the floor's own words.
+//! statement (its closed set) from the database (the same function the floor checks the set
+//! against, so the two cannot disagree), build the body (pure: [`reattribution_body`]), sign and
+//! attest it with the mover's key, and submit it through the 3-argument `submit_event` door. The
+//! floor (db/091) decides whether this move may be made by this person now; this module never
+//! second-guesses it, and its refusal reaches the caller in the floor's own words.
 //!
 //! Identity events are CLEAR (db/005 refuses a sealed non-clinical body), so there is no seal
 //! step: the same path as `chart_link`'s human judgement.
@@ -43,6 +43,9 @@ pub struct Moved {
     pub event_id: Uuid,
     /// The chart the statement read under before the move.
     pub from: Uuid,
+    /// The type of the event the clinician named (`StatementMove::event`), so the caller can
+    /// say what moved: a note part is a note; anything else is the statement of that event.
+    pub event_type: String,
     /// Every event moved (or, when `needs` is 1, that WILL move once countersigned), sorted.
     pub events: Vec<Uuid>,
     /// 1 when the move waits for a countersignature (nothing has moved), else 0.
@@ -118,13 +121,15 @@ pub async fn move_statement(
         .transaction()
         .await
         .map_err(|e| LocalDbFault::new("opening the move's transaction", e))?;
-    // The event's chart NOW (after any earlier move) and its whole statement, in one read. The
-    // statement is db/095's definition, the one the floor checks the set against; an empty one
-    // means "not movable here" and the door refuses it too, so this read is only a convenience.
+    // The event's chart NOW (after any earlier move), its whole statement and its type, in one
+    // read. The statement is db/095's definition, the one the floor checks the set against; an
+    // empty one means "not movable here" and the door refuses it too, so this read is only a
+    // convenience.
     let row = tx
         .query_opt(
             "SELECT cairn_effective_chart(el)::text, \
-                    array(SELECT x::text FROM unnest(cairn_statement_of(el.event_id)) x) \
+                    array(SELECT x::text FROM unnest(cairn_statement_of(el.event_id)) x), \
+                    el.event_type \
                FROM event_log el \
               WHERE el.event_id = $1::text::uuid",
             &[&m.event.to_string()],
@@ -136,9 +141,10 @@ pub async fn move_statement(
     };
     let from: Uuid = row.get::<_, String>(0).parse()?;
     let events: Vec<String> = row.get(1);
+    let event_type: String = row.get(2);
     anyhow::ensure!(
         !events.is_empty(),
-        "event {} cannot be moved in this build, or cannot be read on this node",
+        "event {} cannot be moved in this build, or it or the statement it belongs to cannot be read on this node",
         m.event
     );
 
@@ -155,6 +161,7 @@ pub async fn move_statement(
     Ok(Moved {
         event_id,
         from,
+        event_type,
         events,
         needs: needs.needs,
         reasons: needs.reasons,

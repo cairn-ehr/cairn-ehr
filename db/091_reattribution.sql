@@ -95,10 +95,10 @@ WHERE (cairn_event_twin_check.check_fn, cairn_event_twin_check.twin_required_msg
       IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
 
 -- 2b. A note as a whole statement (ADR-0118 decision 1): the note `p_root`, every addendum to it
---     (transitively: an addendum can be added to), and every vouch naming one of those parts. The
---     ONE definition: the local door checks a moved set against it, and `cairn-node
---     note-reattribute` builds its set from it. Read from the projections, so a part or a vouch
---     this node cannot read (no key yet) is not in it. Empty for an id that is not a note.
+--     (transitively: an addendum can be added to), and every vouch naming one of those parts.
+--     Called only by db/095's cairn_statement_of (the ONE definition the doors and the CLI read)
+--     and by tests. Read from the projections, so a part or a vouch this node cannot read (no
+--     key yet) is not in it. Empty for an id that is not a note.
 CREATE OR REPLACE FUNCTION cairn_note_statement(p_root uuid)
 RETURNS uuid[] LANGUAGE sql STABLE
 SET search_path = public, pg_temp
@@ -169,7 +169,8 @@ BEGIN
     -- triggers are not enough: they fire on INSERT and UPDATE, and the re-fold below only
     -- deletes the rows of a chart the move left with NO row of a table (A's only name moved
     -- away), so that chart would never be re-checked. It is here, not in the move's applier,
-    -- because a withdraw's undo (db/093) calls this function directly.
+    -- because a withdraw's undo (db/093) calls this function directly. The tables are those of
+    -- db/056's trigger list a moved type writes: a new matcher input there belongs here too.
     IF v_tables && ARRAY['patient_name', 'patient_demographic', 'patient_identifier'] THEN
         INSERT INTO match_pending (patient_id, reason)
         SELECT pc.patient_id, 'change' FROM patient_chart pc WHERE pc.patient_id = ANY (p_charts);
@@ -322,7 +323,7 @@ WHERE (r.projection_tables, r.run_order, r.heal_safe)
 --    refusal, in words a clinician can act on. The structural refusals come first (who moves,
 --    both charts registered, each event held and on `from` now, the set one whole statement as
 --    db/095's cairn_statement_of defines it: a note, an allergy line, a "none known" statement
---    or a demographic entry), then the one-pending-per-note refusal, then the tier: the move
+--    or a demographic entry), then the one-pending-per-event refusal, then the tier: the move
 --    states how many countersignatures it waits for (`needs`, 0 or 1), and stating FEWER than
 --    cairn_reattribution_needs computes (db/094) is refused, naming every reason. Stating more is
 --    allowed: a mover may ask a colleague to agree when the rules would not make them.
@@ -341,6 +342,36 @@ CREATE OR REPLACE FUNCTION cairn_reattribution_window_ms()
 RETURNS bigint LANGUAGE sql IMMUTABLE AS $$ SELECT 86400000::bigint $$;  -- 24 h
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_window_ms() FROM PUBLIC;
 
+-- 5a. The two demographic names this node's doors refuse to move, as the refusal (no label), or
+--     NULL. ONE test, run where a move is filed (check (c) below) AND where it is countersigned
+--     (db/094 check (3)): every demographic move written by this build waits for a
+--     countersignature, so a name can be struck while its move waits. Bodies are clear; the keys
+--     are db/012's, and the callsign's marks are the ones john_doe.rs writes.
+--       * A John Doe's callsign ("Unknown-…") is born with the registration and names the CHART,
+--         not a person (ADR-0121): moved, it would put a placeholder into the destination's
+--         matching input and leave the John Doe chart with no header name.
+--       * A name struck as false on `from` (ADR-0118 decision 5; db/025's name_repudiation, keyed
+--         by chart and exact value, the plain equality patient_name_current's anti-join uses):
+--         the strike stays on `from`, so the name stays with it; moved, B would show and match on
+--         a known-false name.
+--     Door-internal: no grant (a peer's move is admitted as stated, ADR-0118 decision 9).
+CREATE OR REPLACE FUNCTION cairn_reattribution_name_refusal(p_from uuid, p_type text, p_body jsonb)
+RETURNS text LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT CASE
+        WHEN p_type IS DISTINCT FROM 'demographic.field.asserted'
+          OR p_body ->> 'field' IS DISTINCT FROM 'name' THEN NULL
+        WHEN p_body -> 'facets' ->> 'use' = 'callsign'
+         AND p_body ->> 'provenance' = 'system:john-doe-registration'
+            THEN 'a callsign names the chart, not the person; it does not move'
+        WHEN EXISTS (SELECT 1 FROM name_repudiation r
+                      WHERE r.subject = p_from AND r.value = p_body ->> 'value')
+            THEN 'this name was struck as false on the chart it is on; it stays there, with the entry that says why'
+    END
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_name_refusal(uuid, text, jsonb) FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION cairn_check_reattribution_local(
     b jsonb, p_from uuid, p_to uuid, p_ids uuid[])
 RETURNS void LANGUAGE plpgsql
@@ -353,6 +384,7 @@ DECLARE
     v_id      uuid;
     v_ev      event_log;
     v_type    text;     -- p_ids[1]'s event type, for (d)'s refusal
+    v_refusal text;
     v_whole   uuid[];
     v_other   uuid;
     v_needs   jsonb;
@@ -398,25 +430,11 @@ BEGIN
         IF v_ev.event_type = 'clinical.note-discard.asserted' THEN
             RAISE EXCEPTION 'reattribution: event % records a discarded draft, which is not part of any note; moving one is not built yet', v_id;
         END IF;
-        -- Two demographic names never move (ADR-0118 decision 5). Their bodies are clear, so the
-        -- door reads them here; the keys are the ones db/012's patient_name_apply reads, and the
-        -- callsign's marks are the ones john_doe.rs writes (CALLSIGN_USE, CALLSIGN_PROVENANCE).
-        --   * A John Doe's callsign ("Unknown-…") is born with the registration and names the
-        --     CHART, not a person: moved, it would put a placeholder into the destination's
-        --     matching input and leave the John Doe chart with no header name.
-        --   * A name struck as false on `from` (db/025's name_repudiation, keyed by the chart and
-        --     the exact value, the same plain equality patient_name_current's anti-join uses): the
-        --     strike is about the person who gave `from` that name and stays on `from`, so the
-        --     name stays with it; moved, B would show and match on a known-false name.
-        IF v_ev.event_type = 'demographic.field.asserted' AND v_ev.body ->> 'field' = 'name' THEN
-            IF v_ev.body -> 'facets' ->> 'use' = 'callsign'
-               AND v_ev.body ->> 'provenance' = 'system:john-doe-registration' THEN
-                RAISE EXCEPTION 'reattribution: a callsign names the chart, not the person; it does not move';
-            END IF;
-            IF EXISTS (SELECT 1 FROM name_repudiation r
-                        WHERE r.subject = p_from AND r.value = v_ev.body ->> 'value') THEN
-                RAISE EXCEPTION 'reattribution: this name was struck as false on the chart it is on; it stays there, with the entry that says why';
-            END IF;
+        -- A callsign, or a name struck as false on `from`: this node's door refuses to move either
+        -- (section 5a, which the countersign door, db/094 check (3), runs again).
+        v_refusal := cairn_reattribution_name_refusal(p_from, v_ev.event_type, v_ev.body);
+        IF v_refusal IS NOT NULL THEN
+            RAISE EXCEPTION 'reattribution: %', v_refusal;
         END IF;
         v_type := COALESCE(v_type, v_ev.event_type);  -- the first iteration is p_ids[1]
     END LOOP;
@@ -425,11 +443,11 @@ BEGIN
     --     belongs to (cairn_statement_of, db/095, the ONE definition: from any member, on that
     --     member's chart only), nothing left out and nothing extra. Equality with one statement
     --     also means one note root, one allergy line. An empty statement is a type this build
-    --     does not move (medication until slice 4b), or an event this node cannot read (no key,
-    --     no projection row): fail closed.
+    --     does not move (medication until slice 4b), or an event (or the entry or note it hangs
+    --     off) this node cannot read (no key, no projection row): fail closed.
     v_whole := cairn_statement_of(p_ids[1]);
     IF cardinality(v_whole) = 0 THEN
-        RAISE EXCEPTION 'reattribution: event % (type %) cannot be moved in this build, or cannot be read on this node',
+        RAISE EXCEPTION 'reattribution: event % (type %) cannot be moved in this build, or it or the statement it belongs to cannot be read on this node',
             p_ids[1], v_type;
     END IF;
     SELECT x INTO v_id FROM unnest(v_whole) x WHERE x <> ALL (p_ids) ORDER BY x LIMIT 1;
@@ -443,15 +461,15 @@ BEGIN
             v_id, p_ids[1];
     END IF;
 
-    -- (e) One pending move per note (slice 3 design §7): a move naming an event that a pending
-    --     move already names is refused, so a countersigner never sees two competing moves of one
-    --     note; to change the destination the mover withdraws the first move and files again.
-    --     No other move's lock is needed. Two LOCAL moves of one note serialize on the chart lock
-    --     of their shared `from` (each requires its events to read under its `from` now, (c)). A
-    --     follow-up committing meanwhile only takes a move OUT of pending, so reading it as still
-    --     pending is a refusal the mover can retry, never an admission. The one thing that puts a
-    --     move INTO pending unseen is a peer's, which no lock here could stop: a partition admits
-    --     it as stated anyway.
+    -- (e) One pending move per statement (slice 3 design §7): a move naming an event that a
+    --     pending move already names is refused, so a countersigner never sees two competing
+    --     moves of one statement; to change the destination the mover withdraws the first and
+    --     files again. No other move's lock is needed. Two LOCAL moves of one statement serialize
+    --     on the chart lock of their shared `from` (each requires its events to read under its
+    --     `from` now, (c)). A follow-up committing meanwhile only takes a move OUT of pending,
+    --     so reading it as still pending is a refusal the mover can retry, never an admission.
+    --     The one thing that puts a move INTO pending unseen is a peer's, which no lock here
+    --     could stop: a partition admits it as stated anyway.
     SELECT x::uuid, el.event_id INTO v_id, v_other
       FROM event_log el, jsonb_array_elements_text(el.body -> 'events') x
      WHERE el.event_id = ANY (cairn_reattribution_moves_naming(

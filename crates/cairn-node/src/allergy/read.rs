@@ -21,7 +21,8 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AllergyRow {
     pub event_id: Uuid,
-    /// The chart it was written on (a linked chart's, when the read combines them).
+    /// The chart it reads under now (after any move; a linked chart's, when the read combines
+    /// them).
     pub chart: Uuid,
     pub allergen_kind: String,
     pub term: String,

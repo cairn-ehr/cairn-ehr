@@ -241,7 +241,7 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect(event_log) FROM PUBLIC;
 --    promoting the MOVE runs the move's applier itself.) The move's applier then asks the rule
 --    above, so a countersign by the mover's own actor still moves nothing.
 --    The overlay keeps the MOVE's HLC (db/091), so a stale move countersigned late does not
---    displace a newer move of the same note (#115). Re-running is harmless (heal_safe).
+--    displace a newer move of the same statement (#115). Re-running is harmless (heal_safe).
 --
 --    The move is passed as it is held: it is identity-plane, which no overlay ever moves
 --    (cairn_event_type_movable), so cairn_event_as_projected would return it unchanged

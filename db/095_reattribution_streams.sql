@@ -33,12 +33,12 @@ BEGIN;
 --    a part left behind on A after a peer moved the rest is a statement of its own there, and a
 --    straddling statement can still be moved back piece by piece.
 --
---    Fail closed: an event not held, not readable here, or of a type this build does not move
---    (medication until slice 4b) has no statement, and the doors refuse it. A retraction whose
---    target is in none of the allergy tables has none either (it must never move without its
---    entry), and so does any event its own branch would leave out (a peer's de-label of a
---    "none known" statement or of another de-label: db/075 types a target only at the authoring
---    door).
+--    Fail closed: an event not held, not readable here (for a demographic one, sealed or
+--    deferred), or of a type this build does not move (medication until slice 4b) has no
+--    statement, and the doors refuse it. A retraction whose target is in none of the allergy
+--    tables has none either (it must never move without its entry), and so does any event its
+--    own branch would leave out (a peer's de-label of a "none known" statement or of another
+--    de-label: db/075 types a target only at the authoring door).
 CREATE OR REPLACE FUNCTION cairn_statement_of(p_event uuid)
 RETURNS uuid[] LANGUAGE plpgsql STABLE
 SET search_path = public, pg_temp
@@ -46,6 +46,7 @@ AS $$
 DECLARE
     v_chart   uuid;     -- the chart p_event reads under now
     v_type    text;
+    v_admitted boolean; -- this node's floor read it, and its appliers project it here
     v_part    uuid;     -- a note part to walk up from
     v_roots   uuid[];
     v_target  uuid;     -- a retraction's or challenge's target
@@ -53,7 +54,9 @@ DECLARE
     v_none    uuid;     -- a "none known" statement the event leads to
     v_members uuid[] := '{}';
 BEGIN
-    SELECT cairn_chart_of(el.event_id, el.patient_id), el.event_type INTO v_chart, v_type
+    SELECT cairn_chart_of(el.event_id, el.patient_id), el.event_type,
+           NOT el.sealed AND cairn_replay_eligible(el)
+      INTO v_chart, v_type, v_admitted
       FROM event_log el WHERE el.event_id = p_event;
     IF NOT FOUND OR NOT cairn_event_type_movable(v_type) THEN
         RETURN '{}';
@@ -85,9 +88,13 @@ BEGIN
             v_members := cairn_note_statement(v_roots[1]);
         END IF;
 
-    -- A demographic entry moves alone.
+    -- A demographic entry moves alone. It has no projection row of its own to test, so "this
+    -- node can read it" is "not sealed (db/020 admits a sealed one unread, and its appliers skip
+    -- it) and not deferred (no applier has run on it)": otherwise none, failing closed.
     ELSIF v_type IN ('demographic.field.asserted', 'demographic.identifier.asserted') THEN
-        v_members := ARRAY[p_event];
+        IF v_admitted THEN
+            v_members := ARRAY[p_event];
+        END IF;
 
     -- An allergy: find the entry (or "none known") the event leads to.
     ELSE
@@ -187,7 +194,8 @@ AS $$
             SELECT s.event_id, s.patient_id, s.event_type
               FROM event_log s WHERE s.patient_id = ANY (p_charts)
             UNION
-            -- shortcut: no index on event_reattribution.to_patient (one row per moved event, scanned whole); add one when moves are common.
+            -- shortcut: no index on event_reattribution.to_patient (one row per moved event,
+            -- scanned whole); add one when moves are common.
             SELECT m.event_id, m.patient_id, m.event_type
               FROM event_reattribution r JOIN event_log m ON m.event_id = r.event_id
              WHERE r.to_patient = ANY (p_charts)

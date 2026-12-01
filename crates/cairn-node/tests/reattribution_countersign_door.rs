@@ -328,7 +328,7 @@ db_test!(a_peers_move_of_less_or_more_than_one_note_is_refused, |c| {
     refused(
         submit(&c, &by(&c, FollowUp::Countersign, &over, &k, &rita).await).await,
         &format!(
-            "reattribution countersign: move {} is stale: event {foreign} is no longer part of the statement it names (or cannot be read on this node); withdraw it and file a new move",
+            "reattribution countersign: move {} is stale: event {foreign} is not part of the statement it names now (or cannot be read on this node); withdraw it and file a new move",
             over.id
         ),
     );

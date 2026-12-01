@@ -148,7 +148,10 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
     FloorEntry {
         generation: 95,
         floor: 90,
-        why: "not raised: db/095 adds no column or door an older window calls",
+        why: "not raised: db/095 adds no column or door an older window calls. A window \
+              older than 95 still counts the allergy events it cannot read by the chart each \
+              was signed under: a moved unreadable allergy event is counted on the chart it \
+              left, and not on the chart it is on now",
         old_window_misses: None,
     },
 ];

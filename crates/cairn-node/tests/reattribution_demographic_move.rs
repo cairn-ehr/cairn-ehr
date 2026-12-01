@@ -1,14 +1,16 @@
 //! A demographic entry moves between charts through this node's own door (#1219; ADR-0118
 //! decisions 1 and 5; db/091 section 5, db/095's `cairn_statement_of`). A name, an address, a
-//! sex or an identifier is a whole statement on its own. No human signs one (the node or device
-//! key does), so every demographic move needs a countersignature (db/094, unchanged): each move
-//! here is countersigned before it takes effect.
+//! sex or an identifier is a whole statement on its own. This build's verbs sign one with a node
+//! or device key, never a human's, so every move of one needs a countersignature (db/094,
+//! unchanged): each move here is countersigned before it takes effect.
 //!
-//! Two entries never move: a John Doe's callsign (it names the chart, not the person) and a name
-//! struck as false on the chart it is on (it stays there, beside the strike that says why). And a
-//! move tells the duplicate-patient matcher that both charts changed (db/056's queue), even a
-//! chart the move left with no name, and after a withdraw undoes a move (db/091's
-//! `cairn_refold_charts`, which db/093's undo calls too).
+//! This node's doors refuse to move two entries, when the move is filed and again when it is
+//! countersigned (db/091 section 5a): a John Doe's callsign (it names the chart, not the person)
+//! and a name struck as false on the chart it is on (it stays there, beside the strike that says
+//! why). A peer's move is admitted as stated (ADR-0118 decision 9). And a move tells the
+//! duplicate-patient matcher that both charts changed (db/056's queue), even a chart the move
+//! left with no name, and after a withdraw undoes a move (db/091's `cairn_refold_charts`, which
+//! db/093's undo calls too).
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
@@ -33,15 +35,14 @@ use cairn_event::demographics::{
 use cairn_event::identity::{
     render_repudiate_twin, repudiation_assertion_body, RepudiationAssertion,
 };
-use cairn_event::reattribution::Basis;
 use cairn_event::reattribution_followup::FollowUp;
 use cairn_event::{ClockGrade, EventBody, Hlc};
 use cairn_node::db;
 use cairn_node::patient::demographic::DemographicFact;
 use common::{submit_attested, submit_signed_with_id, EventSpec};
 use convergence_kit::{assert_converged, assert_same, settle, snapshot};
-use countersign_door_kit::{holder, move_of, needs_of_set, ok, refused, submit};
-use countersign_kit::{admit, case, countersign, followup_as, peer_move_of, withdraw, Case, Wire};
+use countersign_door_kit::{holder, needs_of_set, ok, refused, stating, submit};
+use countersign_kit::{admit, case, countersign, followup_as, peer_move_of, withdraw, Case};
 use demographic_kit::{count, fact, standing_sex};
 use note_vouch_kit::Member;
 use tokio_postgres::Client;
@@ -60,23 +61,6 @@ fn name(v: &str) -> DemographicFact {
 
 fn sex(v: &str) -> DemographicFact {
     DemographicFact::AdministrativeSex { value: v.into() }
-}
-
-/// The mover's move of exactly `set` from `from` to `to`, stating `needs`, for the strict door.
-async fn stating(c: &Client, k: &Case, from: Uuid, to: Uuid, set: &[Uuid], needs: u8) -> Wire {
-    let w = &k.w;
-    move_of(
-        c,
-        set[0],
-        set,
-        from,
-        to,
-        needs,
-        Basis::Misfiled,
-        &w.human_sk,
-        &w.human_kid,
-    )
-    .await
 }
 
 /// The mover moves `set` from `from` to `to` (stating needs 1, as every demographic move must),
@@ -256,7 +240,7 @@ db_test!(an_identifier_moves, |c| {
 });
 
 // ---------------------------------------------------------------------------------------------
-// What never moves
+// What this node's doors refuse to move
 // ---------------------------------------------------------------------------------------------
 
 // The strike is about A (a person who gave A a false name); moving the name would leave the
@@ -305,6 +289,47 @@ db_test!(a_john_doe_callsign_is_refused, |c| {
         CALLSIGN,
     );
 });
+
+// Only a John Doe's registration-born callsign names the chart: a name merely typed with use
+// `callsign` is a name like any other, and its move is filed (it waits, as every one does).
+db_test!(a_name_typed_with_use_callsign_is_not_refused, |c| {
+    let k = case(&mut c).await;
+    let w = &k.w;
+    let typed = DemographicFact::Name {
+        value: "Bluey".into(),
+        use_: Some("callsign".into()),
+    };
+    let typed = fact(&mut c, &w.node_sk, &w.node_kid, w.a, typed).await;
+    ok(&c, &stating(&c, &k, w.a, w.b, &typed, 1).await, "the move").await;
+});
+
+// Final review I2: every demographic move waits for a countersignature, so a name can be struck
+// while its move waits. The countersign door runs the move door's test again: the countersign
+// is refused, the name stays on A beside its strike, and the mover can still withdraw the move.
+db_test!(
+    a_name_struck_while_its_move_waits_is_not_countersigned,
+    |c| {
+        let k = case(&mut c).await;
+        let w = &k.w;
+        let rita = holder(&c, "rita", "senior-clinician").await;
+        let john = fact(&mut c, &w.node_sk, &w.node_kid, w.a, name("John DOE")).await;
+        let m = stating(&c, &k, w.a, w.b, &john, 1).await;
+        ok(&c, &m, "the pending move").await;
+        strike(&c, &k, w.a, "John DOE").await;
+        let (cs, kid) = (&rita.sk, &rita.kid);
+        let countersign =
+            followup_as(&c, FollowUp::Countersign, &m, &m.address, w.a, cs, kid).await;
+        refused(
+            submit(&c, &countersign).await,
+            &format!("reattribution countersign: {STRUCK}"),
+        );
+        assert_eq!(count(&c, "patient_name", w.a).await, 1, "the name is on A");
+        assert_eq!(count(&c, "patient_name", w.b).await, 0, "nothing on B");
+        let (sk, kid) = (&w.human_sk, &w.human_kid);
+        let withdraw = followup_as(&c, FollowUp::Withdraw, &m, &m.address, w.a, sk, kid).await;
+        ok(&c, &withdraw, "the mover's withdraw").await;
+    }
+);
 
 // ---------------------------------------------------------------------------------------------
 // The duplicate check's queue

@@ -118,9 +118,10 @@ as the owner; the window's use is slice 5's decision).
 ### 2. The move door (db/091 section 5, checks (c) and (d))
 
 - (c) keeps "held" and "reads under `from` now", and keeps the discarded-draft refusal. The type refusal becomes:
-  the event's statement is empty → *"event X (type T) cannot be moved in this build, or cannot be read on this
-  node"*. (The last clause was added when the plan was written: an allergy this node cannot read has an empty
-  statement too, and "in this build" alone would be untrue for it.)
+  the event's statement is empty → *"event X (type T) cannot be moved in this build, or it or the statement it
+  belongs to cannot be read on this node"*. (The last clause was added when the plan was written, and again
+  after the final review, so that it is true for a readable part whose entry or note is not: an allergy this
+  node cannot read has an empty statement too, and "in this build" alone would be untrue for it.)
 - (d) becomes: `v_whole := cairn_statement_of(p_ids[1])`; the set must equal it. The two existing refusals stay,
   worded for a statement instead of a note: *"the move leaves out event X, which belongs to the same statement; a
   statement moves whole"* and *"event X is not part of the statement event Y belongs to (or cannot be read on

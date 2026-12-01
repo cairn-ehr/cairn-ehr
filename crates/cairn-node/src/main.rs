@@ -2318,14 +2318,15 @@ enum Cmd {
     /// you sign and attest, moves them all; nothing is deleted, and the chart it leaves keeps a
     /// record of the move. Moving it back is another move.
     ///
-    /// Your own note, recorded in the last 24 hours, between two charts on the same side of the
-    /// training line, with no dispute open on either, on a basis other than identity theft, moves
-    /// at once. Anything beyond that WAITS for a countersignature from someone holding the
-    /// countersigner right (a records officer or senior clinician; the two-person rule,
-    /// ADR-0119): nothing moves until they give it, and you can withdraw the move meanwhile
-    /// (`reattribution-withdraw`). `reattribution-pending` lists what waits. A demographic entry
-    /// always waits (nobody signs one, so there is no author to move it at once). Medication
-    /// cannot be moved yet, and the window does not yet mark a moved statement.
+    /// Your own note or allergy line (every event of it yours), recorded in the last 24 hours,
+    /// between two charts on the same side of the training line, with no dispute open on either,
+    /// on a basis other than identity theft, moves at once. Anything beyond that WAITS for a
+    /// countersignature from someone holding the countersigner right (a records officer or senior
+    /// clinician; the two-person rule, ADR-0119): nothing moves until they give it, and you can
+    /// withdraw the move meanwhile (`reattribution-withdraw`). `reattribution-pending` lists what
+    /// waits. A demographic entry this build wrote always waits (a device or node key signs one,
+    /// never a person's, so it is no one's own). Medication cannot be moved yet, and the window
+    /// does not yet mark a moved statement.
     ///
     /// Moving a statement shows it to everyone who can read the destination chart, and it takes
     /// that chart's chart-wide sensitivity grade in place of the one it leaves. `note-reattribute
@@ -2356,9 +2357,9 @@ enum Cmd {
     },
 
     /// Countersign a move that is waiting for it (§5.5; ADR-0119). You must hold the countersigner
-    /// right and be a different person from the one who moved the note. The move, and what it
-    /// moves, is printed first; the move then takes effect. The database refuses anything unsafe,
-    /// in its own words.
+    /// right and be a different person from the one who moved the statement. The move, and what
+    /// it moves, is printed first; the move then takes effect. The database refuses anything
+    /// unsafe, in its own words.
     ReattributionCountersign {
         /// The waiting move (as `reattribution-pending` or `reattribute` printed it).
         #[arg(long = "move")]
@@ -2448,9 +2449,9 @@ enum Cmd {
     SupervisionList,
 
     /// Console-only: grant or withdraw the countersigner right (db/092), with nobody to approve it.
-    /// The holder may countersign a note's move to another chart (reattribution). Who qualifies
-    /// is site policy (the intent: a records officer and the senior clinicians). Superusers and
-    /// admins cannot hold it: those roles never sign a clinical act.
+    /// The holder may countersign a statement's move to another chart (reattribution). Who
+    /// qualifies is site policy (the intent: a records officer and the senior clinicians).
+    /// Superusers and admins cannot hold it: those roles never sign a clinical act.
     CountersignerSet {
         /// The member to grant the right to, or withdraw it from.
         #[arg(long)]
@@ -5498,12 +5499,8 @@ async fn run() -> anyhow::Result<()> {
                 );
             }
             let id = cairn_node::identity::load_local(&db).await?;
-            // clap guarantees exactly one of the two spellings; `--note` keeps the old wording.
+            // clap guarantees exactly one of the two spellings.
             let target = event.or(note).expect("clap requires event or --note");
-            let subject = match note {
-                Some(n) => format!("note {n}"),
-                None => format!("the statement of event {target}"),
-            };
             let moved = cairn_node::reattribution::move_statement(
                 &mut db,
                 &cairn_node::chart_link::Reviewer {
@@ -5519,6 +5516,13 @@ async fn run() -> anyhow::Result<()> {
                 },
             )
             .await?;
+            // Named by what the event is, whichever spelling was typed: a note part moves its
+            // note; any other event, the whole statement it belongs to.
+            let subject = if moved.event_type == "clinical.note.asserted" {
+                format!("note {target}")
+            } else {
+                format!("the statement of event {target}")
+            };
             if moved.needs == 1 {
                 // Nothing moved: say so, why, and the one command that finishes it.
                 println!(

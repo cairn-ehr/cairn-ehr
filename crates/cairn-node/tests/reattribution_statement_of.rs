@@ -108,6 +108,43 @@ async fn a_demographic_event_is_alone() {
     assert_eq!(statement_of(&c, ids[0]).await, ids);
 }
 
+// Final review M2: a demographic event this node's floor has not admitted (deferred: no applier
+// has projected it) has no statement, as an allergy without a projection row has none. Marked
+// inside a transaction rolled back, so no deferred marker outlives the test. (A sealed one, which
+// db/020 admits as noise, is not pinned: no kit builds a peer's sealed demographic body.)
+#[tokio::test]
+async fn a_deferred_demographic_event_has_no_statement() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let sex = DemographicFact::AdministrativeSex {
+        value: "female".into(),
+    };
+    let ids = assert_demographics(
+        &mut c,
+        &w.node_sk,
+        &w.node_kid,
+        "test-node",
+        w.a,
+        &[sex],
+        "patient-stated",
+    )
+    .await
+    .unwrap();
+    c.batch_execute("BEGIN").await.unwrap();
+    c.execute(
+        "INSERT INTO event_deferred (event_id, event_type) \
+         VALUES ($1::text::uuid, 'demographic.field.asserted')",
+        &[&ids[0].to_string()],
+    )
+    .await
+    .unwrap();
+    let got = statement_of(&c, ids[0]).await;
+    c.batch_execute("ROLLBACK").await.unwrap();
+    assert_eq!(got, Vec::<Uuid>::new());
+}
+
 #[tokio::test]
 async fn nothing_for_what_cannot_move() {
     let Some(base) = cs() else { return };
@@ -148,7 +185,7 @@ async fn nothing_for_what_cannot_move() {
 // Review Focus 2: a withdrawal whose target cannot be read here (no projection row) must not
 // become a statement of its own, or a move could take the withdrawal and leave its entry behind.
 #[tokio::test]
-async fn a_retraction_of_something_unheld_has_no_statement() {
+async fn a_retraction_of_something_unreadable_has_no_statement() {
     let Some(base) = cs() else { return };
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
@@ -204,6 +241,48 @@ async fn a_challenge_of_something_that_is_not_an_entry_has_no_statement() {
     );
 }
 
+// The same for a withdrawal a peer aimed at another withdrawal (db/075 types a target only at
+// the authoring door): it leads to no entry, so it has no statement.
+#[tokio::test]
+async fn a_retraction_of_a_retraction_has_no_statement() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let l = line(&mut c, &w, w.a).await;
+    c.execute(
+        "UPDATE clinical_allergy_retraction SET target = $2::text::uuid \
+          WHERE event_id = $1::text::uuid",
+        &[
+            &l.retract_entry.to_string(),
+            &l.retract_challenge.to_string(),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(statement_of(&c, l.retract_entry).await, Vec::<Uuid>::new());
+}
+
+// Final review M1: a note part whose root this node cannot read (no projection row) walks up to
+// no root, so neither the addendum nor the vouch has a statement: neither moves without its note.
+#[tokio::test]
+async fn a_part_whose_note_root_is_unreadable_has_no_statement() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let (root, vouch, addendum) = compound(&mut c, &w, w.a).await;
+    c.execute(
+        "DELETE FROM clinical_note WHERE event_id = $1::text::uuid",
+        &[&root.to_string()],
+    )
+    .await
+    .unwrap();
+    for id in [addendum, vouch] {
+        assert_eq!(statement_of(&c, id).await, Vec::<Uuid>::new(), "from {id}");
+    }
+}
+
 #[tokio::test]
 async fn a_statement_is_scoped_to_its_chart() {
     let Some(base) = cs() else { return };
@@ -221,4 +300,44 @@ async fn a_statement_is_scoped_to_its_chart() {
     for id in &rest {
         assert_eq!(statement_of(&c, *id).await, rest, "from {id}, on A");
     }
+}
+
+// A line split across a `correction-of` edge by a peer's move: each side is the members on its
+// own chart. The guard for a later fix of the walk's whole-table scans (final review M4): a walk
+// confined to one chart would stop at the edge, and the second line shows the case where that
+// changes the answer (the entry on A reaches its de-label and withdrawals on A only through the
+// correction on B).
+#[tokio::test]
+async fn a_line_split_across_a_correction_is_two_statements() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let k = case(&mut c).await;
+    let (w, ab) = (&k.w, |l: &[Uuid], gone: Uuid| -> Vec<Uuid> {
+        l.iter().copied().filter(|id| *id != gone).collect()
+    });
+    let l = line(&mut c, w, w.a).await;
+    admit(&c, &peer_move_of(&c, &k, w.a, w.b, 0, &[l.entry]).await).await;
+    assert_eq!(
+        statement_of(&c, l.correction).await,
+        ab(&l.all(), l.entry),
+        "on A"
+    );
+    assert_eq!(statement_of(&c, l.entry).await, vec![l.entry], "on B");
+    let l = line(&mut c, w, w.a).await;
+    admit(
+        &c,
+        &peer_move_of(&c, &k, w.a, w.b, 0, &[l.correction]).await,
+    )
+    .await;
+    assert_eq!(
+        statement_of(&c, l.entry).await,
+        ab(&l.all(), l.correction),
+        "on A"
+    );
+    assert_eq!(
+        statement_of(&c, l.correction).await,
+        vec![l.correction],
+        "on B"
+    );
 }

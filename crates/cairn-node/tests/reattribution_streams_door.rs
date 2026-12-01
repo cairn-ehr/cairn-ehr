@@ -25,13 +25,14 @@ mod countersign_door_kit;
 
 use allergy_line_kit::{entry, line, none_with_retraction};
 use cairn_event::allergy_overlay::AllergyRetraction;
-use cairn_event::reattribution::Basis;
 use cairn_event::reattribution_followup::FollowUp;
 use cairn_node::allergy::sign::sign_allergy_retraction;
 use cairn_node::db;
 use cairn_node::node_key::NodeKey;
-use countersign_door_kit::{by_the_mover, follow, holder, move_of, ok, refused, submit};
-use countersign_kit::{admit, case, listed, peer_move_of, Case};
+use countersign_door_kit::{
+    by_the_mover, follow, holder, needs_of_set, ok, refused, stating, submit,
+};
+use countersign_kit::{admit, case, listed, peer_move_of};
 use note_vouch_kit::Member;
 use reattribution_kit::{mv_set, world, World};
 use tokio_postgres::Client;
@@ -44,7 +45,9 @@ fn leaves_out(id: Uuid) -> String {
 
 /// The move door's refusal of a set whose first event has no statement.
 fn cannot_move(id: Uuid, event_type: &str) -> String {
-    format!("event {id} (type {event_type}) cannot be moved in this build, or cannot be read on this node")
+    format!(
+        "event {id} (type {event_type}) cannot be moved in this build, or it or the statement it belongs to cannot be read on this node"
+    )
 }
 
 /// Every allergy event (entry, "none known", de-label, withdrawal) a chart's projections hold
@@ -96,23 +99,6 @@ async fn colleagues_retraction(c: &mut Client, w: &World, who: &Member, target: 
     )
     .await
     .expect("the colleague's withdrawal is signed")
-}
-
-/// The mover's move of exactly `set` from A to B, stating `needs`, built for the strict door.
-async fn stating(c: &Client, k: &Case, set: &[Uuid], needs: u8) -> countersign_kit::Wire {
-    let w = &k.w;
-    move_of(
-        c,
-        set[0],
-        set,
-        w.a,
-        w.b,
-        needs,
-        Basis::Misfiled,
-        &w.human_sk,
-        &w.human_kid,
-    )
-    .await
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -251,26 +237,15 @@ db_test!(a_line_a_colleague_retracted_needs_one, |c| {
         let e = entry(&mut c, w, w.a, "penicillin", None).await;
         let r = colleagues_retraction(&mut c, w, &rita, e).await;
         let set = sorted(vec![e, r]);
-        let ids: Vec<String> = set.iter().map(Uuid::to_string).collect();
-        let needs: String = c
-            .query_one(
-                "SELECT cairn_reattribution_needs(jsonb_build_object('signer_key_id', $1::text, \
-                     'payload', jsonb_build_object('basis', 'misfiled')), \
-                     $2::text::uuid, $3::text::uuid, $4::text[]::uuid[])::text",
-                &[&w.human_kid, &w.a.to_string(), &w.b.to_string(), &ids],
-            )
-            .await
-            .unwrap()
-            .get(0);
-        let needs: serde_json::Value = serde_json::from_str(&needs).unwrap();
+        let needs = needs_of_set(&c, &k, w.a, w.b, "misfiled", &set).await;
         let reason = format!("event {r} was not signed or vouched for by the mover");
         assert_eq!(needs["needs"], 1);
         assert_eq!(needs["reasons"], serde_json::json!([reason]));
         refused(
-            submit(&c, &stating(&c, &k, &set, 0).await).await,
+            submit(&c, &stating(&c, &k, w.a, w.b, &set, 0).await).await,
             &format!("this move needs a countersignature (needs 1), but states needs 0: {reason}"),
         );
-        let m = stating(&c, &k, &set, 1).await;
+        let m = stating(&c, &k, w.a, w.b, &set, 1).await;
         ok(&c, &m, "the move stating needs 1").await;
         assert!(
             all_on(&c, w.a, &set).await,
@@ -309,7 +284,7 @@ db_test!(a_countersign_after_a_new_correction_is_refused, |c| {
     let w = &k.w;
     let rita = holder(&c, "rita", "senior-clinician").await;
     let e = entry(&mut c, w, w.a, "latex", None).await;
-    let m = stating(&c, &k, &[e], 1).await;
+    let m = stating(&c, &k, w.a, w.b, &[e], 1).await;
     ok(&c, &m, "the pending move").await;
     let correction = entry(&mut c, w, w.a, "latex", Some(e)).await;
     refused(
@@ -320,3 +295,37 @@ db_test!(a_countersign_after_a_new_correction_is_refused, |c| {
         ),
     );
 });
+
+// Final review I1: a peer's pending move of an entry this node cannot read. Nothing is stale, so
+// the countersign is refused in words that say what is true, and a withdraw stays open (the
+// refusal is the countersign's only: the move may be valid where the line can be read).
+db_test!(
+    an_unreadable_entry_cannot_be_countersigned_but_can_be_withdrawn,
+    |c| {
+        let k = case(&mut c).await;
+        let w = &k.w;
+        let rita = holder(&c, "rita", "senior-clinician").await;
+        let e = entry(&mut c, w, w.a, "penicillin", None).await;
+        let m = peer_move_of(&c, &k, w.a, w.b, 1, &[e]).await;
+        admit(&c, &m).await;
+        c.execute(
+            "DELETE FROM clinical_allergy WHERE event_id = $1::text::uuid",
+            &[&e.to_string()],
+        )
+        .await
+        .unwrap();
+        refused(
+        submit(&c, &follow(&c, FollowUp::Countersign, &m, &k, &rita.sk, &rita.kid).await).await,
+        &format!(
+            "reattribution countersign: move {} names event {e} (type clinical.allergy.asserted), which cannot be moved in this build, or it or the statement it belongs to cannot be read on this node; it cannot be countersigned here",
+            m.id
+        ),
+    );
+        ok(
+            &c,
+            &by_the_mover(&c, FollowUp::Withdraw, &m, &k).await,
+            "the mover's withdraw",
+        )
+        .await;
+    }
+);
