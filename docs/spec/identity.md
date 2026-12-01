@@ -62,15 +62,19 @@ Registrations created during a partition are tagged and go to the **head of the 
 
 > [!NOTE]
 > **Refined by [ADR-0118](decisions/0118-reattribution-moves-whole-statements-by-overlay.md)** (built: notes in
-> slices 2 and 3; allergy lines, "no known allergies" statements and demographic entries in slice 4a; medication and
-> the window not yet). The unit that moves is a whole statement (a medication thread, a note with its addenda and
-> vouches, an allergy line with its corrections, de-labels and retractions, one demographic assertion), not any
-> single event. Which events make one statement has one definition, scoped to the chart the named event is on now,
-> so a part left behind can be sent after its statement; a demographic move always needs a countersignature, because
-> this build signs demographic entries with a device or node key, never a clinician's; a John Doe's callsign and a
-> name struck as false on its chart do not move through this node's door
-> ([ADR-0121](decisions/0121-a-statement-is-one-definition-and-one-chart.md)). Each sign-off beyond the mover's is a
-> separate countersign event, and the move stands *pending* until it arrives; Tier 3 keeps the two-person rule
+> slices 2 and 3; allergy lines, "no known allergies" statements and demographic entries in slice 4a; medication
+> lines in slice 4b; the window not yet). The unit that moves is a whole statement (a medication line, a note with
+> its addenda and vouches, an allergy line with its corrections, de-labels and retractions, one demographic
+> assertion), not any single event. Which events make one statement has one definition, scoped to the chart the
+> named event is on now, so a part left behind can be sent after its statement; a demographic move always needs a
+> countersignature, because this build signs demographic entries with a device or node key, never a clinician's; a
+> John Doe's callsign and a name struck as false on its chart do not move through this node's door
+> ([ADR-0121](decisions/0121-a-statement-is-one-definition-and-one-chart.md)). A medication line is every thread
+> joined by a restore, with its set-aside versions; a line reconciled with another is separated before it moves; a
+> line holding a dose recorded as given moves only when the mover states that the destination's patient received it,
+> and a second person countersigns; a sign-off given on another chart reads out of date
+> ([ADR-0122](decisions/0122-a-medication-line-moves-as-its-restore-lineage.md)). Each sign-off beyond the mover's
+> is a separate countersign event, and the move stands *pending* until it arrives; Tier 3 keeps the two-person rule
 > below, one countersignature ([ADR-0119](decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), amending
 > ADR-0118's two), from a records officer or senior clinician as in Tier 2. That standing is a capability a
 > superuser (or the node's owner at the console) grants, never conferred by a word in a role, and a pending move can

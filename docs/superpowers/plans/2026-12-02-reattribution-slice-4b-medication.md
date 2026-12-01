@@ -52,6 +52,24 @@ The design says 4b's "own plan pins the detail". These are the details pinned, w
 7. **The countersigner must see what the mover stated.** The CLI's `reattribution-pending` and
    `reattribution-countersign` print it. The window's read is slice 5's (an issue is filed, Task 6).
 
+## Corrections made while building (2026-12-02)
+
+The plan above and below is kept as written. Where the build differs, [ADR-0122](../../spec/decisions/0122-a-medication-line-moves-as-its-restore-lineage.md)
+is the record:
+
+- **Call 1 and Task 1:** db/096 does not consume `cairn_medication_restore_lineage`. That walk is the same from
+  every thread only while each thread has one parent (#1281), so db/096 has its own two-way walk,
+  `cairn_medication_line_threads`.
+- **Call 3 is reversed:** a `dose_received_by` on a move that names no standing given dose is refused at this
+  node's door, not ignored (the tray would otherwise show the countersigner a dose that does not exist).
+- **Task 1's checked-event rule:** a check hangs off the version on its own chart first, else any held version
+  with that id.
+- **Refusal 1** refuses a group member outside the move; a group whose members are all threads of the moved line
+  moves with it.
+- **Tasks 2 and 5's rewrites of the two "medication cannot move" tests** were done in Task 1, which broke them.
+- **Added:** db/031's #192 refusal reworded (it said "one chart for life"); an index on
+  `medication_given(event_id)`.
+
 ## Global Constraints
 
 - **One definition.** No file but db/095 decides what a whole statement is. Its medication branch calls

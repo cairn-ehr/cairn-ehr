@@ -147,40 +147,46 @@
 > has no John Doe door). **Accepted as not guaranteed:** an older build shows a synthetic chart as real; charts the
 > importer loaded before the mark are unmarked; a wrong mark has no repair until reattribution is built.
 >
-> **Reattribution (§5.5) — slices 2, 3 and 4a BUILT; ⇒ NEXT on this thread: slice 4b (medication).** **Slice 4a**
-> (2026-12-01, **PR #1275**, `db/095` with db/074, db/075, db/091, db/094 in place,
-> **generation 95, window floor 90**, [ADR-0121](spec/decisions/0121-a-statement-is-one-definition-and-one-chart.md),
-> spec v0.123): an allergy line (with its corrections, de-labels and retractions), a "no known allergies" statement
-> and a demographic entry move, by `cairn-node reattribute <any event of it>` (`note-reattribute` is its alias).
-> `cairn_statement_of` is the ONE definition of a whole statement, scoped to the named event's chart now; a move of a
-> demographic entry written by this build's verbs always needs a countersignature (**#1276**); a callsign and a struck
-> name are refused at this node's doors only, when the move is filed and again at the countersign; an empty statement
-> is refused at the countersign in its own words, never as stale; db/074, db/075 and the unreadable-allergy count read
-> the chart an event is on now; the re-fold queues the duplicate check. **Slice 2** (PR #1261, `db/091`,
-> [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md)): a note moves whole by
-> overlay (`event_reattribution` and `cairn_event_as_projected` live in **db/005**; every invocation site routes
-> through it; the applier re-folds on every application; direct `event_log` readers are counted per file,
-> `event_chart_readers.rs`). **Slice 3** (PR #1264, `db/092`–`db/094`,
+> **Reattribution (§5.5) — slices 2, 3, 4a and 4b BUILT; ⇒ NEXT on this thread: slice 5 (the window).** **Slice 4b**
+> (2026-12-02, **PR #1280**, `db/096` with db/031, db/034, db/048, db/091, db/094, db/095 in place, **generation 96,
+> window floor 90**, [ADR-0122](spec/decisions/0122-a-medication-line-moves-as-its-restore-lineage.md), spec v0.124):
+> a medication line moves by `cairn-node reattribute <any event of it>`. A line is every thread joined by a restore
+> on the chart, with its set-aside versions and their checks (db/096's own two-way walk; db/080's lineage is
+> one-sided when two versions share an id, **#1281**). A line reconciled with a line outside the move is refused
+> until separated (**#1282**: move a group whole, slice 6). A line holding a standing given dose needs a
+> countersignature and moves only when the move states `dose_received_by: destination` (`--dose-received-by`;
+> `source` and `unknown` are refused, with the remedy); both rules run at filing and at countersign, at this node's
+> doors only. A sign-off signed under another chart reads out of date; the sealed-medication count follows the
+> event; db/031's #192 refusal now says "only a reattribution moves a line". **The maintainer should read the
+> plan's seven calls** (`superpowers/plans/2026-12-02-reattribution-slice-4b-medication.md`, top), the first above
+> all: the unit is the restore lineage, not one thread as the design's words had it. **Slice 4a** (PR #1275,
+> `db/095`, [ADR-0121](spec/decisions/0121-a-statement-is-one-definition-and-one-chart.md)): an allergy line, a "no
+> known allergies" statement and a demographic entry move; `cairn_statement_of` is the ONE definition of a whole
+> statement, scoped to the named event's chart now; a demographic move always needs a countersignature (**#1276**);
+> a callsign and a struck name are refused at this node's doors; the re-fold queues the duplicate check. **Slice 2**
+> (PR #1261, `db/091`, [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md)): a note
+> moves whole by overlay (`event_reattribution` and `cairn_event_as_projected` live in **db/005**; every invocation
+> site routes through it; the applier re-folds on every application; direct `event_log` readers are counted per
+> file, `event_chart_readers.rs`). **Slice 3** (PR #1264, `db/092`–`db/094`,
 > [ADR-0120](spec/decisions/0120-the-countersigner-capability-and-withdraw.md); Tier 3 is one countersignature,
 > [ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md)): the countersigner's standing is
 > a granted capability (never a word in `role`, #1203's lesson); a `needs` 1 move is pending until countersigned;
-> the mover or a holder can withdraw it, and a withdraw always wins over a countersign. CLI:
-> `reattribution-countersign`, `-withdraw`, `-pending`; no window gesture yet. Rules: the slice 4a, 3 and 2 blocks in
-> `developers/durable-rules.md`. **Next:** **4b** (medication: the thread as a `cairn_statement_of` branch, the
-> given-dose rule `dose_received_by`, a sign-off read on another chart is stale, a reconciled line refused; db/043,
-> db/048, db/078, db/082's readers; a peer's move whose re-fold closure holds `medication_group_member` RAISES and is
-> penned), then **5** (the window: gesture, tray, *under-review* marks; owes the §1.2 measurements, ≤ 10 s to move,
-> ≤ 15 s from the tray to a countersign), then **6** (the wrong-mark repair). **Open from 4a:** #1276 (a
-> demographic move needs two people) · **#1277** (`cairn_refold_charts` cannot use the chart index) · **#1269**
-> (parts left behind; commented with the allergy under-warn case: a late correction stays on the old chart) ·
-> **#1278** (the statement walks scan whole tables) · **#1279** (split `reattribution_countersign_door.rs`, 563
-> lines). Not guaranteed (ADR-0121): an unreadable part, and a readable one hanging off it, stays behind; a peer's
-> retraction of a retraction is in no statement; a pre-95 window counts a moved unreadable allergy on the chart it
-> left; a generation-94 node cannot countersign an allergy or demographic move. **Open from 3:** #1265 (a
-> generation-91 node applies a `needs` 1 move at once) · #1266 · #1267 · #1268 · #1270 (a late withdraw silently
-> undoes a countersigned move) · #1271 (a ruling) · #1272 · #1273 · #1274 · #168, #1194, #1127 (commented). **From
-> 2:** #1262, #1263, #1258. **Not tested:** the safety and attachment-flag
-> lists and the shred's tombstone filing. Owed by a human: RUNBOOK §42 (the synthetic band's measurement).
+> the mover or a holder can withdraw it, and a withdraw always wins over a countersign. CLI: `reattribute`,
+> `reattribution-countersign`, `-withdraw`, `-pending`; no window gesture yet. Rules: the slice 4b, 4a, 3 and 2
+> blocks in `developers/durable-rules.md`. **Next:** **5** (the window: gesture, tray, *under-review* marks, the
+> countersigner's view of `dose_received_by`, **#1284**; owes the §1.2 measurements, ≤ 10 s to move, ≤ 15 s from the
+> tray to a countersign), then **6** (the wrong-mark repair, with #1282). **Open from 4b:** #1281 · #1282 ·
+> **#1283** (a de-label accepted because of a misfiled medication stays on the source chart's allergy) · #1284.
+> Not guaranteed (ADR-0122): `dose_received_by` is the mover's statement, checked only by the second signature; a
+> peer's move is admitted as stated (a reconciled line then spans two charts, flagged only); a medication event
+> this node cannot read stays behind; a generation-95 node's own door cannot move a line and its tier has no
+> given-dose reason. **Open from 4a:** #1276 · **#1277** (`cairn_refold_charts` cannot use the chart index) ·
+> **#1269** (parts left behind) · **#1278** (the statement walks scan whole tables) · **#1279** (split
+> `reattribution_countersign_door.rs`, 563 lines). **Open from 3:** #1265 (a generation-91 node applies a `needs` 1
+> move at once) · #1266 · #1267 · #1268 · #1270 (a late withdraw silently undoes a countersigned move) · #1271 (a
+> ruling) · #1272 · #1273 · #1274 · #168, #1194, #1127 (commented). **From 2:** #1262, #1263, #1258. **Not
+> tested:** the safety and attachment-flag lists and the shred's tombstone filing. Owed by a human: RUNBOOK §42 (the
+> synthetic band's measurement).
 
 > [!NOTE]
 > **Merged 2026-10-18 → 10-31** (PRs #802 → #895; ROADMAP has each, durable-rules their blocks; ADR-0081, ADR-0082).
@@ -197,8 +203,8 @@
 > 0. Check `gh pr list` before trusting this list (house rule 8).
 > 1. **Gating any pilot: the 2026-11-28 whole-project review**
 >    ([`code_reviews/2026-11-28-whole-project-review.md`](code_reviews/2026-11-28-whole-project-review.md), PR #1242).
->    Critical: **#1226** (wrong-chart entry: a misfiled note moves, slices 2 and 3, PRs #1261, #1264; an allergy line
->    or demographic entry moves in slice 4a, PR #1275; medication is slice 4b; a note wrong for every
+>    Critical: **#1226** (wrong-chart entry: a misfiled note, allergy line, demographic entry or medication line
+>    moves, slices 2 to 4b, PRs #1261, #1264, #1275, #1280, by the CLI only until slice 5; a note wrong for every
 >    patient still cannot be retracted). #1227 FIXED (ADR-0117, `db/089`; **a worker login needs
 >    `GRANT cairn_matcher`**; filed #1250, auto-apply enrols an unseen matcher version). #1230 FIXED (db/034 in place;
 >    its author half is **#1254**, a decision). Important, open: **#1228** (a same-generation older binary undoes an
@@ -257,7 +263,7 @@
 >    `cairn_test`'s fixtures).
 >
 > **⇒ DURABLE RULES — READ BEFORE TOUCHING THE CODE THEY NAME:**
-> [`developers/durable-rules.md`](developers/durable-rules.md) carries every slice's "do not undo" block (#1219/#1226 reattribution slices 4a, 3 and 2, #1230, #1227, #1021, #912 + #1175, #909 slice C2, #909 slice C1, #909 slice B, #909 slice A, #1138, charting 3, charting 2, batch charting 3, 2b, 2a, batch charting 1, charting 1b, charting 1a, allergy 3, allergy 2, allergy 1, sign-in 3c-3c, 3c-3a, 3c-3b, 3c-2, 3c-1, 3b-2b, 3b-2a, 3b-1, 3a, 2, 1, #898/#899, #745·#752·#740, R7, R6, R5b,
+> [`developers/durable-rules.md`](developers/durable-rules.md) carries every slice's "do not undo" block (#1219/#1226 reattribution slices 4b, 4a, 3 and 2, #1230, #1227, #1021, #912 + #1175, #909 slice C2, #909 slice C1, #909 slice B, #909 slice A, #1138, charting 3, charting 2, batch charting 3, 2b, 2a, batch charting 1, charting 1b, charting 1a, allergy 3, allergy 2, allergy 1, sign-in 3c-3c, 3c-3a, 3c-3b, 3c-2, 3c-1, 3b-2b, 3b-2a, 3b-1, 3a, 2, 1, #898/#899, #745·#752·#740, R7, R6, R5b,
 > R5a, #725, R4, R3, R1b, R2a, R2b-1, R2b-2, R1, the funnel) and the **eighteen traps**, each with its pin and its
 > tempting wrong fix. A slice that adds rules adds its block there, not here.
 >
@@ -359,8 +365,8 @@ Critical). The milestone-scoped review 2026-11-15 filed #1128–#1139.
 
 ---
 
-**Session date:** 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
-**Spec:** **v0.123** (newest ADR-0121, a statement is one definition and one chart; reattribution slices 2, 3 and 4a built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **95**, window floor **90** (`db/095`, PR #1275; 94 `db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
+**Session date:** 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1284 filed) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Spec:** **v0.124** (newest ADR-0122, a medication line moves whole; reattribution slices 2, 3, 4a and 4b built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **96**, window floor **90** (`db/096`, PR #1280; 95 `db/095`, PR #1275; 94 `db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
 a banner on the chart shows each one for a human to judge, a tray at the front door lists them all, and a
@@ -368,7 +374,7 @@ doubted link can be confirmed from the window; clinicians sign in per act and wr
 several writers to a draft, an untouched draft goes in unsigned by itself, a clinician can discard their own draft, leaving a signed record of it, and can add to a signed note, which then reads as one note with its parts; a part can be signed later, by its writer or by a supervisor's sign-off (PR #1000), and a part signed by a since-repudiated key counts as unsigned until its real writer re-signs (PR #1006); supervision is recorded, a supervisee's part needing a co-sign waits for a supervisor, and a supervisor can co-sign a supervisee's note as reviewed (PR #1013); the person named in who's here sees in one menu what waits for their signature or co-signature (PR #1019); allergies are recorded, coded and checked, and medications are charted one line at a time or as a list under one Sign (PRs #1026–#1078).
 
 **Built so far** (orientation only; ROADMAP + ADR log + git carry the detail): demographics 1–5 · §5.2 advisory Python
-matcher · §5.7 identity core C1–C5 (C5+ `reattribute`: notes, allergies and demographic entries move, ADR-0118–0121; medication is slice 4b) · §5.4 John-Doe (§5.12
+matcher · §5.7 identity core C1–C5 (C5+ `reattribute`: notes, allergies, demographic entries and medication lines move, ADR-0118–0122; the window is slice 5) · §5.4 John-Doe (§5.12
 push-alert open) · §5.3/§5.8 funnel (ADR-0061; precedence #345 at db/005 step 8b; ranking ADR-0075; one row per
 PERSON since R3, PR #721) · `clinical.medication` 1–6b under born-sealed bodies (ADR-0052) + per-write human authorship
 (ADR-0053 — grading half-live until #245) · §5.9 stream through its read surface · the text progress note `clinical.note.asserted` + its draft store (ADR-0087, slice 3a), per-writer parts (ADR-0088) the quarantine commit + `Asserted` (ADR-0089) the audited discard (ADR-0090) and the compound note + addendum (ADR-0091) and the vouch + sign-off (ADR-0092, PR #1000) · med-list node tier (read + whole-list
@@ -390,32 +396,41 @@ ROADMAP carries the per-slice narrative and every open issue number; this keeps 
 slice's own rules are its block in `developers/durable-rules.md`). **Every session since 10-16 found HANDOVER stale on
 arrival** (a merged PR still "awaiting") — house rule 8's check is not optional.
 
-### 2026-12-01 (latest) — reattribution slice 4a (PR #1275)
-- **⇒ A refusal sentence copied from a plan is a claim about every caller.** "The statement has grown since the
-  move" was false for a peer's move that never named the part; the sentence now says both. Walk every path that
-  reaches a refusal before freezing its words.
-- **⇒ Define a unit relative to where it is NOW.** A "whole statement" read across both charts made a split
-  statement unmovable for good (each door refused one half); scoping it to the named event's chart made the repair
-  possible. A set-returning definition must also contain its own argument, or two doors disagree about it.
-- **⇒ Never put an overlay sub-select in an `OR`.** The planner does not pull a sublink up out of an `OR`, so the
-  query scans every event of the type: gather candidates first, UNION in a MATERIALIZED CTE (#1277 is slice 2's
-  instance, still open).
+### 2026-12-02 (latest) — reattribution slice 4b (PR #1280)
+- **⇒ A design's unit is a claim about every act that makes a sibling.** "One medication thread" was the unit until
+  a restore turned out to start a second thread. Before planning a unit, list the acts that create something
+  beside it.
+- **⇒ A helper's comment is a claim about what a PEER can send.** db/080's lineage is "rooted: the same tree from
+  any thread" only while versions have distinct ids, and its own comment expects the other case (#1281). A walk a
+  door will compare sets with must be symmetric by construction.
+- **⇒ "Already" in a design is a claim; grep the function.** The design said a given dose "already" needed a
+  countersignature. The tier function had no such rule, because no medication event could reach it before.
+- **⇒ A sentence true before a slice can be made false by it.** "A medication_id belongs to one chart for life" was
+  exactly what a clinician would read after writing to the chart a line had left. Grep refusal sentences for the
+  words a slice falsifies.
+- **⇒ A plan that schedules a test's rewrite for a later task leaves a red commit.** The rewrite belongs to the task
+  that breaks the test. **A test green on first run is untested until mutated** paid again: every Task 2 test
+  passed at once, and seven mutations showed each had teeth.
 
-### 2026-11-30 → 12-01 — reattribution slices 2 and 3 (PRs #1261, #1264), condensed 2026-12-01
+### 2026-11-30 → 12-01 — reattribution slices 2, 3 and 4a (PRs #1261, #1264, #1275), condensed 2026-12-02
 - **⇒ Being dispatched is being eligible** (R6): a rule that re-asked "replay-eligible?" broke db/043's promotion.
   **Under READ COMMITTED, two appliers that each read before they lock miss each other:** take the shared lock
   first and re-read under every later lock (`40001` if the set grew).
-- **⇒ A plan's data format, a reviewer's failure scenario and a ruling's predicate are each a claim:**
-  `content_address` is the `1220` multihash (read db/001's CHECK); "a clock stepped back" was false through every
-  door (the real residual is #1266); R11's `attested` alone still let one person co-sign then move (R12).
-- **⇒ A lock pinned by a race test can be shadowed by an incidental one** (`hlc_state`); remove it before trusting
-  the mutation. **An HLC is not a clock:** a policy window reads `recorded_at` against `clock_timestamp()`.
+- **⇒ A plan's data format, a reviewer's failure scenario, a ruling's predicate and a refusal sentence copied from
+  a plan are each a claim:** `content_address` is the `1220` multihash (read db/001's CHECK); "a clock stepped
+  back" was false through every door (the real residual is #1266); R11's `attested` alone still let one person
+  co-sign then move (R12); "the statement has grown since the move" was false for a peer's move that never named
+  the part. Walk every path that reaches a refusal before freezing its words.
+- **⇒ Define a unit relative to where it is NOW,** and make a set-returning definition contain its own argument: a
+  "whole statement" read across both charts made a split statement unmovable for good.
+- **⇒ Never put an overlay sub-select in an `OR`** (the planner does not pull it up: gather candidates first, UNION
+  in a MATERIALIZED CTE; #1277 is slice 2's instance, still open). **A lock pinned by a race test can be shadowed
+  by an incidental one** (`hlc_state`). **An HLC is not a clock:** a policy window reads `recorded_at` against
+  `clock_timestamp()`.
 - **⇒ "Read the effective chart" is not uniformly right** (a sensitivity grade is filed where the event sat); ask
-  per reader what its chart MEANS. **A whole-row reference is a grant on every column:** pass columns to helpers
-  the window reaches (only `claim_authority.rs` in the full gate caught it).
-- **⇒ A peer's move is admitted as stated,** so a "never moves" rule lives where the overlay is READ, not at a
-  door. A repo-root `.cargo/config.toml` changes all three trees and CI (R10). A spike patching the product by text
-  anchors retires in the PR that lands the product; `git add` aborts whole on one bad pathspec.
+  per reader what its chart MEANS. **A whole-row reference is a grant on every column.** **A peer's move is
+  admitted as stated,** so a "never moves" rule lives where the overlay is READ, not at a door. A repo-root
+  `.cargo/config.toml` changes all three trees and CI (R10); `git add` aborts whole on one bad pathspec.
 
 ### 2026-11-29 — spike 2 + ADR-0118 (PR #1260), #1230 (PR #1255), #1227 (PR #1251), #1224 (PRs #1246, #1248), condensed 2026-11-30
 - **⇒ A mechanism test green on its first run is untested until mutated**; a heal over rows an applier already holds
@@ -625,7 +640,7 @@ Code workspace: `/crates` (`cairn-db-keepalive`, `cairn-event`, `cairn-keystore`
   "allergies and active medications" when one does.
 - **Demographics / matcher / identity — next slices** (`db/010`–`db/030` + `cairn-event::demographics`). B3-driven: gold
   set, locale packs, hub-tier duplicate sweep (R4 is its per-node sibling), proposal retraction. Identity: C5+
-  `reattribute` slices 4b (medication), 5 (the window), 6; §5.12 push-alert. Deferred **#168**, **#287**; rest in ROADMAP.
+  `reattribute` slices 5 (the window), 6; §5.12 push-alert. Deferred **#168**, **#287**; rest in ROADMAP.
 - **⇒ Test env — `scripts/run-db-gated-tests.sh` is the ONE command for the local gate**, the only one catching all
   three demonstrated hiding modes (fail-fast · a piped exit status · a cross-crate suite `-p <crate>` never builds).
   **The CLUSTER is discovered** (`scripts/pg-target.sh`, PG ≥ 18; set `PGPORT` to name one). **Cost depends on what
