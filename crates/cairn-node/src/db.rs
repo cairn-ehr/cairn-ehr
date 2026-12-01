@@ -602,6 +602,12 @@ const SCHEMA: &[(&str, &str)] = &[
         "095_reattribution_streams",
         include_str!("../../../db/095_reattribution_streams.sql"),
     ),
+    // db/096 (#1219, ADR-0118 decision 1): the medication LINE (every event of one restore
+    // lineage on a chart), which db/095's `cairn_statement_of` reads for a medication event.
+    (
+        "096_reattribution_medication",
+        include_str!("../../../db/096_reattribution_medication.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.

@@ -26,6 +26,8 @@ BEGIN;
 --        retraction of one of those entries or challenges;
 --      - a "none known" statement, or a retraction of one: that statement and its retractions;
 --      - a demographic.field / demographic.identifier event: that event alone;
+--      - any other medication event: its line, every event of one restore lineage on the
+--        chart (cairn_medication_line_events, db/096);
 --      - anywhere else, or nowhere: none.
 --
 --    Then only the members that read under the SAME chart as `p_event` NOW are kept (each one's
@@ -34,11 +36,11 @@ BEGIN;
 --    straddling statement can still be moved back piece by piece.
 --
 --    Fail closed: an event not held, not readable here (for a demographic one, sealed or
---    deferred), or of a type this build does not move (medication until slice 4b) has no
---    statement, and the doors refuse it. A retraction whose target is in none of the allergy
---    tables has none either (it must never move without its entry), and so does any event its
---    own branch would leave out (a peer's de-label of a "none known" statement or of another
---    de-label: db/075 types a target only at the authoring door).
+--    deferred), or that belongs to no statement (a reconciliation or separation event, which
+--    names two medication lines) has no statement, and the doors refuse it. A retraction whose
+--    target is in none of the allergy tables has none either (it must never move without its
+--    entry), and so does any event its own branch would leave out (a peer's de-label of a "none
+--    known" statement or of another de-label: db/075 types a target only at the authoring door).
 CREATE OR REPLACE FUNCTION cairn_statement_of(p_event uuid)
 RETURNS uuid[] LANGUAGE plpgsql STABLE
 SET search_path = public, pg_temp
@@ -95,6 +97,10 @@ BEGIN
         IF v_admitted THEN
             v_members := ARRAY[p_event];
         END IF;
+
+    -- A medication event: its line (db/096 says which events are one).
+    ELSIF v_type LIKE 'clinical.medication%' THEN
+        v_members := cairn_medication_line_events(p_event, v_chart);
 
     -- An allergy: find the entry (or "none known") the event leads to.
     ELSE
