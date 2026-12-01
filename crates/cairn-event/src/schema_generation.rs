@@ -39,10 +39,10 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/094_reattribution_doors.sql` → 94).
+/// (`db/095_reattribution_streams.sql` → 95).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 94;
+pub const SCHEMA_GENERATION: i32 = 95;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
@@ -143,6 +143,12 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
               three window reads (cairn_reattribution_needs, cairn_reattribution_tier3, \
               cairn_reattribution_pending) and replaces refusals inside submit_event. It \
               removes no door an older window calls",
+        old_window_misses: None,
+    },
+    FloorEntry {
+        generation: 95,
+        floor: 90,
+        why: "not raised: db/095 adds no column or door an older window calls",
         old_window_misses: None,
     },
 ];

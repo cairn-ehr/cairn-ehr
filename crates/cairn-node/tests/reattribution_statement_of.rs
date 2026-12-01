@@ -1,0 +1,175 @@
+//! `cairn_statement_of` (db/095; #1219, ADR-0118 decision 1): the ONE definition of the whole
+//! statement an event belongs to, which the move door, the countersign door and the CLI all read.
+//! It must work from ANY member (not only a note's root), stay inside one chart, and fail closed:
+//! an event that is not held, cannot be read here, or is of a type this build does not move has
+//! an empty statement.
+//!
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
+
+#[path = "common/allergy_line_kit.rs"]
+mod allergy_line_kit;
+mod common;
+#[path = "common/countersign_kit.rs"]
+mod countersign_kit;
+#[path = "common/medication_kit.rs"]
+mod medication_kit;
+#[path = "common/note_vouch_kit.rs"]
+mod note_vouch_kit;
+#[path = "common/reattribution_kit.rs"]
+mod reattribution_kit;
+
+use allergy_line_kit::{entry, line, none_with_retraction, statement_of};
+use cairn_node::db;
+use cairn_node::patient::demographic::{assert_demographics, DemographicFact};
+use common::cs;
+use countersign_kit::{admit, case, peer_move_of};
+use reattribution_kit::{compound, world};
+use uuid::Uuid;
+
+#[tokio::test]
+async fn from_every_member_of_an_allergy_line_it_is_the_whole_line() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let l = line(&mut c, &w, w.a).await;
+    for id in l.all() {
+        assert_eq!(statement_of(&c, id).await, l.all(), "from {id}");
+    }
+}
+
+#[tokio::test]
+async fn a_second_line_on_the_chart_is_not_part_of_it() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let l = line(&mut c, &w, w.a).await;
+    let latex = entry(&mut c, &w, w.a, "latex", None).await;
+    assert_eq!(statement_of(&c, latex).await, vec![latex]);
+    assert_eq!(statement_of(&c, l.entry).await, l.all());
+}
+
+#[tokio::test]
+async fn a_none_statement_carries_its_retraction() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let (none, retraction) = none_with_retraction(&mut c, &w, w.a).await;
+    let mut both = vec![none, retraction];
+    both.sort();
+    assert_eq!(statement_of(&c, none).await, both);
+    assert_eq!(statement_of(&c, retraction).await, both);
+}
+
+#[tokio::test]
+async fn a_note_from_any_part() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let (root, vouch, addendum) = compound(&mut c, &w, w.a).await;
+    let want: Vec<String> = c
+        .query_one(
+            "SELECT cairn_note_statement($1::text::uuid)::text[]",
+            &[&root.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let want: Vec<Uuid> = want.iter().map(|s| s.parse().unwrap()).collect();
+    assert_eq!(want.len(), 3, "the compound is three events");
+    for id in [root, vouch, addendum] {
+        assert_eq!(statement_of(&c, id).await, want, "from {id}");
+    }
+}
+
+#[tokio::test]
+async fn a_demographic_event_is_alone() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let ids = assert_demographics(
+        &mut c,
+        &w.node_sk,
+        &w.node_kid,
+        "test-node",
+        w.a,
+        &[DemographicFact::AdministrativeSex {
+            value: "female".into(),
+        }],
+        "patient-stated",
+    )
+    .await
+    .unwrap();
+    assert_eq!(ids.len(), 1);
+    assert_eq!(statement_of(&c, ids[0]).await, ids);
+}
+
+#[tokio::test]
+async fn nothing_for_what_cannot_move() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let med = medication_kit::add_med(&mut c, &w.node_sk, &w.node_kid, w.a).await;
+    let registration: Uuid = c
+        .query_one(
+            "SELECT event_id::text FROM event_log WHERE patient_id = $1::text::uuid \
+               AND event_type = 'identity.registration.asserted'",
+            &[&w.a.to_string()],
+        )
+        .await
+        .unwrap()
+        .get::<_, String>(0)
+        .parse()
+        .unwrap();
+    for (what, id) in [
+        ("a medication (until 4b)", med),
+        ("a registration", registration),
+        ("an event not held", Uuid::now_v7()),
+    ] {
+        assert_eq!(statement_of(&c, id).await, Vec::<Uuid>::new(), "{what}");
+    }
+}
+
+// Review Focus 2: a withdrawal whose target cannot be read here (no projection row) must not
+// become a statement of its own, or a move could take the withdrawal and leave its entry behind.
+#[tokio::test]
+async fn a_retraction_of_something_unheld_has_no_statement() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let l = line(&mut c, &w, w.a).await;
+    // The unreadable case: the entry's event is held, but no projection row was written for it.
+    c.execute(
+        "DELETE FROM clinical_allergy WHERE event_id = $1::text::uuid",
+        &[&l.correction.to_string()],
+    )
+    .await
+    .unwrap();
+    assert_eq!(statement_of(&c, l.retract_entry).await, Vec::<Uuid>::new());
+    assert_eq!(statement_of(&c, l.correction).await, Vec::<Uuid>::new());
+}
+
+#[tokio::test]
+async fn a_statement_is_scoped_to_its_chart() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    // `case` is `world` plus a note on A and a countersigner, which a peer's move builder needs.
+    let k = case(&mut c).await;
+    let l = line(&mut c, &k.w, k.w.a).await;
+    let member = l.challenge;
+    // A peer moved one member to B (admitted as stated: the remote door does not judge the set).
+    let m = peer_move_of(&c, &k, k.w.a, k.w.b, 0, &[member]).await;
+    admit(&c, &m).await;
+    assert_eq!(statement_of(&c, member).await, vec![member], "on B");
+    let rest: Vec<Uuid> = l.all().into_iter().filter(|id| *id != member).collect();
+    for id in &rest {
+        assert_eq!(statement_of(&c, *id).await, rest, "from {id}, on A");
+    }
+}

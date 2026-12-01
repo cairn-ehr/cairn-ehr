@@ -1,0 +1,150 @@
+-- db/095_reattribution_streams.sql
+-- Cairn — §5.5 reattribution, slice 4a: moving allergy and demographic statements, not only notes
+-- (#1219; ADR-0118; design docs/superpowers/specs/2026-12-01-reattribution-slice-4-other-streams-design.md).
+--
+-- What this file adds:
+--   1. `cairn_statement_of`: the whole statement an event belongs to (ADR-0118 decision 1: a
+--      statement moves whole). The move door, the countersign door and the CLI all read it, so
+--      "what moves together" has ONE definition, here.
+--
+-- Every statement is idempotent: the loader replays this file on every schema change.
+
+BEGIN;
+
+-- 1. The whole statement `p_event` belongs to, sorted ascending; '{}' (never NULL) when there is
+--    none. It works from ANY member, not only a note's root. Read from the projections exactly as
+--    db/091's cairn_note_statement is, so a member this node cannot read (no key yet, no row) is
+--    not in it.
+--
+--    Where `p_event` is found decides its members:
+--      - a note part (clinical_note), or a vouch of one (start from its target): walk addendum-to
+--        up to the part that adds to nothing, and take cairn_note_statement of it;
+--      - an allergy entry, or a challenge or retraction that leads to one: every entry joined to it
+--        by correction-of in either direction, every challenge of one of those entries, and every
+--        retraction of one of those entries or challenges;
+--      - a "none known" statement, or a retraction of one: that statement and its retractions;
+--      - a demographic.field / demographic.identifier event: that event alone;
+--      - anywhere else, or nowhere: none.
+--
+--    Then only the members that read under the SAME chart as `p_event` NOW are kept (each one's
+--    signed chart is `event_log.patient_id`, never a projection's, which a re-fold rewrites). So
+--    a part left behind on A after a peer moved the rest is a statement of its own there, and a
+--    straddling statement can still be moved back piece by piece.
+--
+--    Fail closed: an event not held, not readable here, or of a type this build does not move
+--    (medication until slice 4b) has no statement, and the doors refuse it. A retraction whose
+--    target is in none of the allergy tables has none either (it must never move without its
+--    entry).
+CREATE OR REPLACE FUNCTION cairn_statement_of(p_event uuid)
+RETURNS uuid[] LANGUAGE plpgsql STABLE
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_chart   uuid;     -- the chart p_event reads under now
+    v_type    text;
+    v_part    uuid;     -- a note part to walk up from
+    v_roots   uuid[];
+    v_target  uuid;     -- a retraction's or challenge's target
+    v_entry   uuid;     -- an allergy entry the event leads to
+    v_none    uuid;     -- a "none known" statement the event leads to
+    v_members uuid[] := '{}';
+BEGIN
+    SELECT cairn_chart_of(el.event_id, el.patient_id), el.event_type INTO v_chart, v_type
+      FROM event_log el WHERE el.event_id = p_event;
+    IF NOT FOUND OR NOT cairn_event_type_movable(v_type) THEN
+        RETURN '{}';
+    END IF;
+
+    -- A note: a part, or a vouch (whose target is the part it vouches for).
+    IF EXISTS (SELECT 1 FROM clinical_note n WHERE n.event_id = p_event) THEN
+        v_part := p_event;
+    ELSE
+        SELECT a.target INTO v_part FROM clinical_note_attestation a WHERE a.event_id = p_event;
+    END IF;
+    IF v_part IS NOT NULL THEN
+        -- Walk addendum-to up to the part that adds to nothing; a parent this node cannot read
+        -- ends the walk without a root, and the statement is empty (the old door's "exactly one
+        -- part that is not an addendum", failing closed).
+        WITH RECURSIVE up(event_id) AS (
+            SELECT n.event_id FROM clinical_note n WHERE n.event_id = v_part
+            UNION
+            SELECT parent.event_id
+              FROM up JOIN clinical_note n ON n.event_id = up.event_id
+              CROSS JOIN jsonb_array_elements(n.refs) r
+              JOIN clinical_note parent ON parent.event_id::text = r ->> 'event'
+             WHERE r ->> 'rel' = 'addendum-to'
+        )
+        SELECT array_agg(n.event_id) INTO v_roots
+          FROM up JOIN clinical_note n USING (event_id)
+         WHERE NOT n.refs @> '[{"rel": "addendum-to"}]'::jsonb;
+        IF cardinality(v_roots) = 1 THEN
+            v_members := cairn_note_statement(v_roots[1]);
+        END IF;
+
+    -- A demographic entry moves alone.
+    ELSIF v_type IN ('demographic.field.asserted', 'demographic.identifier.asserted') THEN
+        v_members := ARRAY[p_event];
+
+    -- An allergy: find the entry (or "none known") the event leads to.
+    ELSE
+        IF EXISTS (SELECT 1 FROM clinical_allergy a WHERE a.event_id = p_event) THEN
+            v_entry := p_event;
+        ELSIF EXISTS (SELECT 1 FROM clinical_allergy_none x WHERE x.event_id = p_event) THEN
+            v_none := p_event;
+        ELSE
+            SELECT ch.target INTO v_target FROM clinical_allergy_challenge ch WHERE ch.event_id = p_event;
+            IF NOT FOUND THEN
+                SELECT r.target INTO v_target FROM clinical_allergy_retraction r WHERE r.event_id = p_event;
+            END IF;
+            IF EXISTS (SELECT 1 FROM clinical_allergy a WHERE a.event_id = v_target) THEN
+                v_entry := v_target;
+            ELSIF EXISTS (SELECT 1 FROM clinical_allergy_none x WHERE x.event_id = v_target) THEN
+                v_none := v_target;
+            ELSE
+                -- A retraction of a challenge: the challenge leads on to its entry. A target found
+                -- nowhere (not held, or unreadable here) leaves both NULL: no statement.
+                SELECT a.event_id INTO v_entry
+                  FROM clinical_allergy_challenge ch JOIN clinical_allergy a ON a.event_id = ch.target
+                 WHERE ch.event_id = v_target;
+            END IF;
+        END IF;
+
+        IF v_entry IS NOT NULL THEN
+            WITH RECURSIVE line(event_id) AS (
+                SELECT v_entry
+                UNION
+                -- an entry correcting a line entry, or the entry a line entry corrects
+                SELECT a.event_id
+                  FROM line JOIN clinical_allergy m ON m.event_id = line.event_id
+                  JOIN clinical_allergy a
+                    ON a.refs @> jsonb_build_array(jsonb_build_object(
+                           'rel', 'correction-of', 'event', m.event_id::text))
+                    OR m.refs @> jsonb_build_array(jsonb_build_object(
+                           'rel', 'correction-of', 'event', a.event_id::text))
+            ), challenges(event_id) AS (
+                SELECT ch.event_id FROM clinical_allergy_challenge ch
+                 WHERE ch.target IN (SELECT event_id FROM line)
+            )
+            SELECT array_agg(x) INTO v_members FROM (
+                SELECT event_id FROM line
+                UNION SELECT event_id FROM challenges
+                UNION SELECT r.event_id FROM clinical_allergy_retraction r
+                       WHERE r.target IN (SELECT event_id FROM line UNION SELECT event_id FROM challenges)
+            ) s(x);
+        ELSIF v_none IS NOT NULL THEN
+            SELECT array_agg(x) INTO v_members FROM (
+                SELECT v_none
+                UNION SELECT r.event_id FROM clinical_allergy_retraction r WHERE r.target = v_none
+            ) s(x);
+        END IF;
+    END IF;
+
+    -- Keep only the members on p_event's chart now; sort.
+    RETURN (SELECT COALESCE(array_agg(el.event_id ORDER BY el.event_id), '{}')
+              FROM unnest(v_members) u(m) JOIN event_log el ON el.event_id = u.m
+             WHERE cairn_chart_of(el.event_id, el.patient_id) = v_chart);
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_statement_of(uuid) FROM PUBLIC;
+
+COMMIT;

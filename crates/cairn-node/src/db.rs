@@ -595,6 +595,13 @@ const SCHEMA: &[(&str, &str)] = &[
         "094_reattribution_doors",
         include_str!("../../../db/094_reattribution_doors.sql"),
     ),
+    // db/095 (#1219, ADR-0118 decision 1): `cairn_statement_of`, the one definition of the whole
+    // statement an event belongs to (a note, an allergy line, a "none known", a demographic
+    // entry), which the move door, the countersign door and the CLI read.
+    (
+        "095_reattribution_streams",
+        include_str!("../../../db/095_reattribution_streams.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.
