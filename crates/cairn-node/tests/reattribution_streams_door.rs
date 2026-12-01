@@ -1,10 +1,10 @@
 //! The move door and the countersign door take any whole statement, not only a note (#1219;
-//! ADR-0118 decision 1; db/091 section 5 (d), db/094 check (4)). Both read the ONE definition of
-//! a whole statement, `cairn_statement_of` (db/095): an allergy line moves whole, a "none known"
+//! ADR-0118 decision 1; db/091 section 5 (d), db/094 check (4)). Both read the ONE definition of a
+//! whole statement, `cairn_statement_of` (db/095): an allergy line moves whole, a "none known"
 //! statement moves with its withdrawal, a part left behind by a peer's move is a statement of its
 //! own on the chart it was left on, and a medication reconciliation (it names two lines) or an
-//! allergy this node cannot read is refused by name. The tier (`cairn_reattribution_needs`, db/094) is unchanged:
-//! a line a colleague withdrew needs their countersignature.
+//! allergy this node cannot read is refused by name. The tier (`cairn_reattribution_needs`, db/094)
+//! is unchanged: a line a colleague withdrew needs their countersignature.
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
