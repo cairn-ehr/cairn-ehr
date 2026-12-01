@@ -114,7 +114,17 @@ async fn nothing_for_what_cannot_move() {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
     let w = world(&c).await;
-    let med = medication_kit::add_med(&mut c, &w.node_sk, &w.node_kid, w.a).await;
+    // The EVENT, not add_med's thread id (which is not held, so it would only re-test that).
+    let med = medication_kit::add_med_event(&mut c, &w.node_sk, &w.node_kid, w.a).await;
+    let held: bool = c
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM event_log WHERE event_id = $1::text::uuid)",
+            &[&med.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(held, "the medication case must name a held event");
     let registration: Uuid = c
         .query_one(
             "SELECT event_id::text FROM event_log WHERE patient_id = $1::text::uuid \

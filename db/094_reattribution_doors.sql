@@ -255,17 +255,18 @@ BEGIN
             END IF;
         END LOOP;
 
-        -- (4) Nothing has grown since: the whole statement the move's first event belongs to now
-        --     (cairn_statement_of, db/095, as the move door reads it) is still the named set. An
-        --     addendum, vouch, correction, de-label or withdrawal added while the move waited would
-        --     otherwise be left behind on `from`, pointing at a statement on `to`. A peer's move
-        --     (admitted as stated) that names only part of a statement reads as grown too: the
-        --     remedy is the same. A statement that is empty (an event this node cannot read, or a
-        --     type it does not move) leaves every named event "no longer part of it": stale.
+        -- (4) Nothing is left out: the whole statement the move's first event belongs to now
+        --     (cairn_statement_of, db/095, as the move door reads it) is still the named set. The
+        --     first refusal covers two cases in one true sentence: the statement GREW since the
+        --     move was filed (an addendum, vouch, correction, de-label or withdrawal added while it
+        --     waited, which would be left behind on `from`, pointing at a statement on `to`), or a
+        --     peer's move, admitted as stated, NEVER NAMED the whole statement. The remedy is the
+        --     same. A statement that is empty (an event this node cannot read, or a type it does
+        --     not move) leaves every named event "no longer part of it": stale.
         v_whole := cairn_statement_of(v_ids[1]);
         SELECT x INTO v_id FROM unnest(v_whole) x WHERE x <> ALL (v_ids) ORDER BY x LIMIT 1;
         IF FOUND THEN
-            RAISE EXCEPTION '%: the statement has grown since move %: event % was added to it; withdraw the move and file a new one',
+            RAISE EXCEPTION '%: move % leaves out event %, which belongs to the same statement now (added since, or never named); withdraw the move and file a new one',
                 v_label, v_move, v_id;
         END IF;
         SELECT x INTO v_id FROM unnest(v_ids) x WHERE x <> ALL (v_whole) ORDER BY x LIMIT 1;

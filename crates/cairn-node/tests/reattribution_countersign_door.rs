@@ -304,8 +304,8 @@ db_test!(
 
 // A peer's `needs` 1 move is admitted as stated, whatever it names, so this door is the only
 // thing between a local countersigner and a move of part of a note, or of one note plus a part
-// of another. Either would split a note across two charts. The part-of-a-note move reads as
-// grown (the statement holds a part the move does not name); the remedy is the same.
+// of another. Either would split a note across two charts. The part-of-a-note move is refused
+// for leaving out the part it never named, in the same words as a note grown since its move.
 db_test!(a_peers_move_of_less_or_more_than_one_note_is_refused, |c| {
     let k = case(&mut c).await;
     let rita = holder(&c, "rita", "senior-clinician").await;
@@ -315,7 +315,7 @@ db_test!(a_peers_move_of_less_or_more_than_one_note_is_refused, |c| {
     refused(
         submit(&c, &by(&c, FollowUp::Countersign, &part, &k, &rita).await).await,
         &format!(
-            "reattribution countersign: the statement has grown since move {}: event {} was added to it; withdraw the move and file a new one",
+            "reattribution countersign: move {} leaves out event {}, which belongs to the same statement now (added since, or never named); withdraw the move and file a new one",
             part.id, k.root
         ),
     );
@@ -387,7 +387,7 @@ db_test!(
         refused(
             submit(&c, &by(&c, FollowUp::Countersign, &m, &k, &rita).await).await,
             &format!(
-                "reattribution countersign: the statement has grown since move {}: event {late} was added to it; withdraw the move and file a new one",
+                "reattribution countersign: move {} leaves out event {late}, which belongs to the same statement now (added since, or never named); withdraw the move and file a new one",
                 m.id
             ),
         );

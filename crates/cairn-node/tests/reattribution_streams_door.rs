@@ -159,19 +159,7 @@ db_test!(an_extra_event_is_refused, |c| {
 
 db_test!(a_medication_event_is_refused, |c| {
     let w = world(&c).await;
-    // add_med returns the THREAD; the door is handed the event itself.
-    medication_kit::add_med(&mut c, &w.node_sk, &w.node_kid, w.a).await;
-    let med: Uuid = c
-        .query_one(
-            "SELECT event_id::text FROM event_log WHERE patient_id = $1::text::uuid \
-               AND event_type = 'clinical.medication.asserted'",
-            &[&w.a.to_string()],
-        )
-        .await
-        .unwrap()
-        .get::<_, String>(0)
-        .parse()
-        .unwrap();
+    let med = medication_kit::add_med_event(&mut c, &w.node_sk, &w.node_kid, w.a).await;
     refused(
         mv_set(&mut c, &w, w.a, w.b, &[med]).await.map(drop),
         &cannot_move(med, "clinical.medication.asserted"),
@@ -327,7 +315,7 @@ db_test!(a_countersign_after_a_new_correction_is_refused, |c| {
     refused(
         submit(&c, &follow(&c, FollowUp::Countersign, &m, &k, &rita.sk, &rita.kid).await).await,
         &format!(
-            "reattribution countersign: the statement has grown since move {}: event {correction} was added to it; withdraw the move and file a new one",
+            "reattribution countersign: move {} leaves out event {correction}, which belongs to the same statement now (added since, or never named); withdraw the move and file a new one",
             m.id
         ),
     );

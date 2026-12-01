@@ -141,6 +141,23 @@ pub async fn add_med(c: &mut Client, sk: &SigningKey, kid: &str, patient: Uuid) 
     .unwrap()
 }
 
+/// [`add_med`], returning the asserted EVENT's id instead of the thread's (a door that is handed
+/// events, such as the reattribution door, needs the event). Read from `event_log`, so the id
+/// returned is one this node holds.
+pub async fn add_med_event(c: &mut Client, sk: &SigningKey, kid: &str, patient: Uuid) -> Uuid {
+    add_med(c, sk, kid, patient).await;
+    c.query_one(
+        "SELECT event_id::text FROM event_log WHERE patient_id = $1::text::uuid \
+           AND event_type = 'clinical.medication.asserted' ORDER BY event_id DESC LIMIT 1",
+        &[&patient.to_string()],
+    )
+    .await
+    .unwrap()
+    .get::<_, String>(0)
+    .parse()
+    .unwrap()
+}
+
 /// A fresh registered chart with one asserted medication. Returns (patient, thread).
 pub async fn chart_with_one_med(c: &mut Client, sk: &SigningKey, kid: &str) -> (Uuid, Uuid) {
     let patient = Uuid::now_v7();
