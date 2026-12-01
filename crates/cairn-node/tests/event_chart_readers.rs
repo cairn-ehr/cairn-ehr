@@ -35,7 +35,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("crates/cairn-node/src/note/read.rs", 3, "filters on the projection's patient_id: already effective"),
     ("crates/cairn-node/src/note/vouch.rs", 1, "no patient_id"),
     ("crates/cairn-node/src/patient/candidate_read.rs", 1, "a chart's latest photo (identity.evidence never moves): signed"),
-    ("crates/cairn-node/src/reattribution.rs", 1, "the note to move: reads cairn_effective_chart"),
+    ("crates/cairn-node/src/reattribution.rs", 1, "the statement to move: reads cairn_effective_chart"),
     ("crates/cairn-node/src/reattribution_followup.rs", 2, "a move read by id for its body `from`/`to` and address, never patient_id (a move is identity-plane and never itself moves)"),
     ("crates/cairn-node/src/restore/clinical.rs", 1, "no patient_id"),
     ("crates/cairn-node/src/sensitivity/readback.rs", 1, "no patient_id"),

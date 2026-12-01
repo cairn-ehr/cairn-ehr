@@ -21,7 +21,7 @@ use cairn_node::chart_link::Reviewer;
 use cairn_node::medication::AuthorParams;
 use cairn_node::node_key::NodeKey;
 use cairn_node::note::sign::{sign_note, SignNoteInput};
-use cairn_node::reattribution::{move_note, submit_move, Moved, NoteMove};
+use cairn_node::reattribution::{move_statement, submit_move, Moved, StatementMove};
 use tokio_postgres::Client;
 use uuid::Uuid;
 
@@ -127,7 +127,7 @@ pub async fn compound(c: &mut Client, w: &World, chart: Uuid) -> (Uuid, Uuid, Uu
 
 /// The move as the CLI makes it: the note's whole statement, computed by the database.
 pub async fn mv(c: &mut Client, w: &World, root: Uuid, to: Uuid) -> Result<Moved, String> {
-    move_note(c, &w.mover(), ORIGIN, &note_move(root, to))
+    move_statement(c, &w.mover(), ORIGIN, &note_move(root, to))
         .await
         .map_err(|e| format!("{e:#}"))
 }
@@ -151,9 +151,9 @@ pub async fn mv_set(
     Ok(id)
 }
 
-pub fn note_move(root: Uuid, to: Uuid) -> NoteMove<'static> {
-    NoteMove {
-        root,
+pub fn note_move(root: Uuid, to: Uuid) -> StatementMove<'static> {
+    StatementMove {
+        event: root,
         to,
         reason: REASON,
         basis: Basis::Misfiled,

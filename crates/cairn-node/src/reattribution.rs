@@ -1,13 +1,14 @@
-//! Move a misfiled note, whole, to the right chart (§5.5 reattribution, slice 2; ADR-0118).
+//! Move a misfiled statement, whole, to the right chart (§5.5 reattribution; ADR-0118).
 //!
 //! On paper: a sheet filed in the wrong folder is taken out, filed in the right one, and a slip
-//! is left where it was. Here the "sheet" is a whole note (its addenda and the signatures on
-//! them, `cairn_note_statement` in db/091), and the move is ONE signed, human-attested
+//! is left where it was. Here the "sheet" is a whole statement (a note with its addenda and the
+//! signatures on them, an allergy line, a "no known allergies" statement, a demographic entry:
+//! `cairn_statement_of` in db/095), and the move is ONE signed, human-attested
 //! `identity.reattribute.asserted` event. Nothing in `event_log` changes: db/091's applier writes
-//! an overlay, and every projection then reads the note under the new chart.
+//! an overlay, and every projection then reads the statement under the new chart.
 //!
-//! Flow of [`move_note`]: in one transaction, read the note's current chart and its closed set
-//! from the database (the same function the floor checks the set against, so the two cannot
+//! Flow of [`move_statement`]: in one transaction, read the event's current chart and its
+//! statement (its closed set) from the database (the same function the floor checks the set against, so the two cannot
 //! disagree), build the body (pure: [`reattribution_body`]), sign and attest it with the mover's
 //! key, and submit it through the 3-argument `submit_event` door. The floor (db/091) decides
 //! whether this move may be made by this person now; this module never second-guesses it, and
@@ -25,11 +26,11 @@ use cairn_event::reattribution::{
 use cairn_event::{event_address, sign, sign_attestation, EventBody, Hlc};
 use uuid::Uuid;
 
-/// What the clinician asks for: move the note `root` (and everything that belongs to it) to
-/// chart `to`, for `reason`.
+/// What the clinician asks for: move the whole statement `event` belongs to (any member of it
+/// names it) to chart `to`, for `reason`.
 #[derive(Debug, Clone)]
-pub struct NoteMove<'a> {
-    pub root: Uuid,
+pub struct StatementMove<'a> {
+    pub event: Uuid,
     pub to: Uuid,
     pub reason: &'a str,
     pub basis: Basis,
@@ -40,7 +41,7 @@ pub struct NoteMove<'a> {
 pub struct Moved {
     /// The reattribution event.
     pub event_id: Uuid,
-    /// The chart the note read under before the move.
+    /// The chart the statement read under before the move.
     pub from: Uuid,
     /// Every event moved (or, when `needs` is 1, that WILL move once countersigned), sorted.
     pub events: Vec<Uuid>,
@@ -62,7 +63,7 @@ pub struct Needs {
 pub fn reattribution_body(
     event_id: Uuid,
     from: Uuid,
-    m: &NoteMove<'_>,
+    m: &StatementMove<'_>,
     events: &[String],
     needs: u8,
     human_kid: &str,
@@ -80,7 +81,7 @@ pub fn reattribution_body(
     let payload = reattribution_assertion_body(&a)?;
     Ok(EventBody {
         event_id: event_id.to_string(),
-        // Filed under the chart the note leaves: the move is a fact about that chart's record
+        // Filed under the chart the statement leaves: the move is a fact about that chart's record
         // (its standing "removed to another chart" slip), and the floor checks it is so.
         patient_id: from_s.clone(),
         event_type: REATTRIBUTE_EVENT_TYPE.into(),
@@ -101,41 +102,44 @@ pub fn reattribution_body(
     })
 }
 
-/// Move the note `m.root`, with its addenda and their vouches, to `m.to`, as `mover`.
+/// Move the whole statement `m.event` belongs to (any member names it), to `m.to`, as `mover`.
 ///
-/// Errors: the note is not held here (no chart to move it from), or the floor refused the move
-/// (its message names why: a missing part, a part someone else signed, the window, ...). Either
-/// way the transaction rolls back and nothing moves.
-pub async fn move_note(
+/// Errors: the event is not held here (no chart to move it from), it is of a kind this build does
+/// not move or cannot be read here (empty statement), or the floor refused the move (its message
+/// names why: a missing part, a part someone else signed, the window, ...). Either way the
+/// transaction rolls back and nothing moves.
+pub async fn move_statement(
     client: &mut tokio_postgres::Client,
     mover: &Reviewer<'_>,
     node_origin: &str,
-    m: &NoteMove<'_>,
+    m: &StatementMove<'_>,
 ) -> anyhow::Result<Moved> {
     let tx = client
         .transaction()
         .await
         .map_err(|e| LocalDbFault::new("opening the move's transaction", e))?;
-    // The note's chart NOW (after any earlier move) and its whole statement, in one read.
+    // The event's chart NOW (after any earlier move) and its whole statement, in one read. The
+    // statement is db/095's definition, the one the floor checks the set against; an empty one
+    // means "not movable here" and the door refuses it too, so this read is only a convenience.
     let row = tx
         .query_opt(
             "SELECT cairn_effective_chart(el)::text, \
-                    array(SELECT x::text FROM unnest(cairn_note_statement(el.event_id)) x) \
+                    array(SELECT x::text FROM unnest(cairn_statement_of(el.event_id)) x) \
                FROM event_log el \
-              WHERE el.event_id = $1::text::uuid AND el.event_type = 'clinical.note.asserted'",
-            &[&m.root.to_string()],
+              WHERE el.event_id = $1::text::uuid",
+            &[&m.event.to_string()],
         )
         .await
-        .map_err(|e| LocalDbFault::new("reading the note to move", e))?;
+        .map_err(|e| LocalDbFault::new("reading the statement to move", e))?;
     let Some(row) = row else {
-        anyhow::bail!("note {} is not held on this node", m.root);
+        anyhow::bail!("event {} is not held on this node", m.event);
     };
     let from: Uuid = row.get::<_, String>(0).parse()?;
     let events: Vec<String> = row.get(1);
     anyhow::ensure!(
         !events.is_empty(),
-        "note {} cannot be read on this node, so it cannot be moved",
-        m.root
+        "event {} cannot be moved in this build, or cannot be read on this node",
+        m.event
     );
 
     let (event_id, needs) = submit_move(&tx, mover, node_origin, from, m.to, m, &events).await?;
@@ -195,9 +199,9 @@ async fn needs_of(
 }
 
 /// Sign, attest and submit one reattribution of exactly `events` from `from` to `to`, inside the
-/// caller's transaction. [`move_note`] computes the set; this takes it as given, so the floor's
-/// refusal of a set that is not one whole note can be exercised (and so a later slice can move
-/// another kind of statement). `m.root` is not read here; `m.to` must equal `to`. Returns the
+/// caller's transaction. [`move_statement`] computes the set; this takes it as given, so the floor's
+/// refusal of a set that is not one whole statement can be exercised (and so a later slice can move
+/// another kind of statement). `m.event` is not read here; `m.to` must equal `to`. Returns the
 /// event's id and the needs it stated.
 pub async fn submit_move(
     tx: &tokio_postgres::Transaction<'_>,
@@ -205,7 +209,7 @@ pub async fn submit_move(
     node_origin: &str,
     from: Uuid,
     to: Uuid,
-    m: &NoteMove<'_>,
+    m: &StatementMove<'_>,
     events: &[String],
 ) -> anyhow::Result<(Uuid, Needs)> {
     anyhow::ensure!(m.to == to, "the move names two destinations");
@@ -234,13 +238,13 @@ mod tests {
     #[test]
     fn the_body_is_filed_under_the_source_chart_and_carries_the_needs_it_is_given() {
         let (from, to) = (Uuid::now_v7(), Uuid::now_v7());
-        let m = NoteMove {
-            root: Uuid::now_v7(),
+        let m = StatementMove {
+            event: Uuid::now_v7(),
             to,
             reason: "wrong patient's folder",
             basis: Basis::Misfiled,
         };
-        let events = vec![m.root.to_string()];
+        let events = vec![m.event.to_string()];
         let hlc = Hlc {
             wall: 1,
             counter: 0,

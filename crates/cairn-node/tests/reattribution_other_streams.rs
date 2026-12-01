@@ -34,7 +34,7 @@ use cairn_event::reattribution::Basis;
 use cairn_event::SigningKey;
 use cairn_node::db;
 use cairn_node::patient::demographic::DemographicFact;
-use cairn_node::reattribution::{reattribution_body, NoteMove};
+use cairn_node::reattribution::{reattribution_body, StatementMove};
 use common::{cs, db_msg, note_setup, submit_registration};
 use convergence_kit::{assert_converged, assert_same, settle, snapshot};
 use demographic_kit::{count, fact, standing_sex};
@@ -45,8 +45,8 @@ use uuid::Uuid;
 /// the remote door (the local rules are this node's own door's, so it is admitted as stated).
 async fn peer_move(c: &Client, w: &Two, from: Uuid, ids: &[Uuid], to: Uuid) {
     let events: Vec<String> = ids.iter().map(Uuid::to_string).collect();
-    let m = NoteMove {
-        root: ids[0],
+    let m = StatementMove {
+        event: ids[0],
         to,
         reason: "moved on the peer",
         basis: Basis::Misfiled,
