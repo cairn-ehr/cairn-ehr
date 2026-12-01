@@ -18,7 +18,7 @@ mod note_vouch_kit;
 #[path = "common/reattribution_kit.rs"]
 mod reattribution_kit;
 
-use allergy_line_kit::{entry, line, none_with_retraction, statement_of};
+use allergy_line_kit::{challenge, entry, line, none_with_retraction, statement_of};
 use cairn_node::db;
 use cairn_node::patient::demographic::{assert_demographics, DemographicFact};
 use common::cs;
@@ -153,6 +153,45 @@ async fn a_retraction_of_something_unheld_has_no_statement() {
     .unwrap();
     assert_eq!(statement_of(&c, l.retract_entry).await, Vec::<Uuid>::new());
     assert_eq!(statement_of(&c, l.correction).await, Vec::<Uuid>::new());
+}
+
+// Review finding (fix round 1): a de-label's target is typed only at the authoring door
+// (db/075), so a peer's de-label can name a "none known" statement or another de-label. Neither
+// is a line the de-label belongs to: its statement is empty, never a set without it.
+#[tokio::test]
+async fn a_challenge_of_something_that_is_not_an_entry_has_no_statement() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let l = line(&mut c, &w, w.a).await;
+    let (none, _) = none_with_retraction(&mut c, &w, w.a).await;
+    let second = challenge(&mut c, &w, w.a, l.correction).await;
+    // Rewritten by hand into what a peer could deliver, as the unreadable test deletes a row.
+    let retarget = |id: Uuid, target: Uuid| {
+        let c = &c;
+        async move {
+            c.execute(
+                "UPDATE clinical_allergy_challenge SET target = $2::text::uuid \
+                  WHERE event_id = $1::text::uuid",
+                &[&id.to_string(), &target.to_string()],
+            )
+            .await
+            .unwrap()
+        }
+    };
+    retarget(second, l.challenge).await;
+    assert_eq!(
+        statement_of(&c, second).await,
+        Vec::<Uuid>::new(),
+        "a de-label of a de-label"
+    );
+    retarget(second, none).await;
+    assert_eq!(
+        statement_of(&c, second).await,
+        Vec::<Uuid>::new(),
+        "a de-label of a none-known statement"
+    );
 }
 
 #[tokio::test]

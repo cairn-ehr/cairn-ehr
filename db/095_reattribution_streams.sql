@@ -34,7 +34,9 @@ BEGIN;
 --    Fail closed: an event not held, not readable here, or of a type this build does not move
 --    (medication until slice 4b) has no statement, and the doors refuse it. A retraction whose
 --    target is in none of the allergy tables has none either (it must never move without its
---    entry).
+--    entry), and so does any event its own branch would leave out (a peer's de-label of a
+--    "none known" statement or of another de-label: db/075 types a target only at the authoring
+--    door).
 CREATE OR REPLACE FUNCTION cairn_statement_of(p_event uuid)
 RETURNS uuid[] LANGUAGE plpgsql STABLE
 SET search_path = public, pg_temp
@@ -91,11 +93,15 @@ BEGIN
             v_entry := p_event;
         ELSIF EXISTS (SELECT 1 FROM clinical_allergy_none x WHERE x.event_id = p_event) THEN
             v_none := p_event;
+        ELSIF EXISTS (SELECT 1 FROM clinical_allergy_challenge ch WHERE ch.event_id = p_event) THEN
+            -- A challenge belongs to the line of the ENTRY it de-labels. A peer's challenge can name
+            -- anything (db/075 types the target only at the authoring door); any other target
+            -- leaves both NULL: no statement.
+            SELECT a.event_id INTO v_entry
+              FROM clinical_allergy_challenge ch JOIN clinical_allergy a ON a.event_id = ch.target
+             WHERE ch.event_id = p_event;
         ELSE
-            SELECT ch.target INTO v_target FROM clinical_allergy_challenge ch WHERE ch.event_id = p_event;
-            IF NOT FOUND THEN
-                SELECT r.target INTO v_target FROM clinical_allergy_retraction r WHERE r.event_id = p_event;
-            END IF;
+            SELECT r.target INTO v_target FROM clinical_allergy_retraction r WHERE r.event_id = p_event;
             IF EXISTS (SELECT 1 FROM clinical_allergy a WHERE a.event_id = v_target) THEN
                 v_entry := v_target;
             ELSIF EXISTS (SELECT 1 FROM clinical_allergy_none x WHERE x.event_id = v_target) THEN
@@ -137,6 +143,13 @@ BEGIN
                 UNION SELECT r.event_id FROM clinical_allergy_retraction r WHERE r.target = v_none
             ) s(x);
         END IF;
+    END IF;
+
+    -- A statement always contains the event it was asked about; any shape that would not (a peer's
+    -- event whose reference no door here typed) has none. Before the chart filter or after is the
+    -- same: p_event reads under its own chart by definition.
+    IF NOT p_event = ANY (v_members) THEN
+        RETURN '{}';
     END IF;
 
     -- Keep only the members on p_event's chart now; sort.

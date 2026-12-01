@@ -11,10 +11,10 @@
 //! lets a retraction target an entry that has a standing de-label).
 //!
 //! Include it with `#[path = "common/allergy_line_kit.rs"] mod allergy_line_kit;`. The including
-//! binary must ALSO declare `mod common;`, `#[path = "common/note_vouch_kit.rs"] mod
-//! note_vouch_kit;` and `#[path = "common/reattribution_kit.rs"] mod reattribution_kit;`. Kept
-//! out of `common/mod.rs` so its helpers do not join `identity_scaffolding_shared.rs`'s derived
-//! list (the reattribution_kit precedent).
+//! binary must ALSO declare `mod common;` and `#[path = "common/reattribution_kit.rs"] mod
+//! reattribution_kit;` (which itself needs `#[path = "common/note_vouch_kit.rs"] mod
+//! note_vouch_kit;`). Kept out of `common/mod.rs` so its helpers do not join
+//! `identity_scaffolding_shared.rs`'s derived list (the reattribution_kit precedent).
 #![allow(dead_code)] // each including suite uses a different subset
 
 use crate::common::db_msg;
@@ -128,7 +128,7 @@ pub async fn none_with_retraction(c: &mut Client, w: &World, chart: Uuid) -> (Uu
 }
 
 /// A de-label of `target` on `chart`: "tolerated amoxicillin in March 2022".
-async fn challenge(c: &mut Client, w: &World, chart: Uuid, target: Uuid) -> Uuid {
+pub async fn challenge(c: &mut Client, w: &World, chart: Uuid, target: Uuid) -> Uuid {
     let t = target.to_string();
     let ch = AllergyChallenge {
         target: &t,
