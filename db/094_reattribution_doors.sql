@@ -75,9 +75,9 @@ $$;
 --     SECURITY DEFINER: the window will ask it before signing (slice 5), and the reads it needs
 --     (actor_event, whole event_log rows) are not the window's. It returns only words about events
 --     and charts the caller names. With a signer key of the caller's choosing it answers, for any
---     event id the caller knows, "signed or vouched for by key K", "older than 24 hours" and "a
---     dispute open": accepted, because event ids are v7 uuids (random bits a caller cannot feasibly
---     guess) and the caller is an authenticated window.
+--     event id the caller knows, "signed or vouched for by key K", "older than 24 hours", "records
+--     a dose as given (not struck)" and "a dispute open": accepted, because event ids are v7 uuids
+--     (random bits a caller cannot feasibly guess) and the caller is an authenticated window.
 CREATE OR REPLACE FUNCTION cairn_reattribution_needs(b jsonb, p_from uuid, p_to uuid, p_ids uuid[])
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp

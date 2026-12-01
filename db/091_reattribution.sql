@@ -442,8 +442,9 @@ BEGIN
     -- (d) The set is ONE whole statement (decision 1): exactly the statement its first event
     --     belongs to (cairn_statement_of, db/095, the ONE definition: from any member, on that
     --     member's chart only), nothing left out and nothing extra. An empty statement is a type
-    --     this build does not move (a medication reconciliation or separation, never part of a
-    --     line), or an event (or what it hangs off) this node cannot read: fail closed.
+    --     this build does not move (an identity-plane event, a sensitivity grade, a medication
+    --     reconciliation or separation, which is never part of a line), or an event (or what it
+    --     hangs off) this node cannot read: fail closed.
     v_whole := cairn_statement_of(p_ids[1]);
     IF cardinality(v_whole) = 0 THEN
         RAISE EXCEPTION 'reattribution: event % (type %) cannot be moved in this build, or it or the statement it belongs to cannot be read on this node',

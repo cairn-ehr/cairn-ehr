@@ -113,7 +113,7 @@ async fn raw(c: &Client, k: &Case, set: &[Uuid], v: Value, origin: &str) -> Wire
     wire(&body, &k.w.human_sk, &k.w.human_kid)
 }
 
-/// The line `l`'s threads' group, as db/033 projects it.
+/// The reconciliation group the thread `thread` is a member of, as db/033 projects it.
 async fn group_of(c: &Client, thread: Uuid) -> Uuid {
     c.query_one(
         "SELECT group_id::text FROM medication_group_member WHERE medication_id = $1::text::uuid",
@@ -333,6 +333,50 @@ db_test!(a_struck_given_dose_does_not_ask, |c| {
     ok(&c, &moving(&c, &k, &set, 0, None).await, "the move").await;
     assert_eq!(listed_threads(&c, w.b).await, vec![l.thread]);
 });
+
+// Two given doses on one line, one struck: the strike un-stands only the dose it names
+// (db/096 section 4 joins the strike on its `target`), so the other still asks who received it.
+db_test!(a_strike_un_stands_only_the_dose_it_names, |c| {
+    let k = case(&mut c).await;
+    let w = &k.w;
+    let (l, unstruck, set) = dosed(&mut c, &k).await;
+    let struck = given(&mut c, w, w.a, l.thread).await;
+    let s = strike(&mut c, w, w.a, l.thread, struck).await;
+    let set = with(&set, &[struck, s]);
+    let needs = needs_of_set(&c, &k, w.a, w.b, "misfiled", &set).await;
+    assert_eq!(needs["needs"], 1, "{needs}");
+    let reason = format!("event {unstruck} records a dose as given");
+    assert_eq!(
+        needs["reasons"],
+        json!([reason]),
+        "only the unstruck dose is a reason"
+    );
+    refused(
+        submit(&c, &moving(&c, &k, &set, 1, None).await).await,
+        &no_statement(unstruck),
+    );
+});
+
+// Rules 3-5 reach the countersign door only through a PEER's pending move (admitted as stated):
+// the local door would have refused it. A holder's countersign is refused; a withdraw is not.
+db_test!(
+    a_peers_move_of_a_given_dose_that_does_not_say_who_received_it_is_not_countersigned_here,
+    |c| {
+        let k = case(&mut c).await;
+        let w = &k.w;
+        let rita = holder(&c, "rita", "senior-clinician").await;
+        let (_, g, set) = dosed(&mut c, &k).await;
+        let m = peer_move_of(&c, &k, w.a, w.b, 1, &set).await;
+        admit(&c, &m).await;
+        let cs = follow(&c, FollowUp::Countersign, &m, &k, &rita.sk, &rita.kid).await;
+        refused(
+            submit(&c, &cs).await,
+            &format!("reattribution countersign: event {g} records a dose as given; the move must state who received it (dose_received_by)"),
+        );
+        let wd = follow(&c, FollowUp::Withdraw, &m, &k, &rita.sk, &rita.kid).await;
+        ok(&c, &wd, "the holder's withdraw").await;
+    }
+);
 
 db_test!(a_word_outside_the_three_is_refused, |c| {
     let k = case(&mut c).await;
