@@ -97,8 +97,9 @@ ON CONFLICT (event_type) DO UPDATE SET
 WHERE (cairn_event_twin_check.check_fn, cairn_event_twin_check.twin_required_msg)
       IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
 
--- 3b. Thread patient-consistency (issue #192, finding A4). A medication_id thread
---     belongs to ONE chart for life: medication_statement's PK is medication_id alone
+-- 3b. Thread patient-consistency (issue #192, finding A4). A medication_id thread is
+--     on ONE chart, and every event of it is filed under that chart (only a reattribution
+--     moves a line, db/091 over db/096): medication_statement's PK is medication_id alone
 --     and its overlay does `patient_id = EXCLUDED.patient_id`, so without a guard a
 --     buggy or hostile client re-asserting an existing thread under another patient
 --     silently re-homed the thread — including every dose point, which joins by
@@ -215,7 +216,7 @@ BEGIN
         RETURN;
     END IF;
     RAISE EXCEPTION
-        'medication thread %: patient cannot change — a medication_id belongs to one chart for life (standing %, asserted %; issue #192)',
+        'medication thread %: patient cannot change — a medication line is on one chart, and every event of it is filed under that chart; only a reattribution moves a line (standing %, asserted %; issue #192)',
         p_med, v_standing, p_patient;
 END;
 $$;
@@ -349,15 +350,16 @@ BEGIN
     -- null and try to INSERT NULL into three NOT NULL columns. jsonb_typeof(...) =
     -- 'null' catches that shape explicitly.
     --
-    -- patient_id is the thread's STANDING chart, NOT e.patient_id. #192 makes a
-    -- medication_id belong to one chart for life, and the statement upsert immediately
-    -- above has already settled which patient that is for this thread — including the
-    -- case where THIS event contradicted it and LOST the overlay race (remote apply
-    -- converges-and-flags rather than refusing, so a stale cross-patient re-assert still
-    -- reaches this line). Taking e.patient_id verbatim would file the coding under the
-    -- losing event's patient while the statement kept the standing one — two projections
-    -- disagreeing about the thread's chart. The statement row always exists by now (the
-    -- upsert above inserts unconditionally when absent), so this is never NULL.
+    -- patient_id is the thread's STANDING chart, NOT e.patient_id. #192 keeps a
+    -- medication_id on one chart (a reattribution re-folds the line whole), and the
+    -- statement upsert immediately above has already settled which patient that is for
+    -- this thread — including the case where THIS event contradicted it and LOST the
+    -- overlay race (remote apply converges-and-flags rather than refusing, so a stale
+    -- cross-patient re-assert still reaches this line). Taking e.patient_id verbatim
+    -- would file the coding under the losing event's patient while the statement kept
+    -- the standing one — two projections disagreeing about the thread's chart. The
+    -- statement row always exists by now (the upsert above inserts unconditionally when
+    -- absent), so this is never NULL.
     IF p -> 'substance' -> 'coding' IS NOT NULL
        AND jsonb_typeof(p -> 'substance' -> 'coding') IS DISTINCT FROM 'null' THEN
         INSERT INTO medication_coding

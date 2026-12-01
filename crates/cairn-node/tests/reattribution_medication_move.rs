@@ -183,12 +183,16 @@ db_test!(a_restored_line_moves_with_its_replacement, |c| {
     let r = restored(&mut c, &w, w.a).await;
     let restore_events = event_ids_of_thread(&c, r.restore_thread).await;
     assert_eq!(restore_events, vec![r.restore_event]);
-    refused(
-        mv_set(&mut c, &w, w.a, w.b, &without(&r.all(), &restore_events))
-            .await
-            .map(drop),
-        &leaves_out(r.restore_event),
-    );
+    // Leaving out ANY event of the lineage is refused by name (the restore thread's one event
+    // among them).
+    for id in r.all() {
+        refused(
+            mv_set(&mut c, &w, w.a, w.b, &without(&r.all(), &[id]))
+                .await
+                .map(drop),
+            &leaves_out(id),
+        );
+    }
     mv_set(&mut c, &w, w.a, w.b, &r.all())
         .await
         .expect("the restored line moves with its replacement");
@@ -308,8 +312,17 @@ db_test!(the_moved_line_is_written_to_where_it_is_now, |c| {
     mv_set(&mut c, &w, w.a, w.b, &l.all())
         .await
         .expect("the line moves");
-    // Under the chart it left, every per-thread door refuses: the thread is on B now.
+    // Under the chart it left, every per-thread door refuses: the thread is on B now. The #192
+    // guard (db/031) refuses all but the sign-off (db/034's door), and says how a line moves.
     for (got, what) in four_writes(&mut c, &w, w.a, l.thread).await {
+        if what != "a sign-off" {
+            let e = got.as_ref().map_err(|e| format!("{e:#}")).err();
+            assert!(
+                e.as_deref()
+                    .is_some_and(|e| e.contains("only a reattribution moves a line")),
+                "{what}: the #192 refusal does not say how a line moves: {e:?}"
+            );
+        }
         refused_under(got, w.a, l.thread, what);
     }
     // Under the chart it is on now, all four are admitted.

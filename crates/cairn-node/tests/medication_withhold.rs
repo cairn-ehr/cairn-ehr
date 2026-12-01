@@ -873,8 +873,8 @@ async fn a_missing_t_effective_is_refused_at_the_sync_door_too() {
 
 #[tokio::test]
 async fn a_withhold_naming_another_charts_thread_is_refused_at_the_local_door() {
-    // #192 via the shared patient guard: a thread belongs to one chart for life, so a W on
-    // patient B naming patient A's drug is the wrong-chart error, refused where it is typed.
+    // #192 via the shared patient guard: a thread is on one chart, so a W on patient B
+    // naming patient A's drug is the wrong-chart error, refused where it is typed.
     let Some(base) = cs() else { return };
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
