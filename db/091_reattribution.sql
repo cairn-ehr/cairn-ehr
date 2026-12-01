@@ -344,9 +344,9 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_window_ms() FROM PUBLIC;
 
 -- 5a. The two demographic names this node's doors refuse to move, as the refusal (no label), or
 --     NULL. ONE test, run where a move is filed (check (c) below) AND where it is countersigned
---     (db/094 check (3)): every demographic move written by this build waits for a
---     countersignature, so a name can be struck while its move waits. Bodies are clear; the keys
---     are db/012's, and the callsign's marks are the ones john_doe.rs writes.
+--     (db/094 check (3)): every move of a demographic entry written by this build's verbs waits
+--     for a countersignature, so a name can be struck while its move waits. Bodies are clear; the
+--     keys are db/012's, and the callsign's marks are the ones john_doe.rs writes.
 --       * A John Doe's callsign ("Unknown-…") is born with the registration and names the CHART,
 --         not a person (ADR-0121): moved, it would put a placeholder into the destination's
 --         matching input and leave the John Doe chart with no header name.

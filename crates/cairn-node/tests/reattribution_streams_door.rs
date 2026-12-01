@@ -315,12 +315,12 @@ db_test!(
         .await
         .unwrap();
         refused(
-        submit(&c, &follow(&c, FollowUp::Countersign, &m, &k, &rita.sk, &rita.kid).await).await,
-        &format!(
-            "reattribution countersign: move {} names event {e} (type clinical.allergy.asserted), which cannot be moved in this build, or it or the statement it belongs to cannot be read on this node; it cannot be countersigned here",
-            m.id
-        ),
-    );
+            submit(&c, &follow(&c, FollowUp::Countersign, &m, &k, &rita.sk, &rita.kid).await).await,
+            &format!(
+                "reattribution countersign: move {} names event {e} (type clinical.allergy.asserted), which cannot be moved in this build, or it or the statement it belongs to cannot be read on this node; it cannot be countersigned here",
+                m.id
+            ),
+        );
         ok(
             &c,
             &by_the_mover(&c, FollowUp::Withdraw, &m, &k).await,

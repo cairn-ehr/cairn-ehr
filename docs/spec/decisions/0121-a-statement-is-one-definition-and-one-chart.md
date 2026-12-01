@@ -162,8 +162,9 @@ database finds the rest of the statement. The budget, 10 s from deciding to move
 ## Consequences
 
 - **Built:** `cairn_statement_of`, `cairn_allergy_unreadable_count`, `cairn_reattribution_name_refusal`, the edited
-  doors and readers, the re-fold's queueing and the `reattribute` verb (`db/095`, generation 95). The window draws no
-  mark on a moved allergy or demographic entry yet, as it draws none on a moved note: slice 5.
+  doors and readers, the re-fold's queueing and the `reattribute` verb (`db/095`, with
+  `cairn_reattribution_name_refusal` in `db/091` section 5a; generation 95). The window draws no mark on a moved
+  allergy or demographic entry yet, as it draws none on a moved note: slice 5.
 - **Not guaranteed:**
   - **A part that arrives after its statement moved is left behind** on the source chart
     ([#1269](https://github.com/cairn-ehr/cairn-ehr/issues/1269),

@@ -4,8 +4,8 @@
 //! `reattribution_cli_streams.rs` shares one copy.
 //!
 //! Include it with `#[path = "common/reattribution_cli_kit.rs"] mod reattribution_cli_kit;`,
-//! AFTER `mod common;` and the `reattribution_kit` module (with `note_vouch_kit`, which it
-//! needs). Kept out of `common/mod.rs` so its helpers do not join
+//! in a suite that also declares `mod common;` and the `reattribution_kit` module (with
+//! `note_vouch_kit`, which that one needs). Kept out of `common/mod.rs` so its helpers do not join
 //! `identity_scaffolding_shared.rs`'s derived list (the reattribution_kit precedent).
 #![allow(dead_code)] // each including suite uses a different subset
 
