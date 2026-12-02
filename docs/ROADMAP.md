@@ -123,8 +123,8 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   chart reads out of date; the sealed-medication count follows the event; filed #1281 (db/080's lineage is
   one-sided when two versions share an id), #1282 (move a reconciled group whole), #1283 (a de-label prompted by a
   misfiled medication stays behind), #1284 (the window's tray must show `dose_received_by`), #1285 (the CLI prints
-  a peer's words unescaped), #1286 (the chart shows a dose struck by a strike filed under another line). Rules:
-  `developers/durable-rules.md`'s slice 4b, 4a, 3 and 2 blocks. It answers the misfiled-entry half of **#1226**
+  a peer's words unescaped), #1286 (the chart shows a dose struck by a strike filed under another line), #1287
+  (review residue). Rules: `developers/durable-rules.md`'s slice 4b, 4a, 3 and 2 blocks. It answers the misfiled-entry half of **#1226**
   (Critical) for notes, allergies, demographics and medication (a note wrong for every patient still cannot be
   retracted); a reversal / de-repudiation event; a
   chart-history VIEW rendering struck names (data already present); an accept-at-cap boundary test; the §5.2
