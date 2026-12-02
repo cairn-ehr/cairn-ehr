@@ -287,6 +287,8 @@ fn main() -> anyhow::Result<()> {
             notes::discard::note_discard,
             notes::note_draft_take,
             reattribution::destinations::move_destinations,
+            reattribution::move_note::move_note,
+            reattribution::move_note::withdraw_note_move,
             whos_here::whos_here_directory,
             whos_here::whos_here_pick,
             whos_here::relock,

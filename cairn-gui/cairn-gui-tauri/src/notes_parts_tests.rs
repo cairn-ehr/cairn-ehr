@@ -229,6 +229,7 @@ fn the_pane_words_each_note_and_any_withheld_ones() {
         &Claim::NotAsked,
         None,
         &Default::default(),
+        &[],
         utc("2026-11-03T00:00:00Z"),
         &bne(),
     );
@@ -257,6 +258,7 @@ fn the_pane_words_each_note_and_any_withheld_ones() {
         &Claim::NotAsked,
         None,
         &Default::default(),
+        &[],
         utc("2026-11-03T00:00:00Z"),
         &bne(),
     );
@@ -326,6 +328,7 @@ fn without_a_terminal_id_no_draft_is_here() {
         &Claim::Unknown,
         None,
         &Default::default(),
+        &[],
         utc("2026-11-03T00:00:00Z"),
         &bne(),
     );
@@ -356,6 +359,7 @@ fn the_pane_names_the_claim_it_chose_the_editable_part_for() {
         &dr_b,
         None,
         &Default::default(),
+        &[],
         utc("2026-11-03T00:00:00Z"),
         &bne(),
     );
@@ -369,6 +373,7 @@ fn the_pane_names_the_claim_it_chose_the_editable_part_for() {
         &Claim::NotAsked,
         None,
         &Default::default(),
+        &[],
         utc("2026-11-03T00:00:00Z"),
         &bne(),
     );
@@ -465,6 +470,7 @@ fn the_pane_lists_discard_markers() {
         &Claim::NotAsked,
         None,
         &Default::default(),
+        &[],
         utc("2026-11-03T00:00:00Z"),
         &bne(),
     );

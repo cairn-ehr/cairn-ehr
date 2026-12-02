@@ -173,6 +173,7 @@ pub async fn note_list_impl(state: &AppState, patient_id: &str) -> Result<NotePa
             drafts: vec![],
             discards: vec![],
             claim: crate::whos_here::claim_view(&claim),
+            moves: Default::default(),
         });
     };
     // Not `terminal_of`: a read never waits for the id. Unset, no draft reads as this terminal's.
@@ -189,10 +190,12 @@ pub async fn note_list_impl(state: &AppState, patient_id: &str) -> Result<NotePa
     // claim's actor is read in it too, so the "also covers" line matches the parts it names. And
     // the pane's "now": the node decided `overdue` on ITS clock, so how late a draft is must be
     // measured on that clock too, never the window's (#909 review: a window minutes behind would
-    // promise "its next check" that long after the service stopped).
-    let (list, claim_actor, now) =
+    // promise "its next check" that long after the service stopped). The marks moves left are
+    // read in it too, so a note and its "moved here" mark cannot come from two moments.
+    let (list, marks, claim_actor, now) =
         cairn_node::medication::snapshot::in_snapshot(&mut db, async |tx| {
             let list = cairn_node::note::read::list_patient_notes(tx, patient).await?;
+            let marks = cairn_node::reattribution_marks::marks(tx, patient).await?;
             let now: chrono::DateTime<Utc> = tx.query_one("SELECT now()", &[]).await?.get(0);
             let actor: Option<String> = match staff_id {
                 // NULL for a staff id this node cannot place: then nothing is covered.
@@ -202,7 +205,7 @@ pub async fn note_list_impl(state: &AppState, patient_id: &str) -> Result<NotePa
                     .get(0),
                 None => None,
             };
-            Ok((list, actor, now))
+            Ok((list, marks, actor, now))
         })
         .await
         .map_err(|e| chart_read_failed(db.explain(e)))?;
@@ -214,6 +217,7 @@ pub async fn note_list_impl(state: &AppState, patient_id: &str) -> Result<NotePa
         &claim,
         claim_actor.as_deref(),
         &failed,
+        &marks,
         now,
         &chrono::Local,
     ))

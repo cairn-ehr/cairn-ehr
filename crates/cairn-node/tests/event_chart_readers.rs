@@ -27,6 +27,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("cairn-gui/cairn-gui-tauri/src/allergy_overlays_tests.rs", 1, "test module"),
     ("cairn-gui/cairn-gui-tauri/src/med_list_db_tests.rs", 1, "test module"),
     ("cairn-gui/cairn-gui-tauri/src/med_stat_db_tests.rs", 2, "test module"),
+    ("cairn-gui/cairn-gui-tauri/src/reattribution/move_note_db_tests.rs", 1, "test module"),
     ("crates/cairn-node/src/allergy/read.rs", 4, "each list joins its event by id for the signer key and filters on the projection's patient_id: already effective (the unreadable count is db/095's)"),
     ("crates/cairn-node/src/event_lookup.rs", 1, "`cairn-node event` names the SIGNED chart (did my write land)"),
     ("crates/cairn-node/src/localstate_read.rs", 1, "no patient_id"),

@@ -72,7 +72,7 @@ fn one(notes: Vec<NoteRow>) -> CompoundNote {
 }
 
 fn view_of(c: &CompoundNote) -> CompoundView {
-    compound_view(c, id(OPENED), None, &bne(), nov(3))
+    compound_view(c, id(OPENED), None, &[], &bne(), nov(3))
 }
 
 /// A one-part note reads exactly as a note did before 3c-1: its own text and heading, no
@@ -259,6 +259,7 @@ fn an_addendum_draft_says_what_it_adds_to() {
         &Claim::NotAsked,
         None,
         &Default::default(),
+        &[],
         utc("2026-11-03T00:00:00Z"),
         &bne(),
     );
@@ -343,4 +344,31 @@ fn every_write_hands_the_node_the_target() {
     for body in [save, sign, discard] {
         assert!(body.contains("parse_target(addendum_to)?"), "{body}");
     }
+}
+
+/// A move of this note waiting for a second signature takes Move away (the floor allows one
+/// waiting move per statement; Withdraw stands there instead). The mark names only the addendum,
+/// and still sits on the compound.
+#[test]
+fn a_waiting_move_takes_move_away() {
+    use cairn_node::reattribution_marks::{Mark, MarkKind};
+    let c = one(vec![
+        note(1, OPENED, None, 0, signed("Dr Ada")),
+        note(2, OPENED, Some(1), 5, signed("Dr Bo")),
+    ]);
+    let plain = view_of(&c);
+    assert!(plain.can_move);
+    assert!(plain.move_waiting.is_none() && plain.moved_here.is_none());
+    let waiting = Mark {
+        move_id: id(90),
+        kind: MarkKind::WaitingHere,
+        mover_name: Some("Dr Ada".into()),
+        recorded_at: utc("2026-11-02T17:40:00Z"),
+        reason: "Filed in the wrong chart".into(),
+        events: vec![id(2)],
+        event_types: vec!["clinical.note.asserted".into()],
+    };
+    let v = compound_view(&c, id(OPENED), None, &[waiting], &bne(), nov(3));
+    assert!(!v.can_move);
+    assert_eq!(v.move_waiting.expect("waiting").move_id, id(90).to_string());
 }

@@ -247,6 +247,9 @@ fn notes_compound_js_reads_no_field_the_backend_does_not_send() {
         covers_line: Some("c".into()),
         covers: vec!["e".into()],
         can_review: true,
+        moved_here: None,
+        move_waiting: None,
+        can_move: true,
     };
     let value = serde_json::to_value(&compound).unwrap();
     for (binding, sent) in [("compound", &value), ("segment", &value["segments"][0])] {

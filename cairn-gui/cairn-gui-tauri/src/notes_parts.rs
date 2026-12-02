@@ -11,11 +11,13 @@
 use super::commit::due_words;
 use super::compound::{compound_view, CompoundView};
 use super::time::datetime_local;
+use crate::reattribution::marks_view::{move_marks_view, MoveMarksView};
 use crate::whos_here::{claim_view, claimed_name, Claim, ClaimView};
 use cairn_node::note::compound::compounds;
 use cairn_node::note::draft::{DraftPart, NoteDraft};
 use cairn_node::note::read::{DiscardMarker, NoteRow, PatientNoteList};
 use cairn_node::note::view::{instant, part_byline, time_words};
+use cairn_node::reattribution_marks::Mark;
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -49,14 +51,16 @@ pub struct NotePane {
     /// The claim the `editable` flags were chosen for: the window's editor captures ITS staff id
     /// as the writer, so the part it opens on and the writer it saves as cannot diverge.
     pub claim: ClaimView,
+    /// The marks of moves that sit beside the notes: slips, and statements waiting to arrive.
+    pub moves: MoveMarksView,
 }
 
 /// The read as the pane shows it, at `now` in zone `tz`, the editable part chosen for
 /// `claim`; `claim_actor`: that claim's actor, read beside the notes (`None` with no named claim
 /// or one this node cannot place), for the "also covers" line (`compound::covers_of`); `opened`:
 /// the chart on screen (only its notes can be added to); `failed`: the drafts whose last commit
-/// by the node's terminal service failed, and `now` the database's clock (`commit::due_words`).
-/// Pure.
+/// by the node's terminal service failed; `marks`: the moves' marks on the charts read
+/// (`reattribution::marks_view`); and `now` the database's clock (`commit::due_words`). Pure.
 #[allow(clippy::too_many_arguments)] // each is one independent input of the pane's words
 pub(crate) fn note_pane<Tz: TimeZone>(
     list: PatientNoteList,
@@ -65,6 +69,7 @@ pub(crate) fn note_pane<Tz: TimeZone>(
     claim: &Claim,
     claim_actor: Option<&str>,
     failed: &HashSet<Uuid>,
+    marks: &[Mark],
     now: DateTime<Utc>,
     tz: &Tz,
 ) -> NotePane
@@ -77,7 +82,7 @@ where
     let grouped = compounds(list.notes);
     let notes: Vec<CompoundView> = grouped
         .iter()
-        .map(|c| compound_view(c, opened, claim_actor, tz, today))
+        .map(|c| compound_view(c, opened, claim_actor, marks, tz, today))
         .collect();
     // Every shown part's id → its compound's view, whose "Adding to…" and "also covers" lines a
     // draft adding to it repeats (any part, not only the root: a link judgement can show the
@@ -105,6 +110,7 @@ where
             .map(|m| discard_view(m, tz, today))
             .collect(),
         claim: claim_view(claim),
+        moves: move_marks_view(marks, tz, today),
     }
 }
 
