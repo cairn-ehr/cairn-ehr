@@ -608,6 +608,12 @@ const SCHEMA: &[(&str, &str)] = &[
         "096_reattribution_medication",
         include_str!("../../../db/096_reattribution_medication.sql"),
     ),
+    // db/097 (#1219, ADR-0111 decision 2): the window's reattribution doors, first the statement
+    // read `move_statement` starts from, so the CLI and the window move by one path.
+    (
+        "097_reattribution_window",
+        include_str!("../../../db/097_reattribution_window.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.
