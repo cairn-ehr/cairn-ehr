@@ -1,7 +1,7 @@
 # Reattribution slice 5: the window — design
 
 - **Date:** 2026-12-02
-- **Status:** DRAFT, awaiting the maintainer's approval. Nothing is built.
+- **Status:** DRAFT, awaiting the maintainer's approval (PR #1291). Nothing is built.
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -9,7 +9,9 @@
   window is its slice 5), on the floor of slices 2, 3, 4a and 4b (PRs #1261, #1264, #1275, #1280;
   `db/091`–`db/096`).
 - **Maintainer's choices (2026-12-02):** the destination is picked from **the charts the mover recently opened at
-  this terminal, or found by search**; the slice is built as **three PRs, notes end to end first** (5a, 5b, 5c).
+  this terminal, or found by search**; the slice is built as **three PRs, notes end to end first** (5a, 5b, 5c);
+  the recent list is **this sitting's charts**: one list for the terminal, emptied by the idle re-lock and when
+  a different person is named.
 
 ## Intent
 
@@ -48,8 +50,8 @@ nothing left. Both charts must say what happened.
 **5a (this PR): a note moves from the window, and both charts say so.**
 
 1. On a note, **Move to the correct patient**: pick the destination, give a reason, sign. One press files it.
-2. The destination list is the charts recently opened at this terminal (whose, and for how long, is the open
-   question at the end), newest first, without the open record's own charts. A search finds anyone else.
+2. The destination list is the charts opened at this terminal in this sitting (since the last idle re-lock or
+   change of named person), newest first, without the open record's own charts. A search finds anyone else.
 3. The outcome is said in words taken from the state after the act: moved, or waiting for a second signature,
    and why.
 4. **The chart the note left** shows a slip: *a note was moved to another patient's chart*, by whom, when,
@@ -87,7 +89,8 @@ given-dose question (ADR-0122).
 - **A confirmation dialog.** Principle 3 forbids it as a safety mechanism. The safeguards are: no destination
   is selected by default, each row carries enough to recognise the patient, and a wrong move is repaired by
   moving the note again from where it now reads.
-- **A recent list that outlives the sitting it came from.** How it is bounded is the open question at the end.
+- **A recent list that outlives the sitting it came from.** The idle re-lock empties it, and so does naming a
+  different person.
 - **A slip that tells chart A's readers who chart B's patient is,** or shows them the moved text. What reaches
   the webview for a slip carries no chart id and no event id of what left (W6).
 - **A window sentence a peer can forge.** A peer's reason is free text; it is always drawn in an element of its
@@ -173,9 +176,15 @@ A new file, because a door the window calls lands in a new file (ADR-0111 decisi
 
 `Here` (who's-here's memory) gains a short list of recently opened charts, newest first, each chart once, at
 most five, each with the time it was opened here. It is in window memory only and forgotten on restart, as
-bookmarks are. **Whose list it is and when it is emptied is the open question at the end**; the "back to your
-last chart" offer is unchanged either way. A chart opened by registering it joins the list too (W3): the
-patient just registered is a likely right chart.
+bookmarks are.
+
+- **It is the terminal's, for one sitting** (the maintainer's choice). A chart joins it when it is opened,
+  whether or not anyone is named: in the commonest misfile both charts were opened before the clinician was
+  named (W3), so a per-person list would be empty exactly when it is needed.
+- **It is emptied by the idle re-lock, and when a different person is named** (a pick of the person already
+  named, or the first pick after "not asked", keeps it: that is the same sitting).
+- A chart opened by registering it joins the list too: the patient just registered is a likely right chart.
+- The "back to your last chart" offer and its per-person bookmark are unchanged.
 
 ### 4. The window's commands (`cairn-gui-tauri/src/reattribution/`)
 
@@ -286,8 +295,10 @@ written about another patient's allergy.
 - **A moved note's text was readable on chart A until it moved,** and nothing records who read it (ADR-0118
   decision 3).
 - **A window older than generation 97 is refused by an upgraded node,** as every floor raise does.
-- **The recent list is this terminal's and this run's.** A clinician who opened the right chart at another
-  terminal, or before the list was last emptied, searches.
+- **The recent list is this terminal's and this sitting's.** A clinician who opened the right chart at another
+  terminal, or before the list was last emptied, searches. **Whoever sits down before the idle re-lock can see
+  which charts were opened here in the last minutes** (they can already search and open any chart without
+  signing in, so this adds recency, not identity or content).
 
 ## Constraints
 
@@ -324,8 +335,9 @@ written about another patient's allergy.
    **Each of these is mutated once to show it has teeth** (a test green on first run is untested).
 2a. The move door and the countersign door refuse a note with an open addition, and move it once the addition
    is signed or discarded; a peer's move is not refused.
-3. The recent list: newest first, once each, capped, a registered chart included, emptied when the answer to
-   the open question says so; `move_destinations` leaves out the open record's charts and admits what it
+3. The recent list: newest first, once each, capped, a registered chart included, a chart opened with nobody
+   named included; emptied by the re-lock and by naming a different person, kept by naming the same person
+   again or the first person; `move_destinations` leaves out the open record's charts and admits what it
    returns.
 4. `move_note`: refuses a destination no list showed; refuses an event the open chart does not show; the
    outcome for a move that took effect and for one that waits; a refusal carries the floor's words. **The
@@ -343,7 +355,8 @@ written about another patient's allergy.
 1. **The reason is pre-filled with *Filed in the wrong chart*.** The gesture's own name asserts exactly that,
    paper's slip gives no reason at all, and a blank required field would make every move a typing task. The
    risk is a move for some other cause carrying a stock reason nobody read. Say if it should start blank.
-2. **The recent list holds five charts, with the time each was opened here.** Whose it is: the open question.
+2. **The recent list holds five charts, with the time each was opened here,** and the first naming after "not
+   asked" keeps it.
 3. **The window files only basis `misfiled`.**
 4. **Chart B is never named on chart A, and chart A never on chart B,** in any mark (ADR-0118's rule for A,
    extended to B).
@@ -362,18 +375,3 @@ written about another patient's allergy.
 11. **The marks read returns jsonb,** so 5b's fields are added keys, not a second function.
 12. **A new ADR (0123) records these,** with spec v0.125.
 
-## Open question for the maintainer
-
-**Whose recent charts does the Move row list?** Who's-here remembers a chart only while someone is named, and
-nobody is named until they start a note or pick their name (W3). In the commonest misfile (open Smith, open
-Jones, start typing, sign) both charts were opened before anyone was named, so a strictly per-person list is
-**empty exactly when it is needed**, and the ten seconds then rest on the search.
-
-1. **This sitting's charts (recommended):** one list for the terminal, emptied by the idle re-lock and when a
-   different person is named. Whoever sits down within the idle time can see which charts were opened here in
-   the last minutes. They can already search and open any chart without signing in, so what they learn is
-   recency, not identity or content.
-2. **Per named person only:** nothing remembered while nobody is named. No recency leaks; the list is often
-   empty.
-3. **Per person, credited at naming:** charts opened while nobody was named are given to the next person
-   named. Close to 1 in effect, with more state.
