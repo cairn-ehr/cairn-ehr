@@ -1,4 +1,4 @@
-//! A note someone is still adding to is not moved (#1219; slice 5a, W15; db/091 section 5b).
+//! A note someone is still adding to is not moved (#1219; slice 5a, W15; db/070).
 //!
 //! An addendum is typed into a DRAFT (db/065 `note_draft`, its header naming the note it adds to,
 //! db/070) and becomes an event only when it is signed. The draft keeps the chart it was begun on.

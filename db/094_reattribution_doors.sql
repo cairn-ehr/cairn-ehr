@@ -299,17 +299,15 @@ BEGIN
         END IF;
         -- A medication line reconciled since the move was filed, or a peer's move admitted as
         -- stated: the move door's own rules (db/096 section 5), run again on the whole statement
-        -- (4) just confirmed, as the move takes effect only now. (A dose given or struck since is
-        -- a new event of the line: (4) refused it above, as left out.) Every such refusal ends
-        -- saying what the holder cannot do, with no advice to withdraw: the move may be valid on
-        -- another node, and a line reconciled since can be separated and then countersigned.
-        v_refusal := cairn_reattribution_medication_refusal(v_ids, m.body);
-        IF v_refusal IS NOT NULL THEN
-            RAISE EXCEPTION '%: %; it cannot be countersigned here as it stands', v_label, v_refusal;
-        END IF;
-        -- An addition begun while the move waited (db/091 section 5b), the same way: once it is
-        -- signed (the statement grows, and (4) refuses the move as leaving it out) or discarded.
-        v_refusal := cairn_reattribution_open_addition_refusal(v_ids);
+        -- (4) just confirmed, as the move takes effect only now. (A dose given or struck since is a
+        -- new event of the line: (4) refused it above, as left out.) So is the move door's
+        -- open-addition rule (db/070): an addendum draft begun while the move waited, until it is
+        -- signed (the statement grows, and (4) then refuses the move as leaving it out) or
+        -- discarded. Every such refusal ends saying what the holder cannot do, with no advice to
+        -- withdraw: the move may be valid on another node, and a line reconciled since can be
+        -- separated and then countersigned.
+        v_refusal := COALESCE(cairn_reattribution_medication_refusal(v_ids, m.body),
+                              cairn_reattribution_open_addition_refusal(v_ids));
         IF v_refusal IS NOT NULL THEN
             RAISE EXCEPTION '%: %; it cannot be countersigned here as it stands', v_label, v_refusal;
         END IF;
