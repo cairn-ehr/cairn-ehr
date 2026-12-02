@@ -5,11 +5,19 @@
 //! and is never needed to READ a chart. It only says whose words a new draft part will be; "Don't
 //! know" ([`Claim::Unknown`]) is an allowed answer. What a pick DOES do is forget any held key
 //! (`AppState::forget_held_key`): on a key-hold terminal, Dr B switched in must never sign with Dr
-//! A's held key. The idle re-lock ([`relock`]) forgets the key and the claim.
+//! A's held key. The idle re-lock ([`relock`]) forgets the key, the claim and this sitting's
+//! charts.
 //!
-//! Everything here lives in window memory only — the claim, the recent people and the bookmarks
-//! (the chart each person last opened here). A bookmark holds a chart header, i.e. a patient's
-//! name, which must not sit on disk in the clear, so a window restart forgets them all.
+//! Everything here lives in window memory only — the claim, the recent people, the bookmarks (the
+//! chart each person last opened here) and this sitting's charts. A bookmark holds a chart header,
+//! i.e. a patient's name, which must not sit on disk in the clear, so a window restart forgets them
+//! all.
+//!
+//! **This sitting's charts** (reattribution slice 5a) are the TERMINAL's, not a person's: where
+//! a misfiled note may be moved to. A chart joins when it is opened, named or not — in the
+//! commonest misfile both charts were opened before anyone was named. The list is emptied when a
+//! different person is named, by "Don't know" after somebody, and by the idle re-lock; it must
+//! never outlive the sitting it came from.
 //!
 //! The split is `notes.rs`'s: each `#[tauri::command]` forwards to a plain `*_impl(&AppState, …)`
 //! tested against `AppState::mock`, and every word the clinician reads comes from a pure function.
@@ -20,8 +28,10 @@ use crate::state::AppState;
 use crate::write_failure::chart_read_failed;
 use cairn_node::note::whos_here::StaffEntry;
 use cairn_patient_search::Candidate;
+use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::time::Duration;
+use uuid::Uuid;
 
 /// The idle re-lock's default (`--idle-lock-minutes`), design §3.3. The same figure as
 /// `state::IDLE_TIMEOUT` but a separate setting: that constant caps the key hold.
@@ -29,6 +39,9 @@ pub const DEFAULT_IDLE_LOCK: Duration = Duration::from_secs(15 * 60);
 
 /// How many recent people the picker lists first.
 const RECENT_CAP: usize = 8;
+
+/// How many of this sitting's charts are kept (newest first).
+pub const SITTING_CAP: usize = 5;
 
 /// Who the terminal says is at the keyboard.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,14 +85,20 @@ impl Claim {
 }
 
 /// The terminal's who's-here memory: the claim, the recent people (newest first, at most
-/// [`RECENT_CAP`]), each person's bookmark, and this terminal's idle re-lock interval (a launch
-/// setting kept here so `AppState` gains one field, not two).
+/// [`RECENT_CAP`]), each person's bookmark, this sitting's charts and who owns them, and this
+/// terminal's idle re-lock interval (a launch setting kept here so `AppState` gains one field, not
+/// two).
 pub struct Here {
     /// Private: a claim changes only through [`Here::pick`] / [`Here::forget_claim`], so no crate
     /// code can name someone without `whos_here_pick_impl` first forgetting the held key.
     claim: Claim,
     recent: Vec<(String, String)>,
     bookmarks: HashMap<String, Candidate>,
+    /// The charts opened here this sitting, newest first, once each, at most [`SITTING_CAP`].
+    sitting: Vec<(Uuid, DateTime<Utc>)>,
+    /// Whose sitting it is: the staff id last named, or `None`. Its own field, not read from the
+    /// claim, because `whos_here_pick_impl` forgets the claim before every pick.
+    sitting_owner: Option<String>,
     pub idle_lock: Duration,
 }
 
@@ -90,6 +109,8 @@ impl Here {
             claim: Claim::NotAsked,
             recent: Vec::new(),
             bookmarks: HashMap::new(),
+            sitting: Vec::new(),
+            sitting_owner: None,
             idle_lock,
         }
     }
@@ -102,7 +123,19 @@ impl Here {
     /// Take `claim` — called only by `whos_here_pick_impl`, which forgets any held key first, so
     /// one person's key can never sign under the next person's claim. A named person moves to the
     /// front of the recent list (once, capped).
+    ///
+    /// The sitting's owner rule: naming a person when the owner is someone else empties the
+    /// sitting, and so does "Don't know" when the owner is somebody; the first naming after nobody
+    /// keeps it (the same sitting, now named). The pick then owns it.
     pub fn pick(&mut self, claim: Claim) {
+        let owner = match &claim {
+            Claim::Named { staff_id, .. } => Some(staff_id.clone()),
+            Claim::NotAsked | Claim::Unknown => None,
+        };
+        if self.sitting_owner.is_some() && self.sitting_owner != owner {
+            self.sitting.clear();
+        }
+        self.sitting_owner = owner;
         if let Claim::Named {
             staff_id,
             display_name,
@@ -116,7 +149,8 @@ impl Here {
         self.claim = claim;
     }
 
-    /// Back to "not asked" (the re-lock). The recent people and bookmarks stay.
+    /// Back to "not asked" (the re-lock, and the start of every pick). The recent people,
+    /// bookmarks and this sitting's charts stay: only [`Here::end_sitting`] ends the sitting.
     pub fn forget_claim(&mut self) {
         self.claim = Claim::NotAsked;
     }
@@ -139,6 +173,25 @@ impl Here {
     /// The recent people, newest first, as (staff id, display name).
     pub fn recent(&self) -> &[(String, String)] {
         &self.recent
+    }
+
+    /// Remember that `chart` was opened now: newest first, once each, at most [`SITTING_CAP`].
+    /// Whoever is named or not — the sitting is the terminal's.
+    pub fn opened(&mut self, chart: Uuid, at: DateTime<Utc>) {
+        self.sitting.retain(|(c, _)| *c != chart);
+        self.sitting.insert(0, (chart, at));
+        self.sitting.truncate(SITTING_CAP);
+    }
+
+    /// This sitting's charts, newest first, each with when it was opened here.
+    pub fn sitting(&self) -> &[(Uuid, DateTime<Utc>)] {
+        &self.sitting
+    }
+
+    /// End the sitting (the idle re-lock only): its charts and its owner are forgotten.
+    pub fn end_sitting(&mut self) {
+        self.sitting.clear();
+        self.sitting_owner = None;
     }
 }
 
@@ -333,10 +386,15 @@ pub async fn whos_here_pick_impl(
     })
 }
 
-/// The idle re-lock: forget the held key and the claim, and report the lock as it then stands.
+/// The idle re-lock: forget the held key, the claim and this sitting's charts, and report the lock
+/// as it then stands.
 pub async fn relock_impl(state: &AppState) -> LockState {
     state.forget_held_key().await;
-    state.whos_here.lock().await.forget_claim();
+    {
+        let mut here = state.whos_here.lock().await;
+        here.forget_claim();
+        here.end_sitting();
+    }
     lock_state_impl(state).await
 }
 

@@ -60,6 +60,7 @@ fn webview_calls() -> BTreeSet<&'static str> {
             "notes_discard.js",
             include_str!("../src-ui/notes_discard.js"),
         ),
+        ("notes_move.js", include_str!("../src-ui/notes_move.js")),
         (
             "allergy_overlays.js",
             include_str!("../src-ui/allergy_overlays.js"),

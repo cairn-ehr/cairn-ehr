@@ -56,6 +56,12 @@ const INVENTORY: &[(&str, usize, &str)] = &[
         1,
         "fixture_pair builds a Candidate for --mock; it is drawn through candidate_view",
     ),
+    (
+        "reattribution/destinations.rs",
+        1,
+        "read_rows builds a Candidate from a fixture for --mock; it is drawn through \
+         candidate_view",
+    ),
     ("whos_here.rs", 2, "staff members, not patients"),
     ("enrol.rs", 4, "staff members, not patients"),
     ("rekey.rs", 2, "staff members, not patients"),

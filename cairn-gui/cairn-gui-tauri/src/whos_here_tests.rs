@@ -255,3 +255,134 @@ fn a_pick_wipes_the_held_key_again_after_setting_the_claim() {
         "{flat}"
     );
 }
+
+// ---- This sitting's charts (reattribution slice 5a): the terminal's, not a person's. ----
+
+/// Chart `n` of a test sitting.
+fn chart(n: u128) -> uuid::Uuid {
+    uuid::Uuid::from_u128(n)
+}
+
+/// A test instant, `minute` minutes into a fixed hour.
+fn at(minute: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::from_timestamp(1_800_000_000 + minute * 60, 0).expect("a valid instant")
+}
+
+/// The sitting's charts, newest first, without their times.
+async fn sitting_of(state: &AppState) -> Vec<uuid::Uuid> {
+    let here = state.whos_here.lock().await;
+    here.sitting().iter().map(|(c, _)| *c).collect()
+}
+
+#[test]
+fn opened_keeps_five_newest_first_once_each() {
+    let mut h = here();
+    for n in 1..=7 {
+        h.opened(chart(n), at(n as i64));
+    }
+    h.opened(chart(4), at(10));
+    assert_eq!(
+        h.sitting(),
+        [
+            (chart(4), at(10)),
+            (chart(7), at(7)),
+            (chart(6), at(6)),
+            (chart(5), at(5)),
+            (chart(3), at(3)),
+        ],
+        "a chart opened again moves to the front with its new time, listed once"
+    );
+    assert_eq!(SITTING_CAP, 5);
+}
+
+/// The commonest misfile: both charts were opened before anyone said who is here.
+#[test]
+fn a_chart_opened_with_nobody_named_is_remembered() {
+    let mut h = here();
+    h.opened(chart(1), at(1));
+    assert_eq!(h.claim(), &Claim::NotAsked);
+    assert_eq!(h.sitting(), [(chart(1), at(1))]);
+}
+
+/// The first pick after "not asked" is the same sitting, named or "Don't know".
+#[tokio::test]
+async fn the_first_naming_keeps_the_sitting() {
+    let state = AppState::mock(None);
+    state.whos_here.lock().await.opened(chart(1), at(1));
+    whos_here_pick_impl(&state, None).await.unwrap();
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    assert_eq!(sitting_of(&state).await, [chart(1)]);
+}
+
+/// Through the pick command itself, which forgets the claim before it picks: the sitting's owner
+/// is its own field, so a forgotten claim does not make the next person "the first naming".
+#[tokio::test]
+async fn naming_someone_else_empties_it() {
+    let state = AppState::mock(None);
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    state.whos_here.lock().await.opened(chart(1), at(1));
+    whos_here_pick_impl(&state, Some("dr-b")).await.unwrap();
+    assert!(sitting_of(&state).await.is_empty());
+    // Dr B now owns the sitting: what is opened next is kept for him.
+    state.whos_here.lock().await.opened(chart(2), at(2));
+    whos_here_pick_impl(&state, Some("dr-b")).await.unwrap();
+    assert_eq!(sitting_of(&state).await, [chart(2)]);
+}
+
+#[tokio::test]
+async fn dont_know_after_a_named_person_empties_it() {
+    let state = AppState::mock(None);
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    state.whos_here.lock().await.opened(chart(1), at(1));
+    whos_here_pick_impl(&state, None).await.unwrap();
+    assert!(sitting_of(&state).await.is_empty());
+    // Nobody owns it now, so the next naming keeps what was opened meanwhile.
+    state.whos_here.lock().await.opened(chart(2), at(2));
+    whos_here_pick_impl(&state, Some("dr-b")).await.unwrap();
+    assert_eq!(sitting_of(&state).await, [chart(2)]);
+}
+
+#[tokio::test]
+async fn naming_the_same_person_again_keeps_it() {
+    let state = AppState::mock(None);
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    state.whos_here.lock().await.opened(chart(1), at(1));
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    assert_eq!(sitting_of(&state).await, [chart(1)]);
+}
+
+/// The idle re-lock ends the sitting, and its owner with it: the next naming starts a new one.
+#[tokio::test]
+async fn the_relock_empties_it() {
+    let state = AppState::mock(None);
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    state.whos_here.lock().await.opened(chart(1), at(1));
+    relock_impl(&state).await;
+    assert!(sitting_of(&state).await.is_empty());
+    state.whos_here.lock().await.opened(chart(2), at(2));
+    whos_here_pick_impl(&state, Some("dr-b")).await.unwrap();
+    assert_eq!(
+        sitting_of(&state).await,
+        [chart(2)],
+        "after the re-lock nobody owns the sitting, so Dr B's naming keeps it"
+    );
+}
+
+/// The per-person bookmark and its offer do not follow the sitting: opening a chart bookmarks
+/// only through `remember_chart`, and a sitting emptied by a new name or the re-lock keeps them.
+#[test]
+fn the_bookmark_offer_is_unchanged() {
+    let mut h = here();
+    let c = sample_candidate();
+    h.opened(c.patient_id, at(1));
+    h.pick(named("nurse-a", "Nurse A"));
+    assert_eq!(h.offer(), None, "a sitting's chart is not a bookmark");
+    h.remember_chart(&c);
+    h.forget_claim();
+    h.pick(named("dr-b", "Dr B"));
+    h.end_sitting();
+    h.forget_claim();
+    h.pick(named("nurse-a", "Nurse A"));
+    assert_eq!(h.offer(), Some(&c), "her bookmark outlived both");
+    assert_eq!(h.recent().len(), 2);
+}

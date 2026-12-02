@@ -105,6 +105,7 @@ mod person_menu_view;
 mod person_menu_webview_tests;
 #[cfg(test)]
 mod read_again_webview_tests;
+mod reattribution;
 mod rekey;
 mod release_fetch;
 #[cfg(test)]
@@ -285,6 +286,7 @@ fn main() -> anyhow::Result<()> {
             notes::review::note_review_cosign,
             notes::discard::note_discard,
             notes::note_draft_take,
+            reattribution::destinations::move_destinations,
             whos_here::whos_here_directory,
             whos_here::whos_here_pick,
             whos_here::relock,
