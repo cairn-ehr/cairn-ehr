@@ -24,9 +24,11 @@ db/095 in place; ADR-0122) — do not undo.**
   companion"). It walks up, then down, which is the same set from every thread only while each thread has one
   parent; a peer's two versions sharing a `version_id` give a restore two, and the doors compare a move's set with
   the statement of its FIRST event only, so a move could leave a line and its stop behind (#1281 is db/080's own
-  case). Pin: `reattribution_medication_statement.rs::two_lines_restored_as_one_are_one_statement_from_any_event`.
-- **Membership is read from each event's clear payload, never from the projections,** and never by an unchecked
-  cast. `medication_statement` and its siblings keep one winning row per thread. A candidate may be a peer's event
+  case; two assertions of one restore thread naming two versions do the same with distinct ids). Pin:
+  `reattribution_medication_statement.rs::two_lines_restored_as_one_are_one_statement_from_any_event`.
+- **An event's thread is read from its clear payload, never from the one-winner projections,** and never by an
+  unchecked cast (the restore edges and a check's version do come from the `medication_set_aside` and
+  `medication_restore` projections). `medication_statement` and its siblings keep one winning row per thread. A candidate may be a peer's event
   no floor here has checked, so every uuid is read behind `pg_input_is_valid` in a plpgsql `IF`
   (`cairn_medication_event_thread`, db/096 section 1). **Tempting wrong fixes:** a plain `(p ->> 'medication_id')::uuid`
   (one malformed deferred event then raises inside every move on its chart), or `AND`ing the validity test with the
@@ -51,10 +53,13 @@ db/095 in place; ADR-0122) — do not undo.**
   db/094's countersign branch after check (4), with the MOVE's payload). A line can be reconciled while its move
   waits. A withdraw is never refused by it. Both are this node's doors' rules: a peer's move is admitted as stated.
   **Tempting wrong fixes:** check only where the move is filed; pass the countersign's own payload; or refuse a
-  withdraw "for symmetry" (the move would then pend for good, slice 3's Ruling R8). Pins:
+  withdraw "for symmetry" (the move would then pend for good, slice 3's Ruling R8). At the countersign door each
+  refusal ends "; it cannot be countersigned here as it stands", with no advice to withdraw (the move may be valid
+  on another node, and a reconciled line can be separated and then countersigned). Pins:
   `reattribution_medication_door.rs::a_line_reconciled_while_its_move_waits_is_not_countersigned`,
   `destination_moves_once_countersigned`,
-  `a_peers_move_of_a_given_dose_that_does_not_say_who_received_it_is_not_countersigned_here`.
+  `a_peers_move_of_a_given_dose_that_does_not_say_who_received_it_is_not_countersigned_here`;
+  `reattribution_medication_door_more.rs::a_dose_struck_while_its_move_waits_is_caught_as_left_out`.
 - **"Reconciled with another line" means a group member OUTSIDE the move.** A group whose members are all threads of
   the moved line moves with it (`medication_group_member` has no chart column; every group view takes its chart from
   the thread). **Tempting wrong fix:** refuse any grouped thread. The sentence "another line" is then false, and after
@@ -62,20 +67,28 @@ db/095 in place; ADR-0122) — do not undo.**
   `reattribution_medication_door.rs::a_reconciled_line_is_refused_and_moves_once_separated`,
   `a_group_within_the_line_moves_with_it`.
 - **"Standing given dose" has ONE definition: `cairn_medication_given_standing` (db/096 section 4)**, a
-  `medication_given` row no `medication_given_retraction` names as its `target`. The refusal and the tier
-  (`cairn_reattribution_needs`, db/094) both read it. **Tempting wrong fixes:** restate the anti-join in the tier (the
-  door and the tier then drift), or join the strike on `medication_id` (one strike would clear every dose on the
-  line). A strike this node cannot read leaves the dose standing: it fails closed. Pins:
+  `medication_given` row that no `medication_given_retraction` OF THE SAME LINE ON THE SAME CHART names as its
+  `target`: how the strike's own door (db/082) and the chart's read (`stat_read.rs`) pair them. The refusal and the
+  tier (`cairn_reattribution_needs`, db/094) both read it. **Tempting wrong fixes:** restate the anti-join in the
+  tier (the door and the tier then drift); join the strike on `medication_id` INSTEAD of `target` (one strike would
+  clear every dose on the line); or drop the chart and line clauses as redundant with `target` (a peer's strike
+  that arrived after the line moved stays on the chart it left, so the door would say "no dose" while the chart
+  shows it as given: that shipped to review once). A strike this node cannot read, or one on another chart or
+  line, leaves the dose standing: it fails closed. Pins:
   `reattribution_medication_door.rs::a_struck_given_dose_does_not_ask`, `a_strike_un_stands_only_the_dose_it_names`,
-  `a_line_with_a_given_dose_needs_a_second_person`.
+  `a_line_with_a_given_dose_needs_a_second_person`;
+  `reattribution_medication_door_more.rs::a_strike_left_on_another_chart_does_not_clear_the_dose`,
+  `a_strike_filed_under_another_line_does_not_clear_the_dose`; `reattribution_medication_stat.rs` (a stat dose, the
+  only given dose the product authors, moved and struck).
 - **A standing given dose moves only with `dose_received_by: "destination"`.** Absent, `source` and `unknown` are
   each refused in their own words; with no standing given dose the key itself is refused (a statement about
-  nothing: the tray would show the countersigner a dose that does not exist). The floor's structural check
-  (db/091 section 2: a string, or absent) runs at BOTH doors; the three words are judged at this node's door only,
-  so a newer peer's fourth word is admitted and its countersign refused here. **Tempting wrong fixes:** treat
+  nothing: the tray would show the countersigner a dose that does not exist). The key is judged ONLY at this
+  node's move and countersign doors, its JSON type included: the remote door does not look at it, so a newer
+  peer's fourth word (or a number) is admitted and its countersign refused here. **Tempting wrong fixes:** treat
   `unknown` as permission (a drug that may be in a patient's body would leave that patient's chart); check the
-  words at the remote door (a peer's signed event would be refused on some nodes and not others, ADR-0056); or make
-  the key required (it is additive: a move of anything else carries exactly ADR-0118's six keys). Pins:
+  words, or "just the type", at the remote door (a generation 91 to 95 node admits any value, so this node would
+  pen an event its peers hold, ADR-0056; that shipped to review once); or make the key required (it is additive: a
+  move of anything else carries exactly ADR-0118's six keys). Pins:
   `reattribution_medication_door.rs::a_given_dose_without_the_statement_is_refused`,
   `source_and_unknown_are_refused_with_the_remedy`, `a_word_outside_the_three_is_refused`,
   `the_key_is_refused_when_no_dose_was_given`; `cairn-event`'s `reattribution` unit tests (the six keys).
@@ -94,6 +107,12 @@ db/095 in place; ADR-0122) — do not undo.**
 - **db/031's #192 refusal says "only a reattribution moves a line", not "one chart for life".** It is what a
   clinician reads when they write to the chart a line has left. The prefix `patient cannot change` is pinned by four
   suites. Pin: `reattribution_medication_move.rs::the_moved_line_is_written_to_where_it_is_now`.
+- **A medication move's re-fold takes locks under the chart locks that no earlier move took:** a per-stop lock for
+  each replayed stop (db/031), and for a strike that voids a stop the shred-refold lock and a per-stop lock
+  (db/082), in the inverse of db/082's stated order. A late-custody heal of a strike on the same charts can
+  deadlock with a move (`40P01`, retried). No code in this slice adds a lock; the replayed appliers bring them.
+  **Tempting wrong fix:** set `cairn.reprojecting` in `cairn_refold_charts` to skip them. Those locks are what
+  keeps a stop and the strike that voids it from interleaving with a shred.
 
 **⇒ #1219 / #1226 — REATTRIBUTION SLICE 4a: ALLERGY LINES AND DEMOGRAPHIC ENTRIES MOVE (db/095; db/074, db/075,
 db/091, db/094 in place; ADR-0121) — do not undo.**

@@ -175,8 +175,10 @@
 > `reattribution-countersign`, `-withdraw`, `-pending`; no window gesture yet. Rules: the slice 4b, 4a, 3 and 2
 > blocks in `developers/durable-rules.md`. **Next:** **5** (the window: gesture, tray, *under-review* marks, the
 > countersigner's view of `dose_received_by`, **#1284**; owes the §1.2 measurements, ≤ 10 s to move, ≤ 15 s from the
-> tray to a countersign), then **6** (the wrong-mark repair, with #1282). **Open from 4b:** #1281 · #1282 ·
-> **#1283** (a de-label accepted because of a misfiled medication stays on the source chart's allergy) · #1284.
+> tray to a countersign), then **6** (the wrong-mark repair, with #1282). **Open from 4b:** #1281 · #1282 (also
+> `M > N`: two reconciled lines take 4 acts against paper's 3) · **#1283** (a de-label accepted because of a
+> misfiled medication stays on the source chart's allergy) · #1284 · **#1285** (the CLI prints a peer's reason and
+> `dose_received_by` unescaped; the window must not).
 > Not guaranteed (ADR-0122): `dose_received_by` is the mover's statement, checked only by the second signature; a
 > peer's move is admitted as stated (a reconciled line then spans two charts, flagged only); a medication event
 > this node cannot read stays behind; a generation-95 node's own door cannot move a line and its tier has no
@@ -365,7 +367,7 @@ Critical). The milestone-scoped review 2026-11-15 filed #1128–#1139.
 
 ---
 
-**Session date:** 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1284 filed) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Session date:** 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1285 filed) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
 **Spec:** **v0.124** (newest ADR-0122, a medication line moves whole; reattribution slices 2, 3, 4a and 4b built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **96**, window floor **90** (`db/096`, PR #1280; 95 `db/095`, PR #1275; 94 `db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
@@ -411,6 +413,13 @@ arrival** (a merged PR still "awaiting") — house rule 8's check is not optiona
 - **⇒ A plan that schedules a test's rewrite for a later task leaves a red commit.** The rewrite belongs to the task
   that breaks the test. **A test green on first run is untested until mutated** paid again: every Task 2 test
   passed at once, and seven mutations showed each had teeth.
+- **⇒ A safety predicate must agree with what the screen shows.** "Standing given dose" trusted any strike naming
+  the dose; the chart pairs a strike only on the same line and chart. Five task reviews passed it; the
+  whole-branch review, asked to trace one question through every layer, did not. **A fixture that is easier to
+  build than the product's own shape hides the product's path:** every test dose was an ordinary give, while the
+  only dose the product authors is a stat dose with a stop.
+- **⇒ A new check at the remote door is a fork risk even when it is "only structural":** older nodes admit what
+  the new one would refuse (ADR-0056). Judge a new key at this node's own doors.
 
 ### 2026-11-30 → 12-01 — reattribution slices 2, 3 and 4a (PRs #1261, #1264, #1275), condensed 2026-12-02
 - **⇒ Being dispatched is being eligible** (R6): a rule that re-asked "replay-eligible?" broke db/043's promotion.
