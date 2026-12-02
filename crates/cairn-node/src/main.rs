@@ -181,10 +181,6 @@ async fn provision_login_verb(
     Ok(())
 }
 
-/// Load a human attester key — for every human-attested verb (`identify-patient --link`,
-/// `link-charts`, `unlink-charts`, …). Mirrors `load_signing_key` but keyed on the SEPARATE
-/// attester passphrase (flag / CAIRN_ATTESTER_PASSPHRASE / prompt) so the attester key is
-/// distinct from the node's own operational key.
 /// clap's parser for `--basis`: the wire word, or a refusal that lists the five.
 fn parse_basis(word: &str) -> Result<cairn_event::reattribution::Basis, String> {
     use cairn_event::reattribution::Basis;
@@ -194,6 +190,21 @@ fn parse_basis(word: &str) -> Result<cairn_event::reattribution::Basis, String> 
     })
 }
 
+/// clap's parser for `--dose-received-by`: the wire word, or a refusal that lists the three.
+fn parse_dose_received_by(
+    word: &str,
+) -> Result<cairn_event::reattribution::DoseReceivedBy, String> {
+    use cairn_event::reattribution::DoseReceivedBy;
+    DoseReceivedBy::from_wire(word).ok_or_else(|| {
+        let all: Vec<&str> = DoseReceivedBy::ALL.iter().map(|d| d.wire()).collect();
+        format!("must be one of {}", all.join(", "))
+    })
+}
+
+/// Load a human attester key — for every human-attested verb (`identify-patient --link`,
+/// `link-charts`, `unlink-charts`, …). Mirrors `load_signing_key` but keyed on the SEPARATE
+/// attester passphrase (flag / CAIRN_ATTESTER_PASSPHRASE / prompt) so the attester key is
+/// distinct from the node's own operational key.
 fn load_attester_key(
     path: &std::path::Path,
     passphrase: Option<String>,
@@ -209,6 +220,15 @@ fn load_attester_key(
         }
         Err(e) => Err(e.into()),
     }
+}
+
+/// The line the tray and the countersigner print for a move that states who received a dose
+/// recorded as given. "A dose", not "the dose": a peer's move, admitted as stated, can carry the
+/// key when none of its events records one. `word` is the stored text as read: a peer may send a
+/// word this build does not know (or a JSON number, read as its text), and it is shown as it is,
+/// never parsed and dropped.
+fn dose_statement(word: &str) -> String {
+    format!("the mover states who received a dose recorded as given: {word}")
 }
 
 /// `reattribution-countersign` / `reattribution-withdraw`: unseal the signer's key, print the move
@@ -240,6 +260,9 @@ async fn reattribution_follow_up(
     );
     for e in &m.events {
         println!("  {e}");
+    }
+    if let Some(word) = &m.dose_received_by {
+        println!("  {}", dose_statement(word));
     }
     let (done, ev) = if countersign {
         let ev = cairn_node::reattribution_followup::countersign_move(
@@ -2314,19 +2337,26 @@ enum Cmd {
     /// Move a statement that was signed into the wrong chart, whole, to the right one (§5.5
     /// reattribution; ADR-0118). Name ANY event of it: a note moves with every addendum to it and
     /// every signature on them; an allergy line with its corrections, challenges and withdrawals;
-    /// a "no known allergies" statement with its withdrawal; a demographic entry. One event, which
-    /// you sign and attest, moves them all; nothing is deleted, and the chart it leaves keeps a
-    /// record of the move. Moving it back is another move.
+    /// a "no known allergies" statement with its withdrawal; a medication line with every event of
+    /// it and every line it was restored from or as; a demographic entry. One event, which you sign
+    /// and attest, moves them all; nothing is deleted, and the chart it leaves keeps a record of
+    /// the move. Moving it back is another move.
     ///
-    /// Your own note or allergy line (every event of it yours), recorded in the last 24 hours,
-    /// between two charts on the same side of the training line, with no dispute open on either,
-    /// on a basis other than identity theft, moves at once. Anything beyond that WAITS for a
+    /// Your own note, allergy line or medication line (every event of it yours), recorded in the
+    /// last 24 hours, between two charts on the same side of the training line, with no dispute
+    /// open on either, on a basis other than identity theft, moves at once (a medication line only
+    /// when it has no dose recorded as given and not struck). Anything beyond that WAITS for a
     /// countersignature from someone holding the countersigner right (a records officer or senior
     /// clinician; the two-person rule, ADR-0119): nothing moves until they give it, and you can
     /// withdraw the move meanwhile (`reattribution-withdraw`). `reattribution-pending` lists what
     /// waits. A demographic entry this build wrote always waits (a device or node key signs one,
-    /// never a person's, so it is no one's own). Medication cannot be moved yet, and the window
-    /// does not yet mark a moved statement.
+    /// never a person's, so it is no one's own). The window does not yet mark a moved statement.
+    ///
+    /// A medication line reconciled with another line (the same drug) must be separated from it
+    /// first. A medication line with a dose recorded as given (and not struck) needs
+    /// `--dose-received-by` and a countersignature, and moves only with `destination` (the patient
+    /// on the destination chart received the dose); with `source` or `unknown` the move is refused
+    /// and the line stays on the chart it is on.
     ///
     /// Moving a statement shows it to everyone who can read the destination chart, and it takes
     /// that chart's chart-wide sensitivity grade in place of the one it leaves. `note-reattribute
@@ -2348,6 +2378,11 @@ enum Cmd {
         /// misfiled | wrong-chart | wrong-mark | identity-theft | other.
         #[arg(long, default_value = "misfiled", value_parser = parse_basis)]
         basis: cairn_event::reattribution::Basis,
+        /// destination | source | unknown: who received the dose a medication line records as
+        /// given. Give it only when the line records a dose as given (and not struck): on any
+        /// other move it is refused.
+        #[arg(long, value_parser = parse_dose_received_by)]
+        dose_received_by: Option<cairn_event::reattribution::DoseReceivedBy>,
         /// Your signing key (enrolled via `enroll-human`): you sign and attest the move.
         #[arg(long)]
         attester_key: PathBuf,
@@ -5485,6 +5520,7 @@ async fn run() -> anyhow::Result<()> {
             to,
             reason,
             basis,
+            dose_received_by,
             attester_key,
             attester_passphrase,
         } => {
@@ -5513,6 +5549,7 @@ async fn run() -> anyhow::Result<()> {
                     to,
                     reason: &reason,
                     basis,
+                    dose_received_by,
                 },
             )
             .await?;
@@ -5593,6 +5630,9 @@ async fn run() -> anyhow::Result<()> {
                     p.events.len(),
                     if p.events.len() == 1 { "" } else { "s" }
                 );
+                if let Some(word) = &p.dose_received_by {
+                    println!("  {}", dose_statement(word));
+                }
             }
         }
         Cmd::NoteSetQuarantine {
@@ -7121,6 +7161,15 @@ mod tests {
                 help.contains("on a basis other than identity theft, moves at once"),
                 "{help}"
             );
+            // Slice 4b: a medication line moves, under its two rules (db/096 section 5).
+            for want in [
+                "must be separated from it first",
+                "needs `--dose-received-by` and a countersignature, and moves only with `destination`",
+                "with `source` or `unknown` the move is refused",
+            ] {
+                assert!(help.contains(want), "{want:?} missing from {help}");
+            }
+            assert!(!help.contains("cannot be moved yet"), "{help}");
         })
     }
 

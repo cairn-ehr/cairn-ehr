@@ -16,13 +16,12 @@ mod reattribution_cli_kit;
 mod reattribution_kit;
 
 use cairn_node::db;
-use cairn_node::fsio::atomic_write;
 use common::cs;
 use countersign_kit::case;
 use note_vouch_kit::member;
-use reattribution_cli_kit::{provisioned, run, text};
+use reattribution_cli_kit::{provisioned, run, run_verb, text};
 use reattribution_kit::*;
-use std::process::{Command, Output};
+use std::process::Command;
 use uuid::Uuid;
 
 #[tokio::test]
@@ -118,29 +117,32 @@ fn a_basis_outside_the_five_is_refused_naming_them() {
     );
 }
 
+/// As for `--basis`: a fourth word never reaches the door.
+#[test]
+fn a_dose_received_by_outside_the_three_is_refused_naming_them() {
+    let out = Command::new(env!("CARGO_BIN_EXE_cairn-node"))
+        .args(["--conn", "host=invalid", "reattribute"])
+        .arg(Uuid::now_v7().to_string())
+        .arg("--to")
+        .arg(Uuid::now_v7().to_string())
+        .args([
+            "--reason",
+            "x",
+            "--attester-key",
+            "/nonexistent",
+            "--dose-received-by",
+            "maybe",
+        ])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("destination, source, unknown"), "{stderr}");
+}
+
 // ---------------------------------------------------------------------------------------------
 // Slice 3 (#1219): a move that needs a countersignature waits; countersign, withdraw, pending.
 // ---------------------------------------------------------------------------------------------
-
-/// Run `verb` with `args` as the holder of `sk` (the 32-byte seed in a key file, as `run` writes
-/// one).
-fn run_verb(
-    base: &str,
-    sk: &cairn_event::SigningKey,
-    dir: &std::path::Path,
-    verb: &str,
-    args: &[&str],
-) -> Output {
-    let key = dir.join(format!("{verb}.key"));
-    atomic_write(&key, &sk.to_bytes(), Some(0o600)).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_cairn-node"))
-        .args(["--conn", base, verb])
-        .args(args)
-        .arg("--attester-key")
-        .arg(&key)
-        .output()
-        .expect("the binary runs")
-}
 
 /// A registrar (who signed none of the note) moves the case's note A to B through the CLI. It
 /// waits. Returns the move's id, read from the pending list.

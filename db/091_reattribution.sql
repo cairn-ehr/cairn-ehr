@@ -32,8 +32,10 @@ ON CONFLICT (event_type) DO NOTHING;
 -- 2. The structural floor, run at BOTH doors (a peer's event must be well-formed too): `from` and
 --    `to` are different chart uuids, `events` a non-empty array of distinct uuids, `reason` non-empty,
 --    `basis` one of the five words, `needs` 0 or 1 (ADR-0119: at most one countersignature, the
---    two-person rule). The payload keys are frozen
---    (`cairn_event::reattribution`). The local door's rules are section 5's, called from here.
+--    two-person rule). `dose_received_by` is NOT looked at here: a generation 91-95 node admits
+--    any value, so refusing one would pen a peer's event (ADR-0056); this node's own doors judge
+--    it (db/096 section 5). The keys are frozen (`cairn_event::reattribution`); section 5's rules
+--    are called from here.
 CREATE OR REPLACE FUNCTION cairn_check_reattribution_assertion(p_type text, b jsonb)
 RETURNS void LANGUAGE plpgsql
 SET search_path = public, pg_temp
@@ -319,14 +321,11 @@ ON CONFLICT (event_type, apply_fn) DO UPDATE SET
 WHERE (r.projection_tables, r.run_order, r.heal_safe)
       IS DISTINCT FROM (EXCLUDED.projection_tables, EXCLUDED.run_order, EXCLUDED.heal_safe);
 
--- 5. The LOCAL door's rules (ADR-0118 decision 9; ADR-0119). Each failing condition is its own
---    refusal, in words a clinician can act on. The structural refusals come first (who moves,
---    both charts registered, each event held and on `from` now, the set one whole statement as
---    db/095's cairn_statement_of defines it: a note, an allergy line, a "none known" statement
---    or a demographic entry), then the one-pending-per-event refusal, then the tier: the move
---    states how many countersignatures it waits for (`needs`, 0 or 1), and stating FEWER than
---    cairn_reattribution_needs computes (db/094) is refused, naming every reason. Stating more is
---    allowed: a mover may ask a colleague to agree when the rules would not make them.
+-- 5. The LOCAL door's rules (ADR-0118 decision 9; ADR-0119), each refusal in words a clinician
+--    can act on: who moves, both charts registered, each event held and on `from` now, the set
+--    one whole statement (db/095), a medication line's rules (db/096 section 5), one pending move
+--    per event, then the tier: stating FEWER countersignatures (`needs`) than db/094 computes is
+--    refused, naming every reason; more is allowed (a mover may ask a colleague to agree).
 --
 --    The mover is the event's signer, and must be the one responsibility-bearing contributor (with
 --    db/005's #195 binding that makes signer, attester and mover one enrolled human; the
@@ -441,10 +440,10 @@ BEGIN
 
     -- (d) The set is ONE whole statement (decision 1): exactly the statement its first event
     --     belongs to (cairn_statement_of, db/095, the ONE definition: from any member, on that
-    --     member's chart only), nothing left out and nothing extra. Equality with one statement
-    --     also means one note root, one allergy line. An empty statement is a type this build
-    --     does not move (medication until slice 4b), or an event (or the entry or note it hangs
-    --     off) this node cannot read (no key, no projection row): fail closed.
+    --     member's chart only), nothing left out and nothing extra. An empty statement is a type
+    --     this build does not move (an identity-plane event, a sensitivity grade, a medication
+    --     reconciliation or separation, which is never part of a line), or an event (or what it
+    --     hangs off) this node cannot read: fail closed.
     v_whole := cairn_statement_of(p_ids[1]);
     IF cardinality(v_whole) = 0 THEN
         RAISE EXCEPTION 'reattribution: event % (type %) cannot be moved in this build, or it or the statement it belongs to cannot be read on this node',
@@ -459,6 +458,10 @@ BEGIN
     IF FOUND THEN
         RAISE EXCEPTION 'reattribution: event % is not part of the statement event % belongs to (or cannot be read on this node)',
             v_id, p_ids[1];
+    END IF;
+    v_refusal := cairn_reattribution_medication_refusal(p_ids, p);  -- db/094 runs it again
+    IF v_refusal IS NOT NULL THEN
+        RAISE EXCEPTION 'reattribution: %', v_refusal;
     END IF;
 
     -- (e) One pending move per statement (slice 3 design §7): a move naming an event that a

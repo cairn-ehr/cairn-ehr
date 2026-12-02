@@ -1,8 +1,8 @@
 //! `cairn_statement_of` (db/095; #1219, ADR-0118 decision 1): the ONE definition of the whole
 //! statement an event belongs to, which the move door, the countersign door and the CLI all read.
 //! It must work from ANY member (not only a note's root), stay inside one chart, and fail closed:
-//! an event that is not held, cannot be read here, or is of a type this build does not move has
-//! an empty statement.
+//! an event that is not held, cannot be read here, or belongs to no statement has an empty
+//! statement. (A medication line's own suite is `reattribution_medication_statement.rs`.)
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
@@ -151,17 +151,19 @@ async fn nothing_for_what_cannot_move() {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
     let w = world(&c).await;
-    // The EVENT, not add_med's thread id (which is not held, so it would only re-test that).
-    let med = medication_kit::add_med_event(&mut c, &w.node_sk, &w.node_kid, w.a).await;
+    // A reconciliation names two medication lines, so it is part of neither (slice 4b). The
+    // EVENT, held here, so the case does not only re-test "not held".
+    let reconciled =
+        medication_kit::reconciliation_event(&mut c, &w.node_sk, &w.node_kid, w.a).await;
     let held: bool = c
         .query_one(
             "SELECT EXISTS (SELECT 1 FROM event_log WHERE event_id = $1::text::uuid)",
-            &[&med.to_string()],
+            &[&reconciled.to_string()],
         )
         .await
         .unwrap()
         .get(0);
-    assert!(held, "the medication case must name a held event");
+    assert!(held, "the reconciliation case must name a held event");
     let registration: Uuid = c
         .query_one(
             "SELECT event_id::text FROM event_log WHERE patient_id = $1::text::uuid \
@@ -174,7 +176,7 @@ async fn nothing_for_what_cannot_move() {
         .parse()
         .unwrap();
     for (what, id) in [
-        ("a medication (until 4b)", med),
+        ("a medication reconciliation", reconciled),
         ("a registration", registration),
         ("an event not held", Uuid::now_v7()),
     ] {

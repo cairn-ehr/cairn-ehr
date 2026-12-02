@@ -39,10 +39,10 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/095_reattribution_streams.sql` → 95).
+/// (`db/096_reattribution_medication.sql` → 96).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 95;
+pub const SCHEMA_GENERATION: i32 = 96;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
@@ -152,6 +152,15 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
               older than 95 still counts the allergy events it cannot read by the chart each \
               was signed under: a moved unreadable allergy event is counted on the chart it \
               left, and not on the chart it is on now",
+        old_window_misses: None,
+    },
+    FloorEntry {
+        generation: 96,
+        floor: 90,
+        why: "not raised: db/096 adds no column or door an older window calls. A window \
+              older than 96 reads a moved line's old sign-off as stale and its \
+              sealed-medication count on the chart each event is on now, both from the \
+              database",
         old_window_misses: None,
     },
 ];

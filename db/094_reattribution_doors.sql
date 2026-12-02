@@ -57,7 +57,9 @@ $$;
 --     stands (ADR-0119: at most one countersignature, the two-person rule). The reasons, in
 --     order: each event not signed or vouched for by the mover, by a key not since repudiated
 --     (ADR-0093: such a signature counts as unsigned); each event recorded before the window
---     (db/091 section 5 says why `recorded_at` against the clock); then the Tier-3 reasons.
+--     (db/091 section 5 says why `recorded_at` against the clock); each standing given dose
+--     (db/096 section 4: a second person agrees the patient who received it is the
+--     destination's, as the move states); then the Tier-3 reasons.
 --     An event not held here is skipped: the move door refuses it by name before asking this.
 --
 --     "Vouched for" is Rulings R11 and R12: a vouch counts only when it is `attested` AND the part carries
@@ -73,9 +75,9 @@ $$;
 --     SECURITY DEFINER: the window will ask it before signing (slice 5), and the reads it needs
 --     (actor_event, whole event_log rows) are not the window's. It returns only words about events
 --     and charts the caller names. With a signer key of the caller's choosing it answers, for any
---     event id the caller knows, "signed or vouched for by key K", "older than 24 hours" and "a
---     dispute open": accepted, because event ids are v7 uuids (random bits a caller cannot feasibly
---     guess) and the caller is an authenticated window.
+--     event id the caller knows, "signed or vouched for by key K", "older than 24 hours", "records
+--     a dose as given (not struck)" and "a dispute open": accepted, because event ids are v7 uuids
+--     (random bits a caller cannot feasibly guess) and the caller is an authenticated window.
 CREATE OR REPLACE FUNCTION cairn_reattribution_needs(b jsonb, p_from uuid, p_to uuid, p_ids uuid[])
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -109,6 +111,9 @@ BEGIN
            < clock_timestamp() - make_interval(secs => cairn_reattribution_window_ms() / 1000.0) THEN
             v_reasons := v_reasons || format('event %s was recorded more than %s hours ago',
                                              v_id, cairn_reattribution_window_ms() / 3600000);
+        END IF;
+        IF cairn_medication_given_standing(v_id) THEN
+            v_reasons := v_reasons || format('event %s records a dose as given', v_id);
         END IF;
     END LOOP;
     v_reasons := v_reasons || cairn_reattribution_tier3_reasons(p_from, p_to, v_basis);
@@ -151,10 +156,11 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_needs(jsonb, uuid, uuid, uuid[]) 
 --    already refused by the standing. Not guaranteed until #168 makes the person first-class (the
 --    residual db/072 names for supervision).
 --
---    Stale, grown, an empty statement, a name the move door refuses (db/091 section 5a) and a
---    mover no longer good refuse a COUNTERSIGN only: they are reasons the move must not take
---    effect here. A withdraw refused for them would leave the move pending for good, and the
---    one-pending rule (db/091 section 5(e)) would then refuse every new move of that statement.
+--    Stale, grown, an empty statement, a name the move door refuses (db/091 section 5a), a
+--    medication line's rules (db/096 section 5) and a mover no longer good refuse a COUNTERSIGN
+--    only: they are reasons the move must not take effect here. A withdraw refused for them
+--    would leave the move pending for good, and the one-pending rule (db/091 section 5(e))
+--    would then refuse every new move of that statement.
 CREATE OR REPLACE FUNCTION cairn_check_reattribution_followup_local(b jsonb)
 RETURNS void LANGUAGE plpgsql
 SET search_path = public, pg_temp
@@ -290,6 +296,16 @@ BEGIN
         IF FOUND THEN
             RAISE EXCEPTION '%: move % is stale: event % is not part of the statement it names now (or cannot be read on this node); withdraw it and file a new move',
                 v_label, v_move, v_id;
+        END IF;
+        -- A medication line reconciled since the move was filed, or a peer's move admitted as
+        -- stated: the move door's own rules (db/096 section 5), run again on the whole statement
+        -- (4) just confirmed, as the move takes effect only now. (A dose given or struck since is
+        -- a new event of the line: (4) refused it above, as left out.) Every such refusal ends
+        -- saying what the holder cannot do, with no advice to withdraw: the move may be valid on
+        -- another node, and a line reconciled since can be separated and then countersigned.
+        v_refusal := cairn_reattribution_medication_refusal(v_ids, m.body);
+        IF v_refusal IS NOT NULL THEN
+            RAISE EXCEPTION '%: %; it cannot be countersigned here as it stands', v_label, v_refusal;
         END IF;
 
         -- (5) The mover is still good: their key not repudiated (the impostor case), and their

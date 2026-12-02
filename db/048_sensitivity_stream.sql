@@ -1107,25 +1107,37 @@ GRANT SELECT ON sensitivity_withdrawal_worklist TO cairn_agent;
 --
 -- A DEFINER, because `event_clear` is `REVOKE ALL ... FROM cairn_agent` at db/005 — the
 -- clear shadow is deliberately not readable by the runtime role, and this must not widen
--- that. It returns a COUNT, never a body, so it discloses only how much this node cannot
--- see, which is precisely the fact the operator is owed.
+-- that — and `cairn_agent` holds no grant on `event_reattribution` (the overlay, read to find
+-- the events moved to this chart) either. It returns a COUNT, never a body, so it discloses
+-- only how much this node cannot see, which is precisely the fact the operator is owed.
 --
 -- Set-aside versions (db/079, `clinical.medication-set-aside.asserted`) match the LIKE and are
 -- counted, deliberately: a version this node cannot open is one no line shows under it, so the
 -- list is incomplete in the same way, and the count errs toward saying so.
 --
--- pg_temp LAST (#426): reads event_log and event_clear UNQUALIFIED, and a blinded read
--- here would return zero — rendering as "custody is complete", the reassuring answer.
+-- pg_temp LAST (#426): reads event_log, event_clear and event_reattribution UNQUALIFIED, and
+-- a blinded read here would return zero — rendering as "custody is complete", the reassuring
+-- answer.
 CREATE OR REPLACE FUNCTION cairn_patient_sealed_medication_without_custody(p_patient uuid)
 RETURNS bigint
 LANGUAGE sql STABLE
 SECURITY DEFINER SET search_path = public, pg_temp
 AS $$
-    SELECT count(*)
-      FROM event_log e
-     WHERE e.patient_id = p_patient
-       AND e.event_type LIKE 'clinical.medication%'
-       AND e.sealed
+    -- On the chart each event is on NOW (#1219): candidates signed under it UNION moved to it
+    -- first, then cairn_chart_of (db/095's cairn_allergy_unreadable_count shape).
+    WITH e AS MATERIALIZED (
+        SELECT x.event_id, x.patient_id FROM (
+            SELECT s.event_id, s.patient_id, s.event_type, s.sealed
+              FROM event_log s WHERE s.patient_id = p_patient
+            UNION
+            SELECT m.event_id, m.patient_id, m.event_type, m.sealed
+              FROM event_reattribution r JOIN event_log m ON m.event_id = r.event_id
+             WHERE r.to_patient = p_patient
+        ) x
+        WHERE x.event_type LIKE 'clinical.medication%' AND x.sealed
+    )
+    SELECT count(*) FROM e
+     WHERE cairn_chart_of(e.event_id, e.patient_id) = p_patient
        AND NOT EXISTS (SELECT 1 FROM event_clear c WHERE c.event_id = e.event_id);
 $$;
 
