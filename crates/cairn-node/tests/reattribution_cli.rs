@@ -117,6 +117,29 @@ fn a_basis_outside_the_five_is_refused_naming_them() {
     );
 }
 
+/// As for `--basis`: a fourth word never reaches the door.
+#[test]
+fn a_dose_received_by_outside_the_three_is_refused_naming_them() {
+    let out = Command::new(env!("CARGO_BIN_EXE_cairn-node"))
+        .args(["--conn", "host=invalid", "reattribute"])
+        .arg(Uuid::now_v7().to_string())
+        .arg("--to")
+        .arg(Uuid::now_v7().to_string())
+        .args([
+            "--reason",
+            "x",
+            "--attester-key",
+            "/nonexistent",
+            "--dose-received-by",
+            "maybe",
+        ])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("destination, source, unknown"), "{stderr}");
+}
+
 // ---------------------------------------------------------------------------------------------
 // Slice 3 (#1219): a move that needs a countersignature waits; countersign, withdraw, pending.
 // ---------------------------------------------------------------------------------------------

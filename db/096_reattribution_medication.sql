@@ -175,21 +175,25 @@ $$;
 REVOKE EXECUTE ON FUNCTION cairn_medication_line_events(uuid, uuid) FROM PUBLIC;
 
 -- 4. Is `p_event` a STANDING given dose: a `medication_given` row (db/082) that no
---    `medication_given_retraction` OF THE SAME LINE ON THE SAME CHART names as its `target`? A
---    dose struck as entered in error was never given, so nothing about it binds a patient. The
---    ONE definition: the refusal below and db/094's tier (cairn_reattribution_needs) both read
---    it. Read from the projections, so a given dose this node cannot read is not standing here
---    (a move then names an event it cannot read, which db/095 refuses), and a strike it cannot
---    read leaves the dose standing (fails closed: the move must still say who received it).
---    WHY the chart and the line as well as `target`. The CHART: the chart's read
+--    `medication_given_retraction` OF THE SAME THREAD (`medication_id`) ON THE SAME CHART names
+--    as its `target`? A dose struck as entered in error was never given, so nothing about it
+--    binds a patient. The ONE definition: the refusal below and db/094's tier
+--    (cairn_reattribution_needs) both read it. Read from the projections, so a given dose this
+--    node cannot read is not standing here (it is in no line: a move that names it is refused,
+--    and a move of the rest of its line leaves it behind and asks nothing about it, ADR-0122
+--    "Not guaranteed"), and a strike it cannot read leaves the dose standing (fails closed: the
+--    move must still say who received it).
+--    WHY the chart and the thread as well as `target`. The CHART: the chart's read
 --    (medication/stat_read.rs) shows a give struck only by a strike read under the same chart,
 --    so a strike on ANOTHER chart (a peer's that arrived after the line moved stays on the chart
 --    it left) leaves the dose shown as given, and it must stand here too: never "no dose" while
---    the chart shows one. The LINE: the strike's own door (db/082 §2) admits one only on the
---    give's thread, so a strike of ANOTHER line is a peer's that no door here checked; it clears
---    nothing here. (The chart's read pairs by chart and target only, so it shows THAT dose as
---    struck while this door still asks about it: it fails closed, #1286.) `target` stays the
---    join (joined on the line alone, one strike would clear every dose of it).
+--    the chart shows one. (That strike still voids the stop a stat dose completed: db/082 §2
+--    keys the void by thread, not chart.) The THREAD: the strike's own door (db/082 §2) admits
+--    one only on the give's thread, so a strike under ANOTHER thread, even another thread of the
+--    same line, is a peer's that no door here checked; it does not un-stand the dose. (The
+--    chart's read pairs by chart and target only, so it shows THAT dose as struck while this
+--    door still asks about it: it fails closed, #1286.) `target` stays the join (joined on the
+--    thread alone, one strike would clear every dose of it).
 CREATE OR REPLACE FUNCTION cairn_medication_given_standing(p_event uuid)
 RETURNS boolean LANGUAGE sql STABLE
 SET search_path = public, pg_temp

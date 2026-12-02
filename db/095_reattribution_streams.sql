@@ -14,9 +14,11 @@
 BEGIN;
 
 -- 1. The whole statement `p_event` belongs to, sorted ascending; '{}' (never NULL) when there is
---    none. It works from ANY member, not only a note's root. Read from the projections exactly as
---    db/091's cairn_note_statement is, so a member this node cannot read (no key yet, no row) is
---    not in it.
+--    none. It works from ANY member, not only a note's root. Notes, allergies and demographics
+--    are read from the projections exactly as db/091's cairn_note_statement is, so a member this
+--    node cannot read (no key yet, no row) is not in it. A medication event is placed by its
+--    clear payload (db/096), so one this node can read is a member even when no applier projected
+--    it; one it cannot read is not.
 --
 --    Where `p_event` is found decides its members:
 --      - a note part (clinical_note), or a vouch of one (start from its target): walk addendum-to

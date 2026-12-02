@@ -180,7 +180,9 @@
 > misfiled medication stays on the source chart's allergy) · #1284 · **#1285** (the CLI prints a peer's reason and
 > `dose_received_by` unescaped; the window must not) · **#1286** (the chart shows a dose struck by a strike filed
 > under another line; the move door does not) · #1116 (commented: a peer's give with no time moves unasked) ·
-> **#1287** (test and comment residue from the reviews).
+> **#1287** (test and comment residue from the reviews) · **#1288** (a later move's re-fold drops a late coding
+> from a moved line, silently; read, not yet reproduced) · #1289 (a version a peer moved alone cuts a restored
+> line in two) · #1290 (unreadable members a move leaves behind are counted by no door).
 > Not guaranteed (ADR-0122): `dose_received_by` is the mover's statement, checked only by the second signature; a
 > peer's move is admitted as stated (a reconciled line then spans two charts, flagged only); a medication event
 > this node cannot read stays behind; a generation-95 node's own door cannot move a line and its tier has no
@@ -369,7 +371,7 @@ Critical). The milestone-scoped review 2026-11-15 filed #1128–#1139.
 
 ---
 
-**Session date:** 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1287 filed, #1116 commented) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Session date:** 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1290 filed, #1116 and #1269 commented) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
 **Spec:** **v0.124** (newest ADR-0122, a medication line moves whole; reattribution slices 2, 3, 4a and 4b built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **96**, window floor **90** (`db/096`, PR #1280; 95 `db/095`, PR #1275; 94 `db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,

@@ -145,6 +145,16 @@ async fn a_check_hangs_off_the_version_on_its_own_chart() {
         set_aside_kit::version_body(&c, &w.node_kid, w.b, r.version, Uuid::from_u128(1), |_| {})
             .await;
     peer(&c, &w, &elsewhere).await;
+    // Without the second row the chart preference below is never exercised.
+    let versions: i64 = c
+        .query_one(
+            "SELECT count(*) FROM medication_set_aside WHERE version_id = $1::text::uuid",
+            &[&r.version.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(versions, 2, "both versions sharing the id are projected");
     assert_eq!(statement_of(&c, r.checked).await, r.all());
 }
 
@@ -171,6 +181,33 @@ async fn a_check_left_behind_by_its_version_is_a_statement_of_its_own() {
         vec![version_event],
         "the version, on B"
     );
+}
+
+// Not guaranteed (ADR-0122, #1289): a restore edge needs the set-aside version AND the restore
+// on the same chart, as db/080's lineage does for the chart's read. A peer's move that takes
+// the version alone leaves the stopped original and its replacement as two statements on A.
+// Pinned as it stands, so a change to either chart test in db/096's edge is a decision.
+#[tokio::test]
+async fn a_version_a_peer_moved_alone_cuts_a_restored_line_in_two() {
+    let Some(base) = base() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let k = case(&mut c).await;
+    let r = restored(&mut c, &k.w, k.w.a).await;
+    assert_eq!(statement_of(&c, r.restore_event).await, r.all(), "whole");
+    admit(
+        &c,
+        &peer_move_of(&c, &k, k.w.a, k.w.b, 0, &[r.version_event]).await,
+    )
+    .await;
+    assert_eq!(
+        statement_of(&c, r.restore_event).await,
+        vec![r.restore_event],
+        "the replacement, alone"
+    );
+    // The check still hangs off the original's thread (its version is held, on B).
+    let original = sorted([r.original.all(), vec![r.checked, r.stop]].concat());
+    assert_eq!(statement_of(&c, r.original.statement).await, original);
 }
 
 #[tokio::test]
@@ -332,6 +369,31 @@ async fn a_malformed_peer_payload_raises_nothing() {
     assert!(deferred, "the unknown type is admitted deferred");
     assert_eq!(statement_of(&c, l.statement).await, l.all());
     assert_eq!(statement_of(&c, odd).await, Vec::<Uuid>::new());
+}
+
+// ADR-0122 decision 3: an event of a medication type this build does not know hangs off its
+// `medication_id` like any other, so a newer peer's event moves with its line instead of
+// staying on the wrong patient's chart. It is admitted deferred, and still a member.
+#[tokio::test]
+async fn a_peers_event_of_an_unknown_type_is_in_its_line() {
+    let Some(base) = base() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let w = world(&c).await;
+    let l = line(&mut c, &w, w.a).await;
+    let body = peer_body(
+        &c,
+        &w,
+        "clinical.medication-x.asserted",
+        "clinical.medication-x/1",
+        json!({"medication_id": l.thread.to_string()}),
+        "a future medication event".into(),
+    )
+    .await;
+    let odd = peer(&c, &w, &body).await;
+    let want = sorted([l.all(), vec![odd]].concat());
+    assert_eq!(statement_of(&c, l.statement).await, want, "from the line");
+    assert_eq!(statement_of(&c, odd).await, want, "from the unknown event");
 }
 
 #[tokio::test]

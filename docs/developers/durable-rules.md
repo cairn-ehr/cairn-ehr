@@ -67,15 +67,15 @@ db/095 in place; ADR-0122) — do not undo.**
   `reattribution_medication_door.rs::a_reconciled_line_is_refused_and_moves_once_separated`,
   `a_group_within_the_line_moves_with_it`.
 - **"Standing given dose" has ONE definition: `cairn_medication_given_standing` (db/096 section 4)**, a
-  `medication_given` row that no `medication_given_retraction` OF THE SAME LINE ON THE SAME CHART names as its
-  `target`: the chart's read (`stat_read.rs`) pairs by chart, the strike's own door (db/082) by line. The refusal and
-  the
-  tier (`cairn_reattribution_needs`, db/094) both read it. **Tempting wrong fixes:** restate the anti-join in the
-  tier (the door and the tier then drift); join the strike on `medication_id` INSTEAD of `target` (one strike would
-  clear every dose on the line); or drop the chart and line clauses as redundant with `target` (a peer's strike
-  that arrived after the line moved stays on the chart it left, so the door would say "no dose" while the chart
-  shows it as given: that shipped to review once). A strike this node cannot read, or one on another chart or
-  line, leaves the dose standing: it fails closed. Pins:
+  `medication_given` row that no `medication_given_retraction` OF THE SAME THREAD (`medication_id`) ON THE SAME
+  CHART names as its `target`: the chart's read (`stat_read.rs`) pairs by chart, the strike's own door (db/082) by
+  thread. The refusal and the tier (`cairn_reattribution_needs`, db/094) both read it. **Tempting wrong fixes:**
+  restate the anti-join in the tier (the door and the tier then drift); join the strike on `medication_id` INSTEAD
+  of `target` (one strike would clear every dose on the thread); or drop the chart and thread clauses as redundant
+  with `target` (a peer's strike that arrived after the line moved stays on the chart it left, so the door would
+  say "no dose" while the chart shows it as given: that shipped to review once). A strike this node cannot read,
+  or one on another chart or under another thread (even another thread of the same line), leaves the dose
+  standing: it fails closed. Pins:
   `reattribution_medication_door.rs::a_struck_given_dose_does_not_ask`, `a_strike_un_stands_only_the_dose_it_names`,
   `a_line_with_a_given_dose_needs_a_second_person`;
   `reattribution_medication_door_more.rs::a_strike_left_on_another_chart_does_not_clear_the_dose`,
@@ -106,8 +106,8 @@ db/095 in place; ADR-0122) — do not undo.**
   `reattribution_medication_readers.rs::a_moved_sealed_event_without_custody_is_counted_where_it_is` (read as
   `cairn_agent`).
 - **db/031's #192 refusal says "only a reattribution moves a line", not "one chart for life".** It is what a
-  clinician reads when they write to the chart a line has left. The prefix `patient cannot change` is pinned by four
-  suites. Pin: `reattribution_medication_move.rs::the_moved_line_is_written_to_where_it_is_now`.
+  clinician reads when they write to the chart a line has left. The prefix `patient cannot change` is pinned by
+  three suites. Pin: `reattribution_medication_move.rs::the_moved_line_is_written_to_where_it_is_now`.
 - **A medication move's re-fold takes locks under the chart locks that no earlier move took:** a per-stop lock for
   each replayed stop (db/031), and for a strike that voids a stop the shred-refold lock and a per-stop lock
   (db/082), in the inverse of db/082's stated order. A late-custody heal of a strike on the same charts can

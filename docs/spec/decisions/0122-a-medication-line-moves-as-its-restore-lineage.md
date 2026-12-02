@@ -86,11 +86,12 @@ A medication line differs from the other streams in three ways, and the design l
    ([#1282](https://github.com/cairn-ehr/cairn-ehr/issues/1282)).
 
 6. **The given-dose rule** (maintainer, 2026-12-01). A *standing given dose* is a `medication_given` row that no
-   `medication_given_retraction` of the same line on the same chart names as its target
+   `medication_given_retraction` of the same thread (`medication_id`) on the same chart names as its target
    (`cairn_medication_given_standing`, db/096 section 4, the one definition). The chart's read shows a dose struck
-   only by a strike on the same chart, and the strike's own door admits one only on the dose's line; a strike on
-   another chart or another line clears nothing here, so the dose stays standing. A move naming a standing given
-   dose:
+   only by a strike on the same chart, and the strike's own door admits one only on the dose's thread; a strike on
+   another chart, or under another thread (even another thread of the same line), leaves the dose standing. (A
+   strike left on another chart still voids the stop a stat dose completed: that is keyed by thread, not chart,
+   db/082 section 2.) A move naming a standing given dose:
    - **needs a countersignature**: `cairn_reattribution_needs` (db/094) gains the reason *"event X records a dose
      as given"*. ADR-0118 decision 9 already said so; the function did not implement it, because no medication
      event could be named until now;
@@ -107,10 +108,10 @@ A medication line differs from the other streams in three ways, and the design l
    A dose struck as entered in error is not standing, and asks nothing. A move that names no standing given dose
    and still states `dose_received_by` is refused: *"the move states who received a dose (dose_received_by), but
    none of its events records a dose as given that still stands (a dose struck as entered in error is not one)"*.
-   A statement about nothing does not go into a permanent record. A `dose_received_by` that is not one of the
-   three words, or not a string at all, is refused: *"dose_received_by must be destination, source or unknown"*.
-   The key is additive: a payload without it has exactly the six keys of ADR-0118, and the twin states it in words
-   when present.
+   A statement about nothing does not go into a permanent record. A `dose_received_by` that is present, not JSON
+   null, and not one of the three words (a number, an object, a fourth word) is refused: *"dose_received_by must
+   be destination, source or unknown"*. JSON null reads as absent. The key is additive: a payload without it has
+   exactly the six keys of ADR-0118, and the twin states it in words when present.
 
 7. **The medication rules of decisions 5 and 6 run where a move is filed and again where it is countersigned,
    from one function** (`cairn_reattribution_medication_refusal`, db/096 section 5; ADR-0121 decision 6's
@@ -187,31 +188,48 @@ the line on the right chart (§5.5's tier-1 target), is measured by slice 5, the
     chart and raises, so the puller pens the move (`needs` 0) or the countersign that would put it into effect
     (`needs` 1) (ADR-0118 decision 8; [#1282](https://github.com/cairn-ehr/cairn-ehr/issues/1282)).
   - **A reconciliation this node cannot read, or has not yet received, does not hold its line back.** The line
-    moves alone; when the key or the event arrives, the group spans two charts, listed and never refused.
+    moves alone; when the key or the event arrives, the group spans two charts, listed and never refused
+    ([#1290](https://github.com/cairn-ehr/cairn-ehr/issues/1290)).
   - **A group wholly inside a moved line reads on the destination, but the reconciliation (and any separation)
     that made it stays filed under the source chart:** it is in no line.
   - **A medication event this node holds but cannot read is in no line and stays behind** when its line moves, as
     for notes and allergies. A move that names it is refused; no door counts what a move leaves out. If it is a
-    given dose, the dose stays on the source chart, and the move asks nothing about it.
+    given dose, the dose stays on the source chart, and the move asks nothing about it
+    ([#1290](https://github.com/cairn-ehr/cairn-ehr/issues/1290)).
   - **An unreadable or shredded link cuts a line in two.** The restore edges are read from the projections of the
     set-aside version and the restore assertion. Where this node cannot read one of them, the original line and
-    its replacement are two statements here, and a local move takes one readable half and leaves the other.
-  - **A strike this node cannot read, or one left on another chart or filed under another line, leaves its given
-    dose standing here,** so the move must still say who received a dose that was in fact struck (it fails
-    closed). A peer's strike filed under the dose's own line and chart is believed without the checks its
-    authoring door ran.
+    its replacement are two statements here, and a local move takes one readable half and leaves the other
+    ([#1290](https://github.com/cairn-ehr/cairn-ehr/issues/1290)).
+  - **A set-aside version a peer moved alone cuts a restored line in two.** A restore edge needs the version and
+    the restore assertion on the same chart, as db/080's lineage does for the chart's read. After a peer's move
+    of the version alone, the stopped original and its replacement are two statements here, and a local move
+    takes one and leaves the other ([#1289](https://github.com/cairn-ehr/cairn-ehr/issues/1289)).
+  - **A strike this node cannot read, or one left on another chart or filed under another thread (even another
+    thread of the same line), leaves its given dose standing here,** so the move must still say who received a
+    dose that was in fact struck (it fails closed). A strike left on another chart still voids the stop its stat
+    dose completed (the void is keyed by thread, db/082 section 2), so the destination shows the dose as given and
+    the line as current; db/031's guard flags the strike. A peer's strike filed under the dose's own thread and
+    chart is believed without the checks its authoring door ran.
   - **A given event whose applier skipped it** (a peer's give that names no time,
     [#1116](https://github.com/cairn-ehr/cairn-ehr/issues/1116)) is a member of its line and is not a standing
     given dose: the move asks nothing about it and needs no countersignature for it, and a move that states
     `dose_received_by` over it is refused in words that are untrue for it ("none of its events records a dose as
     given that still stands").
-  - **A peer's strike filed under another line, naming a dose on the dose's chart,** makes the chart show that
+  - **A peer's strike filed under another thread, naming a dose on the dose's chart,** makes the chart show that
     dose as struck (the chart's read pairs by chart and target) while this node's door still asks who received it
     ([#1286](https://github.com/cairn-ehr/cairn-ehr/issues/1286)). It fails closed.
   - **A part that arrives after its line moved is left behind** on the source chart
-    ([#1269](https://github.com/cairn-ehr/cairn-ehr/issues/1269)). For a dose change, a stop, a given dose or a
-    strike, db/031's guard flags it (`medication_patient_conflict_flag`), because its thread now stands on another
-    chart; a late sign-off or check is flagged by nothing. Nothing sends any of them after the line.
+    ([#1269](https://github.com/cairn-ehr/cairn-ehr/issues/1269)). A dose change or correction, a stop, a hold or
+    release, a coding, a set-aside version, a given dose or a strike is flagged by db/031's guard
+    (`medication_patient_conflict_flag`), because its thread now stands on another chart. A late sign-off is listed
+    by `medication_attestation_misfiled` and reads out of date (db/034, #768). A late check is flagged by nothing.
+    Nothing sends any of them after the line.
+  - **A later move can drop what a late part wrote.** A coding or coding correction that arrives after its line
+    moved writes the line's one `medication_coding` row under the chart the line is on now, though the event
+    still reads under the chart it left. A later move of any medication line to or from that chart re-folds it:
+    the row is deleted and the late event is not replayed, so the line reads with its earlier coding until a
+    reprojection ([#1288](https://github.com/cairn-ehr/cairn-ehr/issues/1288)). Found by reading; no test
+    reproduces it yet.
   - **A de-label accepted because of a misfiled medication stays on the source chart's allergy**
     ([#1283](https://github.com/cairn-ehr/cairn-ehr/issues/1283)). The moved line's own allergy-override reason
     travels as signed, and was written about the source patient's allergy; what the window says about it is slice
