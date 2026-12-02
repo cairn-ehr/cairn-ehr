@@ -32,8 +32,10 @@ ON CONFLICT (event_type) DO NOTHING;
 -- 2. The structural floor, run at BOTH doors (a peer's event must be well-formed too): `from` and
 --    `to` are different chart uuids, `events` a non-empty array of distinct uuids, `reason` non-empty,
 --    `basis` one of the five words, `needs` 0 or 1 (ADR-0119: at most one countersignature, the
---    two-person rule), an optional `dose_received_by` a string (its words: db/096 section 5).
---    The keys are frozen (`cairn_event::reattribution`). Section 5's rules are called from here.
+--    two-person rule). `dose_received_by` is NOT looked at here: a generation 91-95 node admits
+--    any value, so refusing one would pen a peer's event (ADR-0056); this node's own doors judge
+--    it (db/096 section 5). The keys are frozen (`cairn_event::reattribution`); section 5's rules
+--    are called from here.
 CREATE OR REPLACE FUNCTION cairn_check_reattribution_assertion(p_type text, b jsonb)
 RETURNS void LANGUAGE plpgsql
 SET search_path = public, pg_temp
@@ -75,9 +77,6 @@ BEGIN
     IF jsonb_typeof(p -> 'needs') IS DISTINCT FROM 'number'
        OR (p ->> 'needs') NOT IN ('0', '1') THEN
         RAISE EXCEPTION 'reattribution: needs must be 0 or 1';
-    END IF;
-    IF COALESCE(jsonb_typeof(p -> 'dose_received_by'), 'null') NOT IN ('null', 'string') THEN
-        RAISE EXCEPTION 'reattribution: dose_received_by must be a string';
     END IF;
     -- A peer's event is admitted as stated (ADR-0118 decision 9; ADR-0061 decision 3's
     -- strict-submit, lenient-apply): only this node's own door judges who may move what.

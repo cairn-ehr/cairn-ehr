@@ -258,21 +258,19 @@ REVOKE EXECUTE ON FUNCTION cairn_medication_thread_readable_count(uuid) FROM PUB
 GRANT EXECUTE ON FUNCTION cairn_medication_thread_commitment(uuid) TO cairn_agent;
 GRANT EXECUTE ON FUNCTION cairn_medication_thread_readable_count(uuid) TO cairn_agent;
 
--- 4b. Read-time support for the set-commitment fn. Unlike the other medication read
---     views (which read trigger-maintained projection TABLES), the commitment is
---     re-derived straight from event_log at BOTH author and read time — that direct
---     read is deliberate (one source, no Rust<->SQL drift), but the thread filter
---     `(body ->> 'medication_id')::uuid = $1` lands on a jsonb expression no existing
---     event_log index covers. The staleness view calls the fn once per attested
---     thread, so without this the projection scans event_log per thread. A PARTIAL
---     functional index (only the six content-event types the fn sums) makes each
---     commitment a bounded index lookup. `(body ->> 'medication_id')` is immutable and
---     the ::uuid cast is immutable, so the expression is indexable.
---     ADR-0052: sealed rows are read through cairn_clear_payload, so this index speeds only the
---     UNSEALED path; a sealed thread is a small scan (an event_clear index if it becomes hot).
---     Named _idx2 since #803 added the two withhold types: an IF NOT EXISTS index never
---     picks up an edited predicate, so a changed predicate needs a new name (db/059 drops
---     the old one).
+-- 4b. Read-time support for the set-commitment fn. Unlike the other medication read views (which
+--     read trigger-maintained projection TABLES), the commitment is re-derived straight from
+--     event_log at BOTH author and read time — that direct read is deliberate (one source, no
+--     Rust<->SQL drift), but the thread filter `(body ->> 'medication_id')::uuid = $1` lands on a
+--     jsonb expression no existing event_log index covers. The staleness view calls the fn once per
+--     attested thread, so without this the projection scans event_log per thread. A PARTIAL
+--     functional index (only the six content-event types the fn sums) makes each commitment a
+--     bounded index lookup. `(body ->> 'medication_id')` is immutable and the ::uuid cast is
+--     immutable, so the expression is indexable. ADR-0052: sealed rows carry ciphertext in `body`
+--     (read through cairn_clear_payload), so this index speeds only the UNSEALED path; a sealed
+--     thread is a small scan, acceptable pre-clinical (an event_clear index if it becomes hot).
+--     Named _idx2 since #803 added the two withhold types: an IF NOT EXISTS index never picks up an
+--     edited predicate, so a changed predicate needs a new name (db/059 drops the old one).
 CREATE INDEX IF NOT EXISTS event_log_medication_thread_idx2
     ON event_log (((body ->> 'medication_id')::uuid))
     WHERE event_type IN (
@@ -417,6 +415,8 @@ SELECT DISTINCT ON (a.medication_id)
         OR COALESCE(cairn_medication_thread_patient(a.medication_id) <> a.patient_id, false)
         -- #1219: a sign-off moved with its line was given looking at another patient's chart: its
         -- signed chart is not the one the re-fold projected it under. Moved back, they agree.
+        -- IS DISTINCT FROM: a missing log row reads stale; uncertainty only withholds fresh (unlike
+        -- #768's above, which COALESCEs an unknown thread chart to false: no data is not disagreement).
         OR a.patient_id IS DISTINCT FROM
            (SELECT el.patient_id FROM event_log el WHERE el.event_id = a.event_id)
         -- #1230 (ADR-0093 applied to the list): a vouch by a key repudiated since it signed

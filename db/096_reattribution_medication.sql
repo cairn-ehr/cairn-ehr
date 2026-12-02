@@ -10,8 +10,8 @@
 --   * what a standing given dose is (section 4), read by the refusal below and by db/094's tier;
 --   * the line's own refusals (section 5): a line reconciled with another stays, a line holding
 --     a standing given dose moves only to the patient who received it, and a move may not state
---     who received a dose none of its events records. Run where a move is filed (db/091 section
---     5) and where it is countersigned (db/094 section 2).
+--     who received a dose when none of its events records one that still stands. Run where a
+--     move is filed (db/091 section 5) and where it is countersigned (db/094 section 2).
 --
 -- WHAT A LINE IS. A medication's record is not one event but a THREAD (`medication_id`): the
 -- assertion that began it, and every dose change, correction, hold, release, coding, sign-off,
@@ -25,13 +25,15 @@
 -- thread; both belong to the line.
 --
 -- WHY NOT db/080's LINEAGE. `cairn_medication_restore_lineage` walks UP from its argument, then
--- DOWN from what it found. On a tree whose versions have unique ids that is the connected set,
--- and the two agree. But nothing makes `version_id` unique: a peer may send two versions sharing
--- one id, each beside its own line (db/080 expects it), and one restore of that id then has TWO
--- parents. From the restore the lineage reaches both; from one parent it never reaches the
--- other. A statement must be the same set from any member (the doors compare the named set with
--- the statement of its FIRST event only), so this file walks the connected set itself, over
--- undirected edges, to a fixed point.
+-- DOWN from what it found. The two walks agree when every thread has at most one parent: each
+-- restore line restores one version, and no `version_id` is shared. A peer can break either
+-- condition. It may send two versions sharing one id, each beside its own line (db/080 expects
+-- it), so one restore of that id has TWO parents; or two assertions of ONE restore thread that
+-- restore two different versions, so that thread has two parents with distinct ids. From the
+-- restore the lineage reaches both parents; from one parent it never reaches the other. A
+-- statement must be the same set from any member (the doors compare the named set with the
+-- statement of its FIRST event only), so this file walks the connected set itself, over
+-- undirected edges, to a fixed point: only that two-way walk is the same from every thread.
 --
 -- WHAT IS NEVER PART OF A LINE. A reconciliation or separation (db/033) names TWO threads, one
 -- of which may be on another line, so it is in no line and its statement stays '{}' (the doors
@@ -173,12 +175,20 @@ $$;
 REVOKE EXECUTE ON FUNCTION cairn_medication_line_events(uuid, uuid) FROM PUBLIC;
 
 -- 4. Is `p_event` a STANDING given dose: a `medication_given` row (db/082) that no
---    `medication_given_retraction` names as its `target`? A dose struck as entered in error was
---    never given, so nothing about it binds a patient. The ONE definition: the refusal below and
---    db/094's tier (cairn_reattribution_needs) both read it. Read from the projections, so a
---    given dose this node cannot read is not standing here (a move then names an event it cannot
---    read, which db/095 refuses), and a strike it cannot read leaves the dose standing (fails
---    closed: the move must still say who received it).
+--    `medication_given_retraction` OF THE SAME LINE ON THE SAME CHART names as its `target`? A
+--    dose struck as entered in error was never given, so nothing about it binds a patient. The
+--    ONE definition: the refusal below and db/094's tier (cairn_reattribution_needs) both read
+--    it. Read from the projections, so a given dose this node cannot read is not standing here
+--    (a move then names an event it cannot read, which db/095 refuses), and a strike it cannot
+--    read leaves the dose standing (fails closed: the move must still say who received it).
+--    WHY the chart and the line as well as `target`: they are how a strike is paired with its
+--    give everywhere else. The strike's own door (db/082 §2) admits one only on the give's chart
+--    and thread, and the chart's read (medication/stat_read.rs) shows a give struck only by a
+--    strike read under the same chart. A strike on ANOTHER chart (a peer's that arrived after the
+--    line moved stays on the chart it left) or of ANOTHER line (a peer's, which no door here
+--    checked) leaves the dose shown as given, so it leaves it standing here too: never "no dose"
+--    while the chart shows one. `target` stays the join (joined on the line alone, one strike
+--    would clear every dose of it).
 CREATE OR REPLACE FUNCTION cairn_medication_given_standing(p_event uuid)
 RETURNS boolean LANGUAGE sql STABLE
 SET search_path = public, pg_temp
@@ -186,7 +196,9 @@ AS $$
     SELECT EXISTS (SELECT 1 FROM medication_given g
                     WHERE g.event_id = p_event
                       AND NOT EXISTS (SELECT 1 FROM medication_given_retraction r
-                                       WHERE r.target = g.event_id))
+                                       WHERE r.target = g.event_id
+                                         AND r.patient_id = g.patient_id
+                                         AND r.medication_id = g.medication_id))
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_medication_given_standing(uuid) FROM PUBLIC;
 -- It is asked of every event every move names, of any stream (the tier and the refusal), so
@@ -203,12 +215,14 @@ CREATE INDEX IF NOT EXISTS medication_given_event_idx ON medication_given (event
 --         in the move: moved alone, one "same drug" group would span two patients. The threads
 --         of the named events are every thread of the line (the set is the whole statement); a
 --         group whose members are all threads of this line moves whole, so it is no refusal;
---      2. `dose_received_by` is present, not JSON null, and not one of the three words (the
---         floor, db/091 section 2, already refused a non-string at both doors);
+--      2. `dose_received_by` is present, not JSON null, and not one of the three words: a
+--         number, an object or a fourth word alike (db/091's structural floor does not look at
+--         the key, so a peer's move carrying any value is admitted as stated, ADR-0056);
 --      3. `dose_received_by` states a word, but the move names NO standing given dose: a
 --         statement about nothing, which a tray would show a countersigner as if a dose existed.
 --         So a note's, allergy's or demographic's move, or a line with no given dose (or only
---         struck ones), may not carry the key;
+--         struck ones, which the move may still name: hence "that still stands"), may not carry
+--         the key;
 --      4-6. the move names a standing given dose (section 4) and does not say the patient on the
 --         DESTINATION chart received it: it says nothing, `source`, or `unknown`. A given dose
 --         is a fact about the patient who received it; it must stay visible on that chart.
@@ -259,7 +273,7 @@ BEGIN
     -- 3. A word (one of the three, after 2) about a dose no named event records as given.
     IF NOT FOUND THEN
         IF v_word IS NOT NULL THEN
-            RETURN 'the move states who received a dose (dose_received_by), but none of its events records a dose as given';
+            RETURN 'the move states who received a dose (dose_received_by), but none of its events records a dose as given that still stands (a dose struck as entered in error is not one)';
         END IF;
         RETURN NULL;
     END IF;

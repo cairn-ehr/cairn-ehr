@@ -10,9 +10,10 @@
 //!   `destination` lets the line go; it also needs a countersignature (db/094's tier). A move
 //!   that says who received a dose when none of its events records one standing is refused.
 //!
-//! `dose_received_by` is shaped at both doors (a present value must be a JSON string, db/091
-//! section 2); its words and the line rules are this node's own door's only, so a peer's move is
-//! admitted as stated (ADR-0118 decision 9).
+//! `dose_received_by` (its words and its JSON type alike) and the line rules are this node's own
+//! doors' only: the remote door does not look at the key, so a peer's move is admitted as stated
+//! (ADR-0118 decision 9; ADR-0056). At the countersign door every one of these refusals ends
+//! [`AS_IT_STANDS`].
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG` (a skipped run prints `skipped:`), serialized via
 //! `db::test_serial_guard`.
@@ -65,9 +66,10 @@ fn stays_unknown(given: Uuid) -> String {
     format!("reattribution: event {given} records a dose as given, and the move states that it is not known who received it; the line stays on the source chart, where the dose must stay visible (stop it there if it is still current, and chart it afresh on the other chart)")
 }
 const WORDS: &str = "reattribution: dose_received_by must be destination, source or unknown";
-const NOT_A_STRING: &str = "reattribution: dose_received_by must be a string";
 /// The refusal (no label) of a move that states who received a dose no event of it records.
-const STATES_NO_DOSE: &str = "the move states who received a dose (dose_received_by), but none of its events records a dose as given";
+const STATES_NO_DOSE: &str = "the move states who received a dose (dose_received_by), but none of its events records a dose as given that still stands (a dose struck as entered in error is not one)";
+/// The countersign door's fixed ending of every medication refusal (db/094 section 2).
+const AS_IT_STANDS: &str = "; it cannot be countersigned here as it stands";
 
 /// `set` with `more`, sorted: a line with the events added to it.
 fn with(set: &[Uuid], more: &[Uuid]) -> Vec<Uuid> {
@@ -129,9 +131,9 @@ async fn group_of(c: &Client, thread: Uuid) -> Uuid {
     .unwrap()
 }
 
-/// Sentence 1, under `label`.
-fn reconciled(label: &str, thread: Uuid, group: Uuid) -> String {
-    format!("{label}: medication line {thread} is reconciled with another line (group {group}); they must be separated before it can move")
+/// Sentence 1, under `label`, followed by `end`.
+fn reconciled(label: &str, thread: Uuid, group: Uuid, end: &str) -> String {
+    format!("{label}: medication line {thread} is reconciled with another line (group {group}); they must be separated before it can move{end}")
 }
 
 /// The threads `chart`'s medication list holds, sorted.
@@ -179,7 +181,7 @@ db_test!(a_reconciled_line_is_refused_and_moves_once_separated, |c| {
     let group = group_of(&c, x.thread).await;
     refused(
         submit(&c, &moving(&c, &k, &x.all(), 0, None).await).await,
-        &reconciled("reattribution", x.thread, group),
+        &reconciled("reattribution", x.thread, group, ""),
     );
     separate(&mut c, w, w.a, x.thread, y.thread).await;
     ok(
@@ -225,7 +227,7 @@ db_test!(
         let cs = follow(&c, FollowUp::Countersign, &m, &k, &rita.sk, &rita.kid).await;
         refused(
             submit(&c, &cs).await,
-            &reconciled("reattribution countersign", x.thread, group),
+            &reconciled("reattribution countersign", x.thread, group, AS_IT_STANDS),
         );
         let wd = follow(&c, FollowUp::Withdraw, &m, &k, &w.human_sk, &w.human_kid).await;
         ok(&c, &wd, "the mover's withdraw").await;
@@ -374,7 +376,7 @@ db_test!(
         let cs = follow(&c, FollowUp::Countersign, &m, &k, &rita.sk, &rita.kid).await;
         refused(
             submit(&c, &cs).await,
-            &format!("reattribution countersign: event {g} records a dose as given; the move must state who received it (dose_received_by)"),
+            &format!("reattribution countersign: event {g} records a dose as given; the move must state who received it (dose_received_by){AS_IT_STANDS}"),
         );
         let wd = follow(&c, FollowUp::Withdraw, &m, &k, &rita.sk, &rita.kid).await;
         ok(&c, &wd, "the holder's withdraw").await;
@@ -389,14 +391,22 @@ db_test!(a_word_outside_the_three_is_refused, |c| {
         submit(&c, &raw(&c, &k, &set, json!("maybe"), "test-node").await).await,
         WORDS,
     );
+    // A JSON number is "present, not null, not one of the three words": the same refusal.
     refused(
         submit(&c, &raw(&c, &k, &set, json!(1), "test-node").await).await,
-        NOT_A_STRING,
+        WORDS,
     );
-    // The shape is the floor's at both doors; the words are this node's own door's only.
+    // The remote door does not look at the key at all (a generation 91-95 node admits any
+    // value, ADR-0056): a peer's number and a peer's fourth word are both admitted as stated.
     let number = raw(&c, &k, &set, json!(1), "peer").await;
-    let got = try_admit(&c, &number).await.map_err(|e| common::db_msg(&e));
-    refused(got, NOT_A_STRING);
+    try_admit(&c, &number)
+        .await
+        .unwrap_or_else(|e| panic!("the peer's number is admitted: {}", common::db_msg(&e)));
+    assert_eq!(
+        listed_threads(&c, k.w.b).await,
+        vec![l.thread],
+        "the peer's move took effect"
+    );
     admit(&c, &raw(&c, &k, &set, json!("maybe"), "peer").await).await;
     assert_eq!(
         listed_threads(&c, k.w.b).await,
@@ -448,7 +458,7 @@ db_test!(the_key_is_refused_when_no_dose_was_given, |c| {
     let cs = follow(&c, FollowUp::Countersign, &peer, &k, &rita.sk, &rita.kid).await;
     refused(
         submit(&c, &cs).await,
-        &format!("reattribution countersign: {STATES_NO_DOSE}"),
+        &format!("reattribution countersign: {STATES_NO_DOSE}{AS_IT_STANDS}"),
     );
     let wd = follow(&c, FollowUp::Withdraw, &peer, &k, &rita.sk, &rita.kid).await;
     ok(&c, &wd, "the holder's withdraw").await;

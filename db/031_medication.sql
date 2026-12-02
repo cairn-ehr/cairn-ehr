@@ -98,8 +98,8 @@ WHERE (cairn_event_twin_check.check_fn, cairn_event_twin_check.twin_required_msg
       IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
 
 -- 3b. Thread patient-consistency (issue #192, finding A4). A medication_id thread is
---     on ONE chart, and every event of it is filed under that chart (only a reattribution
---     moves a line, db/091 over db/096): medication_statement's PK is medication_id alone
+--     on ONE chart, and every new event of it must be filed under that chart (only a
+--     reattribution moves a line, db/091 over db/096): medication_statement's PK is medication_id alone
 --     and its overlay does `patient_id = EXCLUDED.patient_id`, so without a guard a
 --     buggy or hostile client re-asserting an existing thread under another patient
 --     silently re-homed the thread — including every dose point, which joins by
@@ -216,7 +216,7 @@ BEGIN
         RETURN;
     END IF;
     RAISE EXCEPTION
-        'medication thread %: patient cannot change — a medication line is on one chart, and every event of it is filed under that chart; only a reattribution moves a line (standing %, asserted %; issue #192)',
+        'medication thread %: patient cannot change — a medication line is on one chart, and every new event of it must be filed under that chart; only a reattribution moves a line (standing %, asserted %; issue #192)',
         p_med, v_standing, p_patient;
 END;
 $$;

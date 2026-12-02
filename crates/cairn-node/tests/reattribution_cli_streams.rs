@@ -210,7 +210,7 @@ async fn note_reattribute_still_works() {
 
 /// The fixed line the tray and the countersigner print for a move that states `word`.
 fn stated(word: &str) -> String {
-    format!("the mover states who received the dose recorded as given: {word}")
+    format!("the mover states who received a dose recorded as given: {word}")
 }
 
 #[tokio::test]
@@ -370,8 +370,9 @@ async fn the_flag_on_a_line_with_no_given_dose_is_refused_in_the_doors_words() {
     assert_ne!(out.status.code(), Some(0), "refused, so not success");
     assert!(
         stderr.contains(
-            "the move states who received a dose (dose_received_by), but none of its events records a dose as given"
+            "the move states who received a dose (dose_received_by), but none of its events records a dose as given that still stands (a dose struck as entered in error is not one)"
         ),
         "{stderr}"
     );
 }
+

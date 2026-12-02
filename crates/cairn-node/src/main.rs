@@ -222,11 +222,13 @@ fn load_attester_key(
     }
 }
 
-/// The line the tray and the countersigner print for a move that states who received a dose the
-/// line records as given. `word` is the stored word as read: a peer may send one this build does
-/// not know, and it is shown as it is, never parsed and dropped.
+/// The line the tray and the countersigner print for a move that states who received a dose
+/// recorded as given. "A dose", not "the dose": a peer's move, admitted as stated, can carry the
+/// key when none of its events records one. `word` is the stored text as read: a peer may send a
+/// word this build does not know (or a JSON number, read as its text), and it is shown as it is,
+/// never parsed and dropped.
 fn dose_statement(word: &str) -> String {
-    format!("the mover states who received the dose recorded as given: {word}")
+    format!("the mover states who received a dose recorded as given: {word}")
 }
 
 /// `reattribution-countersign` / `reattribution-withdraw`: unseal the signer's key, print the move

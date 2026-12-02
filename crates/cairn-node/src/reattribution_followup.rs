@@ -30,9 +30,11 @@ pub struct MoveInfo {
     pub reason: String,
     pub events: Vec<Uuid>,
     /// The move's `dose_received_by` word as stored (slice 4b): who the mover states received a
-    /// dose the moved line records as given. `None` when the move does not carry the key. Kept a
-    /// string, never parsed: a peer may send a word this build does not know, and the
-    /// countersigner must still see it.
+    /// dose the moved line records as given. `None` when the move does not carry the key (or
+    /// carries JSON null). Kept a string, never parsed: a peer may send a word this build does not
+    /// know, and the countersigner must still see it. Read with `body ->> 'dose_received_by'`,
+    /// which never fails: the remote door does not shape the key (db/091 section 2), so a peer's
+    /// JSON number or object arrives too, and is shown as its JSON text (`1`, `{"a": 1}`).
     pub dose_received_by: Option<String>,
 }
 

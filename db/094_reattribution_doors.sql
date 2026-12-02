@@ -299,11 +299,13 @@ BEGIN
         END IF;
         -- A medication line reconciled since the move was filed, or a peer's move admitted as
         -- stated: the move door's own rules (db/096 section 5), run again on the whole statement
-        -- (4) just confirmed, as the move takes effect only now. (A dose given since is a new
-        -- event of the line: (4) refused it above, as left out.)
+        -- (4) just confirmed, as the move takes effect only now. (A dose given or struck since is
+        -- a new event of the line: (4) refused it above, as left out.) Every such refusal ends
+        -- saying what the holder cannot do, with no advice to withdraw: the move may be valid on
+        -- another node, and a line reconciled since can be separated and then countersigned.
         v_refusal := cairn_reattribution_medication_refusal(v_ids, m.body);
         IF v_refusal IS NOT NULL THEN
-            RAISE EXCEPTION '%: %', v_label, v_refusal;
+            RAISE EXCEPTION '%: %; it cannot be countersigned here as it stands', v_label, v_refusal;
         END IF;
 
         -- (5) The mover is still good: their key not repudiated (the impostor case), and their
