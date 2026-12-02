@@ -150,10 +150,11 @@
 > **Reattribution (§5.5) — slices 2, 3, 4a and 4b BUILT; ⇒ NEXT on this thread: slice 5 (the window), DESIGNED,
 > NOT BUILT: draft PR #1291, branch `reattribution/slice-5a-window-notes`, design
 > [`superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md`](superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md),
-> awaiting the maintainer's approval.** Three PRs: 5a a note moves from the window with its marks, 5b the
+> APPROVED 2026-12-02; 5a's plan is `superpowers/plans/2026-12-02-reattribution-slice-5a-window-notes.md`
+> (seven tasks, none started).** Three PRs: 5a a note moves from the window with its marks, 5b the
 > countersigner's tray, 5c allergy and medication lines. Decided 2026-12-02: the destination is picked from this
 > sitting's charts or a search. Found: a move strands an open "add to this note" draft (db/064 rule 6a; the CLI
-> since slice 2; 5a refuses it at the local door). After approval: the 5a plan, then the build. **Slice 4b**
+> since slice 2; 5a refuses it at the local door). **Next: build 5a, Task 1 first.** **Slice 4b**
 > (2026-12-02, **PR #1280**, `db/096` with db/031, db/034, db/048, db/091, db/094, db/095 in place, **generation 96,
 > window floor 90**, [ADR-0122](spec/decisions/0122-a-medication-line-moves-as-its-restore-lineage.md), spec v0.124):
 > a medication line moves by `cairn-node reattribute <any event of it>`. A line is every thread joined by a restore

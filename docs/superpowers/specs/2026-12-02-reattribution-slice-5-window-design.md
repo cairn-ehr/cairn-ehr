@@ -1,7 +1,9 @@
 # Reattribution slice 5: the window — design
 
 - **Date:** 2026-12-02
-- **Status:** DRAFT, awaiting the maintainer's approval (PR #1291). Nothing is built.
+- **Status:** APPROVED by the maintainer 2026-12-02 (PR #1291). Plan for 5a:
+  [`plans/2026-12-02-reattribution-slice-5a-window-notes.md`](../plans/2026-12-02-reattribution-slice-5a-window-notes.md).
+  Nothing is built.
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -290,6 +292,9 @@ written about another patient's allergy.
 - **A peer's move can strand an open addition here, and can put a slip on a chart the note was never on**
   (a peer's move is admitted as stated).
 - **The window's login can ask which chart a note went to** (W6). The slip does not show it.
+- **A refusal can show another chart's id.** The floor's "reads under chart X, not Y" sentence names a chart
+  id (never a name). The window asks where the note is before it files, so this shows only when a move lands
+  between that check and the door.
 - **A chart a note only passed through keeps a slip.** Moved A→B and then back, B shows *a note was moved to
   another patient's chart*. That is true (B held it for a time), and B's readers learn nothing more.
 - **A moved note's text was readable on chart A until it moved,** and nothing records who read it (ADR-0118
