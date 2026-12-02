@@ -181,14 +181,15 @@ REVOKE EXECUTE ON FUNCTION cairn_medication_line_events(uuid, uuid) FROM PUBLIC;
 --    it. Read from the projections, so a given dose this node cannot read is not standing here
 --    (a move then names an event it cannot read, which db/095 refuses), and a strike it cannot
 --    read leaves the dose standing (fails closed: the move must still say who received it).
---    WHY the chart and the line as well as `target`: they are how a strike is paired with its
---    give everywhere else. The strike's own door (db/082 §2) admits one only on the give's chart
---    and thread, and the chart's read (medication/stat_read.rs) shows a give struck only by a
---    strike read under the same chart. A strike on ANOTHER chart (a peer's that arrived after the
---    line moved stays on the chart it left) or of ANOTHER line (a peer's, which no door here
---    checked) leaves the dose shown as given, so it leaves it standing here too: never "no dose"
---    while the chart shows one. `target` stays the join (joined on the line alone, one strike
---    would clear every dose of it).
+--    WHY the chart and the line as well as `target`. The CHART: the chart's read
+--    (medication/stat_read.rs) shows a give struck only by a strike read under the same chart,
+--    so a strike on ANOTHER chart (a peer's that arrived after the line moved stays on the chart
+--    it left) leaves the dose shown as given, and it must stand here too: never "no dose" while
+--    the chart shows one. The LINE: the strike's own door (db/082 §2) admits one only on the
+--    give's thread, so a strike of ANOTHER line is a peer's that no door here checked; it clears
+--    nothing here. (The chart's read pairs by chart and target only, so it shows THAT dose as
+--    struck while this door still asks about it: it fails closed, #1286.) `target` stays the
+--    join (joined on the line alone, one strike would clear every dose of it).
 CREATE OR REPLACE FUNCTION cairn_medication_given_standing(p_event uuid)
 RETURNS boolean LANGUAGE sql STABLE
 SET search_path = public, pg_temp

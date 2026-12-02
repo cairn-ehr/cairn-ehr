@@ -68,7 +68,8 @@ db/095 in place; ADR-0122) — do not undo.**
   `a_group_within_the_line_moves_with_it`.
 - **"Standing given dose" has ONE definition: `cairn_medication_given_standing` (db/096 section 4)**, a
   `medication_given` row that no `medication_given_retraction` OF THE SAME LINE ON THE SAME CHART names as its
-  `target`: how the strike's own door (db/082) and the chart's read (`stat_read.rs`) pair them. The refusal and the
+  `target`: the chart's read (`stat_read.rs`) pairs by chart, the strike's own door (db/082) by line. The refusal and
+  the
   tier (`cairn_reattribution_needs`, db/094) both read it. **Tempting wrong fixes:** restate the anti-join in the
   tier (the door and the tier then drift); join the strike on `medication_id` INSTEAD of `target` (one strike would
   clear every dose on the line); or drop the chart and line clauses as redundant with `target` (a peer's strike

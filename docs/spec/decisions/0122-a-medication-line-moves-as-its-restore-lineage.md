@@ -87,9 +87,10 @@ A medication line differs from the other streams in three ways, and the design l
 
 6. **The given-dose rule** (maintainer, 2026-12-01). A *standing given dose* is a `medication_given` row that no
    `medication_given_retraction` of the same line on the same chart names as its target
-   (`cairn_medication_given_standing`, db/096 section 4, the one definition). That is how the strike's own door
-   and the chart's read pair a strike with a dose; a strike on another chart or another line clears nothing here,
-   so the dose stays standing. A move naming a standing given dose:
+   (`cairn_medication_given_standing`, db/096 section 4, the one definition). The chart's read shows a dose struck
+   only by a strike on the same chart, and the strike's own door admits one only on the dose's line; a strike on
+   another chart or another line clears nothing here, so the dose stays standing. A move naming a standing given
+   dose:
    - **needs a countersignature**: `cairn_reattribution_needs` (db/094) gains the reason *"event X records a dose
      as given"*. ADR-0118 decision 9 already said so; the function did not implement it, because no medication
      event could be named until now;
@@ -199,8 +200,14 @@ the line on the right chart (§5.5's tier-1 target), is measured by slice 5, the
     dose standing here,** so the move must still say who received a dose that was in fact struck (it fails
     closed). A peer's strike filed under the dose's own line and chart is believed without the checks its
     authoring door ran.
-  - **A given event whose applier skipped it** (a peer's give that names no time) is a member of its line and is
-    not a standing given dose: the move asks nothing about it.
+  - **A given event whose applier skipped it** (a peer's give that names no time,
+    [#1116](https://github.com/cairn-ehr/cairn-ehr/issues/1116)) is a member of its line and is not a standing
+    given dose: the move asks nothing about it and needs no countersignature for it, and a move that states
+    `dose_received_by` over it is refused in words that are untrue for it ("none of its events records a dose as
+    given that still stands").
+  - **A peer's strike filed under another line, naming a dose on the dose's chart,** makes the chart show that
+    dose as struck (the chart's read pairs by chart and target) while this node's door still asks who received it
+    ([#1286](https://github.com/cairn-ehr/cairn-ehr/issues/1286)). It fails closed.
   - **A part that arrives after its line moved is left behind** on the source chart
     ([#1269](https://github.com/cairn-ehr/cairn-ehr/issues/1269)). For a dose change, a stop, a given dose or a
     strike, db/031's guard flags it (`medication_patient_conflict_flag`), because its thread now stands on another

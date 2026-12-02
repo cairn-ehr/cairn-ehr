@@ -2,10 +2,11 @@
 //! from `reattribution_medication_door.rs` to keep each file under ~500 lines.
 //!
 //! * A strike clears a given dose only when it is a strike of the SAME line on the SAME chart
-//!   (db/096 section 4, `cairn_medication_given_standing`): that is how the strike's own door
-//!   (db/082) and the chart's read (`stat_read.rs`) pair them. A strike left on another chart by a
-//!   peer's move, or a peer's strike filed under another line, leaves the dose standing, so the
-//!   door still asks who received it (it fails closed, never open).
+//!   (db/096 section 4, `cairn_medication_given_standing`). The chart: the chart's read
+//!   (`stat_read.rs`) shows a give struck only by a strike on the same chart. The line: the
+//!   strike's own door (db/082) admits one only on the give's line. A strike left on another
+//!   chart by a peer's move, or a peer's strike filed under another line, leaves the dose
+//!   standing, so the door still asks who received it (it fails closed, never open).
 //! * What changes while a move waits: a strike is a new event of the line (the countersign
 //!   door's left-out check catches it), and a line reconciled meanwhile is countersigned once it
 //!   is separated again, with the same countersign.
@@ -154,8 +155,8 @@ db_test!(
 );
 
 // A peer's strike whose `target` is the dose but whose `medication_id` is another line's: the
-// strike's own door would refuse it here, and the chart's read never shows it beside this line's
-// dose. It clears nothing.
+// strike's own door would refuse it here. It clears nothing at the move door (the chart's read,
+// which pairs by chart and target only, does show the dose struck: #1286).
 db_test!(
     a_strike_filed_under_another_line_does_not_clear_the_dose,
     |c| {
