@@ -49,7 +49,9 @@ use cairn_node::node_key::NodeKey;
 use convergence_kit::{assert_converged, assert_same, settle, snapshot};
 use countersign_door_kit::refused;
 use countersign_kit::{admit, case, peer_move_of};
-use medication_line_kit::{event_ids_of_thread, given, line, reconcile, restored, strike};
+use medication_line_kit::{
+    event_ids_of_thread, given, line, reconcile, restored, strike, try_authored,
+};
 use reattribution_kit::{mv_set, world, World};
 use tokio_postgres::Client;
 use uuid::Uuid;
@@ -329,6 +331,32 @@ db_test!(the_moved_line_is_written_to_where_it_is_now, |c| {
     for (got, what) in four_writes(&mut c, &w, w.b, l.thread).await {
         got.unwrap_or_else(|e| panic!("{what} on B: {e:#}"));
     }
+    // A given dose and a strike of it (db/082's doors): each is refused under the chart the line
+    // left, in its door's own words (the given's names the line; the strike's names the dose it
+    // strikes, a given of this line only on B), and admitted under B.
+    let on_a = given_kit::given(&c, &w.node_kid, w.a, l.thread, None).await;
+    let e = try_authored(&mut c, &w, vec![on_a])
+        .await
+        .expect_err("a given dose filed under the chart it left was admitted");
+    assert!(
+        e.contains(&format!(
+            "medication_id {} is not a medication on this chart",
+            l.thread
+        )),
+        "a given dose: the refusal does not name the line: {e}"
+    );
+    let dose = given(&mut c, &w, w.b, l.thread).await;
+    let strike_on_a = given_kit::retraction(&c, &w.node_kid, w.a, l.thread, dose, None).await;
+    let e = try_authored(&mut c, &w, vec![strike_on_a])
+        .await
+        .expect_err("a strike filed under the chart the line left was admitted");
+    assert!(
+        e.contains(&format!(
+            "target {dose} is not a given dose of this line on this chart"
+        )),
+        "a strike: the refusal does not name the dose: {e}"
+    );
+    strike(&mut c, &w, w.b, l.thread, dose).await;
     let b = meds(&c, w.b).await;
     assert_eq!(status_of(&b, l.thread), MedicationStatus::Ceased);
     assert!(meds(&c, w.a).await.rows.is_empty(), "A lists the line");

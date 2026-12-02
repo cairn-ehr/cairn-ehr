@@ -317,6 +317,17 @@ pub async fn event_ids_of_thread(c: &Client, thread: Uuid) -> Vec<Uuid> {
 /// with production's authoring rewrite and seal, and submit them through the strict door in ONE
 /// transaction. Returns their event ids, in order.
 pub async fn authored(c: &mut Client, w: &World, bodies: Vec<EventBody>) -> Vec<Uuid> {
+    try_authored(c, w, bodies)
+        .await
+        .unwrap_or_else(|e| panic!("the authored events are admitted: {e}"))
+}
+
+/// [`authored`], returning the door's refusal instead (the transaction is rolled back).
+pub async fn try_authored(
+    c: &mut Client,
+    w: &World,
+    bodies: Vec<EventBody>,
+) -> Result<Vec<Uuid>, String> {
     let author = w.author();
     let tx = c.transaction().await.unwrap();
     let mut ids = Vec::with_capacity(bodies.len());
@@ -329,10 +340,8 @@ pub async fn authored(c: &mut Client, w: &World, bodies: Vec<EventBody>) -> Vec<
             &[&bytes, &dek.as_bytes().as_slice()],
         )
         .await
-        .unwrap_or_else(|e| panic!("the authored event is admitted: {}", db_msg(&e)));
+        .map_err(|e| db_msg(&e))?;
     }
-    tx.commit()
-        .await
-        .unwrap_or_else(|e| panic!("the authored events commit: {}", db_msg(&e)));
-    ids
+    tx.commit().await.map_err(|e| db_msg(&e))?;
+    Ok(ids)
 }

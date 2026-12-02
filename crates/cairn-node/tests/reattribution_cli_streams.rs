@@ -376,3 +376,77 @@ async fn the_flag_on_a_line_with_no_given_dose_is_refused_in_the_doors_words() {
     );
 }
 
+// A peer's pending move may carry a word this build does not know (the remote door does not look
+// at the key, ADR-0056). The tray prints it as it is, and so does the countersigner before this
+// node's door refuses it; the tray itself does not fail.
+#[tokio::test]
+async fn the_tray_prints_a_peers_unknown_word_as_it_is() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    provisioned(&c).await;
+    let w = world(&c).await;
+    let l = medication_line_kit::line(&mut c, &w, w.a).await;
+    let dir = tempfile::tempdir().unwrap();
+
+    // The peer's move: the mover's whole line, waiting for a countersignature, stating "maybe".
+    let events: Vec<String> = l.all().iter().map(Uuid::to_string).collect();
+    let hlc = db::next_hlc(&c, "peer").await.unwrap();
+    let id = Uuid::now_v7();
+    let mut body = cairn_node::reattribution::reattribution_body(
+        id,
+        w.a,
+        &note_move(l.statement, w.b),
+        &events,
+        0,
+        &w.human_kid,
+        hlc,
+    )
+    .unwrap();
+    body.payload["needs"] = 1.into();
+    body.payload["dose_received_by"] = "maybe".into();
+    let s = cairn_event::sign(&body, &w.human_sk).unwrap();
+    let token =
+        cairn_event::sign_attestation(&s.content_address, &w.human_kid, "attested", &w.human_sk)
+            .unwrap();
+    let vk = w.human_sk.verifying_key().to_bytes().to_vec();
+    c.execute(
+        "SELECT apply_remote_event($1, $2, $3, NULL)",
+        &[&s.signed_bytes, &token, &vk],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the peer's move is admitted: {}", common::db_msg(&e)));
+
+    let tray = Command::new(env!("CARGO_BIN_EXE_cairn-node"))
+        .args(["--conn", &base, "reattribution-pending"])
+        .output()
+        .unwrap();
+    let (stdout, stderr) = text(&tray);
+    assert_eq!(
+        tray.status.code(),
+        Some(0),
+        "stdout {stdout}\nstderr {stderr}"
+    );
+    assert!(stdout.contains(&stated("maybe")), "{stdout}");
+
+    let rita = note_vouch_kit::member(&c, "rita", "Dr Rita", "senior-clinician").await;
+    c.execute("SELECT cairn_countersigner_console_set('rita', true)", &[])
+        .await
+        .unwrap();
+    let out = run_verb(
+        &base,
+        &rita.sk,
+        dir.path(),
+        "reattribution-countersign",
+        &["--move", &id.to_string()],
+    );
+    let (stdout, stderr) = text(&out);
+    assert_ne!(out.status.code(), Some(0), "refused, so not success");
+    assert!(stdout.contains(&stated("maybe")), "{stdout}");
+    assert!(
+        stderr.contains(
+            "reattribution countersign: dose_received_by must be destination, source or unknown; it cannot be countersigned here as it stands"
+        ),
+        "{stderr}"
+    );
+}
