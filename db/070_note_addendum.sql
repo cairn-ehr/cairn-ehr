@@ -18,7 +18,10 @@
 --
 -- LOCK ORDER is every draft door's (db/066): the advisory lock 'note_draft:' || draft_id first,
 -- then the header row FOR UPDATE. db/066's door takes the same advisory lock again inside this
--- one; a transaction-level advisory lock is re-entrant, so that second take returns at once.
+-- one; a transaction-level advisory lock is re-entrant, so that second take returns at once. A
+-- NEW header is made under the chart lock too (db/005's cairn_lock_chart, SHARED), taken after
+-- the draft's lock, as every door that holds both takes them (a move takes no draft lock), so a
+-- header and a move of its note never interleave (slice 5a, db/091 section 5b).
 --
 -- THE FLOOR backs the door: db/064 rule 6a refuses, at the authoring door, an addendum-to target
 -- that is not a clinical.note.asserted of the event's own chart, so a raw-SQL client that skips
@@ -63,6 +66,11 @@ BEGIN
     END IF;
     SELECT * INTO v_head FROM note_draft WHERE draft_id = p_draft FOR UPDATE;
     IF NOT FOUND THEN
+        -- The chart lock SHARED (db/005), after the draft's lock: a move takes it EXCLUSIVE and
+        -- refuses while a draft adds to its note (db/091 section 5b). So this header is made
+        -- either before a move takes the chart (the move then sees it) or after the move commits
+        -- (the fresh read below then finds no note here: 'no-such-note'), never in between.
+        PERFORM cairn_lock_chart(p_patient, false);
         -- The projection, not event_log: what this node SHOWS as a note of this chart (a peer's
         -- newer-profile note is carried but not projected, ruling R8, so it is never a target).
         IF NOT EXISTS (SELECT 1 FROM clinical_note n

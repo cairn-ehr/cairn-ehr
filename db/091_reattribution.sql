@@ -323,9 +323,10 @@ WHERE (r.projection_tables, r.run_order, r.heal_safe)
 
 -- 5. The LOCAL door's rules (ADR-0118 decision 9; ADR-0119), each refusal in words a clinician
 --    can act on: who moves, both charts registered, each event held and on `from` now, the set
---    one whole statement (db/095), a medication line's rules (db/096 section 5), one pending move
---    per event, then the tier: stating FEWER countersignatures (`needs`) than db/094 computes is
---    refused, naming every reason; more is allowed (a mover may ask a colleague to agree).
+--    one whole statement (db/095), a medication line's rules (db/096 section 5), no addition
+--    still being written to it (section 5b), one pending move per event, then the tier: stating
+--    FEWER countersignatures (`needs`) than db/094 computes is refused, naming every reason; more
+--    is allowed (a mover may ask a colleague to agree).
 --
 --    The mover is the event's signer, and must be the one responsibility-bearing contributor (with
 --    db/005's #195 binding that makes signer, attester and mover one enrolled human; the
@@ -370,6 +371,29 @@ AS $$
     END
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_name_refusal(uuid, text, jsonb) FROM PUBLIC;
+
+-- 5b. An addition still being written to the statement `p_ids` (slice 5a, W15), as the refusal
+--     (no label), or NULL. An addendum is typed into a DRAFT whose header names the note part it
+--     adds to (db/070's note_draft.addendum_to) and keeps the chart it was begun on. Moved, the
+--     note would leave that draft adding to a note on another chart: it could never be signed
+--     (db/064 rule 6), and the writer's words would be stranded. Nor may the draft follow the
+--     note by itself: its writer may believe they are writing about the patient whose chart they
+--     have open. So the move waits until the addition is signed (it then joins the statement) or
+--     discarded. An open draft is a row in note_draft: a sign or a discard deletes it (db/065).
+--     ONE test, run where a move is filed (check (d) below) AND where it is countersigned (db/094
+--     check (4)): a draft can be begun while a move waits. A withdraw is never refused by it.
+--     db/070's door makes a draft's header only under the chart lock, so a header is made either
+--     before a move takes the chart (and this sees it) or after the move commits (and the door
+--     then finds no note on that chart). Door-internal: no grant (a peer's move is admitted as
+--     stated, ADR-0118 decision 9, so a peer's move can still strand a draft here).
+CREATE OR REPLACE FUNCTION cairn_reattribution_open_addition_refusal(p_ids uuid[])
+RETURNS text LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT 'someone is still adding to this note; it can be moved once that addition is signed or discarded'
+     WHERE EXISTS (SELECT 1 FROM note_draft d WHERE d.addendum_to = ANY (p_ids))
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_open_addition_refusal(uuid[]) FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION cairn_check_reattribution_local(
     b jsonb, p_from uuid, p_to uuid, p_ids uuid[])
@@ -460,6 +484,10 @@ BEGIN
             v_id, p_ids[1];
     END IF;
     v_refusal := cairn_reattribution_medication_refusal(p_ids, p);  -- db/094 runs it again
+    IF v_refusal IS NOT NULL THEN
+        RAISE EXCEPTION 'reattribution: %', v_refusal;
+    END IF;
+    v_refusal := cairn_reattribution_open_addition_refusal(p_ids);  -- section 5b; db/094 too
     IF v_refusal IS NOT NULL THEN
         RAISE EXCEPTION 'reattribution: %', v_refusal;
     END IF;

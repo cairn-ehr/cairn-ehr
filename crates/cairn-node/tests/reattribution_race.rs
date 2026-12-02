@@ -173,6 +173,71 @@ async fn an_addendum_signed_while_its_note_moves_waits_and_is_refused() {
     assert!(on_a.notes.is_empty(), "a part is left on A");
 }
 
+/// An addendum DRAFT begun while its note is being moved (slice 5a, W15). db/070's door makes the
+/// draft's header only under the chart lock (SHARED), so it waits for the move and then answers
+/// `no-such-note`: the note is no longer on A. Without the wait it reads the note still on A and
+/// makes a header the move's own check (db/091 section 5b, an open draft) never saw: a draft on A
+/// adding to a note on B, which can never be signed. The save ticks no HLC, so the chart lock is
+/// the only thing that can make it wait: an ADVISORY wait.
+#[tokio::test]
+async fn an_addendum_draft_begun_while_its_note_moves_waits_and_finds_no_note() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c1 = db::connect_and_load_schema(&base).await.unwrap();
+    let c2 = db::connect(&base).await.unwrap();
+    let waiter = backend_pid(&c2).await;
+    let watch = db::connect(&base).await.unwrap();
+    let w = world(&c1).await;
+    let (root, _, _) = compound(&mut c1, &w, w.a).await;
+    let set = statement(&c1, root).await;
+    let draft = Uuid::now_v7();
+
+    let tx = c1.transaction().await.unwrap();
+    submit_move(
+        &tx,
+        &w.mover(),
+        ORIGIN,
+        w.a,
+        w.b,
+        &note_move(root, w.b),
+        &set,
+    )
+    .await
+    .expect("the move is admitted");
+    let writer = cairn_node::note::draft::save_part(
+        &c2,
+        draft,
+        w.a,
+        "ward-3-pc",
+        Some("notewriter"),
+        "and the family has been told",
+        None,
+        Some(root),
+    );
+    let mover = async {
+        let waited = until_a_writer_waits(&watch, waiter, true).await;
+        tx.commit().await.unwrap();
+        waited
+    };
+    let (late, waited) = tokio::join!(writer, mover);
+
+    assert!(waited, "the addendum draft did not wait on the chart lock");
+    assert_eq!(
+        late.unwrap(),
+        cairn_node::note::draft::SaveOutcome::NoSuchNote,
+        "a draft on A adding to a note that moved to B"
+    );
+    let header: i64 = watch
+        .query_one(
+            "SELECT count(*) FROM note_draft WHERE draft_id = $1::text::uuid",
+            &[&draft.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(header, 0, "a draft header was made for a note that left A");
+}
+
 #[tokio::test]
 async fn a_sign_off_filed_while_its_part_moves_waits_and_is_refused() {
     let Some(base) = cs() else { return };

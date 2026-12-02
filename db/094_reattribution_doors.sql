@@ -307,6 +307,12 @@ BEGIN
         IF v_refusal IS NOT NULL THEN
             RAISE EXCEPTION '%: %; it cannot be countersigned here as it stands', v_label, v_refusal;
         END IF;
+        -- An addition begun while the move waited (db/091 section 5b), the same way: once it is
+        -- signed (the statement grows, and (4) refuses the move as leaving it out) or discarded.
+        v_refusal := cairn_reattribution_open_addition_refusal(v_ids);
+        IF v_refusal IS NOT NULL THEN
+            RAISE EXCEPTION '%: %; it cannot be countersigned here as it stands', v_label, v_refusal;
+        END IF;
 
         -- (5) The mover is still good: their key not repudiated (the impostor case), and their
         --     enrolment not revoked. actor_key_vouches (db/004) is "this key still vouches for
