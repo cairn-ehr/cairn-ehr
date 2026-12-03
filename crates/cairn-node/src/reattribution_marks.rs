@@ -13,8 +13,9 @@
 //! (which move marks an event, what "pending" means); this module only reads.
 //!
 //! A slip ([`MarkKind::Left`]) and a "waiting to arrive" line ([`MarkKind::WaitingToArrive`])
-//! carry no event id and no chart id: the function never hands them over, so chart A's reader
-//! cannot learn who chart B's patient is from what reaches the screen.
+//! carry no id of a moved event and no chart id (only the move's own id, by design): the function
+//! never hands them over, so chart A's reader cannot learn who chart B's patient is from what
+//! reaches the screen.
 
 use crate::db_diagnosis::LocalDbFault;
 use cairn_medication_view::ChartSet;
@@ -154,7 +155,10 @@ pub async fn marks(
 
 /// One object of `cairn_reattribution_marks` as a [`Mark`]; `None` for a kind this build does not
 /// know. A missing key is an error, never a default: a mark that cannot say what it is about
-/// must not be drawn as if it could.
+/// must not be drawn as if it could. So `event_types` is required on every kind and `events` on
+/// `arrived` and `waiting-here`, each an array of strings (of uuids, for `events`); an element
+/// that is not one is an error, never dropped. A slip's or a waiting-to-arrive line's `events`
+/// is never read: db/097 writes none, and the struct keeps them empty.
 fn parse_mark(v: &serde_json::Value) -> anyhow::Result<Option<Mark>> {
     let text = |k: &str| {
         v[k].as_str()
@@ -163,10 +167,20 @@ fn parse_mark(v: &serde_json::Value) -> anyhow::Result<Option<Mark>> {
     let Some(kind) = MarkKind::from_word(text("kind")?) else {
         return Ok(None);
     };
-    let strings = |k: &str| -> Vec<&str> {
+    let strings = |k: &str| -> anyhow::Result<Vec<&str>> {
+        let bad = || anyhow::anyhow!("cairn_reattribution_marks: `{k}` is not strings in {v}");
         v[k].as_array()
-            .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
-            .unwrap_or_default()
+            .ok_or_else(bad)?
+            .iter()
+            .map(|x| x.as_str().ok_or_else(bad))
+            .collect()
+    };
+    let events = match kind {
+        MarkKind::Arrived | MarkKind::WaitingHere => strings("events")?
+            .into_iter()
+            .map(str::parse)
+            .collect::<Result<_, _>>()?,
+        MarkKind::Left | MarkKind::WaitingToArrive => Vec::new(),
     };
     Ok(Some(Mark {
         move_id: text("move")?.parse()?,
@@ -174,11 +188,8 @@ fn parse_mark(v: &serde_json::Value) -> anyhow::Result<Option<Mark>> {
         mover_name: v["mover_name"].as_str().map(str::to_string),
         recorded_at: DateTime::parse_from_rfc3339(text("recorded_at")?)?.with_timezone(&Utc),
         reason: text("reason")?.to_string(),
-        events: strings("events")
-            .into_iter()
-            .map(str::parse)
-            .collect::<Result<_, _>>()?,
-        event_types: strings("event_types")
+        events,
+        event_types: strings("event_types")?
             .into_iter()
             .map(str::to_string)
             .collect(),
@@ -251,6 +262,91 @@ mod tests {
             slip.recorded_at.to_rfc3339(),
             "2026-12-02T20:43:47.089322+00:00"
         );
+    }
+
+    /// A whole object of `kind` as db/097 writes one, `events` included whatever the kind.
+    fn whole(kind: &str) -> serde_json::Value {
+        serde_json::json!({
+            "move": "01938a6e-0000-7000-8000-000000000001", "kind": kind,
+            "mover_key": "k", "mover_name": "Dr Bea",
+            "recorded_at": "2026-12-03T04:43:47.089322+08:00",
+            "basis": "misfiled", "reason": "r",
+            "events": ["01938a6e-0000-7000-8000-000000000002"],
+            "event_types": ["clinical.note.asserted"]
+        })
+    }
+
+    fn without(kind: &str, key: &str) -> serde_json::Value {
+        let mut v = whole(kind);
+        v.as_object_mut().unwrap().remove(key);
+        v
+    }
+
+    fn with(kind: &str, key: &str, value: serde_json::Value) -> serde_json::Value {
+        let mut v = whole(kind);
+        v[key] = value;
+        v
+    }
+
+    const KINDS: [&str; 4] = ["arrived", "left", "waiting-here", "waiting-to-arrive"];
+
+    #[test]
+    fn every_kind_must_say_its_event_types() {
+        for kind in KINDS {
+            assert!(
+                super::parse_mark(&without(kind, "event_types")).is_err(),
+                "{kind}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_arrival_or_a_waiting_move_must_name_its_events() {
+        for kind in ["arrived", "waiting-here"] {
+            assert!(
+                super::parse_mark(&without(kind, "events")).is_err(),
+                "{kind}"
+            );
+        }
+    }
+
+    /// A slip and a line waiting to arrive name no event: an `events` key on one is never read.
+    #[test]
+    fn a_slip_or_a_line_waiting_to_arrive_reads_no_events() {
+        for kind in ["left", "waiting-to-arrive"] {
+            let mark = super::parse_mark(&whole(kind)).unwrap().expect(kind);
+            assert!(mark.events.is_empty(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn an_element_that_is_not_a_string_is_an_error() {
+        for kind in KINDS {
+            let bad = with(
+                kind,
+                "event_types",
+                serde_json::json!(["clinical.note.asserted", 1]),
+            );
+            assert!(super::parse_mark(&bad).is_err(), "{kind}");
+            let bad = with(
+                kind,
+                "event_types",
+                serde_json::json!("clinical.note.asserted"),
+            );
+            assert!(super::parse_mark(&bad).is_err(), "{kind}: not an array");
+        }
+        for kind in ["arrived", "waiting-here"] {
+            let bad = with(kind, "events", serde_json::json!([null]));
+            assert!(super::parse_mark(&bad).is_err(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn an_event_that_is_not_a_uuid_is_an_error() {
+        for kind in ["arrived", "waiting-here"] {
+            let bad = with(kind, "events", serde_json::json!(["not-a-uuid"]));
+            assert!(super::parse_mark(&bad).is_err(), "{kind}");
+        }
     }
 
     #[test]

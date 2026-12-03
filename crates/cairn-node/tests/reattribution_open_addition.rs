@@ -12,7 +12,7 @@
 //! withdraw is never refused by it, and a peer's move is admitted as stated (ADR-0118 decision
 //! 9): that one can still strand a draft here, and a test pins it so.
 //!
-//! The race (a draft begun while a move is being filed) is `reattribution_race.rs`'s.
+//! The race (a draft begun while a move is being filed) is `reattribution_open_addition_race.rs`'s.
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG` (a skipped run prints `skipped:`), serialized via
 //! `db::test_serial_guard`.

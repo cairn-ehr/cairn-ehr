@@ -9,8 +9,9 @@
 //!   - a moved note leaves a slip (`Left`) on the chart it left and is marked `Arrived` on the
 //!     chart it reached;
 //!   - for each event the mark is the LATEST move in effect that crossed the edge of the charts
-//!     read, never the overlay's winning move: A→B→A leaves nothing on A and one slip on B;
-//!     A→B→A→C leaves one slip on A; a later move inside one linked record keeps the first mark;
+//!     read, not necessarily the overlay's winning move: A→B→A leaves nothing on A and one slip
+//!     on B; A→B→A→C leaves one slip on A; a later move inside one linked record keeps the first
+//!     mark;
 //!   - a move inside one linked record marks nothing;
 //!   - a move waiting for a countersignature marks both charts (`WaitingHere`, `WaitingToArrive`)
 //!     and moves nothing; countersigned it becomes `Left` and `Arrived`; withdrawn it is nothing;
@@ -18,6 +19,8 @@
 //!   - a sealed or deferred move is not a move: it neither raises nor marks;
 //!   - a mover this node cannot name has no name;
 //!   - only the window's role may call the read (#1129).
+//!   - while a link in the record is doubted the read covers the opened chart alone
+//!     (`notes_pane_charts`), so a note moved off a linked chart marks nothing on it.
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 
@@ -29,9 +32,10 @@ mod note_vouch_kit;
 #[path = "common/reattribution_kit.rs"]
 mod reattribution_kit;
 
+use cairn_node::chart_link::{link_charts, unlink_charts, LinkEffect};
 use cairn_node::db;
 use cairn_node::reattribution::reattribution_body;
-use cairn_node::reattribution_marks::{marks, Mark, MarkKind};
+use cairn_node::reattribution_marks::{marks, notes_pane_charts, Mark, MarkKind};
 use common::{db_msg, expect_as_window, owner_and_window, submit_link_event, submit_registration};
 use countersign_kit::{admit, case, countersign, defer, peer_move, wire, withdraw, Case, Wire};
 use reattribution_kit::{compound, mv, note_move, world, World, REASON};
@@ -364,3 +368,49 @@ db_test!(only_the_window_role_may_call_it, |owner, window| {
         db_msg(&err)
     );
 });
+
+// The notes pane shows the opened chart alone while a link in its record is doubted (here an
+// attested unlink of A and C that D still bridges), so the marks read covers A alone too: a note
+// moved off C, which marked A's record before the doubt, marks nothing on A's pane after it.
+db_test!(
+    a_doubted_link_narrows_the_marks_to_the_opened_chart,
+    |owner, window| {
+        let w = world(&owner).await;
+        let (a, c, d) = (w.a, chart(&owner, &w).await, chart(&owner, &w).await);
+        for (x, y) in [(a, c), (a, d), (d, c)] {
+            link_charts(&mut owner, x, y, &w.mover(), note_vouch_kit::ORIGIN)
+                .await
+                .unwrap();
+        }
+        let (root, _, _) = compound(&mut owner, &w, c).await;
+        let m = moved(&mut owner, &w, root, w.b).await;
+        let mut record = vec![a, c, d];
+        record.sort();
+        let pane = expect_as_window("pane", notes_pane_charts(&window, a).await);
+        assert_eq!(pane.members(), record.as_slice(), "no doubt: the record");
+        assert_eq!(kinds(&read(&window, a).await), vec![(MarkKind::Left, m)]);
+
+        let out = unlink_charts(
+            &mut owner,
+            a,
+            c,
+            Some(a),
+            &w.mover(),
+            note_vouch_kit::ORIGIN,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            out.effect,
+            LinkEffect::StillJoined,
+            "the premise: D still joins them"
+        );
+        let pane = expect_as_window("pane", notes_pane_charts(&window, a).await);
+        assert_eq!(pane.members(), [a].as_slice(), "doubted: A alone");
+        assert_eq!(
+            kinds(&read(&window, a).await),
+            vec![],
+            "doubted: nothing on A"
+        );
+    }
+);
