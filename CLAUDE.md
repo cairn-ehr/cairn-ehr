@@ -23,7 +23,7 @@ clinical product slice-by-slice** (graduating the proven
 event/floor/projection spine into real product code, brainstorm→spec→plan→TDD) **and continued design
 work** (clinical case-mining, stress-testing the data model, refining spec prose). There is a Rust/Cargo
 workspace (`/crates`, `/extensions`, `/db`) and an mkdocs docs build; the clinical application is **early
-and partial** — no prescriptions, notes, orders, or results yet — so don't assume product build/run
+and partial** — no prescriptions, orders, or results yet — so don't assume product build/run
 instructions beyond what `cairn-node` actually provides. **`docs/HANDOVER.md` carries the current build
 state; trust it over any status snapshot here** (this paragraph is corrected only when it goes badly
 stale — issue #215's finding).

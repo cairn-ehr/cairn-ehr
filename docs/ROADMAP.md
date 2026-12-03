@@ -97,39 +97,42 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   decision, so it cannot be picked up as routine tech debt) and [#172](https://github.com/cairn-ehr/cairn-ehr/issues/172) (the future actor-write doors —
   rotate-key/`supersede`, actor-event sync apply — must mirror BOTH enroll collision checks; ADR-0054
   makes this live work). #79 (B2 Minors) is matcher-side.
-- **Identity C5+.** `reattribute` (§5.5) — **slices 2, 3, 4a and 4b BUILT; next 5 (the window; designed 2026-12-02,
-  draft PR #1291, not built: 5a notes, 5b the tray, 5c the other lines) → 6 (the wrong-mark repair).** Slice 2
-  (2026-11-30, PR #1261, `db/091`, generation 91,
-  [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md), spec v0.120; design and spikes PRs
-  #1257/#1260): a note moves whole by its author within 24 h, by overlay and re-fold. Slice 3 (2026-12-01, PR #1264,
-  `db/092`–`db/094`, generation 94, [ADR-0120](spec/decisions/0120-the-countersigner-capability-and-withdraw.md), spec
-  v0.122; [ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), spec v0.121): a granted
+- **Identity C5+.** `reattribute` (§5.5) — **slices 2, 3, 4a, 4b and 5a BUILT; next 5b (the countersigner's tray,
+  #1301) → 5c (allergy and medication lines at the window, #1302) → 6 (the wrong-mark repair).** Slice 2
+  (2026-11-30, PR #1261, `db/091`, generation 91, [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md),
+  spec v0.120; design and spikes PRs #1257/#1260): a note moves whole by its author within 24 h, by overlay and
+  re-fold. Slice 3 (2026-12-01, PR #1264, `db/092`–`db/094`, generation 94,
+  [ADR-0120](spec/decisions/0120-the-countersigner-capability-and-withdraw.md), spec v0.122;
+  [ADR-0119](spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), spec v0.121): a granted
   countersigner capability, pending `needs` 1 moves, withdraw wins over countersign; filed #1265, #1266, #1267, #1268,
-  #1269, #1270, #1271, #1272, #1273, #1274 (ADR-0120 says what each is), commented #168, #1194, #1127, #1268. **Slice
-  4a** (2026-12-01, **PR #1275**, `db/095` with db/074, db/075, db/091, db/094 in place, generation 95, window floor 90,
-  [ADR-0121](spec/decisions/0121-a-statement-is-one-definition-and-one-chart.md), spec v0.123): allergy lines, "no known
-  allergies" statements and demographic entries move by `cairn-node reattribute <event>`; `cairn_statement_of` is the
-  one definition of a whole statement, scoped to one chart; every move of a demographic entry written by this build's
-  verbs needs a countersignature (filed #1276); a callsign and a struck name are refused when the move is filed and
-  again at the countersign, and an empty statement is refused at the countersign in its own words; the re-fold queues
-  the duplicate check; filed #1277 (the re-fold cannot use the chart index), #1278 (the statement walks scan whole
-  tables) and #1279 (a test file to split), commented #1269 (a late allergy correction under-warns on the destination).
-  **Slice 4b** (2026-12-02, **PR #1280**, `db/096` with db/031, db/034, db/048, db/091, db/094, db/095 in place,
-  generation 96, window floor 90, [ADR-0122](spec/decisions/0122-a-medication-line-moves-as-its-restore-lineage.md),
-  spec v0.124): a medication line moves whole (every thread joined by a restore, with its set-aside versions and
-  checks); a line reconciled with another is refused until separated; a line holding a standing given dose needs a
-  countersignature and moves only when the move states `dose_received_by: destination` (`--dose-received-by`); a
-  sign-off signed under another chart reads out of date; the sealed-medication count follows the event; filed #1281
-  (db/080's lineage is one-sided when two versions share an id), #1282 (move a reconciled group whole), #1283 (a
-  de-label prompted by a misfiled medication stays behind), #1284 (the window's tray must show `dose_received_by`),
-  #1285 (the CLI prints a peer's words unescaped), #1286 (the chart shows a dose struck by a strike filed under another
-  line), #1287 (review residue), #1288 (a later move's re-fold silently drops a late coding from a moved line), #1289 (a
-  version a peer moved alone cuts a restored line in two), #1290 (unreadable members a move leaves behind are counted by
-  no door). Rules: `developers/durable-rules.md`'s slice 4b, 4a, 3 and 2 blocks. It answers the misfiled-entry half of
-  **#1226** (Critical) for notes, allergies, demographics and medication (a note wrong for every patient still cannot be
-  retracted); a reversal / de-repudiation event; a chart-history VIEW rendering struck names (data already present); an
-  accept-at-cap boundary test; the §5.2 coherence feedback loop; contamination cascade on dispute; person-level trust
-  aggregation. The §5.12 push-alert is the non-structural John-Doe remainder.
+  #1269, #1270, #1271, #1272, #1273, #1274 (ADR-0120 says what each is), commented #168, #1194, #1127, #1268. **Slice 4a** (2026-12-01, PR #1275, `db/095`, generation 95,
+  [ADR-0121](spec/decisions/0121-a-statement-is-one-definition-and-one-chart.md), spec v0.123): allergy lines, "no
+  known allergies" statements and demographic entries move; `cairn_statement_of` is the one definition of a whole
+  statement, scoped to one chart; a demographic move always needs a countersignature (#1276); filed #1277 (the
+  re-fold cannot use the chart index), #1278 (the statement walks scan whole tables), #1279 (a test file to split),
+  commented #1269. **Slice 4b** (2026-12-02, PR #1280, `db/096`, generation 96,
+  [ADR-0122](spec/decisions/0122-a-medication-line-moves-as-its-restore-lineage.md), spec v0.124): a medication line
+  moves whole (every thread joined by a restore); a reconciled line is refused until separated; a standing given dose
+  needs a countersignature and `dose_received_by: destination`; filed #1281 (db/080's lineage is one-sided), #1282
+  (move a reconciled group whole), #1283 (a de-label prompted by a misfiled medication stays behind), #1284 (the tray
+  must show `dose_received_by`), #1285 (the CLI prints a peer's words unescaped), #1286 (a strike filed under another
+  line), #1287 (review residue), #1288 (a later re-fold drops a late coding), #1289 (a version moved alone cuts a
+  restored line), #1290 (unreadable members left behind are counted by no door). **Slice 5a** (2026-12-03, **PR
+  #1291**, `db/097` with db/070, db/091, db/094 in place, **generation 97, window floor 97**,
+  [ADR-0123](spec/decisions/0123-the-window-moves-a-note.md), spec v0.125): *Move to the correct patient* on a note
+  at the window, from this sitting's charts or a search, through the CLI's one path; `cairn_reattribution_marks`
+  draws a slip on the chart a statement left, "moved here" on the note that arrived and the two waiting lines; the
+  filer withdraws a waiting move from the note; a note someone is still adding to is refused at both local doors;
+  RUNBOOK §43 owes the ≤ 10 s figure; filed #1292 (a partition can leave a chart with no slip), #1293 (a mark matching
+  no shown note is dropped; a stale waiting move has no Withdraw), #1294 (the countersign door's open-addition
+  sentence), #1295 (marks name the filer, not the countersigner), #1296 (waiting reasons show event ids), #1297 (no
+  gesture-timing row), #1298 (every notes read reads every move), #1299 (a11y residue), #1300 (test gaps), #1301 and
+  #1302 (5b and 5c), #1303 (a peer's move strands an open addition), commented #673 and #1211. Rules:
+  `developers/durable-rules.md`'s slice 5a, 4b, 4a, 3 and 2 blocks. It answers the misfiled-entry half of **#1226**
+  (Critical) for notes, allergies, demographics and medication, at the window for notes (a note wrong for every
+  patient still cannot be retracted); a reversal / de-repudiation event; a chart-history VIEW rendering struck names
+  (data already present); an accept-at-cap boundary test; the §5.2 coherence feedback loop; contamination cascade on
+  dispute; person-level trust aggregation. The §5.12 push-alert is the non-structural John-Doe remainder.
 - **Matcher (advisory tier).** A **large hand-crafted gold set** to re-run the learner for authoritative
   magnitudes; **full §7.5 matcher actor registration** (its contributor identity is a provenance string for
   now); **no recovery escrow for the sealed matcher key** (regenerable — a convenience gap); no background
