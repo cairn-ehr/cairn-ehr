@@ -3,7 +3,7 @@
 - **Date:** 2026-12-02
 - **Status:** APPROVED by the maintainer 2026-12-02 (PR #1291). Plan for 5a:
   [`plans/2026-12-02-reattribution-slice-5a-window-notes.md`](../plans/2026-12-02-reattribution-slice-5a-window-notes.md).
-  5a BUILT (PR #1291, ADR-0123). **Section "Design — 5b" DRAFT 2026-12-04, awaiting approval** (#1301).
+  5a BUILT (PR #1291, ADR-0123). **Section "Design — 5b" DRAFT 2026-12-04, builder-checked, awaiting approval** (#1301).
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -288,7 +288,7 @@ countersigned until 5c draws its marks).
 | T2 | The countersign signs over the move's stored address, looked up by id at sign time (`submit_followup`), and the door's check 4 refuses it if the statement has gained or lost any part since the move was filed. So a tray drawn **from the events the move names** shows what the signature covers; any change between drawing and signing is refused. | `crates/cairn-node/src/reattribution_followup.rs`; db/094 check 4 |
 | T3 | `cairn_reattribution_pending()` is window-facing, node-wide when given NULL, tier 3 first. Its charts are uuids and the mover a key. | db/094 §3 |
 | T4 | The move's body, including `dose_received_by`, is readable by the window (`event_log.body`; `read_move` reads it). **#1284 needs no new function.** | `read_move`; door surface |
-| T5 | The window can read date of birth and sex (`patient_chart.sex`, the funnel header's `born`). | door surface; `funnel/view.rs` |
+| T5 | Real date of birth and sex at birth live in `patient_demographic` (`dob` with its precision facet, `sex-at-birth`), **not** in `patient_chart.dob`/`sex` (fed only by the walking skeleton's `patient.amended`) nor the funnel header's `born` (the typed registration date or the row's age). One reader already exists and handles precision: `cairn_node::patient::compare::chart_facts`, which the "Same person as…" panel uses. | db/002, db/011; `patient/compare.rs` |
 | T6 | **The window cannot read who holds the countersigner right.** `cairn_countersigner_staff()` (staff id, display name, role, holds) is owner only. The token door `cairn_vault_set_countersigner` and its prior `cairn_vault_countersigner_prior` are window-facing. The enroller list is read through a companion call in one statement (`vault_admin::enrollers`). | db/092; `crates/cairn-node/src/vault_admin.rs` |
 | T7 | **A legibility twin is never checked against its body (#1233).** A peer can sign a move whose twin says one thing and whose body another. The window can read `event_clear.twin`, but a tray drawn from twins would not show what is signed. | #1233; door surface |
 | T8 | The duplicate tray (R5b, `worklist.js` + `src/worklist/`) is the front door's pattern: a `<details>` whose summary is the count, hidden when there is nothing, re-read on every return to the front door, emptied when a read starts, stale answers dropped by a revision counter. | `src-ui/worklist.js` |
@@ -300,7 +300,7 @@ countersigned until 5c draws its marks).
 
 - `GRANT EXECUTE ON FUNCTION cairn_countersigner_staff() TO cairn_window` (paired REVOKE from `cairn_agent`,
   #1129), in db/092 in place, and its line in `db/window_door_surface.txt`. It shows display names and roles,
-  which the enroller list already shows the window. If the surface guard requires a new generation for a
+  which the window already reads (`cairn_whos_here_directory`). If the surface guard requires a new generation for a
   surface change, the generation rises to 98 with **the window floor left at 97**: an older window never calls
   it and loses nothing (the ledger entry says so).
 - **#1294**: the countersign half of the open-addition sentence becomes true of the waiting move: *someone is
@@ -308,8 +308,9 @@ countersigned until 5c draws its marks).
   it is discarded the move can be countersigned*. One function composes it (T9); its pins change with it.
 
 **`cairn-node`.** A tray read (`reattribution_tray.rs` or beside `pending`) that, for each pending move,
-returns the move's fields, its `dose_received_by` (T4), and for each chart its name, date of birth (or
-"not recorded"), sex and kind. The CLI's `reattribution-pending` may print date of birth and sex too (a
+returns the move's fields, its `dose_received_by` (T4; `reattribution_followup::pending()` already returns
+it), and for each chart its name, kind, and date of birth and sex at birth through `chart_facts` (T5; "not
+recorded" when absent). The CLI's `reattribution-pending` may print date of birth and sex too (a
 builder's call; it costs one format line).
 
 **The window's commands** (`cairn-gui-tauri/src/reattribution/`, new files beside 5a's):
@@ -319,17 +320,30 @@ builder's call; it costs one format line).
   opens.
 - **`countersign_move_detail { move }`** draws what is to be signed. **Every part comes from the move's named
   events, read through the same body read its pane uses**, never through a twin (T7):
-  - a note: the notes read restricted to the move's events (a third `notes_sql!` WHERE, as the menu's is, so
-    the columns cannot drift from the chart's);
-  - an allergy line, a "no known allergies" statement, a medication line: the pane's own read of the `from`
-    chart, keeping only the rows whose event ids the move names;
-  - a demographic entry: field and value from `patient_demographic`.
-  It also asks `cairn_reattribution_statement` (5a) whether the statement the move's first event belongs to
-  **now** is still the named set. If it is not, the detail says so in the floor's terms (*this has changed
+  - a note: as the notes pane shows it, parts and co-signatures (vouches have no `clinical_note` row, so they
+    come through the pane's own vouch read, as on the chart); the parts through a third `notes_sql!` WHERE, as
+    the menu's is, so the columns cannot drift from the chart's;
+  - an allergy line or a "no known allergies" statement: the allergy pane's read of the `from` chart, keeping
+    the rows whose event ids the move names (allergy rows carry `event_id`);
+  - **a medication line: not drawn in 5b-1; the mover's dose statement, Decline and Open only** (the
+    maintainer's choice, 2026-12-04). Its statement is the whole restore lineage, up to ~15 event types across
+    five or more reads keyed by group and thread, not by event; 5c builds that rendering for the move gesture
+    and adds Countersign here. Until then a medication move is countersigned at the CLI;
+  - a demographic entry: **not drawn in 5b-1; Decline and Open only** (builder-check call).
+    `patient_demographic` holds only the winning value per field and no event id, and no demographic pane
+    exists (W8, #1211). A demographic move is filed only at the CLI and is countersigned there until #1211.
+  **"Drawn" means the statement, as its pane shows it**, not each event one by one: coverage is proved by
+  asking `cairn_reattribution_statement` (5a) whether the statement the move's first event belongs to **now**
+  is still the named set (the floor's own check 4 test). If it is not, the detail says so in the floor's terms (*this has changed
   since the move was filed; the mover must withdraw it and file again*) and **Countersign is not offered**.
-- **Countersign is offered only for a move whose every named event the detail drew.** A type this build
-  cannot draw, a body this node cannot open (sealed, no custody), or an event not held: the detail says which,
-  and only **Decline** and **Open From** remain. Nobody signs what they could not see.
+- **Countersign is offered only for a move whose statement the detail drew.** Enforced in the command, not
+  only by the hidden button (builder-check call): `countersign_move` re-runs the detail's "drawable" test
+  inside its own transaction and refuses before signing. No second memory in `AppState`; the floor already
+  refuses sealed, unreadable and stale moves (check 4), so the command closes only "readable, but this build
+  does not draw it".
+- A kind this build does not draw (a medication line or demographic entry in 5b-1, or a type it does not
+  know), a body this node cannot open (sealed, no custody), or an event not held: the detail says which, and
+  only **Decline** and **Open** remain. Nobody signs what they could not see.
 - **`countersign_move { move, credential }`** and **`decline_move { move, credential }`**: the strip's
   signature, the in-flight set (#1002), the floor deciding who may (T1). The outcome is worded from the state
   after the act (moved, or the floor's refusal in its own words); a commit that may have landed is treated as
@@ -346,8 +360,8 @@ tray):
 ```
 ▸ Moves waiting for a second signature (2)
 ▾ A note · moved by Dr A Smith · filed 3 Dec 14:02          [tier 3 rows first, marked]
-  From:  JONES, Mary   born 12 Mar 1972 (54)  female      [Open]
-  To:    JONES, Marie  born  2 Jul 1975 (51)  female      [Open]
+  From:  JONES, Mary   born 12 Mar 1972 (54)  female at birth      [Open]
+  To:    JONES, Marie  born  2 Jul 1975 (51)  female at birth      [Open]
   Why:   Filed in the wrong chart
   ┌ what moves, as signed ──────────────────────────────┐
   │ 3 Dec 13:40  Dr A Smith  Chest pain, onset 2 h …     │
@@ -395,8 +409,10 @@ tray):
   patients' names**, as anyone can open any chart without signing in today; the tray adds that the two charts
   are connected. Showing it only to a countersigner needs a signed-in session the window does not have.
 - **A decline carries no reason** (T1); adding one is a wire change.
-- **Identity lines are name, date of birth, age, sex and kind.** Two patients alike on all five are told apart
-  by opening both charts.
+- **Identity lines are name, date of birth, age, sex at birth and kind.** Two patients alike on all five are
+  told apart by opening both charts.
+- **Until 5c, a waiting medication move is countersigned only at the CLI;** until #1211, a demographic one.
+  The tray lists both, with Decline and Open.
 - **Until 5b-2, the marks name the filer and the filing time** (#1295), and a move a late withdraw undid is
   unmarked (#1270).
 
@@ -404,8 +420,9 @@ tray):
 
 1. **The tray is node-wide and visible to anyone at the front door** (as the duplicate tray is); the floor
    decides who may sign.
-2. **Countersign is offered only for a move whose every part the tray could draw from its body;** otherwise
-   only Decline and Open.
+2. **Countersign is offered only for a move whose statement the tray drew from bodies, as its pane shows it,**
+   with coverage proved by the floor's set test; otherwise only Decline and Open. In 5b-1 that is notes and
+   allergy lines; medication lines wait for 5c (the maintainer's choice), demographic entries for #1211.
 3. **The parts are drawn from bodies, never twins** (#1233).
 4. **No decline reason** in 5b (no wire change); file an issue if it is wanted.
 5. **The countersigner toggle sits in each member's row of the superuser panel**, beside Grant/Withdraw
