@@ -157,12 +157,11 @@
 > note, from this sitting's charts (at most five, emptied by the idle re-lock and when a different person is named)
 > or a search; one path with the CLI (`cairn_reattribution_statement`); the marks are one general jsonb read
 > (`cairn_reattribution_marks`): a slip on the chart a statement left (no chart id, no event id), "moved here" on
-> the note that arrived, and the two waiting lines; the filer can withdraw a waiting move; a note someone is still
-> adding to is refused at both local doors. **The maintainer should read ADR-0123's "Calls made"** (the design's
-> twelve, the plan's six, sixteen rulings and five corrections to the design's words), and 4b's plan's seven calls
-> (`superpowers/plans/2026-12-02-reattribution-slice-4b-medication.md`, top). Filed from 5a: **#1292** (a
-> partition can leave a chart with no slip; a decision) · **#1293** (a mark matching no shown note is dropped; a
-> stale waiting move has no Withdraw) · #1294 · #1295 · #1296 (waiting reasons show event ids) · #1297 (no
+> the note that arrived, and the two waiting lines; the filer or a countersigner can withdraw a waiting move; a note
+> someone is still adding to is refused at both local doors. **The maintainer should read ADR-0123's "Calls made"**
+> and 4b's plan's seven calls (`superpowers/plans/2026-12-02-reattribution-slice-4b-medication.md`, top). Filed from
+> 5a: **#1292** (a partition can leave a chart with no slip) · **#1293** (a mark matching no shown note is dropped;
+> a stale waiting move has no Withdraw) · #1294 · #1295 · #1296 (waiting reasons show event ids) · #1297 (no
 > gesture-timing row) · **#1298** (every notes read reads every move on the node) · #1299 (a11y residue) · #1300
 > (test gaps) · #1301 · #1302 · **#1303** (a peer's move strands an open addition); commented #673 (two namesakes
 > differ only by "opened here") and #1211 (no window gesture for a demographic entry). Not guaranteed (ADR-0123):
@@ -395,15 +394,16 @@ arrival** (a merged PR still "awaiting") — house rule 8's check is not optiona
 - **⇒ A design's sentence about a set is a claim about its predicate.** "A pending move that names events that read
   here" was built as "a pending move whose `from` is here", and the difference is a stale waiting move nobody can
   withdraw (#1293). The ADR fact-check found five such sentences in an approved design; read the SQL, not the prose.
-- **⇒ A mark derived from moves is only as complete as the moves.** Two moves made during a partition can leave a
-  chart that held a note with no slip (#1292): no move has `from` = that chart. Ask "what if two writers acted at
-  once, apart?" of every derived marker.
-- **⇒ "The winner" is the wrong question for a history-shaped mark.** The overlay keeps the winning move; the mark
-  needs the move that crossed this record's edge. A tidy-up to "just read the overlay" would draw a moved note with
-  no mark (durable-rules, slice 5a).
+- **⇒ A mark derived from moves is only as complete as the moves.** Two moves made apart during a partition can
+  leave a chart that held a note with no slip (#1292); ask "what if two writers acted at once, apart?" of any marker.
+- **⇒ "The winner" is the wrong question for a history-shaped mark.** The mark needs the move that crossed this
+  record's edge; "just read the overlay" would draw a moved note with no mark (durable-rules, slice 5a).
 - **⇒ An act that opens a chart is an act in flight.** "Open {name}" bypassed the close's guarantees and then
   deadlocked with a concurrent close; it is now one `chartAct` that gives way to a close under way.
 - **⇒ Run the whole-branch review BEFORE the docs task**, so the ADR describes the code as it merges (ruling 15).
+- **Gates:** root full DB gate at `52061280` EXIT=0, 4,669 tests / 409 binaries, no skips; after the final fix
+  wave and the lockfile bump, all 27 `reattribution_*` DB binaries 213 passed, 0 skipped; GUI crate 1,279 tests at
+  `dca6c1ac`.
 
 ### 2026-11-28 → 12-02 — reattribution slices 2 → 4b, spike 2, #1230, #1227, #1224, the whole-project review (condensed 2026-12-03)
 - **⇒ A design's unit is a claim about every act that makes a sibling** (a restore starts a second thread); **a

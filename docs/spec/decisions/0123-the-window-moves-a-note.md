@@ -95,9 +95,9 @@ by the timer. This was true of the CLI since slice 2.
 
 6. **The outcome is said from the state after the act.** *Moved.*, or *Not moved yet: it needs a second person's
    signature.* with the floor's reasons beneath, each after a "Why:" label; a failure of the move itself is the
-   node's own sentence (for a refusal, the floor's) led by *Not moved:*; a commit with no ordinary answer is *Whether this note was moved is NOT known…* and the chart
-   is read again (#814). The report carries no move id. The outcome shows beside the slips
-   (`#note-move-outcome`), with **Open {name}** when the note moved.
+   node's own sentence (for a refusal, the floor's) led by *Not moved:*; a commit with no ordinary answer is
+   *Whether this note was moved is NOT known…* and the chart is read again (#814). The report carries no move id.
+   The outcome shows beside the slips (`#note-move-outcome`), with **Open {name}** when the note moved.
 
 7. **`withdraw_note_move` withdraws only a move waiting on the chart on screen.** Before the key it reads the
    marks of the pane's charts and refuses a move that is not one of their `waiting-here` marks (*That move is not
@@ -129,9 +129,10 @@ by the timer. This was true of the CLI since slice 2.
    and appends *; it cannot be countersigned here as it stands*. A withdraw is never refused by it, and a peer's
    move is admitted as stated. db/070's header door now takes the chart lock SHARED after the draft's advisory lock
    before it makes a new header; a move takes both chart locks EXCLUSIVE and takes no draft lock, so a header is
-   made either before a move takes the chart (and the move sees it) or after the move commits (and the header
-   door answers `no-such-note`). The draft does not follow its note: its writer may believe they are writing about
-   the patient whose chart they have open.
+   made either before a move takes the chart (and the move sees it) or after a move that took effect commits (and
+   the header door answers `no-such-note`); after a move that waits, the note still reads here, so the header is
+   made and the countersign door's refusal catches it. The draft does not follow its note: its writer may believe
+   they are writing about the patient whose chart they have open.
 
 10. **Generation 97, window floor 97.** The ledger entry's `old_window_misses` is *that a note was moved from or
     to another patient's chart*: a window older than 97 would show a moved note with nothing saying it came from
@@ -240,9 +241,10 @@ budget to change.
   `statement_kind`); the window's sitting, `move_destinations`, `move_note`, `withdraw_note_move`, the marks in
   the notes pane and `src-ui/notes_move.js`. No new event type, no wire change.
 - **Not guaranteed:**
-  - **Until 5b, a move that waits is countersigned, or withdrawn by a countersigner, only at the CLI**
-    ([#1301](https://github.com/cairn-ehr/cairn-ehr/issues/1301)). The window says it waits and lets anyone
-    press Withdraw; the floor refuses all but the mover and a countersigner.
+  - **Until 5b, a move that waits is countersigned only at the CLI**
+    ([#1301](https://github.com/cairn-ehr/cairn-ehr/issues/1301)). A countersigner can withdraw it from the source
+    chart's note in the window (the window lets anyone press Withdraw; the floor refuses all but the mover and a
+    countersigner), but no tray lists it.
   - **Until 5c, a misfiled allergy or medication line moves only at the CLI**
     ([#1302](https://github.com/cairn-ehr/cairn-ehr/issues/1302)). Its slip, and a line waiting to arrive, show
     beside the notes because the marks read is general; its `arrived` and `waiting-here` marks are drawn nowhere.

@@ -5041,9 +5041,22 @@ The window writes no timing row for this gesture (db/044's `gesture_kind` admits
 only figure. **A figure outside its budget, or an `M > N`, is the finding — file an issue; never adjust the budget.**
 
 **Setup.** Section 19's setup (`nurse-a` and `dr-b` enrolled from the window), on a node at generation 97 with a
-window built from the same commit. Register two patients, *A* and *B*, with different names. Enrol a third clinical
-member, `rec-c`, and grant them the countersigner right at the console (`cairn-node countersigner-set --staff-id rec-c
---grant`; a superuser cannot hold it). Launch as section 3.
+window built from the same commit. Register two patients, *A* and *B*, with different names. Launch as section 3.
+
+The countersign in Measurement 3 runs at the CLI, which needs ONE person who is both a vault member (the
+countersigner right is granted to a staff ID, and the door reads it by the signer's key in `vault_member`) and the
+holder of a key FILE (`--attester-key` must be an enrolled human's key file; a window-enrolled member's key is sealed
+in the vault and has no file). No verb makes such a person, so on this **throwaway database only** enrol `rec-c` with
+a key file, give that same actor and key a vault row by hand (its sealed seed a placeholder: `rec-c` can never sign
+in at the window, which this section does not need), then grant the right (a superuser cannot hold it):
+
+```bash
+cairn-node --conn "$CONN" --key /tmp/rec-c.key enroll-human --handle rec-c --insecure-plaintext
+psql "$CONN" -c "INSERT INTO vault_member (staff_id, display_name, role, actor_id, signing_key_id, sealed, contact_email, enrolled_by)
+  SELECT 'rec-c', 'Rec C', 'clinician', actor_id, signing_key_id, '\x00', 'rec-c@x', 'console'
+    FROM actor_event WHERE op = 'enroll' AND pinned ->> 'handle' = 'rec-c'"
+cnode countersigner-set --staff-id rec-c --grant
+```
 
 **Measurement 1 — move your own note (≤ 10 s).** Five runs. Before each: open chart *B*, then chart *A*, and as
 `dr-b` sign a short note on *A* (*New note*, `chest pain, ECG normal`, *Sign note*). The note is now on the wrong
@@ -5080,9 +5093,10 @@ person's note needs a second signature).
 - [ ] Open *B*: beside the notes, *A note is waiting to be moved here from another patient's chart. Filed by …*
 - [ ] Back on *A*, *Withdraw the move* with `dr-b`'s strip: *The move was withdrawn. The note stays on this chart.*;
       the note offers *Move to the correct patient* again and *B*'s waiting line is gone.
-- [ ] File the move again, then at the console as `rec-c`: `cairn-node reattribution-countersign --move <id>
-      --attester-key <rec-c's key>`. Re-read *A* and *B*: the slip on *A*, the arrived mark on *B* (until slice 5b, the
-      window has no countersign).
+- [ ] File the move again, then at the console (the window shows no id for a waiting move): `cnode
+      reattribution-pending` prints the waiting move's id first on its line; then `cnode reattribution-countersign
+      --move <that id> --attester-key /tmp/rec-c.key`. Re-read *A* and *B*: the slip on *A*, the arrived mark on *B*
+      (until slice 5b, the window has no countersign).
 - [ ] At a second terminal (or a second window on another terminal id), as `nurse-a`, start *Add to this note* on a
       note of *A* and leave the draft unsigned. At the first, *Move to the correct patient* on that note is refused in
       the floor's words (*someone is still adding to this note; it can be moved once that addition is signed or
