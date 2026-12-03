@@ -56,21 +56,36 @@ fn the_move_never_asks_to_confirm() {
     }
 }
 
+/// The script's code with every comment removed: whole comment lines (`//`, `/**`, ` * `, `*/`)
+/// and a trailing `// …` after code.
+fn code_of(js: &str) -> String {
+    js.lines()
+        .filter(|line| {
+            let t = line.trim_start();
+            !(t.starts_with("//") || t.starts_with("/*") || t.starts_with('*'))
+        })
+        .map(|line| line.split(" // ").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// No radio is ever created checked, so no chart is chosen for the clinician: a preselected
 /// destination would make a single press of Move file a note in a chart nobody picked.
+///
+/// The rule, robust to every spelling (`checked: true` in a `cell` attrs object, `.checked=true`,
+/// `.checked = !0`, `defaultChecked`, `setAttribute("checked"…)`): in the script's CODE, every
+/// occurrence of "checked", in any case, is the selector `input[type=radio]:checked` that READS
+/// the pick. Nothing else in this file may name the property at all.
 #[test]
 fn no_destination_is_preselected() {
-    for preselect in [
-        ".checked = true",
-        "checked: \"",
-        "\"checked\"",
-        "defaultChecked",
-    ] {
-        assert!(
-            !MOVE_JS.contains(preselect),
-            "notes_move.js uses {preselect}"
-        );
-    }
+    let code = code_of(MOVE_JS).to_lowercase();
+    let reads = code.matches("input[type=radio]:checked").count();
+    assert!(reads >= 1, "the pick is read");
+    assert_eq!(
+        code.matches("checked").count(),
+        reads,
+        "notes_move.js names `checked` other than to read the pick"
+    );
     let radio = js_fn(MOVE_JS, "destinationRadio");
     assert!(radio.contains("type: \"radio\""), "{radio}");
 }
@@ -158,6 +173,11 @@ fn each_button_names_its_note() {
 /// `Retry::AfterReread` and an outcome NOT known: the move's and the withdraw's refusals say
 /// "The list has been read again.", true only if the chart is then read again; an unknown
 /// outcome is read again too, never said as "not moved".
+///
+/// The move's ONE early return is a refusal that keeps the row: no report AND not behind the
+/// record (neither a stale refusal nor an unknown commit). It is the only `return;` in the act,
+/// and every other path reaches `showMoveOutcome` then `await refresh`. The withdraw has no
+/// early return in its act at all.
 #[test]
 fn a_reread_refusal_or_an_unknown_outcome_reads_the_chart_again() {
     for name in ["pressMove", "withdrawMove"] {
@@ -171,8 +191,80 @@ fn a_reread_refusal_or_an_unknown_outcome_reads_the_chart_again() {
             body.contains("behind = report.behind_the_record;"),
             "{body}"
         );
-        assert!(body.contains("await refresh(said, behind);"), "{body}");
+        assert!(
+            position(body, "showMoveOutcome(") < position(body, "await refresh(said, behind);"),
+            "{body}"
+        );
     }
+    let press = js_fn(MOVE_JS, "pressMove");
+    let act = &press[position(press, "void chartAct(async () => {")..];
+    let kept = position(act, "if (report === null && !behind) {");
+    assert_eq!(act.matches("return;").count(), 1, "{act}");
+    let early = position(act, "return;");
+    assert!(
+        kept < early && early < position(act, "showMoveOutcome("),
+        "{act}"
+    );
+    let withdraw = js_fn(MOVE_JS, "withdrawMove");
+    let act = &withdraw[position(withdraw, "void chartAct(async () => {")..];
+    assert!(!act.contains("return"), "{act}");
+}
+
+/// An outcome's sentence ("Not moved yet…", "Moved." with "Open …") is true when it is said and
+/// may not stay true: a countersign elsewhere moves a waiting note. So it outlives exactly the
+/// act's own re-read (the next note read sent, right after it is shown) and goes when a pane from
+/// any later read is drawn; a chart change takes it down too.
+#[test]
+fn a_move_s_outcome_clears_on_the_next_read() {
+    let show = js_fn(MOVE_JS, "showMoveOutcome");
+    assert!(
+        show.contains("moveOutcomeRead = notesRevision + 1;"),
+        "{show}"
+    );
+    let render = js_fn(MOVE_JS, "renderMoveMarks");
+    assert!(
+        render.contains(
+            "if (moveOutcomeRead !== null && notesRevision > moveOutcomeRead) clearMoveOutcome();"
+        ),
+        "{render}"
+    );
+    assert!(js_fn(MOVE_JS, "clearMoveOutcome").contains("moveOutcomeRead = null;"));
+    assert!(js_fn(MOVE_JS, "clearMoveMarks").contains("clearMoveOutcome();"));
+    // `renderNotes` draws only the newest read (`revision === notesRevision`), so at the draw
+    // `notesRevision` IS the drawn read: the comparison above is about the pane on screen.
+    assert!(
+        js_fn(NOTES_JS, "readNotes")
+            .contains("if (patient === displayedPatient && revision === notesRevision) {\n      renderNotes(pane);")
+    );
+}
+
+/// "Open …" replaces the chart on screen without `closeChart` (whose `close_chart` would forget
+/// the list the destination was admitted from), so it is itself ONE act in flight: no Sign or
+/// other press starts on this chart meanwhile (#1130), and a second click does nothing. The saves
+/// land first, the open goes only if this chart is still the one on screen, and the person menu's
+/// count is read again after, as a close does.
+#[test]
+fn open_after_a_move_is_one_act_in_flight() {
+    assert!(js_fn(MOVE_JS, "openOffer").contains("openDestination(destination)"));
+    let open = js_fn(MOVE_JS, "openDestination");
+    let act = position(open, "void chartAct(async () => {");
+    let saved = position(open, "await Promise.all([notesSaved(), medListSaved()]);");
+    let still = position(
+        open,
+        "if (displayedPatient !== patient || noteDraft !== null) return;",
+    );
+    let opened = position(
+        open,
+        "await openChart(destination.chartId, \"note-status\");",
+    );
+    let menu = position(open, "void refreshMenuCount();");
+    assert!(
+        act < position(open, "await flushMedLines();")
+            && saved < still
+            && still < opened
+            && opened < menu,
+        "{open}"
+    );
 }
 
 /// Each press runs as one act in flight on the chart on screen (`chartAct`), so a close, a
@@ -232,7 +324,11 @@ fn the_controls_and_the_marks_are_wired() {
 #[test]
 fn notes_move_js_reads_no_field_the_backend_does_not_send() {
     use crate::commands::tests::fields_read_in;
+    use crate::funnel::commands::BrowseView;
+    use crate::funnel::rows::PersonRowView;
+    use crate::funnel::view::CandidateView;
     use crate::notes::compound::CompoundView;
+    use crate::reattribution::destinations::{DestinationView, DestinationsView};
     use crate::reattribution::marks_view::{MovedHereView, SlipView, WaitingView};
     use crate::reattribution::move_note::MoveReport;
     let compound = serde_json::to_value(CompoundView {
@@ -254,6 +350,30 @@ fn notes_move_js_reads_no_field_the_backend_does_not_send() {
         move_id: "m".into(),
     })
     .unwrap();
+    let candidate = CandidateView {
+        patient_id: "p".into(),
+        name: "n".into(),
+        age: "a".into(),
+        trust: "t".into(),
+    };
+    let view = serde_json::to_value(DestinationsView {
+        rows: vec![DestinationView {
+            row: candidate.clone(),
+            opened: "o".into(),
+        }],
+        sentence: Some("s".into()),
+    })
+    .unwrap();
+    let answer = serde_json::to_value(BrowseView {
+        revision: 1,
+        people: vec![PersonRowView {
+            label: Some("l".into()),
+            members: vec![candidate],
+        }],
+        summary: "s".into(),
+        incomplete_reason: None,
+    })
+    .unwrap();
     let report = serde_json::to_value(MoveReport {
         text: "t".into(),
         waits: false,
@@ -267,6 +387,11 @@ fn notes_move_js_reads_no_field_the_backend_does_not_send() {
         ("waiting", &compound["move_waiting"]),
         ("slip", &slip),
         ("report", &report),
+        ("view", &view),
+        ("dest", &view["rows"][0]),
+        ("candidate", &view["rows"][0]["row"]),
+        ("answer", &answer),
+        ("person", &answer["people"][0]),
     ] {
         let available = sent.as_object().expect("an object");
         let read = fields_read_in(MOVE_JS, binding);

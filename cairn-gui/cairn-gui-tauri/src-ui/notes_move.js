@@ -19,18 +19,26 @@
 //    a re-read of the chart (`behindTheRecord`), so the sentence is true and nothing is guessed.
 //
 // Classic script, loaded right after notes_discard.js, sharing main.js's `el`, `cell`, `setMessage`,
-// `invoke`, `refresh`, `displayedPatient`, `renderedCharts`; notes.js's `noteDraft`, `signInFlight`,
-// `noteStatus`; signer.js's credential helpers; funnel.js's `failureText` and its chart opener;
-// chart_stale.js's `behindTheRecord`; leave_chart.js's `chartAct`; and the save queues' waits
-// (notes_save.js, med_list.js), all read only when a chart is read or a button pressed, long after
-// every script has loaded. notes_compound.js's `withButtons` appends `moveControls`; notes.js's
-// `renderNotes` calls `renderMoveMarks` and its `clearNotes` calls `clearMoveMarks`.
+// `invoke`, `refresh`, `displayedPatient`, `renderedCharts`; notes.js's `noteDraft`, `notesRevision`,
+// `signInFlight`, `noteStatus`; signer.js's credential helpers; funnel.js's `failureText` and its
+// chart opener; chart_stale.js's `behindTheRecord`; leave_chart.js's `chartAct`; person_menu.js's
+// `refreshMenuCount`; and the save queues' waits (notes_save.js, med_list.js), all read only when a
+// chart is read or a button pressed, long after every script has loaded. notes_compound.js's
+// `withButtons` appends `moveControls`; notes.js's `renderNotes` calls `renderMoveMarks` and its
+// `clearNotes` calls `clearMoveMarks`.
 "use strict";
 
 /** Counts the rows opened, so each row's radios form their own group and its ids are unique. */
 let moveRowCount = 0;
 /** The newest "Another patient" search sent; an older answer is dropped. */
 let moveSearchRevision = 0;
+/**
+ * The note read an outcome on screen must outlive (the act's own re-read), or null when none is
+ * shown. The rule: an outcome stays through the act's own re-read and goes with the first note pane
+ * drawn from a read sent after it, because that read shows the record as it is now, and the
+ * outcome ("Not moved yet…", "Moved.") may no longer be true.
+ */
+let moveOutcomeRead = null;
 
 /**
  * Where the note on screen may be moved: `{ rows, sentence }`, each row a person row (`row`) and
@@ -156,9 +164,7 @@ async function fillDestinations(row) {
   const status = row.querySelector(".move-list-status");
   try {
     const view = await loadMoveDestinations(displayedPatient);
-    const radios = view.rows.map((dest) =>
-      destinationRadio(row, dest.row.patient_id, dest.row.name, dest.row.name + " — " + dest.row.age + " — " + dest.opened),
-    );
+    const radios = view.rows.map((dest) => destinationRadio(row, dest.row, dest.opened));
     row.querySelector(".move-sitting").replaceChildren(...radios);
     setMessage(status, view.sentence);
   } catch (failure) {
@@ -166,11 +172,16 @@ async function fillDestinations(row) {
   }
 }
 
-/** One destination: a radio in the row's group, never checked; its value is the chart to move to. */
-function destinationRadio(row, chartId, name, text) {
-  const input = cell("input", "", { type: "radio", name: row.dataset.group, value: chartId });
-  input.dataset.name = name; // for the "Open …" offer after the move
-  const label = cell("label", text);
+/**
+ * One destination, a person row (`CandidateView`) drawn as the front door draws one (name with its
+ * kind, age, identity trust), then `tail` when there is one (when it was opened here, or a linked
+ * row's label): a radio in the row's group, never checked, whose value is the chart to move to.
+ */
+function destinationRadio(row, candidate, tail) {
+  const input = cell("input", "", { type: "radio", name: row.dataset.group, value: candidate.patient_id });
+  input.dataset.name = candidate.name; // for the "Open …" offer after the move
+  const text = candidate.name + " — " + candidate.age + " — identity " + candidate.trust;
+  const label = cell("label", tail ? text + " — " + tail : text);
   label.prepend(input);
   const li = document.createElement("li");
   li.append(label);
@@ -195,11 +206,7 @@ async function searchAnother(row) {
   try {
     const answer = await invoke("link_search", { form, charts: renderedCharts || [] });
     if (answer.revision !== moveSearchRevision) return; // a newer search is on its way
-    const radios = answer.people.map((person) => {
-      const first = person.members[0];
-      const text = first.name + " — " + first.age + " — identity " + first.trust;
-      return destinationRadio(row, first.patient_id, first.name, person.label ? text + " — " + person.label : text);
-    });
+    const radios = answer.people.map((person) => destinationRadio(row, person.members[0], person.label));
     found.replaceChildren(...radios);
     setMessage(status, answer.summary);
   } catch (failure) {
@@ -247,7 +254,12 @@ function pressMove(compound, row) {
     }
     noteStatus(said);
     if (report === null && !behind) {
-      setMessage(row.querySelector(".move-said"), said);
+      // Refused, nothing filed, and the screen is still true: the row stays for another pick.
+      // Focus goes to the reason it was refused (WebKit gives a clicked button no focus to keep).
+      const refusal = row.querySelector(".move-said");
+      setMessage(refusal, said);
+      refusal.tabIndex = -1;
+      refusal.focus();
       return;
     }
     const outcome = [cell("p", said)];
@@ -302,26 +314,42 @@ function withdrawMove(waiting) {
 
 /**
  * "Open {name}" after a move took effect: the destination, opened as any shown chart is (it was
- * admitted to the list on screen by the row that offered it). Not through the chart close, which
- * would forget that list; so what the close waits for is waited for here: no draft in the editor,
- * no act in flight, and every pending save of this chart sent and landed before it leaves.
+ * admitted to the list on screen by the row that offered it). Not through `closeChart`, whose
+ * `close_chart` forgets that list. So the open is itself ONE act in flight (`chartAct`): no other
+ * act can start on this chart while it runs (its answer would land under the next chart's header,
+ * #1130), and a second click does nothing. Inside it, nothing happens while a draft is in the
+ * editor; every pending save of this chart is sent and lands first; and the open goes ahead only if
+ * that draft-free chart is still the one on screen. The person menu's count is read again after,
+ * as a close reads it.
  */
 function openOffer(destination) {
   const button = cell("button", "Open " + destination.name, { type: "button" });
-  button.addEventListener("click", async () => {
-    if (noteDraft !== null || signInFlight()) return;
-    await flushMedLines();
-    await Promise.all([notesSaved(), medListSaved()]);
-    await openChart(destination.chartId, "note-status");
-  });
+  button.addEventListener("click", () => openDestination(destination));
   return button;
 }
 
-/** Show an act's outcome beside the slips and move focus to its first line. */
+function openDestination(destination) {
+  const patient = displayedPatient;
+  if (noteDraft !== null) return;
+  void chartAct(async () => {
+    await flushMedLines();
+    await Promise.all([notesSaved(), medListSaved()]);
+    if (displayedPatient !== patient || noteDraft !== null) return;
+    await openChart(destination.chartId, "note-status");
+    void refreshMenuCount(); // person_menu.js: as `leaveChart` does when a chart leaves
+  }, "note-status");
+}
+
+/**
+ * Show an act's outcome beside the slips and move focus to its first line. Called right BEFORE
+ * the act's `refresh`, whose note read is therefore `notesRevision + 1`: the outcome outlives that
+ * read's drawing and no other (`moveOutcomeRead`).
+ */
 function showMoveOutcome(nodes) {
   const region = el("note-move-outcome");
   region.replaceChildren(...nodes);
   region.hidden = false;
+  moveOutcomeRead = notesRevision + 1;
   nodes[0].tabIndex = -1;
   nodes[0].focus();
 }
@@ -329,14 +357,17 @@ function showMoveOutcome(nodes) {
 function clearMoveOutcome() {
   el("note-move-outcome").replaceChildren();
   el("note-move-outcome").hidden = true;
+  moveOutcomeRead = null;
 }
 
 /**
  * Draw the marks that sit beside the notes rather than on one (Rust's `NotePane.moves`): a slip
  * for each statement moved away, with the mover's reason, and one line for each note waiting to
- * be moved here.
+ * be moved here. An outcome on screen goes once a read sent after the act's own is drawn.
  */
 function renderMoveMarks(pane) {
+  // `renderNotes` draws only the newest read sent, so `notesRevision` is the read being drawn.
+  if (moveOutcomeRead !== null && notesRevision > moveOutcomeRead) clearMoveOutcome();
   el("note-slips").replaceChildren(...pane.moves.slips.map(slipItem));
   el("note-arriving").replaceChildren(...pane.moves.arriving.map((line) => cell("p", line)));
 }
