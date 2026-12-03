@@ -21,7 +21,7 @@
 // Classic script, loaded right after notes_discard.js, sharing main.js's `el`, `cell`, `setMessage`,
 // `invoke`, `refresh`, `displayedPatient`, `renderedCharts`; notes.js's `noteDraft`, `notesRevision`,
 // `signInFlight`, `noteStatus`; signer.js's credential helpers; funnel.js's `failureText` and its
-// chart opener; chart_stale.js's `behindTheRecord`; leave_chart.js's `chartAct`; person_menu.js's
+// chart opener; chart_stale.js's `behindTheRecord`; leave_chart.js's `chartAct` and `closing`; person_menu.js's
 // `refreshMenuCount`; and the save queues' waits (notes_save.js, med_list.js), all read only when a
 // chart is read or a button pressed, long after every script has loaded. notes_compound.js's
 // `withButtons` appends `moveControls`; notes.js's `renderNotes` calls `renderMoveMarks` and its
@@ -147,13 +147,15 @@ function moveRow(compound) {
   const move = cell("button", "Move", { type: "button", "aria-label": "Move: " + compound.when });
   move.addEventListener("click", () => pressMove(compound, row));
   row.append(
+    // A refusal that keeps the row is said FIRST, and focused: Tab from it walks the row in order
+    // (the destinations, the search, the reason, Move), whatever the refusal asks to change.
+    cell("p", "", { class: "move-said", hidden: "" }),
     to,
     cell("label", "Why:", { for: "move-reason-" + n }),
     reason,
     cell("p", "This reason is shown on both charts. Do not name the patient.", { id: "move-hint-" + n }),
     cell("p", "Everyone who can read the other chart will be able to read this note."),
     move,
-    cell("p", "", { class: "move-said", hidden: "" }),
   );
   void fillDestinations(row);
   return row;
@@ -319,8 +321,11 @@ function withdrawMove(waiting) {
  * act can start on this chart while it runs (its answer would land under the next chart's header,
  * #1130), and a second click does nothing. Inside it, nothing happens while a draft is in the
  * editor; every pending save of this chart is sent and lands first; and the open goes ahead only if
- * that draft-free chart is still the one on screen. The person menu's count is read again after,
- * as a close reads it.
+ * that draft-free chart is still the one on screen AND no close is under way. A close started
+ * meanwhile (the idle re-lock, a who's-here switch, the person menu) waits for this act
+ * (`signsSettled`), while `openChart` waits for the close (`await closing`): opening then would
+ * deadlock both, so the open gives way and the close goes ahead. The person menu's count is read
+ * again after, as a close reads it.
  */
 function openOffer(destination) {
   const button = cell("button", "Open " + destination.name, { type: "button" });
@@ -334,7 +339,7 @@ function openDestination(destination) {
   void chartAct(async () => {
     await flushMedLines();
     await Promise.all([notesSaved(), medListSaved()]);
-    if (displayedPatient !== patient || noteDraft !== null) return;
+    if (displayedPatient !== patient || noteDraft !== null || closing !== null) return;
     await openChart(destination.chartId, "note-status");
     void refreshMenuCount(); // person_menu.js: as `leaveChart` does when a chart leaves
   }, "note-status");

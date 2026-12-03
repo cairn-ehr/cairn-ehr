@@ -241,8 +241,9 @@ fn a_move_s_outcome_clears_on_the_next_read() {
 /// "Open …" replaces the chart on screen without `closeChart` (whose `close_chart` would forget
 /// the list the destination was admitted from), so it is itself ONE act in flight: no Sign or
 /// other press starts on this chart meanwhile (#1130), and a second click does nothing. The saves
-/// land first, the open goes only if this chart is still the one on screen, and the person menu's
-/// count is read again after, as a close does.
+/// land first, the open goes only if this chart is still the one on screen and no close is under
+/// way (a close waits for this act while `openChart` waits for the close: both would hang), and
+/// the person menu's count is read again after, as a close does.
 #[test]
 fn open_after_a_move_is_one_act_in_flight() {
     assert!(js_fn(MOVE_JS, "openOffer").contains("openDestination(destination)"));
@@ -251,7 +252,7 @@ fn open_after_a_move_is_one_act_in_flight() {
     let saved = position(open, "await Promise.all([notesSaved(), medListSaved()]);");
     let still = position(
         open,
-        "if (displayedPatient !== patient || noteDraft !== null) return;",
+        "if (displayedPatient !== patient || noteDraft !== null || closing !== null) return;",
     );
     let opened = position(
         open,
@@ -264,6 +265,23 @@ fn open_after_a_move_is_one_act_in_flight() {
             && still < opened
             && opened < menu,
         "{open}"
+    );
+}
+
+/// A refusal that keeps the row is focused, so it is drawn FIRST in the row: Tab from it walks the
+/// destinations, the search, the reason and Move in order (drawn last, Tab left the row).
+#[test]
+fn a_refusal_is_said_first_in_the_row() {
+    let row = js_fn(MOVE_JS, "moveRow");
+    let appended = &row[position(row, "row.append(")..];
+    assert!(
+        position(appended, "class: \"move-said\"") < position(appended, "    to,"),
+        "{row}"
+    );
+    let press = js_fn(MOVE_JS, "pressMove");
+    assert!(
+        position(press, "refusal.tabIndex = -1;") < position(press, "refusal.focus();"),
+        "{press}"
     );
 }
 
