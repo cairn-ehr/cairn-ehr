@@ -17,6 +17,7 @@
 //! cannot learn who chart B's patient is from what reaches the screen.
 
 use crate::db_diagnosis::LocalDbFault;
+use cairn_medication_view::ChartSet;
 use chrono::{DateTime, Utc};
 use tokio_postgres::GenericClient;
 use uuid::Uuid;
@@ -111,21 +112,33 @@ pub fn statement_kind(event_types: &[String]) -> StatementKind {
 
 const MARKS_SQL: &str = "SELECT m::text FROM cairn_reattribution_marks($1::text[]::uuid[]) m";
 
-/// The marks of the charts `list_patient_notes(patient)` shows: the person's charts, or `patient`
-/// alone when a link in the set is doubted. An object whose `kind` this build does not know is
-/// skipped (a later node may add kinds; the jsonb shape exists so it can).
+/// The charts whose notes the notes pane shows for `patient` (`list_patient_notes`): the person's
+/// charts, or `patient` alone while a link in the set is doubted (a note on another chart may then
+/// be a stranger's, and is withheld). The one rule for "this record" that the marks read and the
+/// window's Move check (`cairn-gui-tauri`'s `reattribution/move_note.rs`) share, so a note the
+/// pane does not show can neither be marked nor moved from it. (`list_patient_notes` makes the
+/// same two reads itself, because it also counts what the doubt withholds.)
+pub async fn notes_pane_charts(
+    client: &(impl GenericClient + Sync),
+    patient: Uuid,
+) -> anyhow::Result<ChartSet> {
+    let charts = crate::patient::person::person_charts(client, patient).await?;
+    if crate::medication::read::set_has_doubted_link(client, &charts).await? {
+        Ok(ChartSet::single(patient))
+    } else {
+        Ok(charts)
+    }
+}
+
+/// The marks of the charts the notes pane shows for `patient` ([`notes_pane_charts`]). An object
+/// whose `kind` this build does not know is skipped (a later node may add kinds; the jsonb shape
+/// exists so it can).
 pub async fn marks(
     client: &(impl GenericClient + Sync),
     patient: Uuid,
 ) -> anyhow::Result<Vec<Mark>> {
-    // The same two reads, in the same order, as list_patient_notes: one rule for "this record".
-    let charts = crate::patient::person::person_charts(client, patient).await?;
-    let shown: Vec<String> =
-        if crate::medication::read::set_has_doubted_link(client, &charts).await? {
-            vec![patient.to_string()]
-        } else {
-            charts.members().iter().map(Uuid::to_string).collect()
-        };
+    let charts = notes_pane_charts(client, patient).await?;
+    let shown: Vec<String> = charts.members().iter().map(Uuid::to_string).collect();
     let rows = client
         .query(MARKS_SQL, &[&shown])
         .await

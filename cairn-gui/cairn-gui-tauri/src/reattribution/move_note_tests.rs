@@ -37,6 +37,7 @@ fn the_sentences_are_fixed() {
         NOT_WAITING,
         "That move is not waiting on this chart now. The list has been read again."
     );
+    assert_eq!(CANNOT_MOVE, "This note cannot be moved from this window.");
 }
 
 /// Review Focus 3: a reason emptied, or only spaces, is refused before anything else is asked
@@ -246,4 +247,14 @@ fn the_marks_are_read_in_the_notes_snapshot() {
             "Ok((list, marks",
         ],
     );
+}
+
+/// A pre-check read that failed says nothing was filed, keeping its own cause and retry.
+#[test]
+fn a_failed_read_says_nothing_was_filed() {
+    let moved = read_failed(NOT_MOVED, anyhow::anyhow!("connection reset"));
+    assert_eq!(moved.text, "Not moved: connection reset");
+    assert_eq!(moved.retry, Retry::Now);
+    let withdrawn = read_failed(NOT_WITHDRAWN, anyhow::anyhow!("connection reset"));
+    assert_eq!(withdrawn.text, "Not withdrawn: connection reset");
 }

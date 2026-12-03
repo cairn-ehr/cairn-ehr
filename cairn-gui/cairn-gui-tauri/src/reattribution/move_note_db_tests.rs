@@ -404,6 +404,10 @@ async fn a_note_that_grew_moves_whole() {
     assert_eq!(report.text, "Moved.");
     let pane = note_list_impl(&state, &a.to_string()).await.unwrap();
     assert!(pane.notes.is_empty(), "the note and its addition both left");
+    open(&state, b).await;
+    let pane = note_list_impl(&state, &b.to_string()).await.unwrap();
+    assert_eq!(pane.notes.len(), 1, "one compound on B");
+    assert_eq!(pane.notes[0].shown_parts.len(), 2, "holding both parts");
 }
 
 /// Review Focus 3: a blank reason is refused before the key is asked for — no key is held and
@@ -479,4 +483,160 @@ async fn a_lost_commit_is_not_known() {
     assert!(report.text.ends_with("The chart shows whether it moved."));
     assert_eq!(report.behind_the_record, Some(Recorded::Unknown));
     assert!(!report.text.contains("Not moved"));
+}
+
+/// Bea signs a note on `chart` with her own key (owner's client, the fixture node's key).
+async fn bea_note(owner: &mut tokio_postgres::Client, state: &AppState, chart: Uuid) -> Uuid {
+    let (bea_sk, bea_kid) = state
+        .signer_for_act(credential("bea"), Now::read())
+        .await
+        .unwrap();
+    let input = cairn_node::note::sign::SignNoteInput {
+        draft: Uuid::now_v7(),
+        patient: chart,
+        terminal: "fixture-terminal",
+        writer: Some("bea"),
+        narrative: "seen on the linked chart",
+        stated: None,
+        node_origin: &state.node_origin,
+        addendum_to: None,
+        also_vouches: &[],
+    };
+    let author = cairn_node::medication::AuthorParams {
+        human_sk: &bea_sk,
+        human_kid: &bea_kid,
+    };
+    let node_sk = fixture_node_key();
+    cairn_node::note::sign::sign_note(owner, NodeKey::Full(&node_sk), &input, &author)
+        .await
+        .unwrap()
+        .expect("the note signs")
+        .event_id
+}
+
+/// The backend does not trust the webview about the kind: an allergy statement's id on the open
+/// chart is not a note on this chart, and nothing moves.
+#[tokio::test]
+async fn an_allergy_entry_is_not_a_note_on_this_chart() {
+    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let (bea_sk, bea_kid) = state
+        .signer_for_act(credential("bea"), Now::read())
+        .await
+        .unwrap();
+    let author = cairn_node::medication::AuthorParams {
+        human_sk: &bea_sk,
+        human_kid: &bea_kid,
+    };
+    let node_sk = fixture_node_key();
+    let node_kid = hex::encode(node_sk.verifying_key().to_bytes());
+    let none = cairn_node::allergy::sign::sign_allergy_none(
+        &mut owner,
+        NodeKey::Full(&node_sk),
+        &node_kid,
+        &state.node_origin,
+        a,
+        cairn_event::allergy::NoneScope::All,
+        &author,
+    )
+    .await
+    .unwrap();
+    let refusal = move_note_impl(
+        &state,
+        &a.to_string(),
+        &none.to_string(),
+        &b.to_string(),
+        REASON,
+        credential("bea"),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        refusal.text,
+        "This note is not on this chart now. The list has been read again."
+    );
+    assert_eq!(moves(&owner).await, 0);
+    let allergies = cairn_node::allergy::read::list_patient_allergies(&owner, a)
+        .await
+        .unwrap();
+    assert_eq!(allergies.none.len(), 1, "the statement still reads under A");
+}
+
+/// The pane shows only the open chart while a link in its set is doubted; a linked chart's note
+/// drawn before the doubt is not on this chart now, and nothing moves.
+#[tokio::test]
+async fn a_note_on_a_chart_joined_by_a_doubted_link_is_not_on_this_chart() {
+    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let c = john_doe(&mut owner, &state, "found wandering").await;
+    let d = john_doe(&mut owner, &state, "brought by police").await;
+    let c_note = bea_note(&mut owner, &state, c).await;
+    let (sue_sk, sue_kid) = state
+        .signer_for_act(credential("sue"), Now::read())
+        .await
+        .unwrap();
+    let sue = Reviewer {
+        human_sk: &sue_sk,
+        human_kid: &sue_kid,
+    };
+    let origin = state.node_origin.clone();
+    for (x, y) in [(a, c), (a, d), (d, c)] {
+        cairn_node::chart_link::link_charts(&mut owner, x, y, &sue, &origin)
+            .await
+            .unwrap();
+    }
+    // An attested unlink of A and C while D still joins them: a doubted link in the set.
+    cairn_node::chart_link::unlink_charts(&mut owner, a, c, Some(a), &sue, &origin)
+        .await
+        .unwrap();
+    let refusal = move_note_impl(
+        &state,
+        &a.to_string(),
+        &c_note.to_string(),
+        &b.to_string(),
+        REASON,
+        credential("bea"),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        refusal.text,
+        "This note is not on this chart now. The list has been read again."
+    );
+    assert_eq!(moves(&owner).await, 0);
+}
+
+/// A note this node cannot read as a statement (its projection row is gone here) is on this
+/// chart, so "not on this chart now" would be false: the window says it cannot move it, offers no
+/// retry, and files nothing.
+#[tokio::test]
+async fn a_note_with_no_statement_cannot_be_moved_from_this_window() {
+    let Some((_guard, owner, state, a, note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    owner
+        .execute(
+            "DELETE FROM clinical_note WHERE event_id = $1::text::uuid",
+            &[&note.to_string()],
+        )
+        .await
+        .unwrap();
+    let refusal = move_note_impl(
+        &state,
+        &a.to_string(),
+        &note.to_string(),
+        &b.to_string(),
+        REASON,
+        credential("bea"),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(refusal.text, "This note cannot be moved from this window.");
+    assert_eq!(refusal.retry, Retry::Never);
+    assert_eq!(moves(&owner).await, 0);
 }

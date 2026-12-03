@@ -17,11 +17,13 @@
 //! 3. the destination was in a list on screen (`AppState::shown`: the move's destinations, a
 //!    search), and is not one of the open record's own charts (a linked chart is the same
 //!    record, never a destination);
-//! 4. the note is on this record now ([`on_this_chart`]): moved, or grown, at another terminal
-//!    since the row was drawn, it is not, and the clinician reads a sentence naming no chart. The
-//!    floor's own refusal would name the other chart's id; asking first keeps that off screen in
-//!    every case but a move landing between this read and the door (the floor's sentence then
-//!    shows, as it stands: #855's rule, stated in ADR-0123, never parsed);
+//! 4. the event is a NOTE on a chart the notes pane shows now ([`on_this_chart`]; the pane's
+//!    charts, not the whole record: a doubted link narrows the pane to the open chart). Moved at
+//!    another terminal since the row was drawn, or not a note at all, it is not, and the clinician
+//!    reads a sentence naming no chart. The floor's own refusal would name the other chart's id;
+//!    asking first keeps that off screen in every case but a move landing between this read and
+//!    the door (the floor's sentence then shows, as it stands: #855's rule, stated in ADR-0123,
+//!    never parsed). The destination check (3) keeps the WHOLE record, doubted links included;
 //! 5. the key (`signer_for_act`), then `move_statement` with `Basis::Misfiled`.
 //!
 //! `withdraw_note_move_impl` has the same shape: the move id comes from the webview, so before
@@ -38,12 +40,13 @@ use crate::signer::Credential;
 use crate::state::{AppState, Now};
 use crate::write_failure::{chart_read_failed, key_locked, node_cannot_write, retry_for};
 use cairn_event::reattribution::Basis;
-use cairn_medication_view::ChartSet;
 use cairn_node::chart_link::Reviewer;
 use cairn_node::db_diagnosis::{commit_outcome_unknown_event, operator_chain, LocalDbFault};
 use cairn_node::reattribution::{move_statement, Moved, StatementMove};
 use cairn_node::reattribution_followup::withdraw_move;
-use cairn_node::reattribution_marks::{marks, MarkKind};
+use cairn_node::reattribution_marks::{
+    marks, notes_pane_charts, statement_kind, MarkKind, StatementKind,
+};
 use uuid::Uuid;
 
 /// The destination was in no list on screen (or the webview sent an unreadable id).
@@ -63,6 +66,8 @@ pub const WITHDRAWN: &str = "The move was withdrawn. The note stays on this char
 /// The move id the webview sent is not a move waiting on this chart now.
 pub const NOT_WAITING: &str =
     "That move is not waiting on this chart now. The list has been read again.";
+/// The note is on this chart, but the node cannot read it as a whole statement to move.
+pub const CANNOT_MOVE: &str = "This note cannot be moved from this window.";
 /// The lead of a failure that filed nothing.
 const NOT_MOVED: &str = "Not moved: ";
 /// … of a withdraw that filed nothing.
@@ -162,30 +167,63 @@ pub(crate) fn withdraw_outcome(result: anyhow::Result<Uuid>) -> Result<NoteSignR
     }
 }
 
-/// Refused unless `event` reads under one of `own` (the open record's charts) now. No row (not
-/// held here) is the same answer. Only the yes/no reaches the clinician: never the chart read.
-async fn on_this_chart(state: &AppState, event: Uuid, own: &ChartSet) -> Result<(), ErrorView> {
+/// A pre-check read that failed, led so it says nothing was filed (`lead`); its own cause and
+/// retry class are kept.
+fn read_failed(lead: &str, e: anyhow::Error) -> ErrorView {
+    let failure = chart_read_failed(e);
+    ErrorView {
+        text: format!("{lead}{}", failure.text),
+        retry: failure.retry,
+    }
+}
+
+/// Refused unless `event` is a NOTE that reads now under one of the charts the notes pane shows
+/// for `patient` (`notes_pane_charts`: while a link in the record is doubted, the open chart
+/// alone, so a linked chart's note drawn before the doubt is not moved). The webview is trusted no
+/// more about the kind than about the chart: an allergy line's id is not a note here. A note this
+/// node cannot read as a whole statement (no members) is on this chart, so it gets its own
+/// sentence. Only these verdicts reach the clinician: never the chart read.
+async fn on_this_chart(state: &AppState, patient: Uuid, event: Uuid) -> Result<(), ErrorView> {
     let db = state
         .db
         .as_ref()
         .ok_or_else(|| node_cannot_write("no database connection"))?
         .lock()
         .await?;
-    let row = db
-        .query_opt(
-            "SELECT chart::text FROM cairn_reattribution_statement($1::text::uuid)",
-            &[&event.to_string()],
-        )
+    let read = async {
+        let shown = notes_pane_charts(&*db, patient).await?;
+        let row = db
+            .query_opt(
+                "SELECT chart::text, cardinality(events), event_type \
+                   FROM cairn_reattribution_statement($1::text::uuid)",
+                &[&event.to_string()],
+            )
+            .await
+            .map_err(|e| LocalDbFault::new("reading which chart the note is on", e))?;
+        anyhow::Ok((shown, row))
+    };
+    let (shown, row) = read
         .await
-        .map_err(|e| {
-            let fault = LocalDbFault::new("reading which chart the note is on", e);
-            chart_read_failed(db.explain(fault.into()))
-        })?;
-    let chart = row.and_then(|r| r.get::<_, Option<String>>(0));
-    match chart.and_then(|c| c.parse::<Uuid>().ok()) {
-        Some(c) if own.contains(&c) => Ok(()),
-        _ => Err(stale(NOT_HERE)),
+        .map_err(|e| read_failed(NOT_MOVED, db.explain(e)))?;
+    // No row: the event is not held here.
+    let Some(row) = row else {
+        return Err(stale(NOT_HERE));
+    };
+    let chart = row
+        .get::<_, Option<String>>(0)
+        .and_then(|c| c.parse::<Uuid>().ok());
+    let kind = statement_kind(
+        &row.get::<_, Option<String>>(2)
+            .into_iter()
+            .collect::<Vec<_>>(),
+    );
+    if !chart.is_some_and(|c| shown.contains(&c)) || kind != StatementKind::Note {
+        return Err(stale(NOT_HERE));
     }
+    if row.get::<_, Option<i32>>(1).unwrap_or(0) == 0 {
+        return Err(refused(CANNOT_MOVE));
+    }
+    Ok(())
 }
 
 /// Refused unless `move_id` is a move from this record waiting for a second signature now.
@@ -198,7 +236,7 @@ async fn waiting_here(state: &AppState, patient: Uuid, move_id: Uuid) -> Result<
         .await?;
     let marks = marks(&*db, patient)
         .await
-        .map_err(|e| chart_read_failed(db.explain(e)))?;
+        .map_err(|e| read_failed(NOT_WITHDRAWN, db.explain(e)))?;
     if marks
         .iter()
         .any(|m| m.kind == MarkKind::WaitingHere && m.move_id == move_id)
@@ -231,7 +269,7 @@ pub async fn move_note_impl(
     if own.contains(&to) {
         return Err(refused(OWN_CHART));
     }
-    on_this_chart(state, event, &own).await?;
+    on_this_chart(state, patient, event).await?;
     let (human_sk, human_kid) = state
         .signer_for_act(credential, Now::read())
         .await
