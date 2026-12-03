@@ -11,6 +11,7 @@ const MOVE_JS: &str = include_str!("../src-ui/notes_move.js");
 const COMPOUND_JS: &str = include_str!("../src-ui/notes_compound.js");
 const NOTES_JS: &str = include_str!("../src-ui/notes.js");
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
+const STYLE_CSS: &str = include_str!("../src-ui/style.css");
 
 /// The sentences this script words itself, copied verbatim from the slice's design. Every other
 /// word on the row and the marks is Rust's.
@@ -156,6 +157,34 @@ fn a_reason_is_drawn_in_an_element_of_its_own() {
     ] {
         assert!(MOVE_JS.contains(drawn), "notes_move.js draws {drawn}");
     }
+}
+
+/// A peer's reason (the mover's, the floor's) honours no line break: `"x\nA note is waiting to be
+/// moved here"` would otherwise draw a second line that reads as the window's own. Note bodies keep
+/// theirs (`.note-text` alone stays `pre-wrap`).
+#[test]
+fn a_reason_draws_no_line_of_its_own() {
+    let at = position(STYLE_CSS, "\n.move-why .note-text {");
+    let rule = &STYLE_CSS[at..at + STYLE_CSS[at..].find("\n}").unwrap()];
+    assert!(rule.contains("\n  white-space: normal;"), "{rule}");
+    let at = position(STYLE_CSS, "\n.note-text {");
+    let rule = &STYLE_CSS[at..at + STYLE_CSS[at..].find("\n}").unwrap()];
+    assert!(rule.contains("\n  white-space: pre-wrap;"), "{rule}");
+}
+
+/// A slip names its move (how a clerk finds it at the CLI), after the reason, as text in an
+/// element of its own after a label the window wrote. It is the move's id, never a chart's or a
+/// moved event's (`marks_view.rs`).
+#[test]
+fn a_slip_draws_its_move_id() {
+    let line = js_fn(MOVE_JS, "moveIdLine");
+    let label = position(line, "cell(\"span\", \"Move: \")");
+    let id = position(line, "cell(\"span\", id, { class: \"move-id\" })");
+    assert!(label < id, "{line}");
+    let slip = js_fn(MOVE_JS, "slipItem");
+    let why = position(slip, "whyLine(slip.reason)");
+    let id = position(slip, "moveIdLine(slip.move_id)");
+    assert!(why < id, "{slip}");
 }
 
 /// Every accessible name says WHICH note: a list of notes is otherwise a list of identical

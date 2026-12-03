@@ -342,8 +342,10 @@ pub async fn whos_here_directory_impl(state: &AppState) -> Result<Vec<StaffEntry
 ///
 /// The held key and the old claim are forgotten FIRST, whatever follows — someone new may be at
 /// the keyboard, and a refused pick must not leave the last person's key or name in charge. A
-/// staff id the directory does not hold is refused. The person's bookmark, if any, goes into
-/// `AppState::shown`, so `open_chart` will open it (it is on screen as the offer).
+/// staff id the directory does not hold is refused. A refused or failed pick forgets the claim but
+/// leaves this sitting's charts and their owner as they were: the next real pick decides (see
+/// [`Here::pick`]). The person's bookmark, if any, goes into `AppState::shown`, so `open_chart`
+/// will open it (it is on screen as the offer).
 pub async fn whos_here_pick_impl(
     state: &AppState,
     staff_id: Option<&str>,

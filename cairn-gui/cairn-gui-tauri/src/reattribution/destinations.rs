@@ -82,6 +82,8 @@ where
 /// fixture population; a live window reads them from the node.
 async fn read_rows(state: &AppState, charts: &[Uuid]) -> Result<Vec<Candidate>, ErrorView> {
     let Some(db) = state.db.as_ref() else {
+        // shortcut: in a `--mock` window a chart opened by registering it is not in the fixture
+        // population, so it is not listed; read the mock funnel backend once it can be read.
         let population = cairn_gui_data::mock::fixtures::starting_population();
         return Ok(population
             .into_iter()

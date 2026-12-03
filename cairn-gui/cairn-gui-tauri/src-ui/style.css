@@ -502,6 +502,12 @@ h1:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* A peer's reason honours no line break: "x\nA note is waiting to be moved here" must not draw a
+   line that reads as the window's own. A note's own text keeps its breaks (`.note-text`). */
+.move-why .note-text {
+  white-space: normal;
+}
+
 /* ---- The allergy strip (allergy slice 1) ---- */
 
 /* The paper folder's red sticker. The strip's TEXT says everything (an allergy is named, "not

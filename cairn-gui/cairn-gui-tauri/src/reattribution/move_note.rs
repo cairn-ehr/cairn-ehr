@@ -361,3 +361,7 @@ mod tests;
 #[cfg(test)]
 #[path = "move_note_db_tests.rs"]
 mod db_tests;
+
+#[cfg(test)]
+#[path = "move_note_filed_db_tests.rs"]
+mod filed_db_tests;

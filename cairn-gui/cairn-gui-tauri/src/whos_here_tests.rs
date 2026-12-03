@@ -351,6 +351,33 @@ async fn naming_the_same_person_again_keeps_it() {
     assert_eq!(sitting_of(&state).await, [chart(1)]);
 }
 
+/// A refused pick (someone not enrolled) forgets the claim but not the sitting's owner: the next
+/// real pick decides, as if the refused one had not happened.
+#[tokio::test]
+async fn a_refused_pick_keeps_the_sittings_owner() {
+    let state = AppState::mock(None);
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    state.whos_here.lock().await.opened(chart(1), at(1));
+    whos_here_pick_impl(&state, Some("mallory"))
+        .await
+        .unwrap_err();
+    whos_here_pick_impl(&state, Some("dr-b")).await.unwrap();
+    assert!(sitting_of(&state).await.is_empty(), "someone else named");
+
+    let state = AppState::mock(None);
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    state.whos_here.lock().await.opened(chart(1), at(1));
+    whos_here_pick_impl(&state, Some("mallory"))
+        .await
+        .unwrap_err();
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    assert_eq!(
+        sitting_of(&state).await,
+        [chart(1)],
+        "the same person again"
+    );
+}
+
 /// The idle re-lock ends the sitting, and its owner with it: the next naming starts a new one.
 #[tokio::test]
 async fn the_relock_empties_it() {

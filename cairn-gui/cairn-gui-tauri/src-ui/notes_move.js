@@ -95,6 +95,13 @@ function whyLine(text) {
   return line;
 }
 
+/** "Move: " and the move's own id (how a clerk finds the move at the CLI), set as text. */
+function moveIdLine(id) {
+  const line = cell("p", "", { class: "move-why" });
+  line.append(cell("span", "Move: "), cell("span", id, { class: "move-id" }));
+  return line;
+}
+
 /** "Move to the correct patient": opens (or closes again) the row under the note. */
 function moveButton(compound) {
   const button = cell("button", "Move to the correct patient", {
@@ -379,7 +386,7 @@ function renderMoveMarks(pane) {
 
 function slipItem(slip) {
   const li = document.createElement("li");
-  li.append(cell("p", slip.words), whyLine(slip.reason));
+  li.append(cell("p", slip.words), whyLine(slip.reason), moveIdLine(slip.move_id));
   return li;
 }
 
