@@ -5018,3 +5018,110 @@ commit.
       opens no further chart.
 - [ ] Time to recognise a training chart from a cold look at the open chart: ____ s. Budget: under
       1 s, with no click.
+
+## 43. Move a misfiled note to the correct patient, and the marks on both charts (reattribution slice 5a, ADR-0123)
+
+**What this section is for.** A note signed into the wrong patient's chart is moved to the right one from the
+window, in one act, and both charts say so. This is the measurement the slice's paper-parity benchmark owes. Paper
+counterpart: the sheet is taken out of the wrong folder, filed in the right one, and a slip is left where it was
+(*removed to another chart*, date, initials). Paper *N* = 3 (pull, file, leave the slip) → forced *M* = 1 (one
+attested event; the slip and the mark are derived) → window *K* = 1 (*Move to the correct patient*: pick, sign,
+press). When a second person is needed, paper has the same extra act. **Live only**: a `--mock` window holds no notes
+and refuses every move ("fixture mode…"). **Not yet run by a human; every box below is open.**
+
+**Budgets (the slice plan's §1.2).**
+
+| Gesture | Start | Stop | Budget |
+|---|---|---|---|
+| Move your own misfiled note, destination in the recent list, reason untyped, credential included | the press on *Move to the correct patient* | the note seen on the right chart (after *Open {name}*) | **≤ 10 s** |
+| The same, destination found by *Another patient* | the same press | the same | stated (a finding if it is far over 10 s) |
+| See on the wrong chart that a note left | — | — | **0 acts** (the slip) |
+
+The window writes no timing row for this gesture (db/044's `gesture_kind` admits none, #1297): the stopwatch is the
+only figure. **A figure outside its budget, or an `M > N`, is the finding — file an issue; never adjust the budget.**
+
+**Setup.** Section 19's setup (`nurse-a` and `dr-b` enrolled from the window), on a node at generation 97 with a
+window built from the same commit. Register two patients, *A* and *B*, with different names. Launch as section 3.
+
+The countersign in Measurement 3 runs at the CLI, which needs ONE person who is both a vault member (the
+countersigner right is granted to a staff ID, and the door reads it by the signer's key in `vault_member`) and the
+holder of a key FILE (`--attester-key` must be an enrolled human's key file; a window-enrolled member's key is sealed
+in the vault and has no file). No verb makes such a person, so on this **throwaway database only** enrol `rec-c` with
+a key file, give that same actor and key a vault row by hand (its sealed seed a placeholder: `rec-c` can never sign
+in at the window, which this section does not need), then grant the right (a superuser cannot hold it):
+
+```bash
+cairn-node --conn "$CONN" --key /tmp/rec-c.key enroll-human --handle rec-c --insecure-plaintext
+psql "$CONN" -c "INSERT INTO vault_member (staff_id, display_name, role, actor_id, signing_key_id, sealed, contact_email, enrolled_by)
+  SELECT 'rec-c', 'Rec C', 'clinician', actor_id, signing_key_id, '\x00', 'rec-c@x', 'console'
+    FROM actor_event WHERE op = 'enroll' AND pinned ->> 'handle' = 'rec-c'"
+cnode countersigner-set --staff-id rec-c --grant
+```
+
+**Measurement 1 — move your own note (≤ 10 s).** Five runs. Before each: open chart *B*, then chart *A*, and as
+`dr-b` sign a short note on *A* (*New note*, `chest pain, ECG normal`, *Sign note*). The note is now on the wrong
+chart, and *B* is in this sitting's charts.
+
+- [ ] Under the note, *Move to the correct patient*. The row opens with *B*'s person row ("{name} — {age} — identity
+      {trust} — opened here HH:MM") and NO radio checked; the reason reads *Filed in the wrong chart*; the hint *This
+      reason is shown on both charts. Do not name the patient.*; and *Everyone who can read the other chart will be
+      able to read this note.* *A* itself is not listed.
+- [ ] Press *Move* with nothing picked: nothing happens, no dialog.
+- [ ] Pick *B*, type the strip's Staff ID and passphrase, press *Move*. Record the time from the press on *Move to
+      the correct patient* until *B* is open and its notes show the note (budget ≤ 10 s): ____ s ×5.
+- [ ] On *A*, before opening *B*: the note is gone; beside the notes, *A note was moved to another patient's chart by
+      {dr-b's name}, {time}.*, then *Why: Filed in the wrong chart* and *Move:* a move id. Nothing on *A* names *B*'s
+      patient, except *Moved.* and *Open {B's name}* in the outcome line until the next read of the notes.
+- [ ] Press *Open {B's name}*. On *B* the note reads *Moved here from another patient's chart by {dr-b's name},
+      {time}.* and *Why: Filed in the wrong chart*. Nothing on *B* names *A*'s patient.
+- [ ] Re-open *A*: the slip is still there; the outcome line and *Open …* are gone.
+
+**Measurement 2 — with a search.** Leave *B* out of the sitting (let the idle re-lock run, or name a different
+person at who's here, which empties the list), then sign a note on *A* as in Measurement 1.
+
+- [ ] The row says *No other chart was opened at this terminal in this sitting. Search for the patient.*
+- [ ] Type *B*'s surname under *Another patient*, press Enter, pick *B*'s row, sign, *Move*: ____ s from the press on
+      *Move to the correct patient* to the note seen on *B*. A row for *A*'s own record is never offered.
+
+**Measurement 3 — a move that waits.** As `nurse-a`, sign a note on *A*; then as `dr-b` move it to *B* (another
+person's note needs a second signature).
+
+- [ ] The outcome reads *Not moved yet: it needs a second person's signature.* with the floor's reasons beneath,
+      each after *Why:* (they name parts by event id, #1296). No *Open …* is offered.
+- [ ] On *A* the note is still there, marked *Waiting for a second signature before it moves to another patient's
+      chart. Filed by {dr-b's name}, {time}.*, with *Withdraw the move* in place of *Move to the correct patient*.
+- [ ] Open *B*: beside the notes, *A note is waiting to be moved here from another patient's chart. Filed by …*
+- [ ] Back on *A*, *Withdraw the move* with `dr-b`'s strip: *The move was withdrawn. The note stays on this chart.*;
+      the note offers *Move to the correct patient* again and *B*'s waiting line is gone.
+- [ ] File the move again, then at the console (the window shows no id for a waiting move): `cnode
+      reattribution-pending` prints the waiting move's id first on its line; then `cnode reattribution-countersign
+      --move <that id> --attester-key /tmp/rec-c.key`. Re-read *A* and *B*: the slip on *A*, the arrived mark on *B*
+      (until slice 5b, the window has no countersign).
+- [ ] At a second terminal (or a second window on another terminal id), as `nurse-a`, start *Add to this note* on a
+      note of *A* and leave the draft unsigned. At the first, *Move to the correct patient* on that note is refused in
+      the floor's words (*someone is still adding to this note; it can be moved once that addition is signed or
+      discarded*). Discard the draft at the second; the move goes through.
+
+**Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
+
+- [ ] Tab reaches *Move to the correct patient*, and VoiceOver reads it as "Move to the correct patient: {the note's
+      time}" and as collapsed; Space opens the row and it reads as expanded.
+- [ ] Tab then walks the row in order: the destination radios, *Another patient* and *Search*, the reason (read with
+      its hint), *Move* (read as "Move: {the note's time}").
+- [ ] A refusal that keeps the row (pick *B* and empty the reason, then *Move*) is read once, and focus is on it;
+      Tab from it continues through the row.
+- [ ] After a move, the outcome line is read once (it is both the live region's text and focused: if it is read
+      twice, add that to #1299), then *Open {name}* is reachable by Tab.
+- [ ] Each mark is read with its "Why:" line as a separate line, and a slip's *Move:* id after it. *Withdraw the
+      move* reads as "Withdraw the move: {the note's time}".
+- [ ] No dialog appears at any point.
+
+**Chromium and WebKit.** The window is WebKit (Tauri on macOS). Compare each step above with the headless walks
+(below), and note any difference, especially focus after a refusal and after an outcome.
+
+**What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The doors, the
+marks read and the open-addition refusal were run against throwaway databases by the slice's DB-gated tests, and the
+window's commands by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #905). The row, the marks, a reason
+holding a newline or markup or 4 000 characters, *Open …* and the outcome's clearing on the next read were walked
+headlessly in Chromium and WebKit (Playwright, against a stubbed `invoke`; slice 5a, Task 6); the real Tauri window,
+its argument casing and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Move a misfiled note*).

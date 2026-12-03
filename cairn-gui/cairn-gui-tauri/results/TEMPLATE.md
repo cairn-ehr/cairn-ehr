@@ -1164,3 +1164,26 @@ program size: ___ MB
 | A damaged pin, a bad `--run-as`: the terminal's own fault, nothing installed, no loop | | |
 | Will not start: refused, fetched three times, then not again | | |
 | A fork freezes the node's doors; the terminal runs on | | |
+
+## Move a misfiled note (reattribution slice 5a, runbook §43)
+
+Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other ___
+
+| Figure | n | median | slowest | Budget | Inside? |
+|---|---|---|---|---|---|
+| Press on *Move to the correct patient* → the note seen on the right chart, destination in the recent list | 5 | | | ≤ 10 s | |
+| The same, destination found by *Another patient* | ≥ 1 | | | stated | |
+
+| Behaviour | Verdict | Notes |
+|---|---|---|
+| The row opens with no destination checked; *Move* does nothing until one is; no dialog | | |
+| The open record's own chart is never offered | | |
+| The empty sitting says to search | | |
+| Slip on the source chart: words, *Why:*, *Move:* id; nothing names the other patient | | |
+| *Moved here from another patient's chart* on the destination; nothing names the source patient | | |
+| *Open {name}* and the outcome go with the next read of the notes | | |
+| A waiting move: *Not moved yet…* with its reasons; marked on the note; the line on the destination | | |
+| *Withdraw the move*: the note stays, *Move* is offered again, the destination's line is gone | | |
+| Countersigned at the CLI: the slip and the arrived mark appear | | |
+| A note someone is still adding to is refused in the floor's words; moves once the draft is discarded | | |
+| Keyboard order through the row; each button names its note; VoiceOver reads the outcome once | | |

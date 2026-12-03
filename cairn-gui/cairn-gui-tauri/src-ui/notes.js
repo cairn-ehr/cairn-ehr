@@ -101,6 +101,7 @@ function renderNotes(pane) {
   const listed = pane.drafts.filter((draft) => !(noteDraft && noteDraft.draftId === draft.draft_id));
   el("note-drafts").replaceChildren(...listed.map(draftItem));
   renderDiscards(pane); // notes_discard.js: their own list, never among the notes
+  renderMoveMarks(pane); // notes_move.js: a move's slips and arriving lines, beside the notes
   focusMenuTarget(takeMenuFocus()); // person_menu.js: the note a menu row opened this chart for
 }
 
@@ -442,6 +443,7 @@ function clearNotes() {
   el("note-list").replaceChildren();
   el("note-drafts").replaceChildren();
   el("note-discards").replaceChildren();
+  clearMoveMarks(); // notes_move.js: another chart's slips must never stand under this one
   setMessage(el("notes-withheld"), "");
   setMessage(el("notes-error"), "");
   noteStatus("");

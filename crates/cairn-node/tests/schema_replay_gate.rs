@@ -207,8 +207,8 @@ async fn the_floor_is_stamped_and_read_only_for_its_own_generation() {
     assert_eq!(
         floor(db::read_schema_stamp(&c).await.unwrap()),
         Some(db::WindowFloor {
-            floor: 90,
-            reason: Some("which patients are synthetic".into())
+            floor: 97,
+            reason: Some("that a note was moved from or to another patient's chart".into())
         }),
         "a replay stamps the floor for its own generation"
     );

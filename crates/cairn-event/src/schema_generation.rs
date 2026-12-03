@@ -39,17 +39,17 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/096_reattribution_medication.sql` → 96).
+/// (`db/097_reattribution_window.sql` → 97).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 96;
+pub const SCHEMA_GENERATION: i32 = 97;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
 /// A window built at generation G keeps working against a database stamped at any generation
 /// whose floor is <= G. Raise it ONLY when a change would make an old window misbehave, and
 /// record the raise in [`WINDOW_FLOOR_LEDGER`] in the same commit (the tests enforce this).
-pub const WINDOW_FLOOR_GENERATION: i32 = 90;
+pub const WINDOW_FLOOR_GENERATION: i32 = 97;
 
 /// One row of the floor ledger: at `generation`, the floor stood at `floor`, and why.
 pub struct FloorEntry {
@@ -162,6 +162,14 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
               sealed-medication count on the chart each event is on now, both from the \
               database",
         old_window_misses: None,
+    },
+    FloorEntry {
+        generation: 97,
+        floor: 97,
+        why: "raised: the window draws a moved note's marks from db/097. A window older than 97 \
+              shows a note moved to a chart with nothing saying it came from another, and \
+              nothing on the chart it left",
+        old_window_misses: Some("that a note was moved from or to another patient's chart"),
     },
 ];
 
@@ -387,6 +395,9 @@ mod tests {
 
     #[test]
     fn the_latest_floor_reason_is_the_raise_that_set_todays_floor() {
-        assert_eq!(latest_floor_reason(), Some("which patients are synthetic"));
+        assert_eq!(
+            latest_floor_reason(),
+            Some("that a note was moved from or to another patient's chart")
+        );
     }
 }

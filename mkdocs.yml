@@ -251,6 +251,7 @@ nav:
       - ADR-0120 · The countersigner capability and withdraw: spec/decisions/0120-the-countersigner-capability-and-withdraw.md
       - ADR-0121 · A statement is one definition and one chart: spec/decisions/0121-a-statement-is-one-definition-and-one-chart.md
       - ADR-0122 · A medication line moves whole: spec/decisions/0122-a-medication-line-moves-as-its-restore-lineage.md
+      - ADR-0123 · The window moves a note: spec/decisions/0123-the-window-moves-a-note.md
   - Spikes (build-prep):
       - spikes/README.md
       - Spike 0001 · Walking skeleton, WAN-sync & Pi cost: spikes/0001-walking-skeleton-wan-sync-and-pi-cost.md

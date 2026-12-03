@@ -15,10 +15,15 @@
 --     door) keeps the target: no door ever updates addendum_to.
 --   * cairn_note_draft_addendum_to: what a draft's header says it adds to, for Sign and the timer,
 --     which read the target from the header, never from the window.
+--   * cairn_reattribution_open_addition_refusal: not a door. The rule a move of a note obeys while
+--     one of these drafts adds to it (slice 5a, W15), kept here with the column it reads.
 --
 -- LOCK ORDER is every draft door's (db/066): the advisory lock 'note_draft:' || draft_id first,
 -- then the header row FOR UPDATE. db/066's door takes the same advisory lock again inside this
--- one; a transaction-level advisory lock is re-entrant, so that second take returns at once.
+-- one; a transaction-level advisory lock is re-entrant, so that second take returns at once. A
+-- NEW header is made under the chart lock too (db/005's cairn_lock_chart, SHARED), taken after
+-- the draft's lock, as every door that holds both takes them (a move takes no draft lock), so a
+-- header and a move of its note never interleave (slice 5a, below).
 --
 -- THE FLOOR backs the door: db/064 rule 6a refuses, at the authoring door, an addendum-to target
 -- that is not a clinical.note.asserted of the event's own chart, so a raw-SQL client that skips
@@ -63,6 +68,12 @@ BEGIN
     END IF;
     SELECT * INTO v_head FROM note_draft WHERE draft_id = p_draft FOR UPDATE;
     IF NOT FOUND THEN
+        -- The chart lock SHARED (db/005), after the draft's lock: a move takes it EXCLUSIVE and
+        -- refuses while a draft adds to its note (cairn_reattribution_open_addition_refusal,
+        -- below). So this header is made either before a move takes the chart (the move then
+        -- sees it) or after the move commits (the fresh read below then finds no note here:
+        -- 'no-such-note'), never in between.
+        PERFORM cairn_lock_chart(p_patient, false);
         -- The projection, not event_log: what this node SHOWS as a note of this chart (a peer's
         -- newer-profile note is carried but not projected, ruling R8, so it is never a target).
         IF NOT EXISTS (SELECT 1 FROM clinical_note n
@@ -95,6 +106,36 @@ CREATE OR REPLACE FUNCTION cairn_note_draft_addendum_to(p_draft uuid)
 RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT d.addendum_to FROM note_draft d WHERE d.draft_id = p_draft;
 $$;
+
+-- The rule an addendum draft sets for a move of its note (#1219, slice 5a, W15): the refusal (no
+-- label) when an open draft adds to one of the events `p_ids` (a whole statement), else NULL.
+-- Called where this node files a move (db/091's cairn_check_reattribution_local) AND where it
+-- countersigns one (db/094 check (4)), since a draft can be begun while a move waits; a withdraw
+-- is never refused by it.
+--
+-- WHY. A draft keeps the chart it was begun on. Moved, its note would leave it adding to a note on
+-- another chart, which it can never be signed as (db/064 rule 6), and its writer's words would be
+-- stranded. Nor may the draft follow the note by itself: its writer may believe they are writing
+-- about the patient whose chart they have open.
+--
+-- NOT FOREVER. An open draft is a row in note_draft. A sign or a discard deletes it, and so does
+-- the quarantine timer's commit (db/067): a draft nobody types into for the site's quarantine
+-- time goes in unsigned, joins the note's statement, and then moves with it. Only a STUCK draft
+-- (db/067's cairn_note_draft_stuck) stays, and it shows on the same chart as the note.
+--
+-- LOCAL DOORS ONLY, so no grant: a peer's move is admitted as stated (ADR-0118 decision 9). The
+-- peer signed it without seeing this node's drafts, and refusing it here would leave this node
+-- disagreeing with every other about where the note is. So a peer's move can strand a draft.
+-- The save door above takes the chart lock before it makes a header, so a header is made either
+-- before a local move takes the chart (and this sees it) or after it commits ('no-such-note').
+CREATE OR REPLACE FUNCTION cairn_reattribution_open_addition_refusal(p_ids uuid[])
+RETURNS text LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT 'someone is still adding to this note; it can be moved once that addition is signed or discarded'
+     WHERE EXISTS (SELECT 1 FROM note_draft d WHERE d.addendum_to = ANY (p_ids))
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_open_addition_refusal(uuid[]) FROM PUBLIC;
 
 REVOKE EXECUTE ON FUNCTION cairn_note_draft_addendum_part_save(uuid, uuid, text, text, text, timestamptz, uuid),
     cairn_note_draft_addendum_to(uuid) FROM PUBLIC;

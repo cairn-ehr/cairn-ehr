@@ -704,6 +704,28 @@ fn every_postgres_call_in_the_component_read_names_what_it_was_doing() {
     );
 }
 
+/// `reattribution_marks.rs` (#1219, slice 5a) has ONE postgres call of its own, the marks read
+/// (the chart-set reads it calls first, `person_charts` and `set_has_doubted_link`, are
+/// `list_patient_notes`'s own and are not counted here). It runs inside the notes pane's
+/// snapshot, so a failure there must say it was the marks, not the notes, that failed.
+const REATTRIBUTION_MARKS_LOCAL_DB_FAULT_SITES: usize = 1;
+
+#[test]
+fn the_marks_read_names_what_it_was_doing() {
+    let root = sources::repo_root();
+    let text = flattened_code(
+        &std::fs::read_to_string(root.join("crates/cairn-node/src/reattribution_marks.rs"))
+            .expect("reattribution_marks.rs is in the tree"),
+    );
+    let found = text.matches(".map_err(|e| LocalDbFault::new(").count();
+    assert_eq!(
+        found, REATTRIBUTION_MARKS_LOCAL_DB_FAULT_SITES,
+        "reattribution_marks.rs wraps {found} postgres calls in `LocalDbFault`, expected \
+         {REATTRIBUTION_MARKS_LOCAL_DB_FAULT_SITES}. If you ADDED a call, wrap it and bump the \
+         constant; if this DROPPED, a call was reverted to a bare `?`."
+    );
+}
+
 /// The files whose every event-writing commit goes through `db_diagnosis::commit_failure`
 /// (#713, #814): a judgement's commit; each sign-off line's commit; a medication event's
 /// attested COMMIT plus its unattested `submit_event` statement; a reconciliation's attested

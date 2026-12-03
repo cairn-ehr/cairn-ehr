@@ -153,6 +153,9 @@ async fn open_after_registering(
     });
     drop(chart);
     state.shown.lock().await.clear();
+    // A registered chart joins this sitting's charts too (`crate::whos_here::Here::opened`).
+    let now = chrono::Utc::now();
+    state.whos_here.lock().await.opened(patient, now);
     Ok(header)
 }
 
@@ -354,8 +357,12 @@ pub async fn open_chart_impl(
         .get(&patient)
         .cloned()
         .ok_or_else(refusal)?;
-    // The named person's bookmark: offered back to them at their next pick (`crate::whos_here`).
-    state.whos_here.lock().await.remember_chart(&candidate);
+    // The named person's bookmark: offered back to them at their next pick, and this sitting's
+    // charts, which a misfiled note may be moved to (`crate::whos_here`).
+    let mut here = state.whos_here.lock().await;
+    here.remember_chart(&candidate);
+    here.opened(patient, chrono::Utc::now());
+    drop(here);
     Ok(open(
         state,
         OpenChart {

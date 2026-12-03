@@ -128,14 +128,13 @@ pub async fn move_statement(
     // The event's chart NOW (after any earlier move), its whole statement and its type, in one
     // read. The statement is db/095's definition, the one the floor checks the set against; an
     // empty one means "not movable here" and the door refuses it too, so this read is only a
-    // convenience.
+    // convenience. It goes through db/097's definer, not the two functions this read used to call
+    // (`cairn_effective_chart`, `cairn_statement_of`), which the window's login may execute
+    // neither of, so the window moves by this same path as the CLI.
     let row = tx
         .query_opt(
-            "SELECT cairn_effective_chart(el)::text, \
-                    array(SELECT x::text FROM unnest(cairn_statement_of(el.event_id)) x), \
-                    el.event_type \
-               FROM event_log el \
-              WHERE el.event_id = $1::text::uuid",
+            "SELECT chart::text, array(SELECT x::text FROM unnest(events) x), event_type \
+               FROM cairn_reattribution_statement($1::text::uuid)",
             &[&m.event.to_string()],
         )
         .await

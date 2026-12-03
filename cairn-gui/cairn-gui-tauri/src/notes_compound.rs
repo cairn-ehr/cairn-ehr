@@ -8,11 +8,13 @@
 //! "{n} parts" disclosure holding each part's own heading when there is more than one. Pure
 //! functions, so every sentence is pinned without a database or a webview.
 use super::parts::{note_row_view, NoteRowView};
+use crate::reattribution::marks_view::{compound_marks, MovedHereView, WaitingView};
 use cairn_node::note::compound::{compound_state, state_words, CompoundNote};
 use cairn_node::note::read::NoteRow;
 use cairn_node::note::review::can_review;
 use cairn_node::note::view::instant;
 use cairn_node::note::vouch::{addendum_covers, needs_sign_off};
+use cairn_node::reattribution_marks::Mark;
 use chrono::{NaiveDate, TimeZone};
 use uuid::Uuid;
 
@@ -74,6 +76,13 @@ pub struct CompoundView {
     /// review. False with no claim. It only decides the OFFER: the key the strip releases decides
     /// what is signed (ADR-0092 decision 16).
     pub can_review: bool,
+    /// "Moved here from another patient's chart…" when a move brought any part of it here.
+    pub moved_here: Option<MovedHereView>,
+    /// The move of it waiting for a second signature, which "Withdraw the move" names.
+    pub move_waiting: Option<WaitingView>,
+    /// Whether "Move to the correct patient" is offered: no move of it waits already (the floor
+    /// allows one waiting move per statement; Withdraw stands there instead).
+    pub can_move: bool,
 }
 
 /// One part's place in a compound's continuous text.
@@ -153,11 +162,13 @@ where
 }
 
 /// Compound `c` worded for the pane, `opened` being the chart on screen, `claim_actor` the
-/// who's-here claim's actor ([`covers_of`]), dated against `today` in zone `tz`. Pure.
+/// who's-here claim's actor ([`covers_of`]), `marks` the moves' marks on the charts read
+/// (`compound_marks` picks this compound's), dated against `today` in zone `tz`. Pure.
 pub(crate) fn compound_view<Tz: TimeZone>(
     c: &CompoundNote,
     opened: Uuid,
     claim_actor: Option<&str>,
+    marks: &[Mark],
     tz: &Tz,
     today: NaiveDate,
 ) -> CompoundView
@@ -184,6 +195,8 @@ where
         .join("\n\n");
     let segments = segments(&views);
     let (covers_line, covers) = covers_of(c, &views, claim_actor, tz, today);
+    let ids: Vec<Uuid> = c.parts().iter().map(|p| p.event_id).collect();
+    let moves = compound_marks(&ids, marks, tz, today);
     CompoundView {
         root_event_id: c.root().to_string(),
         text,
@@ -201,6 +214,9 @@ where
         covers_line,
         covers,
         can_review: claim_actor.is_some_and(|a| can_review(c.parts(), a)),
+        can_move: moves.move_waiting.is_none(),
+        moved_here: moves.moved_here,
+        move_waiting: moves.move_waiting,
     }
 }
 
