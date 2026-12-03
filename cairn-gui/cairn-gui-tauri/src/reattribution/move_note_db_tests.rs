@@ -173,6 +173,37 @@ async fn the_open_records_own_chart_is_refused() {
     assert_eq!(moves(&owner).await, 0);
 }
 
+/// A destination this node holds no registration for (a list showed it `[unregistered here]`) is
+/// refused before the key in a sentence naming no chart: the floor would refuse it anyway (db/091
+/// check (b)), in words carrying the chart's id.
+#[tokio::test]
+async fn a_chart_not_registered_here_is_refused_before_the_key() {
+    let Some((_guard, owner, state, a, note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let row = cairn_patient_search::Candidate {
+        patient_id: b,
+        kind: cairn_patient_search::PatientKind::Unknown,
+        ..sample_candidate()
+    };
+    state.shown.lock().await.insert(b, row);
+    let refusal = move_note_impl(
+        &state,
+        &a.to_string(),
+        &note.to_string(),
+        &b.to_string(),
+        REASON,
+        None,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(refusal.text, NOT_REGISTERED);
+    assert_eq!(refusal.retry, Retry::Never);
+    assert!(uuids_in(&refusal.text).is_empty());
+    assert_eq!(moves(&owner).await, 0);
+}
+
 /// Review Focus 2: the note was moved at another terminal after the row was drawn. The clinician
 /// reads a sentence naming no chart, the window re-reads, and nothing more is filed. A note this
 /// node does not hold reads the same.
@@ -376,7 +407,7 @@ async fn a_note_on_a_chart_joined_by_a_doubted_link_is_not_on_this_chart() {
 /// chart, so "not on this chart now" would be false: the window says it cannot move it, offers no
 /// retry, and files nothing.
 #[tokio::test]
-async fn a_note_with_no_statement_cannot_be_moved_from_this_window() {
+async fn a_note_with_an_unreadable_part_cannot_be_moved() {
     let Some((_guard, owner, state, a, note, b)) = world().await else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
@@ -398,7 +429,10 @@ async fn a_note_with_no_statement_cannot_be_moved_from_this_window() {
     )
     .await
     .unwrap_err();
-    assert_eq!(refusal.text, "This note cannot be moved from this window.");
+    assert_eq!(
+        refusal.text,
+        "This note cannot be moved: part of it cannot be read on this node yet."
+    );
     assert_eq!(refusal.retry, Retry::Never);
     assert_eq!(moves(&owner).await, 0);
 }

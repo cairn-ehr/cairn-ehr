@@ -1,4 +1,4 @@
-//! Reattribution slice 5a: the window's login moves a misfiled note (#1219; ADR-0111 decision 2;
+//! Reattribution slice 5a: the window's login moves a misfiled note (#1219; ADR-0123;
 //! plan `docs/superpowers/plans/2026-12-02-reattribution-slice-5a-window-notes.md`).
 //!
 //! # What is asserted

@@ -24,7 +24,7 @@ use crate::link::chart_set_of;
 use crate::link::judgement_view::refused;
 use crate::state::AppState;
 use crate::write_failure::chart_read_failed;
-use cairn_patient_search::Candidate;
+use cairn_patient_search::{Candidate, PatientKind};
 use chrono::{DateTime, TimeZone, Utc};
 use uuid::Uuid;
 
@@ -55,7 +55,9 @@ where
 }
 
 /// The view of `sitting` (newest first) with each chart's fresh row from `found`. A chart with no
-/// row is left out (fixture mode cannot name a chart it did not start with). Pure.
+/// row is left out (fixture mode cannot name a chart it did not start with), and so is one this
+/// node holds no registration for (`PatientKind::Unknown`): the floor refuses every move to it
+/// (db/091 check (b)). Pure.
 fn destinations_view<Tz: TimeZone>(
     sitting: &[(Uuid, DateTime<Utc>)],
     found: &[Candidate],
@@ -67,7 +69,9 @@ where
     let rows: Vec<DestinationView> = sitting
         .iter()
         .filter_map(|(chart, at)| {
-            let c = found.iter().find(|c| c.patient_id == *chart)?;
+            let c = found
+                .iter()
+                .find(|c| c.patient_id == *chart && c.kind != PatientKind::Unknown)?;
             Some(DestinationView {
                 row: candidate_view(c),
                 opened: opened_words(*at, tz),

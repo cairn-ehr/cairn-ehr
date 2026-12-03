@@ -37,7 +37,14 @@ fn the_sentences_are_fixed() {
         NOT_WAITING,
         "That move is not waiting on this chart now. The list has been read again."
     );
-    assert_eq!(CANNOT_MOVE, "This note cannot be moved from this window.");
+    assert_eq!(
+        NOT_REGISTERED,
+        "That chart is not registered on this node, so nothing can be moved to it here."
+    );
+    assert_eq!(
+        CANNOT_MOVE,
+        "This note cannot be moved: part of it cannot be read on this node yet."
+    );
 }
 
 /// Review Focus 3: a reason emptied, or only spaces, is refused before anything else is asked

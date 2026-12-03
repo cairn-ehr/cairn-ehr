@@ -18,6 +18,7 @@
 //! reaches the screen.
 
 use crate::db_diagnosis::LocalDbFault;
+use anyhow::Context;
 use cairn_medication_view::ChartSet;
 use chrono::{DateTime, Utc};
 use tokio_postgres::GenericClient;
@@ -132,8 +133,10 @@ pub async fn notes_pane_charts(
 }
 
 /// The marks of the charts the notes pane shows for `patient` ([`notes_pane_charts`]). An object
-/// whose `kind` this build does not know is skipped (a later node may add kinds; the jsonb shape
-/// exists so it can).
+/// whose `kind` this build does not know is an error, never skipped: db/097's four kinds are
+/// final (a new kind is a new function), so one can only be a defect, and a dropped mark would
+/// hide a move from the clinician. (The jsonb shape lets a later slice add KEYS, which are
+/// ignored.)
 pub async fn marks(
     client: &(impl GenericClient + Sync),
     patient: Uuid,
@@ -146,27 +149,27 @@ pub async fn marks(
         .map_err(|e| LocalDbFault::new("reading the marks moves left on the chart", e))?;
     let mut out = Vec::new();
     for r in rows {
-        if let Some(m) = parse_mark(&serde_json::from_str(&r.get::<_, String>(0))?)? {
-            out.push(m);
-        }
+        out.push(parse_mark(&serde_json::from_str(&r.get::<_, String>(0))?)?);
     }
     Ok(out)
 }
 
-/// One object of `cairn_reattribution_marks` as a [`Mark`]; `None` for a kind this build does not
-/// know. A missing key is an error, never a default: a mark that cannot say what it is about
-/// must not be drawn as if it could. So `event_types` is required on every kind and `events` on
+/// One object of `cairn_reattribution_marks` as a [`Mark`]; an unknown kind is an error (see
+/// [`marks`]). A missing key is an error, never a default: a mark that cannot say what it is about
+/// must not be drawn as if it could. `mover_name` may be JSON null (this node cannot name the key)
+/// but never missing. So `event_types` is required on every kind and `events` on
 /// `arrived` and `waiting-here`, each an array of strings (of uuids, for `events`); an element
 /// that is not one is an error, never dropped. A slip's or a waiting-to-arrive line's `events`
 /// is never read: db/097 writes none, and the struct keeps them empty.
-fn parse_mark(v: &serde_json::Value) -> anyhow::Result<Option<Mark>> {
+fn parse_mark(v: &serde_json::Value) -> anyhow::Result<Mark> {
     let text = |k: &str| {
         v[k].as_str()
             .ok_or_else(|| anyhow::anyhow!("cairn_reattribution_marks: no `{k}` in {v}"))
     };
-    let Some(kind) = MarkKind::from_word(text("kind")?) else {
-        return Ok(None);
-    };
+    let word = text("kind")?;
+    let kind = MarkKind::from_word(word).ok_or_else(|| {
+        anyhow::anyhow!("cairn_reattribution_marks: unknown kind `{word}` in {v}")
+    })?;
     let strings = |k: &str| -> anyhow::Result<Vec<&str>> {
         let bad = || anyhow::anyhow!("cairn_reattribution_marks: `{k}` is not strings in {v}");
         v[k].as_array()
@@ -179,21 +182,29 @@ fn parse_mark(v: &serde_json::Value) -> anyhow::Result<Option<Mark>> {
         MarkKind::Arrived | MarkKind::WaitingHere => strings("events")?
             .into_iter()
             .map(str::parse)
-            .collect::<Result<_, _>>()?,
+            .collect::<Result<_, _>>()
+            .with_context(|| format!("cairn_reattribution_marks: `events` not uuids in {v}"))?,
         MarkKind::Left | MarkKind::WaitingToArrive => Vec::new(),
     };
-    Ok(Some(Mark {
-        move_id: text("move")?.parse()?,
+    Ok(Mark {
+        move_id: text("move")?
+            .parse()
+            .with_context(|| format!("cairn_reattribution_marks: `move` not a uuid in {v}"))?,
         kind,
-        mover_name: v["mover_name"].as_str().map(str::to_string),
-        recorded_at: DateTime::parse_from_rfc3339(text("recorded_at")?)?.with_timezone(&Utc),
+        mover_name: match v.get("mover_name") {
+            Some(serde_json::Value::Null) => None,
+            _ => Some(text("mover_name")?.to_string()),
+        },
+        recorded_at: DateTime::parse_from_rfc3339(text("recorded_at")?)
+            .with_context(|| format!("cairn_reattribution_marks: `recorded_at` not a time in {v}"))?
+            .with_timezone(&Utc),
         reason: text("reason")?.to_string(),
         events,
         event_types: strings("event_types")?
             .into_iter()
             .map(str::to_string)
             .collect(),
-    }))
+    })
 }
 
 #[cfg(test)]
@@ -240,9 +251,11 @@ mod tests {
         assert_eq!(kind(&[]), StatementKind::Record);
     }
 
-    /// A later node's kind is skipped, not an error; a slip has no `events` key and reads as none.
+    /// db/097's four kinds are final (a new kind would be a new function), so an unknown kind is a
+    /// defect and an error, never a mark dropped unseen; a slip has no `events` key and reads as
+    /// none.
     #[test]
-    fn an_unknown_kind_is_skipped_and_a_slip_names_no_event() {
+    fn an_unknown_kind_is_an_error_and_a_slip_names_no_event() {
         let obj = |kind: &str| {
             serde_json::json!({
                 "move": "01938a6e-0000-7000-8000-000000000001", "kind": kind,
@@ -251,10 +264,8 @@ mod tests {
                 "basis": "misfiled", "reason": "r", "event_types": ["clinical.note.asserted"]
             })
         };
-        assert_eq!(super::parse_mark(&obj("undone")).unwrap(), None);
-        let slip = super::parse_mark(&obj("left"))
-            .unwrap()
-            .expect("a known kind");
+        assert!(super::parse_mark(&obj("undone")).is_err());
+        let slip = super::parse_mark(&obj("left")).unwrap();
         assert_eq!(slip.kind, super::MarkKind::Left);
         assert!(slip.events.is_empty());
         assert_eq!(slip.mover_name, None);
@@ -314,7 +325,7 @@ mod tests {
     #[test]
     fn a_slip_or_a_line_waiting_to_arrive_reads_no_events() {
         for kind in ["left", "waiting-to-arrive"] {
-            let mark = super::parse_mark(&whole(kind)).unwrap().expect(kind);
+            let mark = super::parse_mark(&whole(kind)).unwrap();
             assert!(mark.events.is_empty(), "{kind}");
         }
     }
@@ -338,6 +349,41 @@ mod tests {
         for kind in ["arrived", "waiting-here"] {
             let bad = with(kind, "events", serde_json::json!([null]));
             assert!(super::parse_mark(&bad).is_err(), "{kind}");
+        }
+    }
+
+    /// `mover_name` is NULL when this node cannot name the key; a missing key or a non-string is
+    /// an error, never "someone not enrolled at this node".
+    #[test]
+    fn a_mover_name_is_null_or_a_string_and_never_missing() {
+        for kind in KINDS {
+            let named = super::parse_mark(&whole(kind)).unwrap();
+            assert_eq!(named.mover_name.as_deref(), Some("Dr Bea"), "{kind}");
+            let null = super::parse_mark(&with(kind, "mover_name", serde_json::Value::Null));
+            assert_eq!(null.unwrap().mover_name, None, "{kind}");
+            assert!(
+                super::parse_mark(&without(kind, "mover_name")).is_err(),
+                "{kind}: missing"
+            );
+            let number = with(kind, "mover_name", serde_json::json!(1));
+            assert!(super::parse_mark(&number).is_err(), "{kind}: not a string");
+        }
+    }
+
+    /// Every parse failure says it came from the marks read, so the pane's "Could not read the
+    /// notes" names the read that failed (db_errors_stay_legible's rule for the DB call).
+    #[test]
+    fn a_bad_value_names_the_marks_read() {
+        for (key, value) in [
+            ("move", serde_json::json!("not-a-uuid")),
+            ("recorded_at", serde_json::json!("yesterday")),
+            ("events", serde_json::json!(["not-a-uuid"])),
+        ] {
+            let err = super::parse_mark(&with("arrived", key, value)).unwrap_err();
+            assert!(
+                format!("{err:#}").contains("cairn_reattribution_marks"),
+                "{key}: {err:#}"
+            );
         }
     }
 

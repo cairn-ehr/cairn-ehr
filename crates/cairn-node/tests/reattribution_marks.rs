@@ -13,6 +13,7 @@
 //!     on B; A→B→A→C leaves one slip on A; a later move inside one linked record keeps the first
 //!     mark;
 //!   - a move inside one linked record marks nothing;
+//!   - a later move that is not in effect (waiting, or withdrawn) never takes over a slip;
 //!   - a move waiting for a countersignature marks both charts (`WaitingHere`, `WaitingToArrive`)
 //!     and moves nothing; countersigned it becomes `Left` and `Arrived`; withdrawn it is nothing;
 //!   - a slip and a "waiting to arrive" line carry no event id and no chart id at all;
@@ -245,6 +246,48 @@ db_test!(
             kinds(&read(&window, b).await),
             vec![(MarkKind::Arrived, second.id)],
             "countersigned: B"
+        );
+    }
+);
+
+// Review finding (PR #1291): only a move IN EFFECT makes a slip. A peer that had not seen m1
+// (A→B, in effect) files m2 (A→C, waiting) with a LATER clock: were the read's in-effect filter
+// gone, A's slip would name m2, a move that never happened, and keep naming it once withdrawn.
+db_test!(
+    a_later_waiting_move_never_takes_over_the_slip,
+    |owner, window| {
+        let k = case(&mut owner).await;
+        let (a, b) = (k.w.a, k.w.b);
+        let c3 = chart(&owner, &k.w).await;
+        let m1 = peer_move(&owner, &k, a, b, 0).await;
+        admit(&owner, &m1).await;
+        let m2 = peer_move(&owner, &k, a, c3, 1).await;
+        admit(&owner, &m2).await;
+
+        let slips = |marks: Vec<Mark>| -> Vec<Uuid> {
+            marks
+                .iter()
+                .filter(|m| m.kind == MarkKind::Left)
+                .map(|m| m.move_id)
+                .collect()
+        };
+        assert_eq!(slips(read(&window, a).await), vec![m1.id], "A: m1's slip");
+        assert_eq!(
+            kinds(&read(&window, b).await),
+            vec![(MarkKind::Arrived, m1.id)],
+            "B: m1 brought it"
+        );
+
+        admit(&owner, &withdraw(&owner, &k, &m2, a).await).await;
+        assert_eq!(
+            kinds(&read(&window, a).await),
+            vec![(MarkKind::Left, m1.id)],
+            "m2 withdrawn: A keeps m1's slip and nothing else"
+        );
+        assert_eq!(
+            kinds(&read(&window, c3).await),
+            vec![],
+            "C: nothing arrived"
         );
     }
 );

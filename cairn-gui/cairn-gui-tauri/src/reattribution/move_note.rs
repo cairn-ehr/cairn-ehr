@@ -15,8 +15,9 @@
 //! 1. the chart on screen (`displayed_patient`), then fixture mode (it cannot write);
 //! 2. the request: readable ids, and a reason that is not blank ([`move_request`]);
 //! 3. the destination was in a list on screen (`AppState::shown`: the move's destinations, a
-//!    search), and is not one of the open record's own charts (a linked chart is the same
-//!    record, never a destination);
+//!    search), is registered on this node (the floor's check (b), said without the chart's id),
+//!    and is not one of the open record's own charts (a linked chart is the same record, never a
+//!    destination);
 //! 4. the event is a NOTE on a chart the notes pane shows now ([`on_this_chart`]; the pane's
 //!    charts, not the whole record: a doubted link narrows the pane to the open chart). Moved at
 //!    another terminal since the row was drawn, or not a note at all, it is not, and the clinician
@@ -47,6 +48,7 @@ use cairn_node::reattribution_followup::withdraw_move;
 use cairn_node::reattribution_marks::{
     marks, notes_pane_charts, statement_kind, MarkKind, StatementKind,
 };
+use cairn_patient_search::PatientKind;
 use uuid::Uuid;
 
 /// The destination was in no list on screen (or the webview sent an unreadable id).
@@ -66,8 +68,16 @@ pub const WITHDRAWN: &str = "The move was withdrawn. The note stays on this char
 /// The move id the webview sent is not a move waiting on this chart now.
 pub const NOT_WAITING: &str =
     "That move is not waiting on this chart now. The list has been read again.";
-/// The note is on this chart, but the node cannot read it as a whole statement to move.
-pub const CANNOT_MOVE: &str = "This note cannot be moved from this window.";
+/// The destination is a chart this node holds no registration for (`PatientKind::Unknown`, drawn
+/// `[unregistered here]`): the floor refuses every move to it (db/091 check (b)), in words
+/// carrying its id, so the window refuses first, before the key.
+pub const NOT_REGISTERED: &str =
+    "That chart is not registered on this node, so nothing can be moved to it here.";
+/// The note is on this chart, but the node cannot read it as a whole statement to move (db/095:
+/// a part it adds to has not arrived or cannot be opened here). The CLI reads through the same
+/// door, so the sentence names the cause, not another path.
+pub const CANNOT_MOVE: &str =
+    "This note cannot be moved: part of it cannot be read on this node yet.";
 /// The lead of a failure that filed nothing.
 const NOT_MOVED: &str = "Not moved: ";
 /// … of a withdraw that filed nothing.
@@ -262,8 +272,10 @@ pub async fn move_note_impl(
         return Err(refused(FIXTURE));
     }
     let (event, to) = move_request(event_id, to, reason)?;
-    if !state.shown.lock().await.contains_key(&to) {
-        return Err(refused(NOT_SHOWN));
+    match state.shown.lock().await.get(&to).map(|c| c.kind) {
+        None => return Err(refused(NOT_SHOWN)),
+        Some(PatientKind::Unknown) => return Err(refused(NOT_REGISTERED)),
+        Some(_) => {}
     }
     let own = chart_set_of(state, patient).await?;
     if own.contains(&to) {

@@ -84,11 +84,13 @@ by the timer. This was true of the CLI since slice 2.
 
 5. **`move_note` checks everything before it asks for the key, in a pinned order** (`move_note.rs`,
    `the_order_of_steps`): the chart on screen; fixture mode; readable ids and a reason that is not blank (*Say why
-   it is being moved.*); the destination is in `shown` (*That chart was not in a list on screen. Pick it again.*)
+   it is being moved.*); the destination is in `shown` (*That chart was not in a list on screen. Pick it again.*),
+   is registered on this node (*That chart is not registered on this node, so nothing can be moved to it here.*:
+   the floor's check (b) would refuse it in words carrying its id; the destinations list leaves such a chart out)
    and is not one of the open record's charts (*That is this patient's own chart.*); the event is a note that reads
    now under a chart the notes pane shows (*This note is not on this chart now. The list has been read again.*),
-   and its statement is not empty (*This note cannot be moved from this window.*); then the strip's key; then
-   `move_statement` with basis `misfiled`. The pane's charts are `notes_pane_charts`
+   and its statement is not empty (*This note cannot be moved: part of it cannot be read on this node yet.*); then
+   the strip's key; then `move_statement` with basis `misfiled`. The pane's charts are `notes_pane_charts`
    (`crates/cairn-node/src/reattribution_marks.rs`): the person's charts, or the open chart alone while a link in
    the set is doubted. The webview sends the compound's root event, and `move_statement` reads the whole
    statement at the press, so a note that grew since its row was drawn moves whole.

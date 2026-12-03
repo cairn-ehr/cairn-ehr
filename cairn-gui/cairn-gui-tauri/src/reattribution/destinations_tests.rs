@@ -102,6 +102,31 @@ async fn a_registered_chart_joins_the_sitting() {
     );
 }
 
+/// A chart whose registration this node does not hold is never offered: the floor refuses every
+/// move to it (db/091 check (b)), so offering it would cost the clinician a key press for nothing.
+#[test]
+fn a_chart_not_registered_here_is_not_offered() {
+    let at = chrono::DateTime::parse_from_rfc3339("2026-12-02T03:55:41Z")
+        .unwrap()
+        .to_utc();
+    let (real, unknown) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    let found = [
+        Candidate {
+            patient_id: real,
+            ..sample_candidate()
+        },
+        Candidate {
+            patient_id: unknown,
+            kind: cairn_patient_search::PatientKind::Unknown,
+            ..sample_candidate()
+        },
+    ];
+    let view = destinations_view(&[(unknown, at), (real, at)], &found, &chrono::Utc);
+    assert_eq!(ids(&view), [real.to_string()]);
+    let only_unknown = destinations_view(&[(unknown, at)], &found, &chrono::Utc);
+    assert_eq!(only_unknown.sentence.as_deref(), Some(NO_DESTINATION));
+}
+
 /// The time is the terminal's wall clock, minutes only, as the notes read theirs.
 #[test]
 fn opened_reads_the_terminal_clock() {

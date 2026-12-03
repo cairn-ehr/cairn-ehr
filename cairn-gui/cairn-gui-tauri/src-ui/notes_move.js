@@ -30,8 +30,8 @@
 
 /** Counts the rows opened, so each row's radios form their own group and its ids are unique. */
 let moveRowCount = 0;
-/** The newest "Another patient" search sent; an older answer is dropped. */
-let moveSearchRevision = 0;
+/** What "Open …" says when a new note is being written: one draft at a time, so it waits. */
+const OPEN_WAITS_FOR_DRAFT = "Sign or discard the note being written first, then open the chart.";
 /**
  * The note read an outcome on screen must outlive (the act's own re-read), or null when none is
  * shown. The rule: an outcome stays through the act's own re-read and goes with the first note pane
@@ -203,7 +203,9 @@ function destinationRadio(row, candidate, tail) {
  * person; its radio's value is the chart opening that person would open, the first member.
  */
 async function searchAnother(row) {
-  const revision = ++moveSearchRevision;
+  // Per row, not one counter: two Move rows can be open, and each drops only its OWN older answer.
+  const revision = Number(row.dataset.searchRevision || 0) + 1;
+  row.dataset.searchRevision = String(revision);
   const form = { revision, raw_name: row.querySelector(".move-search").value, birth_date: "" };
   const found = row.querySelector(".move-found");
   const status = row.querySelector(".move-search-status");
@@ -214,12 +216,12 @@ async function searchAnother(row) {
   }
   try {
     const answer = await invoke("link_search", { form, charts: renderedCharts || [] });
-    if (answer.revision !== moveSearchRevision) return; // a newer search is on its way
+    if (String(revision) !== row.dataset.searchRevision) return; // a newer search is on its way
     const radios = answer.people.map((person) => destinationRadio(row, person.members[0], person.label));
     found.replaceChildren(...radios);
     setMessage(status, answer.summary);
   } catch (failure) {
-    if (revision !== moveSearchRevision) return;
+    if (String(revision) !== row.dataset.searchRevision) return;
     found.replaceChildren();
     setMessage(status, failureText(failure));
   }
@@ -342,10 +344,11 @@ function openOffer(destination) {
 
 function openDestination(destination) {
   const patient = displayedPatient;
-  if (noteDraft !== null) return;
+  if (noteDraft !== null) return noteStatus(OPEN_WAITS_FOR_DRAFT);
   void chartAct(async () => {
     await flushMedLines();
     await Promise.all([notesSaved(), medListSaved()]);
+    if (displayedPatient === patient && noteDraft !== null) return noteStatus(OPEN_WAITS_FOR_DRAFT);
     if (displayedPatient !== patient || noteDraft !== null || closing !== null) return;
     await openChart(destination.chartId, "note-status");
     void refreshMenuCount(); // person_menu.js: as `leaveChart` does when a chart leaves

@@ -267,6 +267,37 @@ fn a_move_s_outcome_clears_on_the_next_read() {
     );
 }
 
+/// Review finding (PR #1291): two Move rows can be open at once, so each keeps its own search
+/// revision. One shared counter dropped row 1's answer, unseen, when row 2 searched meanwhile.
+#[test]
+fn each_move_row_keeps_its_own_search_revision() {
+    assert!(!MOVE_JS.contains("moveSearchRevision"));
+    let search = js_fn(MOVE_JS, "searchAnother");
+    assert!(search.contains("row.dataset.searchRevision = String(revision);"));
+    assert_eq!(
+        search
+            .matches("String(revision) !== row.dataset.searchRevision) return;")
+            .count(),
+        2,
+        "both the answer and the failure check the row's own revision"
+    );
+}
+
+/// Review finding (PR #1291): "Open …" pressed while a new note is being written says why
+/// nothing opened, before the act and after the saves alike, never a silent click.
+#[test]
+fn open_with_a_draft_says_why_nothing_opened() {
+    assert!(MOVE_JS.contains(
+        "const OPEN_WAITS_FOR_DRAFT = \"Sign or discard the note being written first, then open the chart.\";"
+    ));
+    let open = js_fn(MOVE_JS, "openDestination");
+    assert_eq!(
+        open.matches("return noteStatus(OPEN_WAITS_FOR_DRAFT);")
+            .count(),
+        2
+    );
+}
+
 /// "Open …" replaces the chart on screen without `closeChart` (whose `close_chart` would forget
 /// the list the destination was admitted from), so it is itself ONE act in flight: no Sign or
 /// other press starts on this chart meanwhile (#1130), and a second click does nothing. The saves

@@ -13,9 +13,10 @@
 --      crates/cairn-node/src/reattribution_marks.rs reads it for the notes pane.
 --
 -- Why a new file: these are doors the window calls, and a door the window calls lands in a new
--- file (ADR-0111 decision 2), so the window floor can be raised to the generation that brought
--- it. Their return shapes are final: a window at or above the floor calls them as they are
--- here, so a change is a new function, never an edit of one of these.
+-- file (CONTRIBUTING's migration checklist; the reason is ADR-0111 decision 2), so the window
+-- floor can be raised to the generation that brought it. Their return shapes are final: a
+-- window at or above the floor calls them as they are here, so a change is a new function,
+-- never an edit of one of these.
 --
 -- Every statement is idempotent: the loader replays this file on every schema change.
 
@@ -30,8 +31,8 @@ BEGIN;
 --    belongs to no statement this node can move or read; the door refuses such a move too, so
 --    this read only lets the caller say why before signing anything.
 --
---    SECURITY DEFINER because the window may execute neither cairn_effective_chart nor
---    cairn_statement_of, which read the overlay and the projections whole. It answers for any
+--    SECURITY DEFINER because the window may not execute cairn_statement_of, which reads the
+--    projections whole, nor read event_log whole. It answers for any
 --    event id the caller names, and what it returns is ids and a type only.
 CREATE OR REPLACE FUNCTION cairn_reattribution_statement(p_event uuid)
 RETURNS TABLE(chart uuid, events uuid[], event_type text)
