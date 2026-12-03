@@ -616,6 +616,12 @@
           <p id="notes-withheld" hidden></p>
           <p id="notes-error" role="alert" hidden></p>
           <ol id="note-list"></ol>
+          <!-- What a move left here (reattribution slice 5a): a slip for each note moved away, a line
+               for each note waiting to be moved here, and the last Move's or Withdraw's outcome,
+               with "Open …" once a note moved. Rust words every mark (notes_move.js). -->
+          <ul id="note-slips" aria-label="Moved to another patient's chart"></ul>
+          <div id="note-arriving"></div>
+          <div id="note-move-outcome" hidden></div>
           <!-- Discarded drafts (slice 3b-2b): one closed line each, never a note (notes_discard.js). -->
           <ul id="note-discards" aria-label="Discarded drafts"></ul>
           <ul id="note-drafts"></ul>

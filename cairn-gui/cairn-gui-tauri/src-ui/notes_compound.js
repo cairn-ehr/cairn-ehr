@@ -74,7 +74,8 @@ function seamLine(segment) {
 /**
  * `li`, with its buttons appended while the editor is free: "Add to this note" when this chart's
  * note may be added to, "Sign off this note" when Rust says it still needs a sign-off, and
- * "Co-sign as reviewed" when Rust says the person named in who's here may review it.
+ * "Co-sign as reviewed" when Rust says the person named in who's here may review it; then the
+ * move's marks and its button (notes_move.js's `moveControls`).
  */
 function withButtons(li, compound) {
   li.dataset.parts = compound.shown_parts.join(" "); // person_menu.js finds the part a menu row named
@@ -86,6 +87,7 @@ function withButtons(li, compound) {
   }
   if (compound.can_sign_off && noteDraft === null) li.append(signOffButton(compound));
   if (compound.can_review && noteDraft === null) li.append(reviewButton(compound));
+  li.append(...moveControls(compound));
   return li;
 }
 

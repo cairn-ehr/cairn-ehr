@@ -463,6 +463,45 @@ h1:focus-visible {
   box-sizing: border-box;
 }
 
+/* Moving a note (reattribution slice 5a): the row under a note, and the marks a move leaves. A
+   mover's reason is a peer's text and may be long and unbroken: it wraps inside the pane. */
+.move-row {
+  border: 1px solid var(--muted);
+  padding: 0.5rem;
+  margin: 0.4rem 0;
+  max-width: 48rem;
+}
+
+.move-row fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.move-row ul,
+#note-slips {
+  list-style: none;
+  padding: 0;
+}
+
+.move-row label,
+.move-reason {
+  display: block;
+}
+
+.move-reason {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.move-why,
+.move-row,
+#note-slips,
+#note-arriving,
+#note-move-outcome {
+  overflow-wrap: anywhere;
+}
+
 /* ---- The allergy strip (allergy slice 1) ---- */
 
 /* The paper folder's red sticker. The strip's TEXT says everything (an allergy is named, "not

@@ -284,6 +284,9 @@ fn every_chart_opener_is_placed() {
     found.sort();
     let expected: Vec<(String, usize)> = [
         ("funnel.js", 4),
+        // "Open …" after a move: not through `closeChart`, whose `close_chart` forgets the list the
+        // destination was admitted from; its `openOffer` waits for what `leaveChart` waits for.
+        ("notes_move.js", 1),
         ("person_menu.js", 1),
         ("whos_here.js", 1),
         ("worklist.js", 1),
@@ -320,6 +323,7 @@ fn every_credential_reader_is_placed() {
         ("notes.js", 1),
         ("notes_compound.js", 2),
         ("notes_discard.js", 1),
+        ("notes_move.js", 2),
     ];
     // Not yet: link and unlink say a late answer through link.js's own `sayAnywhere` (#709, and
     // #1002's credential side for them); the rest are not chart acts (enrolment, re-key, the
