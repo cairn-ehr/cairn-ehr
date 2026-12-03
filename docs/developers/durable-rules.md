@@ -10,6 +10,55 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #1219 / #1226 — REATTRIBUTION SLICE 5a: THE WINDOW MOVES A NOTE (db/097; db/070, db/091, db/094 in place;
+ADR-0123) — do not undo.**
+- **One path.** `move_statement` (`crates/cairn-node/src/reattribution.rs`) reads db/097's
+  `cairn_reattribution_statement`, a definer granted to `cairn_window` only, so the CLI and the window move by one
+  function. **Tempting wrong fixes:** grant the window `cairn_statement_of` or `cairn_effective_chart` (the second
+  takes a whole row, and a whole-row reference is a grant on every column), or give the window a move path of its
+  own. Pins: `reattribution_window_statement.rs::the_window_login_moves_a_note`,
+  `the_statement_read_answers_as_the_door_does`, `only_the_window_role_may_call_it`.
+- **A mark comes from the latest move in effect that crossed the record's EDGE the way the event reads now, never
+  from the overlay's winning move,** and "latest" is the overlay's own order (HLC wall, counter, node origin in
+  byte order, content address; ADR-0123 ruling 1), never event id. **Tempting wrong fix:** "read the overlay's
+  winning move, it is already there". The winner can be a later move inside the record (signed under B, moved to
+  A, then to A′ of A's linked record), which never crossed the edge, so the note would read on A with no mark.
+  Pins: `reattribution_marks.rs::a_later_move_inside_the_record_keeps_the_first_mark`,
+  `out_back_and_out_again_leaves_one_slip`, `moved_back_marks_only_the_chart_it_passed_through`,
+  `a_move_inside_one_record_marks_nothing`. The candidates are the events the crossing moves name, in a MATERIALIZED
+  CTE; never an overlay sub-select in an `OR`.
+- **A slip (`left`) and a `waiting-to-arrive` line carry no event id and no chart id,** in the function's jsonb and
+  in every view the window builds (only the move's own id). **Tempting wrong fix:** add `events` to `left` "so the
+  window can say which note left". Chart A's readers would then hold the ids of events that read on B, and the
+  window's login can ask where they are. Pins: `reattribution_marks.rs::a_slip_carries_no_event_and_no_chart`;
+  `cairn-gui-tauri` `marks_view_tests.rs::a_slip_and_an_arriving_line_carry_no_uuid_but_the_move`.
+- **The marks are read inside the notes' snapshot, after the notes** (`note_list_impl`), so a note is never drawn
+  from one moment and its mark from another. Pin:
+  `move_note_tests.rs::the_marks_are_read_in_the_notes_snapshot`.
+- **`move_note` and `withdraw_note_move` say every verdict before they ask for the key, in a pinned order,** and the
+  note check reads `cairn_reattribution_statement` first so the floor's "reads under chart X, not Y" (a chart id)
+  is never the common refusal. A withdraw first requires the move to be a `waiting-here` mark of the pane's
+  charts: no move id from the webview is resolved against another chart. Pin:
+  `move_note_tests.rs::the_order_of_steps`. **"The pane's charts" has two homes** (ADR-0123 ruling 12):
+  `notes_pane_charts` and `list_patient_notes`' own two reads. Change the doubted-link rule in both.
+- **A note someone is still adding to is refused at this node's move door AND its countersign door, from one
+  function** (`cairn_reattribution_open_addition_refusal`, db/070, folded into the medication refusal's
+  `COALESCE` in db/091 and db/094); db/070's header door takes the chart lock SHARED after the draft's advisory lock
+  before it makes a new header. **Tempting wrong fixes:** judge it at the remote door too (a peer's move must be
+  admitted as stated, #1303); let the draft follow its note (its writer may believe they are writing about the
+  patient on screen); drop the header door's chart lock (a header then interleaves with a move and is stranded);
+  refuse a withdraw. Pins: `reattribution_open_addition.rs::a_note_with_an_open_addition_is_refused`,
+  `it_moves_once_the_addition_is_signed`, `an_addition_begun_while_the_move_waits_is_not_countersigned`,
+  `a_peers_move_is_admitted_and_strands_the_draft`;
+  `reattribution_open_addition_race.rs::an_addendum_draft_begun_while_its_note_moves_waits_and_finds_no_note`.
+- **This sitting's charts belong to the terminal, with an owner of their own** (`Here::sitting_owner`): naming
+  someone other than the owner empties them, "Don't know" after somebody empties them, the first naming after
+  nobody keeps them, the idle re-lock ends the sitting, a refused pick changes nothing. **Tempting wrong fixes:**
+  read the owner from the claim (`whos_here_pick_impl` forgets the claim before every pick, so every pick would
+  empty the list); keep the list per person (in the commonest misfile both charts were opened before anyone was
+  named). Pins: `whos_here_tests.rs::the_first_naming_keeps_the_sitting`, `naming_someone_else_empties_it`,
+  `dont_know_after_a_named_person_empties_it`, `a_refused_pick_keeps_the_sittings_owner`, `the_relock_empties_it`.
+
 **⇒ #1219 / #1226 — REATTRIBUTION SLICE 4b: A MEDICATION LINE MOVES (db/096; db/031, db/034, db/048, db/091, db/094,
 db/095 in place; ADR-0122) — do not undo.**
 - **A medication event's statement is its LINE: every thread joined by a restore on the chart, with the set-aside
