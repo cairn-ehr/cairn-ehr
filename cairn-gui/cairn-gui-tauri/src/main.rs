@@ -37,6 +37,9 @@ mod chart_view_webview_tests;
 #[cfg(test)]
 mod command_registry_tests;
 mod commands;
+mod countersign_tray;
+#[cfg(test)]
+mod countersign_tray_webview_tests;
 #[cfg(test)]
 mod delabel_webview_tests;
 #[cfg(test)]
@@ -302,6 +305,7 @@ fn main() -> anyhow::Result<()> {
             superuser_panel::list_unconfirmed,
             superuser_panel::list_enrollers,
             superuser_panel::set_enroller,
+            superuser_panel::set_countersigner,
             superuser_panel::judge_key,
             supervision_panel::list_supervision,
             supervision_panel::list_my_supervisees,
@@ -327,6 +331,11 @@ fn main() -> anyhow::Result<()> {
             duplicates::duplicate_banner,
             worklist::duplicate_tray_count,
             worklist::duplicate_worklist,
+            countersign_tray::countersign_tray_count,
+            countersign_tray::countersign_tray_list,
+            countersign_tray::detail::countersign_move_detail,
+            countersign_tray::act::countersign_waiting_move,
+            countersign_tray::act::decline_waiting_move,
             update::update_state,
             update::installed_program,
             update::restart_window,

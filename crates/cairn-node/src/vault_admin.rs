@@ -253,8 +253,9 @@ pub struct CountersignerRow {
     pub holds: bool,
 }
 
-/// Console-only (owner connection, `cairn-node countersigner-list`): every member who may hold the
-/// right (not superusers or admins) and whether they hold it now (`cairn_countersigner_staff`).
+/// The console's list (`cairn-node countersigner-list`) and the window's superuser panel (#1301,
+/// db/092 grants `cairn_window` EXECUTE for it): every member who may hold the right (not
+/// superusers or admins) and whether they hold it now (`cairn_countersigner_staff`).
 pub async fn countersigner_list(db: &Client) -> anyhow::Result<Vec<CountersignerRow>> {
     let rows = db
         .query(

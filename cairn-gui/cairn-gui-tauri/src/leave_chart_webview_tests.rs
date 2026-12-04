@@ -266,9 +266,9 @@ fn only_leave_chart_takes_a_chart_off_screen() {
 /// The other way a chart leaves the screen is another one replacing it: `enterChart` sets
 /// `displayedPatient` and clears the chart without waiting for anything. So every caller is placed:
 /// funnel.js's are the front door's (a row, a registration, the boot) and `openChart` itself; the
-/// tray (worklist.js) and who's-here's return button sit inside `#front-door`; the person menu
-/// opens after `await closeChart()`; a move's "Open …" (notes_move.js) runs as one `chartAct`
-/// (pinned in `notes_move_webview_tests.rs`). A new caller fails here until it is placed — one
+/// trays (worklist.js, countersign_tray.js's Open) and who's-here's return button sit inside
+/// `#front-door`; the person menu opens after `await closeChart()`; a move's "Open …"
+/// (notes_move.js) runs as one `chartAct` (pinned in `notes_move_webview_tests.rs`). A new caller fails here until it is placed — one
 /// reachable from the chart view must close first, or be an act in flight.
 #[test]
 fn every_chart_opener_is_placed() {
@@ -284,6 +284,7 @@ fn every_chart_opener_is_placed() {
         .collect();
     found.sort();
     let expected: Vec<(String, usize)> = [
+        ("countersign_tray.js", 1),
         ("funnel.js", 4),
         // "Open …" after a move: not through `closeChart`, whose `close_chart` forgets the list the
         // destination was admitted from. It is one `chartAct` (no other act starts on the chart, a
@@ -317,6 +318,7 @@ fn every_credential_reader_is_placed() {
     let in_flight = [
         ("allergies.js", 2),
         ("allergy_overlays.js", 1),
+        ("countersign_tray.js", 1),
         ("holds.js", 2),
         ("main.js", 2),
         ("med_list_sign.js", 1),

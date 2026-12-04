@@ -875,6 +875,11 @@ const UNMARKED_COMMITS: &[(&str, &str)] = &[
          unwrap key on a scratch database",
     ),
     (
+        "cairn-gui/cairn-gui-tauri/src/countersign_tray/tests.rs",
+        "a test fixture, not a production commit: `countersign_tray/mod.rs`'s `#[cfg(test)]` \
+         module, whose DB-gated test enrols a mover no vault member holds on a scratch database",
+    ),
+    (
         "crates/cairn-sync/src/main.rs",
         "the sync harness's `write`/`gen` load generator and its content-addressed blob store",
     ),

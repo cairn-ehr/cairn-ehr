@@ -61,33 +61,38 @@ Registrations created during a partition are tagged and go to the **head of the 
 ## 5.5 Reattribution — one primitive, tiered workflows
 
 > [!NOTE]
-> **Refined by [ADR-0118](decisions/0118-reattribution-moves-whole-statements-by-overlay.md)** (built: notes in
-> slices 2 and 3; allergy lines, "no known allergies" statements and demographic entries in slice 4a; medication
-> lines in slice 4b; the window's gesture for notes in slice 5a). The unit that moves is a whole statement (a
-> medication line, a note with its addenda and vouches, an allergy line with its corrections, de-labels and
-> retractions, one demographic assertion), not any single event. Which events make one statement has one definition,
-> scoped to the chart the named event is on now, so a part left behind can be sent after its statement; a
-> demographic move always needs a countersignature, because this build signs demographic entries with a device or
-> node key, never a clinician's; a John Doe's callsign and a name struck as false on its chart do not move through
-> this node's door ([ADR-0121](decisions/0121-a-statement-is-one-definition-and-one-chart.md)). A medication line is
-> every thread joined by a restore, with its set-aside versions; a line reconciled with another is separated before
-> it moves; a line holding a dose recorded as given moves only when the mover states that the destination's patient
-> received it, and a second person countersigns; a sign-off given on another chart reads out of date
-> ([ADR-0122](decisions/0122-a-medication-line-moves-as-its-restore-lineage.md)). Each sign-off beyond the mover's
-> is a separate countersign event, and the move stands *pending* until it arrives; Tier 3 keeps the two-person rule
+> **Refined by [ADR-0118](decisions/0118-reattribution-moves-whole-statements-by-overlay.md)** (built: notes in slices
+> 2 and 3; allergy lines, "no known allergies" statements and demographic entries in slice 4a; medication lines in
+> slice 4b; the window's gesture for notes in slice 5a). The unit that moves is a whole statement (a medication line,
+> a note with its addenda and vouches, an allergy line with its corrections, de-labels and retractions, one
+> demographic assertion), not any single event. Which events make one statement has one definition, scoped to the
+> chart the named event is on now, so a part left behind can be sent after its statement; a demographic move always
+> needs a countersignature, because this build signs demographic entries with a device or node key, never a
+> clinician's; a John Doe's callsign and a name struck as false on its chart do not move through this node's door
+> ([ADR-0121](decisions/0121-a-statement-is-one-definition-and-one-chart.md)). A medication line is every thread
+> joined by a restore, with its set-aside versions; a line reconciled with another is separated before it moves; a
+> line holding a dose recorded as given moves only when the mover states that the destination's patient received it,
+> and a second person countersigns; a sign-off given on another chart reads out of date
+> ([ADR-0122](decisions/0122-a-medication-line-moves-as-its-restore-lineage.md)). Each sign-off beyond the mover's is
+> a separate countersign event, and the move stands *pending* until it arrives; Tier 3 keeps the two-person rule
 > below, one countersignature ([ADR-0119](decisions/0119-reattribution-tier-3-is-the-two-person-rule.md), amending
-> ADR-0118's two), from a records officer or senior clinician as in Tier 2. That standing is a capability a
-> superuser (or the node's owner at the console) grants, never conferred by a word in a role, and a pending move can
-> be withdrawn by its mover or declined by a holder; over a countersign, a withdraw always wins
-> ([ADR-0120](decisions/0120-the-countersigner-capability-and-withdraw.md)). At the window a misfiled note is moved
-> in one act, *Move to the correct patient*: pick a chart opened at this terminal in this sitting, or search, keep
-> or edit the reason, sign. The chart it left shows a slip saying that a note was moved to another patient's chart,
-> by whom, when and why, never which chart or what it said; the chart it reached marks the note as moved here from
-> another patient's chart; a waiting move is marked on both. A note someone is still adding to is not moved until
-> that addition is signed or discarded ([ADR-0123](decisions/0123-the-window-moves-a-note.md)). The "everyone who
-> viewed or acted on it" notification and the disclosure-scope query below are **not delivered** (nothing records
-> viewing, and no inbox exists); Tier 1's care-context condition is dropped until an encounter record exists; a move
-> across the synthetic line (ADR-0115) is always Tier 3.
+> ADR-0118's two), from a records officer or senior clinician as in Tier 2. That standing is a capability a superuser
+> (or the node's owner at the console) grants, never conferred by a word in a role, and a pending move can be
+> withdrawn by its mover or declined by a holder; over a countersign, a withdraw always wins
+> ([ADR-0120](decisions/0120-the-countersigner-capability-and-withdraw.md)). At the window a misfiled note is moved in
+> one act, *Move to the correct patient*: pick a chart opened at this terminal in this sitting, or search, keep or
+> edit the reason, sign. The chart it left shows a slip saying that a note was moved to another patient's chart, by
+> whom, when and why, never which chart or what it said; the chart it reached marks the note as moved here from
+> another patient's chart; a waiting move is marked on both. A note someone is still adding to is not moved until that
+> addition is signed or discarded ([ADR-0123](decisions/0123-the-window-moves-a-note.md)). A move waiting for a second
+> signature is listed at the window's front door with both patients named (name, date of birth, age, sex at birth);
+> the countersigner opens it, reads what moves as its chart draws it from the signed bodies, and countersigns or
+> declines it there, and only a note or an allergy line it could draw whole and unchanged can be countersigned there;
+> other kinds are countersigned at the node's command line ([ADR-0124](decisions/0124-the-countersigners-tray.md)).
+> The "everyone who viewed or acted on it" notification and the disclosure-scope query below are **not delivered**
+> (nothing records viewing, and no inbox exists); Tier 1's
+> care-context condition is dropped until an encounter record exists; a move across the synthetic line (ADR-0115) is
+> always Tier 3.
 
 The **reattribution event** — "event set E belongs to UUID-B, not UUID-A" — is an immutable overlay all projections respect (digital strike-through: originals stay in place, excluded from the source chart's projection, visible in its chart-history view). It is **event-granular** (a single note, observation set, or order can move). Granularity lives in the primitive; *risk control lives in the workflow tier*:
 

@@ -208,9 +208,10 @@ pub async fn withdraw_move(
 }
 
 /// The moves waiting for a countersignature, optionally only those touching `chart`. What the
-/// mover stated about a given dose is read from the listed move's own body, by its id.
+/// mover stated about a given dose is read from the listed move's own body, by its id. Any
+/// client, so a caller can read it inside a snapshot with what it draws (the window's tray).
 pub async fn pending(
-    client: &tokio_postgres::Client,
+    client: &(impl tokio_postgres::GenericClient + Sync),
     chart: Option<Uuid>,
 ) -> anyhow::Result<Vec<PendingMove>> {
     let chart = chart.map(|c| c.to_string());

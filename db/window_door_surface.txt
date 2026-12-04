@@ -757,6 +757,7 @@ fn cairn_clear_payload(event_log) -> jsonb
 fn cairn_clock_grade_is_ratified(text) -> boolean
 fn cairn_clock_grade_rank(text) -> integer
 fn cairn_clock_health() -> TABLE(rtc_now timestamp with time zone, hlc_floor timestamp with time zone, behind_by_ms bigint, is_behind boolean, effective_lower_bound timestamp with time zone, default_grade text)
+fn cairn_countersigner_staff() -> TABLE(staff_id text, display_name text, role text, holds boolean)
 fn cairn_demographic_field_policy(text) -> text
 fn cairn_dose_effective_sort_key(text,bigint) -> text
 fn cairn_drug_available() -> boolean
@@ -841,6 +842,7 @@ fn cairn_reattribution_needs(jsonb,uuid,uuid,uuid[]) -> jsonb
 fn cairn_reattribution_pending(uuid) -> TABLE(move uuid, from_chart uuid, to_chart uuid, mover_key text, recorded_at timestamp with time zone, basis text, reason text, events uuid[], tier3 boolean)
 fn cairn_reattribution_statement(uuid) -> TABLE(chart uuid, events uuid[], event_type text)
 fn cairn_reattribution_tier3(uuid,uuid,text) -> boolean
+fn cairn_reattribution_tier3_reasons(uuid,uuid,text) -> text[]
 fn cairn_recompute_component(uuid,bytea) -> void
 fn cairn_recompute_medication_group(uuid,bytea) -> void
 fn cairn_record_ceiling_flag(bytea,bigint,timestamp with time zone,text,text) -> void

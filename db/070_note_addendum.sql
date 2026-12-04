@@ -17,6 +17,8 @@
 --     which read the target from the header, never from the window.
 --   * cairn_reattribution_open_addition_refusal: not a door. The rule a move of a note obeys while
 --     one of these drafts adds to it (slice 5a, W15), kept here with the column it reads.
+--   * cairn_reattribution_open_addition_countersign_refusal: not a door either. The same rule in the
+--     words that are true of a move already waiting for its countersignature (#1294); owner only.
 --
 -- LOCK ORDER is every draft door's (db/066): the advisory lock 'note_draft:' || draft_id first,
 -- then the header row FOR UPDATE. db/066's door takes the same advisory lock again inside this
@@ -136,6 +138,21 @@ AS $$
      WHERE EXISTS (SELECT 1 FROM note_draft d WHERE d.addendum_to = ANY (p_ids))
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_open_addition_refusal(uuid[]) FROM PUBLIC;
+
+-- The countersign door's own sentence for the same rule (#1294). The move door's says "it can be
+-- moved once that addition is signed or discarded", which is false of a move that already waits:
+-- once the addition is SIGNED the statement has grown, db/094 check (4) then refuses the waiting
+-- move as leaving it out, and it must be withdrawn and filed again. Only a DISCARD frees it. The
+-- quarantine timer's commit (db/067, NOT FOREVER above) grows the statement exactly as a signature
+-- does, so "signed" in the sentence covers an addition that went in unsigned that way too.
+CREATE OR REPLACE FUNCTION cairn_reattribution_open_addition_countersign_refusal(p_ids uuid[])
+RETURNS text LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT 'someone is still adding to this note; once that addition is signed the move must be withdrawn and filed again, and once it is discarded it can be countersigned'
+     WHERE EXISTS (SELECT 1 FROM note_draft d WHERE d.addendum_to = ANY (p_ids))
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_open_addition_countersign_refusal(uuid[]) FROM PUBLIC;
 
 REVOKE EXECUTE ON FUNCTION cairn_note_draft_addendum_part_save(uuid, uuid, text, text, text, timestamptz, uuid),
     cairn_note_draft_addendum_to(uuid) FROM PUBLIC;

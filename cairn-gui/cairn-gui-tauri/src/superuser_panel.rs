@@ -82,6 +82,10 @@ pub struct EnrollerView {
     pub text: String,
     pub enroller: bool,
     pub kid: Option<String>,
+    /// Whether the member holds the countersigner right; `None` for a member who may not hold it
+    /// (a superuser or admin), who is offered no button. Set by `list_enrollers_impl`, from
+    /// `cairn_countersigner_staff()`, not by [`enroller_view`].
+    pub countersigner: Option<bool>,
 }
 
 /// Pure: the sentence for one worklist row. `now` supplies the local time zone. The approver is
@@ -148,7 +152,13 @@ pub fn enroller_view(r: &EnrollerRow) -> EnrollerView {
         text,
         enroller: r.enroller,
         kid: r.kid.clone().filter(|_| !r.key_repudiated),
+        countersigner: None,
     }
+}
+
+/// Pure: whether `staff_id` holds the countersigner right, or `None` when the list omits them.
+pub fn countersigner_flag(held: &[(String, bool)], staff_id: &str) -> Option<bool> {
+    held.iter().find(|(id, _)| id == staff_id).map(|(_, h)| *h)
 }
 
 /// Pure: `Some(sentence)` when the typed ID is in `enrollers()` (which lists non-superusers only).
@@ -239,7 +249,23 @@ pub async fn list_enrollers_impl(state: &AppState) -> Result<Vec<EnrollerView>, 
     let rows = cairn_node::vault_admin::enrollers(&db)
         .await
         .map_err(|e| read_fault("the grant list", db.explain(e)))?;
-    Ok(rows.iter().map(enroller_view).collect())
+    // Same hold, but two statements, not one snapshot: a grant landing between them shows beside
+    // the older rows. A stale flag does no harm: its button names the direction, and the token door
+    // refuses a grant to a holder or a withdraw from a non-holder, and checks the signature over
+    // the CURRENT prior (`cairn_vault_countersigner_prior`; db/092 `cairn_countersigner_apply`).
+    let held: Vec<(String, bool)> = cairn_node::vault_admin::countersigner_list(&db)
+        .await
+        .map_err(|e| read_fault("the grant list", db.explain(e)))?
+        .into_iter()
+        .map(|c| (c.staff_id, c.holds))
+        .collect();
+    Ok(rows
+        .iter()
+        .map(|r| EnrollerView {
+            countersigner: countersigner_flag(&held, &r.staff_id),
+            ..enroller_view(r)
+        })
+        .collect())
 }
 
 #[tauri::command]
@@ -274,6 +300,42 @@ pub async fn set_enroller_impl(
         format!("{staff_id} now has the enroller role. They can enrol staff while their own key is confirmed.")
     } else {
         format!("{staff_id} can no longer enrol staff.")
+    })
+}
+
+#[tauri::command]
+pub async fn set_countersigner(
+    state: tauri::State<'_, AppState>,
+    credential: Credential,
+    staff_id: String,
+    grant: bool,
+) -> Result<String, String> {
+    set_countersigner_impl(&state, credential, &staff_id, grant).await
+}
+
+/// Grant or withdraw the right to countersign a move to another patient's chart (#1301). Shaped
+/// as [`set_enroller_impl`]: one signed superuser act through the window's token door.
+pub async fn set_countersigner_impl(
+    state: &AppState,
+    credential: Credential,
+    staff_id: &str,
+    grant: bool,
+) -> Result<String, String> {
+    let (db, key) = superuser_key(state, &credential).await?;
+    cairn_node::vault_admin::set_countersigner(&db, staff_id, grant, &credential.staff_id, &key)
+        .await
+        .map_err(|e| {
+            let e = db.explain(e);
+            eprintln!(
+                "a countersigner grant could not be completed: {}",
+                cairn_node::db_diagnosis::operator_chain(&e)
+            );
+            write_failure(&e).to_string()
+        })?;
+    Ok(if grant {
+        format!("{staff_id} may now countersign moves to another patient's chart.")
+    } else {
+        format!("{staff_id} may no longer countersign moves to another patient's chart.")
     })
 }
 
@@ -347,3 +409,7 @@ async fn superuser_key<'a>(
 #[cfg(test)]
 #[path = "superuser_panel_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "superuser_countersigner_tests.rs"]
+mod countersigner_tests;

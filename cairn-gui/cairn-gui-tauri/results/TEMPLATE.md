@@ -1187,3 +1187,32 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | Countersigned at the CLI: the slip and the arrived mark appear | | |
 | A note someone is still adding to is refused in the floor's words; moves once the draft is discarded | | |
 | Keyboard order through the row; each button names its note; VoiceOver reads the outcome once | | |
+
+## Countersign from the tray (reattribution slice 5b-1, runbook §44)
+
+Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other ___
+
+| Figure | n | median | slowest | Budget | Inside? |
+|---|---|---|---|---|---|
+| Click opening the tray → *Countersigned. It now reads on the "To" chart.*, the strip holding the countersigner's ID | 5 | | | ≤ 15 s | |
+| The same click → *Declined…* | ≥ 1 | | | stated | |
+| *Countersigner: Grant* → its outcome | ≥ 1 | | | stated | |
+| Passphrase typed during the countersign figure? | | | | none | |
+
+| Behaviour | Verdict | Notes |
+|---|---|---|
+| The superuser panel's heading names the countersign right; a superuser's row has no countersigner button | | |
+| Grant / Withdraw follow the right; `countersigner-list` agrees | | |
+| The tray sits below the possible-duplicate tray, closed, hidden when nothing waits | | |
+| A row has no button until opened; both patients' name, born, age, sex at birth and *Open*; *not recorded* where absent | | |
+| What moves is the note's text with its time and byline; Countersign and Decline only then | | |
+| The outcome stays when the tray hides after the last row | | |
+| Decline: the note stays on *A* and can be moved again | | |
+| The mover's Countersign is refused in the floor's words; the mover's Decline works | | |
+| A move withdrawn elsewhere: *This move no longer waits…*, the tray re-read | | |
+| An addition signed after opening: CHANGED before any passphrase; a fresh open draws it, Decline only | | |
+| An unsigned addition draft: the floor's open-addition sentence; countersigned once the draft is discarded | | |
+| A medication move: the dose sentence, the "cannot show a medication line yet" sentence, Decline only | | |
+| A Tier-3 row: *needs particular care* and the floor's reason | | |
+| Keyboard order; each act button read with its row; the outcome read once | | |
+| Where focus lands after the last row's act (the button goes with the tray) | | |

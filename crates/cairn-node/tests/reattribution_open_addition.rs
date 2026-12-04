@@ -8,8 +8,10 @@
 //! writing may believe they are writing about the patient whose chart they have open.
 //!
 //! So this node's doors refuse to move a statement while an open draft adds to any part of it, at
-//! filing AND at countersign, from one function (`cairn_reattribution_open_addition_refusal`). A
-//! withdraw is never refused by it, and a peer's move is admitted as stated (ADR-0118 decision
+//! filing AND at countersign: one rule, two sentences, the move door's
+//! (`cairn_reattribution_open_addition_refusal`) and the countersign door's
+//! (`cairn_reattribution_open_addition_countersign_refusal`, #1294). A withdraw is never refused
+//! by it, and a peer's move is admitted as stated (ADR-0118 decision
 //! 9): that one can still strand a draft here, and a test pins it so.
 //!
 //! The race (a draft begun while a move is being filed) is `reattribution_open_addition_race.rs`'s.
@@ -43,9 +45,9 @@ use uuid::Uuid;
 
 /// The move door's refusal, verbatim (the plan's fixed sentence).
 const STILL_ADDING: &str = "reattribution: someone is still adding to this note; it can be moved once that addition is signed or discarded";
-/// The countersign door's: the same refusal under its label, ending as every refusal there does
-/// that the move door's own rules raise again (db/094 section 2).
-const STILL_ADDING_AT_COUNTERSIGN: &str = "reattribution countersign: someone is still adding to this note; it can be moved once that addition is signed or discarded; it cannot be countersigned here as it stands";
+/// The countersign door's: its own sentence (db/070), true of the WAITING move (#1294): the move
+/// door's "it can be moved once..." would be false there, and no "cannot be countersigned" tail.
+const STILL_ADDING_AT_COUNTERSIGN: &str = "reattribution countersign: someone is still adding to this note; once that addition is signed the move must be withdrawn and filed again, and once it is discarded it can be countersigned";
 
 /// The draft `draft` the author is typing on `chart`, adding to `target`.
 fn adding<'a>(draft: Uuid, chart: Uuid, target: Uuid) -> SignNoteInput<'a> {
@@ -210,6 +212,32 @@ db_test!(
         );
         let wd = follow(&c, FollowUp::Withdraw, &m, &k, &w.human_sk, &w.human_kid).await;
         ok(&c, &wd, "the mover's withdraw").await;
+    }
+);
+
+// The sentence's promise (#1294): discard the draft and the waiting move can be countersigned.
+db_test!(
+    a_discarded_addition_lets_the_waiting_move_be_countersigned,
+    |c| {
+        let k = case(&mut c).await;
+        let w = &k.w;
+        let rita = holder(&c, "rita", "senior-clinician").await;
+        let m = by_mover(&c, &k, 1).await;
+        ok(&c, &m, "the pending move").await;
+        let draft = begin(&c, w.a, k.root).await;
+        let cs = follow(&c, FollowUp::Countersign, &m, &k, &rita.sk, &rita.kid).await;
+        assert!(submit(&c, &cs).await.is_err(), "refused while it is open");
+        discard_draft(
+            &mut c,
+            NodeKey::Full(&w.node_sk),
+            &adding(draft, w.a, k.root),
+            &w.author(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        ok(&c, &cs, "the countersign once the addition is discarded").await;
+        assert_eq!(listed(&c, w.b).await, k.parts, "the note reads under `to`");
     }
 );
 

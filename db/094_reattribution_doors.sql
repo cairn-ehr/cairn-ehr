@@ -42,9 +42,15 @@ AS $$
              THEN 'the basis is identity theft' END], NULL)
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_tier3_reasons(uuid, uuid, text) FROM PUBLIC;
+-- The countersigner's tray (slice 5b-1, #1301) reads the reasons, in these words, to show why a
+-- waiting move needs particular care. Invoker's rights: it reads only what the window may read.
+GRANT EXECUTE ON FUNCTION cairn_reattribution_tier3_reasons(uuid, uuid, text) TO cairn_window;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_tier3_reasons(uuid, uuid, text) FROM cairn_agent; -- #1129
 
--- 1b. Is a move between these charts, on this basis, Tier 3? SECURITY DEFINER so the window can
---     ask it without EXECUTE on the reasons list (it reads only what the window may read anyway).
+-- 1b. Is a move between these charts, on this basis, Tier 3? SECURITY DEFINER from before the
+--     window held EXECUTE on the reasons list; it no longer needs to be (the window now holds that
+--     grant, 1a, and the pending read below asks this through its own definer), and is kept as it
+--     was.
 CREATE OR REPLACE FUNCTION cairn_reattribution_tier3(p_from uuid, p_to uuid, p_basis text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -300,16 +306,20 @@ BEGIN
         -- A medication line reconciled since the move was filed, or a peer's move admitted as
         -- stated: the move door's own rules (db/096 section 5), run again on the whole statement
         -- (4) just confirmed, as the move takes effect only now. (A dose given or struck since is a
-        -- new event of the line: (4) refused it above, as left out.) So is the move door's
-        -- open-addition rule (db/070): an addendum draft begun while the move waited, until it is
-        -- signed (the statement grows, and (4) then refuses the move as leaving it out) or
-        -- discarded. Every such refusal ends saying what the holder cannot do, with no advice to
-        -- withdraw: the move may be valid on another node, and a line reconciled since can be
-        -- separated and then countersigned.
-        v_refusal := COALESCE(cairn_reattribution_medication_refusal(v_ids, m.body),
-                              cairn_reattribution_open_addition_refusal(v_ids));
+        -- new event of the line: (4) refused it above, as left out.) The medication refusal ends
+        -- saying what the holder cannot do, with no advice to withdraw: the move may be valid on
+        -- another node, and a line reconciled since can be separated and then countersigned.
+        -- The move door's open-addition rule (db/070) is run again too: an addendum draft begun
+        -- while the move waited. Its move-door sentence ("it can be moved once ... signed") would
+        -- be false of a waiting move, so it has its own (#1294), which carries its own advice and
+        -- no "cannot be countersigned" tail.
+        v_refusal := cairn_reattribution_medication_refusal(v_ids, m.body);
         IF v_refusal IS NOT NULL THEN
             RAISE EXCEPTION '%: %; it cannot be countersigned here as it stands', v_label, v_refusal;
+        END IF;
+        v_refusal := cairn_reattribution_open_addition_countersign_refusal(v_ids);
+        IF v_refusal IS NOT NULL THEN
+            RAISE EXCEPTION '%: %', v_label, v_refusal;
         END IF;
 
         -- (5) The mover is still good: their key not repudiated (the impostor case), and their

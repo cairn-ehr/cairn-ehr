@@ -330,3 +330,42 @@ async fn a_grant_row_on_a_superuser_or_admin_confers_no_standing() {
         );
     }
 }
+
+/// #1294 / slice 5b-1: the superuser panel lists who may hold the countersigner right, and the
+/// window's login reads it (db/092). `cairn_agent` must not (#1129: each window grant is paired
+/// with a revoke).
+#[tokio::test]
+async fn the_window_reads_the_countersigner_list() {
+    db_gated!();
+    let (_g, c, _, _) = fresh().await;
+    two(&c).await;
+    let su = SigningKey::from_bytes(&test_seed(BOSS));
+    let w = cairn_node::db::connect(&common::window_login(&c, &cs().unwrap()).await)
+        .await
+        .unwrap();
+    cairn_node::vault_admin::set_countersigner(&w, "jsmith", true, "boss", &su)
+        .await
+        .unwrap();
+    let rows = w
+        .query(
+            "SELECT staff_id, holds FROM cairn_countersigner_staff()",
+            &[],
+        )
+        .await
+        .expect("the window reads the countersigner list");
+    let got: Vec<(String, bool)> = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
+    assert_eq!(got, vec![("jsmith".to_string(), true)]);
+
+    // SET ROLE on its own, so the 42501 below can only be the read's, never a refused SET ROLE.
+    c.batch_execute("SET ROLE cairn_agent")
+        .await
+        .expect("the owner may act as cairn_agent");
+    let denied = c
+        .batch_execute("SELECT * FROM cairn_countersigner_staff()")
+        .await
+        .expect_err("cairn_agent may not read the list");
+    assert_eq!(
+        denied.code(),
+        Some(&tokio_postgres::error::SqlState::INSUFFICIENT_PRIVILEGE)
+    );
+}

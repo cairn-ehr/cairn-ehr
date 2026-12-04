@@ -83,7 +83,7 @@ const NOT_MOVED: &str = "Not moved: ";
 /// … of a withdraw that filed nothing.
 const NOT_WITHDRAWN: &str = "Not withdrawn: ";
 /// Fixture mode's refusal, worded as every other write's.
-const FIXTURE: &str = "fixture mode: this window is showing mock data and cannot write";
+pub(crate) const FIXTURE: &str = "fixture mode: this window is showing mock data and cannot write";
 
 /// What one Move did.
 #[derive(Debug, serde::Serialize)]
@@ -116,7 +116,7 @@ pub(crate) fn move_request(
 /// A failure that filed nothing, led by what it means (`lead`), in the node's words: the floor's
 /// own sentence for a refusal, never rewritten. The retry is the failure's class
 /// (`write_failure::retry_for`): a lost connection may be pressed again, a refusal may not.
-fn led(lead: &str, e: &anyhow::Error) -> ErrorView {
+pub(crate) fn led(lead: &str, e: &anyhow::Error) -> ErrorView {
     ErrorView {
         text: format!("{lead}{}", operator_chain(e)),
         retry: retry_for(&cairn_gui_live::error::data_error_from(e)),
@@ -372,7 +372,7 @@ mod tests;
 
 #[cfg(test)]
 #[path = "move_note_db_tests.rs"]
-mod db_tests;
+pub(crate) mod db_tests;
 
 #[cfg(test)]
 #[path = "move_note_filed_db_tests.rs"]

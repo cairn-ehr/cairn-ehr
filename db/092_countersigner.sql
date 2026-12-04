@@ -17,7 +17,8 @@
 --     cairn_vault_set_countersigner (superuser only, signed), and the owner's console door,
 --     cairn_countersigner_console_set (approved_by 'console'). Both run ONE body,
 --     cairn_countersigner_apply, so they cannot disagree about who may hold the right.
---   * the window's helpers (the prior to sign over, the address) and the console's list.
+--   * the window's helpers (the prior to sign over, the address, and the superuser panel's list of
+--     members and who holds the right, #1301) and the console's list.
 --
 -- THE TRUST BOUNDARY. cairn_window (so any raw-SQL client holding it) reaches the token door. It
 -- acts only on a superuser's signature over cairn_vault_countersigner_address, which binds the
@@ -161,7 +162,8 @@ RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg
 $$;
 
 -- The console's list (`cairn-node countersigner-list`): every member who may hold the right
--- (everyone but superusers and admins) and whether they hold it now. Owner only.
+-- (everyone but superusers and admins) and whether they hold it now. The window's superuser panel
+-- reads it too (#1301); cairn_agent does not.
 CREATE OR REPLACE FUNCTION cairn_countersigner_staff()
 RETURNS TABLE(staff_id text, display_name text, role text, holds boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -170,9 +172,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- Grants. Everything is revoked from PUBLIC but the pure address. The window gets exactly the
--- token door and the prior it signs over; cairn_agent, the advisory-actor role, gets nothing
--- (#1129: each window GRANT is paired with a REVOKE from cairn_agent). The console door, the
--- list, and the predicates the countersign door calls are the owner's alone.
+-- token door, the prior it signs over and the list (cairn_countersigner_staff); cairn_agent, the
+-- advisory-actor role, gets nothing (#1129: each window GRANT is paired with a REVOKE from
+-- cairn_agent). The console door and the predicates the countersign door calls are the owner's alone.
 REVOKE EXECUTE ON FUNCTION cairn_countersigner_latest(bytea) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION cairn_countersigner_holds(bytea) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION cairn_countersigner_standing(text) FROM PUBLIC;
@@ -186,5 +188,7 @@ GRANT EXECUTE ON FUNCTION cairn_vault_set_countersigner(text, boolean, text, byt
 REVOKE EXECUTE ON FUNCTION cairn_vault_set_countersigner(text, boolean, text, bytea) FROM cairn_agent; -- #1129
 GRANT EXECUTE ON FUNCTION cairn_vault_countersigner_prior(text) TO cairn_window;
 REVOKE EXECUTE ON FUNCTION cairn_vault_countersigner_prior(text) FROM cairn_agent; -- #1129
+GRANT EXECUTE ON FUNCTION cairn_countersigner_staff() TO cairn_window;
+REVOKE EXECUTE ON FUNCTION cairn_countersigner_staff() FROM cairn_agent; -- #1129
 
 COMMIT;

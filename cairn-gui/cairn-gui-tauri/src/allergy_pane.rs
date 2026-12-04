@@ -9,7 +9,24 @@ use cairn_node::allergy::thread::resolve;
 use cairn_node::allergy::view::{build_view, EntryLine, ListStatus, NoneLine};
 use chrono::Offset;
 use std::collections::HashMap;
+use tokio_postgres::GenericClient;
 use uuid::Uuid;
+
+/// The allergy pane's three reads on `tx`, the caller's snapshot: the chart set `patient`
+/// belongs to, every member chart's allergy rows, and the review status of the drug groups they
+/// are coded to. A failed status read is an empty map, never a failed list
+/// (`allergy_check::group_status`, D11). The ONE home of the pane's read: the pane
+/// (`allergies::read_list`) and the countersigner's tray (`countersign_tray::detail`) both call
+/// it, inside their own snapshots, so what the tray draws is what the pane draws.
+pub(crate) async fn read_list_in(
+    tx: &(impl GenericClient + Sync),
+    patient: Uuid,
+) -> anyhow::Result<(ChartSet, PatientAllergies, HashMap<Uuid, String>)> {
+    let set = cairn_node::patient::person::person_charts(tx, patient).await?;
+    let allergies = cairn_node::allergy::read::list_patient_allergies(tx, patient).await?;
+    let groups = crate::allergy_check::group_status(tx, &allergies).await;
+    Ok((set, allergies, groups))
+}
 
 /// The allergy section as the webview reads it: `cairn_node`'s `AllergyView`, mapped onto plain
 /// strings the way every other pane here is (the node's types carry no `Serialize`).
@@ -96,6 +113,8 @@ pub struct NoneLineView {
 /// One "Entered in error: …" line, with the older versions a withdrawn entry had replaced.
 #[derive(Debug, serde::Serialize)]
 pub struct EnteredInErrorLine {
+    /// The event struck: the withdrawn entry, de-label or "none known" statement.
+    pub event_id: String,
     pub text: String,
     pub earlier: Vec<String>,
 }
@@ -165,6 +184,7 @@ pub(crate) fn pane(
             .entered_in_error
             .into_iter()
             .map(|e| EnteredInErrorLine {
+                event_id: e.event_id.to_string(),
                 text: e.text,
                 earlier: e.earlier,
             })

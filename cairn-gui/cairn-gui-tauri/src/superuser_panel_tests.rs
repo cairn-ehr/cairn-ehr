@@ -5,11 +5,11 @@ use super::*;
 use crate::signer::Credential;
 use zeroize::Zeroizing;
 
-fn pass(word: &str) -> String {
+pub(super) fn pass(word: &str) -> String {
     [word, "horse", "battery"].join("-")
 }
 
-fn credential(staff_id: &str, passphrase: &str) -> Credential {
+pub(super) fn credential(staff_id: &str, passphrase: &str) -> Credential {
     Credential {
         staff_id: staff_id.into(),
         passphrase: Zeroizing::new(passphrase.to_string()),
@@ -207,7 +207,7 @@ fn a_grant_rows_repudiate_uses_the_rows_own_key() {
 }
 
 /// DB-gated setup: `boss` (superuser), `enrol1` and `nurse1` (clinicians), as the window's login.
-async fn world() -> Option<(impl Sized, AppState, String, String)> {
+pub(super) async fn world() -> Option<(impl Sized, AppState, String, String)> {
     use cairn_node::vault::{bootstrap_superuser, NewMember, Purpose, Release};
     let Ok(cs) = std::env::var("CAIRN_TEST_PG") else {
         eprintln!("skipped: set CAIRN_TEST_PG");

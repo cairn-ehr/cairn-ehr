@@ -52,6 +52,8 @@ pub struct EntryLine {
 /// ("Earlier: …", newest first; empty for a withdrawn de-label or "none known" statement).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnteredInError {
+    /// The event struck: the withdrawn entry, de-label or "none known" statement.
+    pub event_id: Uuid,
     pub text: String,
     pub earlier: Vec<String>,
 }
@@ -401,6 +403,7 @@ pub fn build_view(a: &PatientAllergies, offset: FixedOffset) -> AllergyView {
     // A withdrawn entry keeps its doubt mark and its older versions (A in A←B, B withdrawn), and
     // the standing de-label it carried, if any (a de-labelled line struck in one act, ADR-0097 decision 19).
     let struck_entries = r.withdrawn.iter().map(|w| EnteredInError {
+        event_id: w.row.event_id,
         text: format!(
             "Entered in error: {}{} {}{}",
             entry_line_text(w.row),
@@ -417,22 +420,25 @@ pub fn build_view(a: &PatientAllergies, offset: FixedOffset) -> AllergyView {
         .withdrawn_challenges
         .iter()
         .map(|w| {
-            format!(
+            let text = format!(
                 "Entered in error: de-label — tolerated {}{} {}",
                 w.row.tolerated,
                 dash_note(w.row.text.as_deref()),
                 withdrawn(w.by)
-            )
+            );
+            (w.row.event_id, text)
         })
         .chain(r.withdrawn_none.iter().map(|n| {
             let reason = r.withdrawals.get(&n.event_id).map(|w| w.text.as_deref());
-            format!(
+            let text = format!(
                 "{}{}",
                 none_history("Entered in error", n, offset, doubted(n)),
                 dash_note(reason.flatten())
-            )
+            );
+            (n.event_id, text)
         }))
-        .map(|text| EnteredInError {
+        .map(|(event_id, text)| EnteredInError {
+            event_id,
             text,
             earlier: vec![],
         });

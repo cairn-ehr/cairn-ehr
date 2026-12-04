@@ -459,7 +459,7 @@ BEGIN
         RAISE EXCEPTION 'reattribution: event % is not part of the statement event % belongs to (or cannot be read on this node)',
             v_id, p_ids[1];
     END IF;
-    v_refusal := COALESCE(cairn_reattribution_medication_refusal(p_ids, p),  -- db/094 runs both
+    v_refusal := COALESCE(cairn_reattribution_medication_refusal(p_ids, p),  -- db/094 runs this + 070's sibling
         cairn_reattribution_open_addition_refusal(p_ids));  -- db/070: a draft still adds to it
     IF v_refusal IS NOT NULL THEN
         RAISE EXCEPTION 'reattribution: %', v_refusal;
