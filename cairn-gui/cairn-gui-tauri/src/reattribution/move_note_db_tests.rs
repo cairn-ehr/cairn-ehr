@@ -15,7 +15,7 @@ use crate::funnel::view::Retry;
 use crate::notes::review::db_tests::{credential, fixture_node_key, supervised_note};
 use cairn_node::node_key::NodeKey;
 
-pub(super) const REASON: &str = "Filed in the wrong chart";
+pub(crate) const REASON: &str = "Filed in the wrong chart";
 
 /// A John Doe chart registered by the fixture node.
 async fn john_doe(owner: &mut tokio_postgres::Client, state: &AppState, story: &str) -> Uuid {
@@ -68,7 +68,7 @@ pub(super) async fn moves(owner: &tokio_postgres::Client) -> i64 {
 }
 
 /// The fixture plus chart B, admitted: (guard, owner, state on A, A, Bea's note, B).
-pub(super) async fn world() -> Option<(
+pub(crate) async fn world() -> Option<(
     tokio_postgres::Client,
     tokio_postgres::Client,
     AppState,

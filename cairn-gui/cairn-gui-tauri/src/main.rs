@@ -37,6 +37,7 @@ mod chart_view_webview_tests;
 #[cfg(test)]
 mod command_registry_tests;
 mod commands;
+mod countersign_tray;
 #[cfg(test)]
 mod delabel_webview_tests;
 #[cfg(test)]
@@ -328,6 +329,8 @@ fn main() -> anyhow::Result<()> {
             duplicates::duplicate_banner,
             worklist::duplicate_tray_count,
             worklist::duplicate_worklist,
+            countersign_tray::countersign_tray_count,
+            countersign_tray::countersign_tray_list,
             update::update_state,
             update::installed_program,
             update::restart_window,

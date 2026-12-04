@@ -1,0 +1,216 @@
+//! The tray's commands: fixture mode (no database), then DB-gated walks on `CAIRN_TEST_PG` under
+//! the window's own login (#905: CI never runs these; run them locally with `--nocapture` and read
+//! that no `skipped:` line shows).
+//!
+//! The DB fixture is 5a's (`reattribution/move_note_db_tests.rs`'s `world`): Dr Bea's signed note
+//! on chart A, John Doe chart B, who's here naming Dr Sue. A move Sue files of Bea's note waits for
+//! a second signature; one Bea files of her own takes effect at once.
+use super::*;
+use crate::funnel::commands::open_chart_impl;
+use crate::funnel::view::tests::sample_candidate;
+use crate::notes::review::db_tests::{credential, fixture_node_key};
+use crate::reattribution::marks_view::mover_words;
+use crate::reattribution::move_note::db_tests::{world, REASON};
+use crate::reattribution::move_note::{move_note_impl, withdraw_note_move_impl};
+use cairn_patient_search::{CandidateList, SearchQuery};
+use uuid::Uuid;
+
+#[tokio::test]
+async fn fixture_mode_has_no_waiting_moves() {
+    let state = AppState::mock(Some(
+        cairn_gui_data::mock::fixtures::FIXTURE_UUID
+            .parse()
+            .unwrap(),
+    ));
+    assert_eq!(countersign_tray_count_impl(&state).await.summary, None);
+    let list = countersign_tray_list_impl(&state).await;
+    assert!(list.rows.is_empty() && list.error.is_none());
+}
+
+/// A registered patient, Mary Jones, born 12 March 1972, female at birth, admitted to `shown` as
+/// a search would (so a move may name her chart).
+async fn mary(owner: &mut tokio_postgres::Client, state: &AppState) -> Uuid {
+    let node_sk = fixture_node_key();
+    let node_kid = hex::encode(node_sk.verifying_key().to_bytes());
+    let name = "Mary Jones";
+    let nobody = CandidateList {
+        people: vec![],
+        incomplete: false,
+        incomplete_reason: None,
+    };
+    let chart = cairn_node::patient::register::register_patient(
+        owner,
+        &node_sk,
+        &node_kid,
+        &state.node_origin,
+        Some(name),
+        &SearchQuery::new(name, Some("1972-03-12"), &[]),
+        &nobody,
+    )
+    .await
+    .unwrap();
+    let sex = cairn_node::patient::demographic::DemographicFact::SexAtBirth {
+        value: "female".into(),
+    };
+    cairn_node::patient::demographic::assert_demographics(
+        owner,
+        &node_sk,
+        &node_kid,
+        &state.node_origin,
+        chart,
+        &[sex],
+        "patient-stated",
+    )
+    .await
+    .unwrap();
+    let row = cairn_patient_search::Candidate {
+        patient_id: chart,
+        ..sample_candidate()
+    };
+    state.shown.lock().await.insert(chart, row);
+    chart
+}
+
+/// Sue files a move of Bea's note from `a` to `to`: it waits.
+async fn sue_files(state: &AppState, a: Uuid, note: Uuid, to: Uuid) {
+    let report = move_note_impl(
+        state,
+        &a.to_string(),
+        &note.to_string(),
+        &to.to_string(),
+        REASON,
+        credential("sue"),
+    )
+    .await
+    .unwrap();
+    assert!(report.waits, "{}", report.text);
+}
+
+/// The tray is hidden and its list empty: nothing waits.
+async fn nothing_waits(state: &AppState) {
+    assert_eq!(countersign_tray_count_impl(state).await.summary, None);
+    let list = countersign_tray_list_impl(state).await;
+    assert_eq!(list.error, None);
+    assert!(list.rows.is_empty());
+}
+
+/// A waiting move lists with both patients identified from `patient_demographic`, and both its
+/// charts can then be opened from the tray.
+#[tokio::test]
+async fn a_waiting_note_move_lists_with_both_patients() {
+    let Some((_guard, mut owner, state, a, note, _b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let mary = mary(&mut owner, &state).await;
+    sue_files(&state, a, note, mary).await;
+    state.shown.lock().await.clear();
+
+    assert_eq!(
+        countersign_tray_count_impl(&state).await.summary.as_deref(),
+        Some("Moves waiting for a second signature (1)")
+    );
+    let list = countersign_tray_list_impl(&state).await;
+    assert_eq!(list.error, None);
+    assert_eq!(list.rows.len(), 1);
+    let row = &list.rows[0];
+    assert_eq!(row.kind_words, "A note");
+    assert_eq!(row.mover, "Dr Sue");
+    assert_eq!(row.reason, REASON);
+    assert_eq!(row.dose, None);
+    assert!(!row.filed.is_empty());
+
+    // A, the John Doe: named by its callsign, nothing recorded of its birth.
+    assert_eq!(row.from.patient_id, a.to_string());
+    assert!(!row.from.name.is_empty());
+    assert_eq!(row.from.born, "date of birth not recorded");
+    assert_eq!(row.from.sex, "sex at birth not recorded");
+    // Mary, as registered and asserted.
+    assert_eq!(row.to.patient_id, mary.to_string());
+    assert!(row.to.name.contains("Mary"), "{}", row.to.name);
+    assert_eq!(row.to.born, "1972-03-12");
+    assert_eq!(row.to.sex, "female");
+    assert!(row.to.age.ends_with(" y"), "{}", row.to.age);
+    assert_eq!(row.to.kind, "");
+
+    // Both charts are on a list on screen, so Open opens each (opening one empties `shown`;
+    // the tray's next read admits them again).
+    let shown: Vec<Uuid> = state.shown.lock().await.keys().copied().collect();
+    assert!(shown.contains(&a) && shown.contains(&mary), "{shown:?}");
+    open_chart_impl(&state, &a.to_string()).await.unwrap();
+    countersign_tray_list_impl(&state).await;
+    open_chart_impl(&state, &mary.to_string()).await.unwrap();
+}
+
+/// Bea moves her own note: it needs no second signature, takes effect, and never lists.
+#[tokio::test]
+async fn a_move_needing_no_second_signature_does_not_list() {
+    let Some((_guard, _owner, state, a, note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let report = move_note_impl(
+        &state,
+        &a.to_string(),
+        &note.to_string(),
+        &b.to_string(),
+        REASON,
+        credential("bea"),
+    )
+    .await
+    .unwrap();
+    assert!(!report.waits, "{}", report.text);
+    nothing_waits(&state).await;
+}
+
+/// A waiting move the filer withdraws no longer lists.
+#[tokio::test]
+async fn a_withdrawn_move_does_not_list() {
+    let Some((_guard, _owner, state, a, note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    sue_files(&state, a, note, b).await;
+    let move_id = countersign_tray_list_impl(&state).await.rows[0]
+        .move_id
+        .clone();
+    withdraw_note_move_impl(&state, &a.to_string(), &move_id, credential("sue"))
+        .await
+        .unwrap();
+    nothing_waits(&state).await;
+}
+
+/// A move signed by a key no vault member here holds lists, its mover worded as 5a words one.
+#[tokio::test]
+async fn a_mover_not_enrolled_here_is_not_named() {
+    let Some((_guard, mut owner, state, _a, note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let (sk, kid) = cairn_event::generate_key().unwrap();
+    owner
+        .execute(
+            "SELECT enroll_actor('human', '{\"role\":\"clinician\"}', $1)",
+            &[&kid],
+        )
+        .await
+        .unwrap();
+    let stranger = cairn_node::chart_link::Reviewer {
+        human_sk: &sk,
+        human_kid: &kid,
+    };
+    let the_move = cairn_node::reattribution::StatementMove {
+        event: note,
+        to: b,
+        reason: REASON,
+        basis: cairn_event::reattribution::Basis::Misfiled,
+        dose_received_by: None,
+    };
+    cairn_node::reattribution::move_statement(&mut owner, &stranger, &state.node_origin, &the_move)
+        .await
+        .unwrap();
+    let list = countersign_tray_list_impl(&state).await;
+    assert_eq!(list.error, None);
+    assert_eq!(list.rows.len(), 1);
+    assert_eq!(list.rows[0].mover, mover_words(None));
+}

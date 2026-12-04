@@ -252,7 +252,7 @@ fn entry_of_item(
 }
 
 /// Put the tray's charts on the list of charts `open_chart` will open.
-async fn admit<'a>(state: &AppState, cands: impl Iterator<Item = &'a Candidate>) {
+pub(crate) async fn admit<'a>(state: &AppState, cands: impl Iterator<Item = &'a Candidate>) {
     let mut shown = state.shown.lock().await;
     for c in cands {
         shown.insert(c.patient_id, c.clone());

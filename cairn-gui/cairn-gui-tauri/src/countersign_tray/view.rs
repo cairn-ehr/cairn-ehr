@@ -1,0 +1,245 @@
+//! Every sentence the countersigner's tray shows, as pure functions (reattribution slice 5b-1,
+//! #1301; design "Design — 5b", approved 2026-12-05).
+//!
+//! On paper a refiling slip goes to a records officer, who checks the sheet against the two folder
+//! labels before initialling it. The tray is that pile of slips: a `<details>` at the front door
+//! whose summary counts the moves waiting for a second signature, and whose rows name both
+//! patients well enough to tell them apart (name, date of birth, age, sex at birth, kind) — the
+//! "folder labels". Like the duplicate tray beside it (`worklist/view.rs`), it hides only when
+//! that is the truth: nothing waits. A failed read is a worded line, never an empty tray.
+//!
+//! A peer's text (the mover's reason, a patient's name or recorded values) is never joined into a
+//! sentence here: each is its own field, which the webview draws in an element of its own after a
+//! label it wrote. The mover's NAME is the one exception, as in 5a's marks: it is a staff member's
+//! name this node read from its own vault (`cairn_note_signer_name`).
+use crate::funnel::view::candidate_view;
+use crate::reattribution::marks_view::mover_words;
+use crate::worklist::view::TrayCountView;
+use cairn_node::note::view::instant;
+use cairn_node::patient::compare::{ChartFacts, FieldFact};
+use cairn_node::patient::kind::kind_band;
+use cairn_node::reattribution_followup::PendingMove;
+use cairn_node::reattribution_marks::statement_kind;
+use cairn_patient_search::Candidate;
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use serde::Serialize;
+use std::collections::HashMap;
+use uuid::Uuid;
+
+pub const DOSE_DESTINATION: &str =
+    "The mover states that the patient on the \"To\" chart received every dose recorded as given.";
+pub const DOSE_SOURCE: &str =
+    "The mover states that the patient on the \"From\" chart received the dose recorded as given.";
+pub const DOSE_UNKNOWN: &str =
+    "The mover states that it is not known which patient received the dose recorded as given.";
+pub const DOSE_UNREADABLE: &str =
+    "The mover's statement of who received the dose recorded as given is not one this window can read.";
+
+/// The count, as the tray's `<summary>` says it.
+pub fn summary(n: usize) -> String {
+    format!("Moves waiting for a second signature ({n})")
+}
+
+/// One patient's identity line: enough to tell two patients apart before countersigning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChartLineView {
+    /// The whole chart id: what **Open** sends back to `open_chart`.
+    pub patient_id: String,
+    /// The name as every list row shows it: `[SYNTHETIC] ` or `[unregistered here] ` leads it.
+    pub name: String,
+    /// The date of birth as recorded, its precision said when coarser than a day; or why there
+    /// is none.
+    pub born: String,
+    /// `"54 y"`, or `"age not recorded"` (the list rows' own wording).
+    pub age: String,
+    /// The sex recorded at birth, as recorded; or why there is none.
+    pub sex: String,
+    /// The chart's band when it is not known to be a real person's (`kind_band`); empty for a
+    /// real person, so the webview hides it.
+    pub kind: String,
+}
+
+/// One waiting move, as its row in the tray shows it before it is opened.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WaitingMoveView {
+    pub move_id: String,
+    /// "A note", "An allergy line", …: what kind of statement would move.
+    pub kind_words: String,
+    /// Who filed the move, or that this node cannot name them.
+    pub mover: String,
+    /// When it was filed, in the notes' own words (`instant`).
+    pub filed: String,
+    /// The node ranks these first (`cairn_reattribution_tier3`); the row is marked.
+    pub tier3: bool,
+    pub from: ChartLineView,
+    pub to: ChartLineView,
+    /// The mover's reason as signed: a peer's text, drawn in an element of its own.
+    pub reason: String,
+    /// The mover's statement of who received a given dose (#1284), when the move carries one.
+    pub dose: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CountersignListView {
+    pub error: Option<String>,
+    pub rows: Vec<WaitingMoveView>,
+}
+
+/// What the list's reads gathered, keyed for lookup: the moves in `pending`'s order, the types of
+/// their named events, the movers this node can name, and both charts of every move.
+#[derive(Debug, Default)]
+pub struct TrayRead {
+    pub moves: Vec<PendingMove>,
+    /// event id → event type, for the events this node holds.
+    pub event_types: HashMap<Uuid, String>,
+    /// mover key → name; a key this node cannot name has no entry.
+    pub mover_names: HashMap<String, String>,
+    pub candidates: HashMap<Uuid, Candidate>,
+    pub charts: HashMap<Uuid, ChartFacts>,
+}
+
+/// The tray's summary. **Pure.** Zero hides the tray: unlike the duplicate tray there is no
+/// background check whose staleness could make "none" untrue, so there is never a status line.
+pub fn count_view(read: Result<usize, String>) -> TrayCountView {
+    let summary = match read {
+        Ok(0) => None,
+        Ok(n) => Some(summary(n)),
+        Err(e) => Some(format!(
+            "Moves waiting for a second signature — could not be checked: {e}"
+        )),
+    };
+    TrayCountView {
+        summary,
+        status_line: None,
+    }
+}
+
+/// The sentence for the mover's statement of who received a given dose (#1284). **Pure.** A
+/// value this build does not know is a peer's text and is never echoed.
+pub fn dose_words(dose_received_by: Option<&str>) -> Option<&'static str> {
+    dose_received_by.map(|d| match d {
+        "destination" => DOSE_DESTINATION,
+        "source" => DOSE_SOURCE,
+        "unknown" => DOSE_UNKNOWN,
+        _ => DOSE_UNREADABLE,
+    })
+}
+
+/// A field's value, or why there is none: "not recorded" on a chart held here, "unknown" on one
+/// whose registration has not arrived (nothing says it was never recorded; principle 4).
+fn recorded(
+    f: &ChartFacts,
+    field: Option<&FieldFact>,
+    what: &str,
+    value: fn(&FieldFact) -> String,
+) -> String {
+    match (field, f.held) {
+        (Some(fact), _) => value(fact),
+        (None, true) => format!("{what} not recorded"),
+        (None, false) => format!("{what} unknown — registration not yet received here"),
+    }
+}
+
+/// A date of birth as recorded; a precision coarser than a day is said, so "1950" recorded as a
+/// year never reads as a precise day (the link panel's rule, `link/view.rs`'s `dob_cell`).
+fn born(d: &FieldFact) -> String {
+    match d.precision.as_deref() {
+        None | Some("day") => d.value.clone(),
+        Some(precision) => format!("{} ({precision} precision)", d.value),
+    }
+}
+
+/// One chart's identity line, from the search's own candidate (name, kind, age) and
+/// `chart_facts` (date of birth, sex at birth). **Pure.**
+pub fn chart_line_view(c: &Candidate, f: &ChartFacts) -> ChartLineView {
+    // The list rows' own view supplies the id, the kind-marked name and the age, so this line
+    // cannot word them differently from the search.
+    let row = candidate_view(c);
+    ChartLineView {
+        patient_id: row.patient_id,
+        name: row.name,
+        born: recorded(f, f.dob.as_ref(), "date of birth", born),
+        age: row.age,
+        sex: recorded(f, f.sex_at_birth.as_ref(), "sex at birth", |s| {
+            s.value.clone()
+        }),
+        kind: kind_band(c.kind).unwrap_or_default().into(),
+    }
+}
+
+/// When a move was filed, in the notes' words. `pending` gives Postgres's text form of the
+/// time (`2026-12-03 14:02:05.123456+00`); should it ever not parse, the node's own text is shown
+/// rather than nothing.
+fn filed<Tz: TimeZone>(recorded_at: &str, tz: &Tz, today: NaiveDate) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    DateTime::parse_from_str(recorded_at, "%Y-%m-%d %H:%M:%S%.f%#z")
+        .map(|t| instant(t.with_timezone(&Utc), tz, today))
+        .unwrap_or_else(|_| recorded_at.to_string())
+}
+
+/// One row, or which chart the reads did not return (a bug in a read, never a blank patient).
+fn row_view<Tz: TimeZone>(
+    m: &PendingMove,
+    read: &TrayRead,
+    tz: &Tz,
+    today: NaiveDate,
+) -> Result<WaitingMoveView, String>
+where
+    Tz::Offset: std::fmt::Display,
+{
+    let line = |chart: Uuid| match (read.candidates.get(&chart), read.charts.get(&chart)) {
+        (Some(c), Some(f)) => Ok(chart_line_view(c, f)),
+        _ => Err(format!("chart {chart} was not read")),
+    };
+    // The types of the named events this node holds; one it does not hold has none, and the
+    // detail (Task 4) says it cannot be read.
+    let types: Vec<String> = m
+        .events
+        .iter()
+        .filter_map(|e| read.event_types.get(e).cloned())
+        .collect();
+    Ok(WaitingMoveView {
+        move_id: m.move_id.to_string(),
+        kind_words: statement_kind(&types).words().into(),
+        mover: mover_words(read.mover_names.get(&m.mover_key).map(String::as_str)),
+        filed: filed(&m.recorded_at, tz, today),
+        tier3: m.tier3,
+        from: line(m.from)?,
+        to: line(m.to)?,
+        reason: m.reason.clone(),
+        dose: dose_words(m.dose_received_by.as_deref()).map(Into::into),
+    })
+}
+
+/// The tray's list, in the order the node gave it, or why it could not be read. **Pure.**
+/// `today` in zone `tz` dates the filed times, as the notes pane dates its own.
+pub fn list_view<Tz: TimeZone>(
+    read: Result<TrayRead, String>,
+    tz: &Tz,
+    today: NaiveDate,
+) -> CountersignListView
+where
+    Tz::Offset: std::fmt::Display,
+{
+    let rows = read.and_then(|read| {
+        read.moves
+            .iter()
+            .map(|m| row_view(m, &read, tz, today))
+            .collect::<Result<Vec<_>, _>>()
+    });
+    match rows {
+        Ok(rows) => CountersignListView { error: None, rows },
+        Err(e) => CountersignListView {
+            error: Some(format!(
+                "Could not read the moves waiting for a second signature: {e}"
+            )),
+            rows: vec![],
+        },
+    }
+}
+
+#[cfg(test)]
+#[path = "view_tests.rs"]
+mod tests;
