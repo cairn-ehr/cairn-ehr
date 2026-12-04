@@ -21,19 +21,17 @@
 //! from `view.rs`.
 use super::event_types;
 use super::view::{not_drawn, CHANGED, NOT_READABLE, NOT_SHOWN, NOT_WAITING};
-use crate::allergy_check::group_status;
-use crate::allergy_pane::{pane, AllergyPane};
+use crate::allergy_pane::{pane, read_list_in, AllergyPane};
 use crate::funnel::view::{ErrorView, Recorded, Retry};
 use crate::notes::parts::note_row_view;
 use crate::reattribution::marks_view::mover_words;
 use crate::state::AppState;
 use crate::write_failure::chart_read_failed;
 use cairn_medication_view::ChartSet;
-use cairn_node::allergy::read::{list_patient_allergies, AllergyRow, PatientAllergies};
+use cairn_node::allergy::read::{AllergyRow, PatientAllergies};
 use cairn_node::allergy::thread::resolve;
 use cairn_node::medication::snapshot::in_snapshot;
 use cairn_node::note::read::{list_patient_notes, PatientNoteList};
-use cairn_node::patient::person::person_charts;
 use cairn_node::reattribution_followup::{pending, PendingMove};
 use cairn_node::reattribution_marks::{statement_kind, StatementKind};
 use chrono::{NaiveDate, TimeZone};
@@ -250,7 +248,7 @@ fn allergy_drawing(a: &PatientAllergies, view: &AllergyPane, events: &[Uuid]) ->
 /// The pane read a move's kind calls for, made in the detail's snapshot.
 enum PaneRead {
     Notes(PatientNoteList),
-    /// `allergies::read_list`'s three reads: the chart set, the rows, the groups' review status.
+    /// `allergy_pane::read_list_in`: the chart set, the rows, the groups' review status.
     Allergies(ChartSet, PatientAllergies, HashMap<Uuid, String>),
     /// A kind this window does not draw: nothing more is read.
     Nothing,
@@ -344,11 +342,9 @@ pub async fn drawn_detail(
         // The `from` chart's pane read, as its pane reads it: a waiting move has moved nothing.
         let read = match kind {
             StatementKind::Note => PaneRead::Notes(list_patient_notes(tx, m.from).await?),
-            // The same three reads as `allergies::read_list` (the pane's twin): keep them in step.
+            // The pane's own read (`allergy_pane::read_list_in`), in this snapshot.
             StatementKind::AllergyLine => {
-                let set = person_charts(tx, m.from).await?;
-                let a = list_patient_allergies(tx, m.from).await?;
-                let groups = group_status(tx, &a).await;
+                let (set, a, groups) = read_list_in(tx, m.from).await?;
                 PaneRead::Allergies(set, a, groups)
             }
             _ => PaneRead::Nothing,

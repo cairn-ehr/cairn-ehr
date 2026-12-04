@@ -22,7 +22,7 @@
 //! draws it with `textContent` only.
 use crate::allergy_check::{coding_before_the_key, CodingArg};
 use crate::allergy_overlays::{target_before_the_key, Names};
-use crate::allergy_pane::{pane, AllergyPane};
+use crate::allergy_pane::{pane, read_list_in, AllergyPane};
 use crate::chart_set::{check_displayed_set, ChartSetError};
 use crate::commands::record_timing;
 use crate::funnel::view::{ErrorView, Recorded, Retry};
@@ -118,10 +118,8 @@ pub async fn allergy_list_impl(
     Ok(pane(&allergies, &set, &groups))
 }
 
-/// The chart set `patient` belongs to, every member chart's allergy rows, and the review status
-/// of the drug groups they are coded to, read in ONE snapshot (so the set and the rows agree).
-/// A failed status read is an empty map, never a failed list (`allergy_check::group_status`,
-/// D11). Fixture mode has no allergies: the chart alone, no rows.
+/// [`read_list_in`]'s three reads in ONE snapshot of its own (so the set and the rows agree).
+/// Fixture mode has no allergies: the chart alone, no rows.
 pub(crate) async fn read_list(
     state: &AppState,
     patient: Uuid,
@@ -139,10 +137,7 @@ pub(crate) async fn read_list(
     };
     let mut db = db.lock().await?;
     cairn_node::medication::snapshot::in_snapshot(&mut db, async |tx| {
-        let set = cairn_node::patient::person::person_charts(tx, patient).await?;
-        let allergies = cairn_node::allergy::read::list_patient_allergies(tx, patient).await?;
-        let groups = crate::allergy_check::group_status(tx, &allergies).await;
-        Ok((set, allergies, groups))
+        read_list_in(tx, patient).await
     })
     .await
     .map_err(|e| chart_read_failed(db.explain(e)))
