@@ -3,7 +3,9 @@
 - **Date:** 2026-12-02
 - **Status:** APPROVED by the maintainer 2026-12-02 (PR #1291). Plan for 5a:
   [`plans/2026-12-02-reattribution-slice-5a-window-notes.md`](../plans/2026-12-02-reattribution-slice-5a-window-notes.md).
-  5a BUILT (PR #1291, ADR-0123). **Section "Design — 5b" APPROVED by the maintainer 2026-12-05** (#1301).
+  5a BUILT (PR #1291, ADR-0123). **Section "Design — 5b" APPROVED by the maintainer 2026-12-05** (#1301). Plan for
+  5b-1: [`plans/2026-12-05-reattribution-slice-5b1-countersign-tray.md`](../plans/2026-12-05-reattribution-slice-5b1-countersign-tray.md).
+  5b-1 BUILT (PR #1304, ADR-0124); 5b-2 is #1305.
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).

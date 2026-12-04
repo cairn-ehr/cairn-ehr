@@ -10,6 +10,48 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #1219 / #1226 / #1301 — REATTRIBUTION SLICE 5b-1: THE COUNTERSIGNER'S TRAY (db/070, db/092, db/094 in place;
+ADR-0124) — do not undo.**
+- **What moves is drawn from the event BODIES through the panes' own reads, never from a legibility twin, and in ONE
+  snapshot with the waiting check and the statement read** (`countersign_tray/detail.rs`, `drawn_detail`). A twin is
+  never checked against its body (#1233), so a peer can sign a move whose twin says one thing and whose body another:
+  a tray drawn from twins would not show what is signed. **Tempting wrong fix:** "read `event_clear.twin`, it covers
+  every type" (it would also let Countersign reach medication lines and demographic entries before 5c and #1211 draw
+  them). Second tempting fix: call `allergies::read_list` instead of its three reads; it takes the connection's lock
+  and its own snapshot, so the parts and the "still the same statement" answer would come from two moments (ruling
+  R1). **The allergy read has two homes** (`allergies::read_list` and `drawn_detail`): change both. Pins (the
+  drawing): `countersign_tray/detail_db_tests.rs::a_waiting_note_move_draws_both_parts_and_may_be_countersigned`,
+  `a_corrected_line_draws_its_earlier_version`, `a_withdrawn_line_draws_as_entered_in_error`,
+  `a_delabelled_line_draws_its_challenge`, `a_waiting_medication_line_move_is_not_drawn`; the coverage rule:
+  `detail_tests.rs::an_event_not_drawn_is_refused`, `a_line_and_its_one_delabel_are_shown`,
+  `an_older_delabel_a_newer_one_replaced_is_not_shown`. **No test plants a twin that disagrees with its body,** so a
+  twin read would pass these while twins and bodies agree (a note's twin is its narrative verbatim); the rule is held
+  by review until such a fixture exists.
+- **Countersign re-checks in the COMMAND, before the key is asked for.** `countersign_waiting_move_impl` runs, in a
+  pinned order, fixture mode, then one `drawn_detail` (still waiting; drawn whole and still the move's set), then the
+  strip's key, then `countersign_move`. The hidden button is not the control. **Tempting wrong fixes:** trust the
+  webview's `can_countersign` ("the button is not shown, so the command need not ask"); remember the drawn verdict in
+  `AppState` (a second memory that goes stale while the row is open); ask for the key first. Decline asks only "still
+  waiting": a countersigner may decline what the window cannot draw. Pins:
+  `countersign_tray/act_tests.rs::the_order_of_steps`,
+  `act_db_tests.rs::an_addition_signed_after_the_row_was_drawn_is_changed_before_the_key` (no key released, no
+  countersign written, Decline still works),
+  `countersign_tray_webview_tests.rs::countersign_only_on_a_drawn_row_and_decline_on_every_row`.
+- **The open-addition rule has two sentences, each with one home** (db/070): the move door's
+  `cairn_reattribution_open_addition_refusal` (*…it can be moved once that addition is signed or discarded*, called by
+  db/091) and the countersign door's `cairn_reattribution_open_addition_countersign_refusal` (*…once that addition is
+  signed the move must be withdrawn and filed again, and once it is discarded it can be countersigned*, called by
+  db/094's check (4) tail and raised with NO tail). **Tempting wrong fixes:** fold them back into one function "to
+  keep the rule in one place" (the move door's words are false of a waiting move: once the addition is signed, check
+  (4) refuses it as leaving the addition out, #1294); put the open-addition refusal back into the medication refusal's
+  `COALESCE` with *; it cannot be countersigned here as it stands* (ADR-0124 supersedes that part of ADR-0123 decision
+  9). Pins: `reattribution_open_addition.rs::an_addition_begun_while_the_move_waits_is_not_countersigned` (`ends_with`
+  the full sentence, so a tail fails it), `a_discarded_addition_lets_the_waiting_move_be_countersigned`,
+  `a_note_with_an_open_addition_is_refused`, `it_moves_once_the_addition_is_signed`.
+- **The floor's Tier-3 reason strings are window copy** (`cairn_reattribution_tier3_reasons`, db/094 section 1a, now
+  granted to `cairn_window`): the tray shows them verbatim. Reword one in SQL only as a copy change. Pin:
+  `countersign_tray/tests.rs::a_move_across_the_training_line_lists_why_it_needs_care`.
+
 **⇒ #1219 / #1226 — REATTRIBUTION SLICE 5a: THE WINDOW MOVES A NOTE (db/097; db/070, db/091, db/094 in place;
 ADR-0123) — do not undo.**
 - **One path.** `move_statement` (`crates/cairn-node/src/reattribution.rs`) reads db/097's
@@ -41,15 +83,15 @@ ADR-0123) — do not undo.**
   charts: no move id from the webview is resolved against another chart. Pin:
   `move_note_tests.rs::the_order_of_steps`. **"The pane's charts" has two homes** (ADR-0123 ruling 12):
   `notes_pane_charts` and `list_patient_notes`' own two reads. Change the doubted-link rule in both.
-- **A note someone is still adding to is refused at this node's move door AND its countersign door, from one
-  function** (`cairn_reattribution_open_addition_refusal`, db/070, folded into the medication refusal's
-  `COALESCE` in db/091 and db/094); db/070's header door takes the chart lock SHARED after the draft's advisory lock
-  before it makes a new header. **Tempting wrong fixes:** judge it at the remote door too (a peer's move must be
-  admitted as stated, #1303); let the draft follow its note (its writer may believe they are writing about the
-  patient on screen); drop the header door's chart lock (a header then interleaves with a move and is stranded);
-  refuse a withdraw. Pins: `reattribution_open_addition.rs::a_note_with_an_open_addition_is_refused`,
-  `it_moves_once_the_addition_is_signed`, `an_addition_begun_while_the_move_waits_is_not_countersigned`,
-  `a_peers_move_is_admitted_and_strands_the_draft`;
+- **A note someone is still adding to is refused at this node's move door AND its countersign door** (db/070:
+  `cairn_reattribution_open_addition_refusal`, folded into the medication refusal's `COALESCE` in db/091; since slice
+  5b-1 the countersign door raises its own sentence, see that block); db/070's header door takes the chart lock SHARED
+  after the draft's advisory lock before it makes a new header. **Tempting wrong fixes:** judge it at the remote door
+  too (a peer's move must be admitted as stated, #1303); let the draft follow its note (its writer may believe they
+  are writing about the patient on screen); drop the header door's chart lock (a header then interleaves with a move
+  and is stranded); refuse a withdraw. Pins:
+  `reattribution_open_addition.rs::a_note_with_an_open_addition_is_refused`, `it_moves_once_the_addition_is_signed`,
+  `an_addition_begun_while_the_move_waits_is_not_countersigned`, `a_peers_move_is_admitted_and_strands_the_draft`;
   `reattribution_open_addition_race.rs::an_addendum_draft_begun_while_its_note_moves_waits_and_finds_no_note`.
 - **This sitting's charts belong to the terminal, with an owner of their own** (`Here::sitting_owner`): naming
   someone other than the owner empties them, "Don't know" after somebody empties them, the first naming after

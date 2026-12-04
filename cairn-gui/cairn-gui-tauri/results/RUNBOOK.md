@@ -5125,3 +5125,108 @@ window's commands by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #9
 holding a newline or markup or 4 000 characters, *Open …* and the outcome's clearing on the next read were walked
 headlessly in Chromium and WebKit (Playwright, against a stubbed `invoke`; slice 5a, Task 6); the real Tauri window,
 its argument casing and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Move a misfiled note*).
+
+## 44. Countersign a waiting move from the tray (reattribution slice 5b-1, ADR-0124)
+
+**What this section is for.** A move waiting for a second signature is countersigned or declined at the window,
+from a tray at the front door, after the countersigner has read what moves and both patients. This is the
+measurement the slice's paper-parity benchmark owes. Paper counterpart: a records officer handed a refiling slip
+checks the sheet against the two folder labels and initials the slip, or hands it back. Paper *N* = 2 (compare,
+initial) → forced *M* = 1 (one signed countersign or withdraw event) → window *K* = 2 (open the row, press with the
+strip signed). Opening the row is the paper "compare"; nothing in it is a confirmation. **Live only**: a `--mock`
+window has no waiting moves, so the tray stays hidden. **Not yet run by a human; every box below is open.**
+
+**Budgets (the slice plan's §1.2).**
+
+| Gesture | Start | Stop | Budget |
+|---|---|---|---|
+| Countersign a waiting note move, the strip already holding the countersigner's ID, nothing to type | the click that opens the tray | the outcome *Countersigned. It now reads on the "To" chart.* | **≤ 15 s** |
+| Decline a waiting move | the same click | *Declined. The move was withdrawn; it stays on the "From" chart.* | stated (a finding if it is far over 15 s) |
+| Grant the countersigner right from the superuser panel | the press on *Countersigner: Grant* | the outcome *{staff id} may now countersign moves to another patient's chart.* | stated |
+
+The window writes no timing row for these gestures (db/044's `gesture_kind` admits none, #1297): the stopwatch is the
+only figure. **A figure outside its budget, or an `M > N`, is the finding — file an issue; never adjust the budget.**
+
+**Setup.** Section 43's setup (`boss`, `nurse-a` and `dr-b` enrolled from the window; patients *A* and *B*; `rec-c`
+with a key file, for the CLI medication move below), on a node at generation 97 with a window built from the same
+commit. Also enrol `cs-d` (a senior clinician) from the window as section 17 does, so `cs-d` has a passphrase.
+Register *B* with a date of birth and sex at birth (section 8) and leave *A*'s unrecorded, so the tray shows both
+forms. Launch as section 3 with `--key-hold-seconds 900`, so `cs-d`'s key can be held by the strip.
+
+**Measurement 1 — the toggle.** As `boss` in the signer strip, open *Superuser: enrollers and keys*.
+
+- [ ] The heading reads *Who may enrol staff, and who may countersign moves to another chart*. Each clinical member's
+      row has *Countersigner: Grant*; `boss`'s own row (a superuser) has no countersigner button.
+- [ ] Press *Countersigner: Grant* on `cs-d`'s row: ____ s to *cs-d may now countersign moves to another patient's
+      chart.*; the button now reads *Countersigner: Withdraw*. Press it, see *…may no longer…*, then grant again.
+- [ ] `cnode countersigner-list` agrees (`cs-d` holds it).
+
+**Measurement 2 — countersign a waiting note move (≤ 15 s).** Five runs. Before each: as `nurse-a` sign a short note
+on *A*; as `dr-b` move it to *B* (*Move to the correct patient*), which waits (another person's note). Close the
+chart. Put `cs-d` in the signer strip with the key held (section 19's `--key-hold-seconds`), so that nothing is
+typed during the measurement; if the window asks for the passphrase at the press, type it, include it in the figure
+and say so in the notes.
+
+- [ ] At the front door, below the possible-duplicate tray: *Moves waiting for a second signature (1)*, closed.
+- [ ] Open it. The row reads *A note · moved by {dr-b's name} · filed {time}*, closed, with no button on it.
+- [ ] Open the row. *From:* and *To:* each show the name, *Born:*, *Age:*, *Sex at birth:* and *Open*; *A*'s born and
+      sex read *not recorded*; then *Basis: Filed in the wrong chart*, *Why:* and the reason, then the note's text
+      with its time and *signed by …* byline, then *Countersign* and *Decline*.
+- [ ] Press *Countersign*. Record the time from the click that opened the tray until *Countersigned. It now reads on
+      the "To" chart.* (budget ≤ 15 s): ____ s ×5. The tray hides (nothing else waits); the outcome stays.
+- [ ] Open *B*: the note reads there. Open *A*: the note is gone and the slip is there.
+
+**Measurement 3 — decline, and the refusals.**
+
+- [ ] File a waiting move as in Measurement 2. As `cs-d`, open its row and press *Decline*: *Declined. The move was
+      withdrawn; it stays on the "From" chart.*; the note is still on *A* and offers *Move to the correct patient*.
+- [ ] File another. Put `dr-b` (the mover) in the strip and press *Countersign*: refused in the floor's words (*…the
+      mover cannot countersign their own move; a second person must agree*); *Decline* as `dr-b` works.
+- [ ] File another. Open its row, then at a second terminal, as `dr-b`, withdraw it from the note on *A* (*Withdraw
+      the move*); press *Countersign* at the first: *This move no longer waits for a second signature.*, and the tray
+      is read again.
+- [ ] File another. Open its row, then as `nurse-a` sign an addition to the note at a second terminal. Press
+      *Countersign*: *This has changed since the move was filed, so it cannot be countersigned: the mover must
+      withdraw it and file it again.*, said before any passphrase is asked for. Open the row afresh: the addition is
+      drawn too, with the same sentence and only *Decline*.
+- [ ] File another, then as `nurse-a` start *Add to this note* at a second terminal and leave it unsigned. Open the
+      row: it can be countersigned (an unsigned draft is not part of the note). Press *Countersign*: refused in the
+      floor's words (*…someone is still adding to this note; once that addition is signed the move must be withdrawn
+      and filed again, and once it is discarded it can be countersigned*). Discard the draft; *Countersign* goes
+      through.
+
+**Measurement 4 — a medication move: the dose line, Decline only.** As `dr-b` chart a stat dose on *A* and record it
+given (section 36). At the console, as `rec-c`, move the line to *B* (any event of the line, from `cnode
+medication-list <A's id> --json`): `cnode reattribute <event> --to <B> --reason "Filed in the wrong
+chart" --dose-received-by destination --attester-key /tmp/rec-c.key`. It waits.
+
+- [ ] The tray row reads *A medication line · moved by …*. Opened, it shows *The mover states that the patient on
+      the "To" chart received every dose recorded as given.*, then *This window cannot show a medication line yet, so
+      it cannot be countersigned here. Decline it, or countersign it at the node's command line.* and only *Decline*.
+- [ ] Countersign it at the CLI instead (`cnode reattribution-countersign --move <id> --attester-key …` needs a key
+      file; with none, *Decline* it from the tray).
+
+**Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
+
+- [ ] Tab reaches the tray's summary; VoiceOver reads *Moves waiting for a second signature (n)* and collapsed;
+      Space opens it.
+- [ ] Tab reaches each row's summary, read as its kind, mover and time, and *needs particular care* on a Tier-3 row
+      (move a note to a training patient to see one, with its reason under *Needs particular care because:*).
+- [ ] In an opened row, Tab walks *Open* (From), *Open* (To), then *Countersign* and *Decline*; each act button is
+      read with its row's summary (its description), so VoiceOver says which move it acts on.
+- [ ] The outcome line is read once after each act (it is a `role="status"` region).
+- [ ] **After the last row's act the tray hides and the pressed button goes with it.** Note where focus lands (the
+      headless walk could not judge real focus) and whether the outcome is still announced; if focus is lost to the
+      page with nothing read, file it.
+- [ ] A reason holding a newline or markup is read as plain text. No dialog appears at any point.
+
+**Chromium and WebKit.** The window is WebKit (Tauri on macOS). Compare each step above with the headless walk
+(below), and note any difference, especially focus after an act.
+
+**What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The floor's
+sentence and grants were run against throwaway databases by the slice's DB-gated tests, and the window's commands
+(the list, the detail, Countersign and Decline, the toggle) by `cairn-gui-tauri`'s DB-gated tests (CI never runs
+those, #905). The tray and the toggle were walked once headlessly with Playwright against a stubbed `invoke` (slice
+5b-1, Task 6): two rows, a 4 000-character reason drawn as one text node, a medication row with its dose line and
+only *Decline*, the outcome surviving the tray hiding; the real Tauri window, its argument casing, real focus and
+VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Countersign from the tray*).
