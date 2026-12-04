@@ -178,14 +178,17 @@ function moveActs(moveId, canCountersign) {
   // Each command named as a literal, so the command-registry guard sees it.
   const countersign = (credential) => invoke("countersign_waiting_move", { moveId, credential });
   const decline = (credential) => invoke("decline_waiting_move", { moveId, credential });
-  if (canCountersign) acts.append(actButton("Countersign", countersign));
-  acts.append(actButton("Decline", decline));
+  if (canCountersign) acts.append(actButton("Countersign", countersign, moveId));
+  acts.append(actButton("Decline", decline, moveId));
   return acts;
 }
 
-/** A button whose press is `pressAct(send)`: `send` takes the strip's credential. */
-function actButton(label, send) {
-  const button = cell("button", label, { type: "button" });
+/**
+ * A button whose press is `pressAct(send)`: `send` takes the strip's credential. Described by its
+ * row's summary, so a screen reader says which move it acts on; the label stays the window's.
+ */
+function actButton(label, send, moveId) {
+  const button = cell("button", label, { type: "button", "aria-describedby": moveSummaryId(moveId) });
   button.addEventListener("click", () => pressAct(send));
   return button;
 }
@@ -218,6 +221,11 @@ function pressAct(send) {
   }, "countersign-tray-outcome");
 }
 
+/** The id of a row's <summary>, made from the move id alone (Rust's uuid, never peer text). */
+function moveSummaryId(moveId) {
+  return "countersign-move-" + moveId;
+}
+
 /** One waiting move: closed until opened, its summary what moves, who filed it, and when. */
 function waitingMoveItem(row) {
   const li = document.createElement("li");
@@ -225,6 +233,7 @@ function waitingMoveItem(row) {
   const summary = cell("summary", row.kind_words + " · moved by " + row.mover + " · filed " + row.filed);
   // The mark is Rust's (`CARE_MARK`), on a move the node ranks first.
   if (row.care_mark) summary.append(cell("strong", " · " + row.care_mark));
+  summary.id = moveSummaryId(row.move_id); // what each act button of this row is described by
   details.append(summary, chartLine("From:", row.from), chartLine("To:", row.to));
   details.append(labelled("Basis:", row.basis), labelled("Why:", row.reason));
   if (row.care.length > 0) {

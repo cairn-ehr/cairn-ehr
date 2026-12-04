@@ -22,7 +22,10 @@
 //! `decline_waiting_move_impl` has the same shape without the drawn verdict: a countersigner may
 //! decline what the tray cannot draw (a medication line, a demographic entry).
 use super::detail::{drawn_detail, not_waiting};
-use super::view::{COUNTERSIGNED, COUNTERSIGNED_WAITS, DECLINED, NOT_KNOWN_CS, NOT_KNOWN_DECLINE};
+use super::view::{
+    COUNTERSIGNED, COUNTERSIGNED_UNPLACED, COUNTERSIGNED_WAITS, DECLINED, NOT_HELD_NOW,
+    NOT_KNOWN_CS, NOT_KNOWN_DECLINE, ON_ANOTHER_CHART, STILL_ON_FROM,
+};
 use crate::funnel::view::ErrorView;
 use crate::link::judgement_view::refused;
 use crate::reattribution::move_note::{led, FIXTURE};
@@ -43,23 +46,31 @@ pub struct ActReport {
 }
 
 /// The countersign's outcome. **Pure.** `result` is the act; `now` is the chart the statement
-/// reads on after it (read only when the act committed), and `to` the move's destination.
+/// reads on after it (read only when the act committed); `from` and `to` are the move's charts.
 /// - a refusal: the floor's own words, nothing prefixed, with its retry class;
 /// - a commit with no ordinary answer (#814): `NOT_KNOWN_CS`, never "not countersigned";
 /// - the statement reads on `to`: `COUNTERSIGNED`;
-/// - otherwise `COUNTERSIGNED_WAITS`; if where it reads could not be asked, why, as its line.
+/// - on `from`, another chart, or not held: `COUNTERSIGNED_WAITS` with the one line saying which;
+/// - where it reads could not be read: `COUNTERSIGNED_UNPLACED`, the read's error as its line.
+///
+/// Every sentence ending on a colon carries a reason, so none is left dangling.
 pub(crate) fn countersign_outcome(
     result: anyhow::Result<Uuid>,
+    from: Uuid,
     to: Uuid,
     now: anyhow::Result<Option<Uuid>>,
 ) -> Result<ActReport, ErrorView> {
     if let Err(e) = result {
         return unknown_or_refused(e, NOT_KNOWN_CS);
     }
+    let waits = |why: &str| report(COUNTERSIGNED_WAITS, vec![why.into()]);
     Ok(match now {
         Ok(Some(chart)) if chart == to => report(COUNTERSIGNED, vec![]),
-        Ok(_) => report(COUNTERSIGNED_WAITS, vec![]),
-        Err(e) => report(COUNTERSIGNED_WAITS, vec![operator_chain(&e)]),
+        Ok(Some(chart)) if chart == from => waits(STILL_ON_FROM),
+        Ok(Some(_)) => waits(ON_ANOTHER_CHART),
+        Ok(None) => waits(NOT_HELD_NOW),
+        // Recorded, but where it reads is not known: never "has not moved".
+        Err(e) => report(COUNTERSIGNED_UNPLACED, vec![operator_chain(&e)]),
     })
 }
 
@@ -125,6 +136,7 @@ pub async fn countersign_waiting_move_impl(
     };
     countersign_outcome(
         result.map_err(|e| db.explain(e)),
+        m.from,
         m.to,
         now.map_err(|e| db.explain(e)),
     )

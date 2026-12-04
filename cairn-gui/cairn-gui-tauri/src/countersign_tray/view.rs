@@ -54,6 +54,15 @@ pub const COUNTERSIGNED: &str = "Countersigned. It now reads on the \"To\" chart
 /// The countersign was recorded, but the statement does not read on `to` here; the reasons follow,
 /// each its own line.
 pub const COUNTERSIGNED_WAITS: &str = "Countersigned, but it has not moved on this node:";
+/// A reason under [`COUNTERSIGNED_WAITS`]: the statement still reads on the move's `from` chart.
+pub const STILL_ON_FROM: &str = "It still reads on the \"From\" chart.";
+/// A reason under [`COUNTERSIGNED_WAITS`]: it reads on a chart that is neither `from` nor `to`.
+pub const ON_ANOTHER_CHART: &str = "It now reads on another chart.";
+/// A reason under [`COUNTERSIGNED_WAITS`]: this node does not hold the statement's event now.
+pub const NOT_HELD_NOW: &str = "This node does not hold it now.";
+/// The countersign was recorded, but reading where the statement reads now failed; that read's
+/// error follows as the one reason (never "has not moved": that is not known).
+pub const COUNTERSIGNED_UNPLACED: &str = "Countersigned. Where it reads now could not be read:";
 /// The decline (a withdraw signed by the countersigner, or the mover) was recorded.
 pub const DECLINED: &str = "Declined. The move was withdrawn; it stays on the \"From\" chart.";
 /// The countersign's commit got no ordinary answer (#814): it may have landed.

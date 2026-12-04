@@ -251,8 +251,8 @@ fn countersign_only_on_a_drawn_row_and_decline_on_every_row() {
     for line in [
         "(credential) => invoke(\"countersign_waiting_move\", { moveId, credential });",
         "(credential) => invoke(\"decline_waiting_move\", { moveId, credential });",
-        "if (canCountersign) acts.append(actButton(\"Countersign\", countersign));",
-        "acts.append(actButton(\"Decline\", decline));",
+        "if (canCountersign) acts.append(actButton(\"Countersign\", countersign, moveId));",
+        "acts.append(actButton(\"Decline\", decline, moveId));",
     ] {
         assert!(acts.contains(line), "{acts}");
     }
@@ -282,5 +282,36 @@ fn a_press_is_one_act_in_flight_with_the_strip_and_rereads_after_saying() {
     assert!(
         said < position(press, "await refreshCountersignTray();"),
         "{press}"
+    );
+}
+
+/// Each act button says which move it acts on: the row's `<summary>` carries an id made from the
+/// move id alone (`moveSummaryId`), and each Countersign or Decline points `aria-describedby` at
+/// it. The label stays the window's word; no peer text is joined into it.
+#[test]
+fn each_act_button_is_described_by_its_rows_summary() {
+    let id = js_fn(TRAY_JS, "moveSummaryId");
+    assert!(
+        id.contains("return \"countersign-move-\" + moveId;"),
+        "{id}"
+    );
+    let item = js_fn(TRAY_JS, "waitingMoveItem");
+    assert!(
+        item.contains("summary.id = moveSummaryId(row.move_id);"),
+        "{item}"
+    );
+    let acts = js_fn(TRAY_JS, "moveActs");
+    for button in [
+        "actButton(\"Countersign\", countersign, moveId)",
+        "actButton(\"Decline\", decline, moveId)",
+    ] {
+        assert!(acts.contains(button), "{acts}");
+    }
+    let button = js_fn(TRAY_JS, "actButton");
+    assert!(
+        button.contains(
+            "cell(\"button\", label, { type: \"button\", \"aria-describedby\": moveSummaryId(moveId) })"
+        ),
+        "{button}"
     );
 }

@@ -39,34 +39,68 @@ fn the_sentences_are_fixed() {
     );
 }
 
-/// The statement reads on the move's `to` chart: countersigned, and it moved.
+/// Every arm of a recorded countersign, worded from where the statement reads after it (`from`
+/// is chart 1, `to` chart 2). Only "reads on To" stands alone; every other sentence ends on a
+/// colon, so it must carry at least one reason line, and none claims what was not read.
 #[test]
-fn a_countersign_that_moved_the_statement() {
-    let report = countersign_outcome(Ok(id(9)), id(2), Ok(Some(id(2)))).unwrap();
-    assert_eq!(report.text, COUNTERSIGNED);
-    assert!(report.reasons.is_empty());
+fn a_recorded_countersign_says_where_the_statement_reads() {
+    let after = |now| countersign_outcome(Ok(id(9)), id(1), id(2), now).unwrap();
+    let moved = after(Ok(Some(id(2))));
+    assert_eq!(
+        (moved.text.as_str(), moved.reasons.len()),
+        (COUNTERSIGNED, 0)
+    );
+    let unread = anyhow::anyhow!("reading where it reads: connection reset");
+    for (now, text, reason) in [
+        (Ok(Some(id(1))), COUNTERSIGNED_WAITS, STILL_ON_FROM),
+        (Ok(Some(id(7))), COUNTERSIGNED_WAITS, ON_ANOTHER_CHART),
+        (Ok(None), COUNTERSIGNED_WAITS, NOT_HELD_NOW),
+        (
+            Err(unread),
+            COUNTERSIGNED_UNPLACED,
+            "reading where it reads: connection reset",
+        ),
+    ] {
+        let report = after(now);
+        assert_eq!(report.text, text);
+        assert_eq!(report.reasons, [reason]);
+    }
+    assert_eq!(STILL_ON_FROM, "It still reads on the \"From\" chart.");
+    assert_eq!(ON_ANOTHER_CHART, "It now reads on another chart.");
+    assert_eq!(NOT_HELD_NOW, "This node does not hold it now.");
+    assert_eq!(
+        COUNTERSIGNED_UNPLACED,
+        "Countersigned. Where it reads now could not be read:"
+    );
 }
 
-/// Recorded, but the statement does not read on `to` here (still on `from`, or not held): it
-/// has not moved, whatever the countersign did. Where it reads could not be asked: that is said.
+/// No outcome ends on a dangling colon: every sentence that ends on one carries a reason.
 #[test]
-fn a_countersign_that_did_not_move_the_statement() {
-    for now in [Some(id(1)), None] {
-        let report = countersign_outcome(Ok(id(9)), id(2), Ok(now)).unwrap();
-        assert_eq!(report.text, COUNTERSIGNED_WAITS);
-        assert!(report.reasons.is_empty(), "{:?}", report.reasons);
+fn no_outcome_ends_on_a_dangling_colon() {
+    let nows: [fn() -> anyhow::Result<Option<Uuid>>; 5] = [
+        || Ok(Some(id(1))),
+        || Ok(Some(id(2))),
+        || Ok(Some(id(7))),
+        || Ok(None),
+        || Err(anyhow::anyhow!("lost")),
+    ];
+    for now in nows {
+        let report = countersign_outcome(Ok(id(9)), id(1), id(2), now()).unwrap();
+        if report.text.ends_with(':') {
+            assert!(!report.reasons.is_empty(), "{report:?}");
+            assert!(
+                report.reasons.iter().all(|r| !r.trim().is_empty()),
+                "{report:?}"
+            );
+        }
     }
-    let unread = anyhow::anyhow!("reading where it reads: connection reset");
-    let report = countersign_outcome(Ok(id(9)), id(2), Err(unread)).unwrap();
-    assert_eq!(report.text, COUNTERSIGNED_WAITS);
-    assert_eq!(report.reasons, ["reading where it reads: connection reset"]);
 }
 
 /// Review Focus 5 (#814): the commit may have landed, so it is NOT known, never "not
 /// countersigned" or "not declined", and nothing else is claimed.
 #[test]
 fn a_lost_commit_is_not_known() {
-    let report = countersign_outcome(Err(lost()), id(2), Ok(None)).unwrap();
+    let report = countersign_outcome(Err(lost()), id(1), id(2), Ok(None)).unwrap();
     assert_eq!(report.text, NOT_KNOWN_CS);
     assert!(report.reasons.is_empty());
     let report = decline_outcome(Err(lost())).unwrap();
@@ -79,7 +113,7 @@ fn a_lost_commit_is_not_known() {
 #[test]
 fn a_refusal_is_the_floors_words_alone() {
     let floor = anyhow::anyhow!("reattribution countersign: the floor's sentence");
-    let refusal = countersign_outcome(Err(floor), id(2), Ok(None)).unwrap_err();
+    let refusal = countersign_outcome(Err(floor), id(1), id(2), Ok(None)).unwrap_err();
     assert_eq!(
         refusal.text,
         "reattribution countersign: the floor's sentence"

@@ -19,6 +19,9 @@ use cairn_node::reattribution_followup::pending;
 
 const COUNTERSIGNS: &str = "identity.reattribute-countersign.asserted";
 const WITHDRAWS: &str = "identity.reattribute-withdraw.asserted";
+/// The node's step a floor refusal is reported under (`LocalDbFault`, as `operator_chain` shows
+/// it), before the floor's own sentence; the SQLSTATE follows that sentence.
+const FLOOR: &str = "submitting the follow-up through the floor: ";
 
 /// Sue files the move of Bea's note from A to B; its id, as the tray lists it.
 async fn sue_filed(
@@ -83,15 +86,14 @@ async fn the_mover_cannot_countersign_but_may_decline() {
     let refusal = countersign_waiting_move_impl(&state, &move_id, credential("sue"))
         .await
         .unwrap_err();
-    assert!(
-        refusal.text.contains(
-            "reattribution countersign: the mover cannot countersign their own move; a second \
-             person must agree"
-        ),
-        "{}",
-        refusal.text
+    // Exactly what the countersigner reads: the node's step, then the floor's own sentence.
+    assert_eq!(
+        refusal.text,
+        format!(
+            "{FLOOR}reattribution countersign: the mover cannot countersign their own move; a \
+             second person must agree [P0001]"
+        )
     );
-    assert!(!refusal.text.starts_with("Not "), "{}", refusal.text);
     assert_eq!(refusal.retry, Retry::Never);
     assert_eq!(count(&owner, COUNTERSIGNS).await, 0);
     assert_eq!(pending(&owner, None).await.unwrap().len(), 1);
@@ -142,22 +144,22 @@ async fn a_member_without_the_right_is_refused_in_the_floors_words() {
     let refusal = countersign_waiting_move_impl(&state, &move_id, credential("zed"))
         .await
         .unwrap_err();
-    assert!(
-        refusal.text.contains(
-            "reattribution countersign: the countersigner does not hold the countersigner right"
-        ),
-        "{}",
-        refusal.text
+    assert_eq!(
+        refusal.text,
+        format!(
+            "{FLOOR}reattribution countersign: the countersigner does not hold the countersigner \
+             right [P0001]"
+        )
     );
     let refusal = decline_waiting_move_impl(&state, &move_id, credential("zed"))
         .await
         .unwrap_err();
-    assert!(
-        refusal
-            .text
-            .contains("only the mover or a countersigner may withdraw move"),
-        "{}",
-        refusal.text
+    assert_eq!(
+        refusal.text,
+        format!(
+            "{FLOOR}reattribution withdraw: only the mover or a countersigner may withdraw move \
+             {move_id}, and the signer does not hold the countersigner right [P0001]"
+        )
     );
     assert_eq!(
         count(&owner, COUNTERSIGNS).await + count(&owner, WITHDRAWS).await,
