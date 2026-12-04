@@ -176,6 +176,28 @@ fn the_detail_read_is_ordered_and_a_stale_answer_is_dropped() {
     );
 }
 
+/// A detail whose parts cannot be drawn (a payload this script does not know) says so in the row,
+/// with Decline alone, as the list's own guard does: never an opened row with no parts, no reason
+/// and no acts.
+#[test]
+fn a_detail_that_cannot_be_drawn_says_so_and_offers_decline() {
+    let load = js_fn(TRAY_JS, "loadMoveDetail");
+    let guarded = &load[position(load, "try {\n    parts.append(")..];
+    let caught = &guarded[position(guarded, "} catch (failure) {")..];
+    for step in [
+        "console.error(failure);",
+        "cell(\"p\", \"What this move names could not be shown: \" + String(failure))",
+        "moveActs(moveId, false)",
+        "return;",
+    ] {
+        assert!(caught.contains(step), "{load}");
+    }
+    assert!(
+        position(caught, "return;") < position(caught, "box.replaceChildren(parts);"),
+        "{load}"
+    );
+}
+
 /// Each part's when, byline and text is its own element of text, an empty when or byline left
 /// out (the text keeps its line breaks); then Countersign ONLY on Rust's `can_countersign ===
 /// true`, otherwise the blocked sentence and Decline alone.

@@ -10,8 +10,10 @@
 // count, hidden only when nothing waits. Each move is a <details> of its own; opening it shows
 // both patients (each with Open), the reason, the mover's dose statement, and what moves, read
 // then (`countersign_move_detail`), with Countersign and Decline (`countersign_waiting_move`,
-// `decline_waiting_move`) on it. A peer's text (a name, a recorded value, the reason, a part)
-// is set as text in an element of its own, after a label written here. The acts use
+// `decline_waiting_move`) on it. A peer's text (a patient's name, a recorded value, the reason,
+// a part's text) is set as text in an element of its own, after a label written here; a staff
+// member's name this node read from its own vault (the mover's, a part's byline) is the one
+// exception, as in 5a's marks. The acts use
 // leave_chart.js's `chartAct` and signer.js's strip, both read only when a button is pressed.
 "use strict";
 
@@ -164,7 +166,17 @@ async function loadMoveDetail(moveId, box) {
     return;
   }
   const parts = document.createElement("ol");
-  parts.append(...detail.parts.map(drawnPart));
+  try {
+    parts.append(...detail.parts.map(drawnPart));
+  } catch (failure) {
+    // As the list's guard: never an opened row with no parts, no reason and no acts.
+    console.error(failure); // the stack, for whoever debugs it; the row says the rest
+    box.replaceChildren(
+      cell("p", "What this move names could not be shown: " + String(failure)),
+      moveActs(moveId, false),
+    );
+    return;
+  }
   box.replaceChildren(parts);
   // Countersign only on Rust's yes; otherwise why not, and Decline alone (a countersigner may
   // decline what this window cannot draw).

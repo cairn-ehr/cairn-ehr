@@ -87,9 +87,10 @@ Registrations created during a partition are tagged and go to the **head of the 
 > addition is signed or discarded ([ADR-0123](decisions/0123-the-window-moves-a-note.md)). A move waiting for a second
 > signature is listed at the window's front door with both patients named (name, date of birth, age, sex at birth);
 > the countersigner opens it, reads what moves as its chart draws it from the signed bodies, and countersigns or
-> declines it there, and only a note or an allergy line it could draw whole and unchanged can be countersigned
-> ([ADR-0124](decisions/0124-the-countersigners-tray.md)). The "everyone who viewed or acted on it" notification and
-> the disclosure-scope query below are **not delivered** (nothing records viewing, and no inbox exists); Tier 1's
+> declines it there, and only a note or an allergy line it could draw whole and unchanged can be countersigned there;
+> other kinds are countersigned at the node's command line ([ADR-0124](decisions/0124-the-countersigners-tray.md)).
+> The "everyone who viewed or acted on it" notification and the disclosure-scope query below are **not delivered**
+> (nothing records viewing, and no inbox exists); Tier 1's
 > care-context condition is dropped until an encounter record exists; a move across the synthetic line (ADR-0115) is
 > always Tier 3.
 

@@ -59,7 +59,8 @@ async function superuserRefresh(outcome) {
           superuserButton(m.enroller ? "Withdraw" : "Grant", () =>
             superuserAct("set_enroller", { staffId: m.staff_id, grant: !m.enroller }),
           ),
-          // `null`: a superuser or admin, who may not hold the right, gets no button.
+          // `null`: a member the countersigner list leaves out (a superuser or admin, who may not
+          // hold the right) gets no button.
           ...(m.countersigner !== null ? [superuserButton(
             m.countersigner ? "Countersigner: Withdraw" : "Countersigner: Grant", () =>
               superuserAct("set_countersigner", { staffId: m.staff_id, grant: !m.countersigner }))] : []),

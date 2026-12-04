@@ -47,9 +47,10 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_tier3_reasons(uuid, uuid, text) F
 GRANT EXECUTE ON FUNCTION cairn_reattribution_tier3_reasons(uuid, uuid, text) TO cairn_window;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_tier3_reasons(uuid, uuid, text) FROM cairn_agent; -- #1129
 
--- 1b. Is a move between these charts, on this basis, Tier 3? SECURITY DEFINER, though the window
---     now also holds EXECUTE on the reasons list (1a: the countersigner's tray reads the reasons
---     to show why a move needs care); the pending read below asks this through its own definer.
+-- 1b. Is a move between these charts, on this basis, Tier 3? SECURITY DEFINER from before the
+--     window held EXECUTE on the reasons list; it no longer needs to be (the window now holds that
+--     grant, 1a, and the pending read below asks this through its own definer), and is kept as it
+--     was.
 CREATE OR REPLACE FUNCTION cairn_reattribution_tier3(p_from uuid, p_to uuid, p_basis text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp

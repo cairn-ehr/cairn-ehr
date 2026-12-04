@@ -294,7 +294,14 @@ async fn a_lost_commit_is_not_known() {
         report.text,
         "Whether this was countersigned is NOT known: the node did not answer. The list has been read again."
     );
-    assert!(report.reasons.is_empty());
+    // One line naming the event to look for, then its cause.
+    assert_eq!(report.reasons.len(), 1, "{:?}", report.reasons);
+    assert!(
+        report.reasons[0].starts_with("event "),
+        "{:?}",
+        report.reasons
+    );
+    eprintln!("not-known reason: {}", report.reasons[0]);
 }
 
 /// Final review M1: Decline asks only whether the move still waits, never the pane read, so a

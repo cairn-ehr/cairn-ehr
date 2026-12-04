@@ -92,9 +92,10 @@ withdrawn and filed again (#1294).
    countersigned here. Decline it, or countersign it at the node's command line.*; every named event is held and can
    be opened, or *Part of what this move names cannot be read on this node, so it cannot be countersigned here.*; the
    statement now is the move's set, in any order, or *This has changed since the move was filed, so it cannot be
-   countersigned: the mover must withdraw it and file it again.*; every named event was drawn or shown through a drawn
-   row, or *Part of what this move names is not shown on the chart, so it cannot be countersigned here.* Otherwise
-   only **Decline** and the two **Open** buttons remain. **The command re-runs the same test before it signs**, so a
+   countersigned: Decline withdraws it, and the mover can file it again.*; every named event was drawn or shown
+   through a drawn row, or *Part of what this move names is not shown on the chart, so it cannot be countersigned
+   here.* Otherwise only **Decline** and the two **Open** buttons remain. **The command re-runs the same test
+   before it signs**, so a
    stale screen cannot sign: `countersign_waiting_move` checks, in a pinned order
    (`act_tests.rs::the_order_of_steps`), fixture mode, then one `drawn_detail` call (still waiting, else *This move no
    longer waits for a second signature.*; drawn whole and unchanged, else its sentence), then the strip's key, then
@@ -111,7 +112,8 @@ withdrawn and filed again (#1294).
 
 8. **The outcome is worded from the state after the act.** A refusal is the floor's own sentence, prefixed by
    nothing. A commit with no ordinary answer (#814) is *Whether this was countersigned is NOT known: the node did
-   not answer. The list has been read again.* (or *…declined…*), never "not countersigned". A recorded countersign
+   not answer. The list has been read again.* (or *…declined…*), with one line naming the event to look for and the
+   cause (as 5a's move door does), never "not countersigned". A recorded countersign
    asks where the statement reads now (`cairn_reattribution_statement` of the first event) and has five arms: on
    `to`, *Countersigned. It now reads on the "To" chart.*; on `from`, on another chart, or not held, *Countersigned,
    but it has not moved on this node:* with one line saying which; and when that read fails, *Countersigned. Where
@@ -125,10 +127,11 @@ withdrawn and filed again (#1294).
 
 9. **Each press is one act in flight, signed by the strip.** **Countersign** and **Decline** exist only on an opened
    row, never on a list line. A press runs through `leave_chart.js`'s `chartAct` (#1002), takes the strip's
-   credential, and clears the strip both ways out (`clearSigner(true)` after a recorded act). Each button is
-   described by its row's summary (`aria-describedby`), so a screen reader says which move it acts on. Every
-   peer's text (a name, a recorded value, the reason, a part) is set as text in an element of its own after a label
-   the window wrote.
+   credential, and clears the strip both ways out (`clearSigner(true)` after any answer that is not a refusal, an
+   outcome NOT known included). Each button is described by its row's summary (`aria-describedby`), so a screen
+   reader says which move it acts on. Every peer's text (a patient's name, a recorded value, the reason, a part's
+   text) is set as text in an element of its own after a label the window wrote; a staff member's name this node
+   read from its own vault (the mover's, a part's byline) is the one exception, as in 5a's marks.
 
 10. **The superuser panel grants the right.** `list_enrollers` also reads `cairn_countersigner_staff()` and gives each
     member `countersigner: Some(holds)`, or `None` for a superuser or admin, whom the list omits because the floor

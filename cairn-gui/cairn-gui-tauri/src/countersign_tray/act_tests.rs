@@ -97,14 +97,18 @@ fn no_outcome_ends_on_a_dangling_colon() {
 }
 
 /// Review Focus 5 (#814): the commit may have landed, so it is NOT known, never "not
-/// countersigned" or "not declined", and nothing else is claimed.
+/// countersigned" or "not declined", and nothing else is claimed. Its one reason names the event
+/// to look for and the cause, as the move door's own not-known sentence does, so the outcome can
+/// be traced afterwards.
 #[test]
 fn a_lost_commit_is_not_known() {
+    let traced = vec![format!("event {}: connection closed", id(9))];
     let report = countersign_outcome(Err(lost()), id(1), id(2), Ok(None)).unwrap();
     assert_eq!(report.text, NOT_KNOWN_CS);
-    assert!(report.reasons.is_empty());
+    assert_eq!(report.reasons, traced);
     let report = decline_outcome(Err(lost())).unwrap();
     assert_eq!(report.text, NOT_KNOWN_DECLINE);
+    assert_eq!(report.reasons, traced);
     assert!(!report.text.contains("not declined"));
 }
 

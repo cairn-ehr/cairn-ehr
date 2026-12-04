@@ -356,8 +356,12 @@ async fn the_window_reads_the_countersigner_list() {
     let got: Vec<(String, bool)> = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
     assert_eq!(got, vec![("jsmith".to_string(), true)]);
 
+    // SET ROLE on its own, so the 42501 below can only be the read's, never a refused SET ROLE.
+    c.batch_execute("SET ROLE cairn_agent")
+        .await
+        .expect("the owner may act as cairn_agent");
     let denied = c
-        .batch_execute("SET ROLE cairn_agent; SELECT * FROM cairn_countersigner_staff()")
+        .batch_execute("SELECT * FROM cairn_countersigner_staff()")
         .await
         .expect_err("cairn_agent may not read the list");
     assert_eq!(

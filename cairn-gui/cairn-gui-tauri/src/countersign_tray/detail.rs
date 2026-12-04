@@ -8,7 +8,7 @@
 //! the allergy reads → `allergy_pane::pane`), never from a legibility twin: twins are never
 //! checked against bodies (#1233), so a peer could forge one.
 //!
-//! Flow of [`drawn_detail`] (Task 5 calls it again before signing):
+//! Flow of [`drawn_detail`] (`act::countersign_waiting_move_impl` calls it again before signing):
 //! 1. ONE snapshot (`in_snapshot`, ruling R1) reads whether the move still waits (`pending`),
 //!    the types of its events, the statement they belong to NOW and which of them this node can
 //!    open (db/097's `cairn_reattribution_statement`), and, for a note or an allergy line, the
@@ -62,7 +62,7 @@ pub struct DrawnPart {
 pub struct MoveDetailView {
     pub move_id: String,
     pub parts: Vec<DrawnPart>,
-    /// Why this move cannot be countersigned here (`NOT_DRAWN`, `NOT_READABLE`, `CHANGED`,
+    /// Why this move cannot be countersigned here (`not_drawn(kind)`, `NOT_READABLE`, `CHANGED`,
     /// `NOT_SHOWN`); `None` exactly when `can_countersign`.
     pub blocked: Option<String>,
     pub can_countersign: bool,
@@ -281,7 +281,8 @@ async fn statement_now(
 }
 
 /// The move's events this node holds AND can open, wherever they read now: each one its own
-/// statement contains (db/095 leaves out an event not held, or one it cannot read). Asked per
+/// statement contains (db/097 returns no row for an event not held; db/095 gives '{}' for one it
+/// cannot read). Asked per
 /// event, never of `from`'s pane, so an event moved to another chart is still readable (and the
 /// statement test then says CHANGED).
 async fn openable(
@@ -313,7 +314,8 @@ struct SnapshotRead {
 /// The waiting move `move_id`, its parts and whether it may be countersigned, all read in ONE
 /// snapshot (module doc), the waiting check included: a move declined meanwhile is never drawn
 /// with the Countersign slot. `Err` when the read failed, or the move does not wait (NOT_WAITING).
-/// Task 5 calls it again before signing, so it needs no waiting check of its own.
+/// `act::countersign_waiting_move_impl` calls it again before signing, so it needs no waiting
+/// check of its own.
 pub async fn drawn_detail(
     state: &AppState,
     move_id: Uuid,

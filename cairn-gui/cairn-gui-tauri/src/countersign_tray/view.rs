@@ -45,7 +45,7 @@ pub const NOT_READABLE: &str =
 pub const NOT_SHOWN: &str =
     "Part of what this move names is not shown on the chart, so it cannot be countersigned here.";
 /// The statement the move named is no longer the statement its events belong to.
-pub const CHANGED: &str = "This has changed since the move was filed, so it cannot be countersigned: the mover must withdraw it and file it again.";
+pub const CHANGED: &str = "This has changed since the move was filed, so it cannot be countersigned: Decline withdraws it, and the mover can file it again.";
 /// The move is not in the node's list of waiting moves now.
 pub const NOT_WAITING: &str = "This move no longer waits for a second signature.";
 
@@ -280,7 +280,7 @@ where
         _ => Err(format!("chart {chart} was not read")),
     };
     // The types of the named events this node holds; one it does not hold has none, and the
-    // detail (Task 4) says it cannot be read.
+    // detail (`detail::drawable`) says it cannot be read.
     let types: Vec<String> = m
         .events
         .iter()

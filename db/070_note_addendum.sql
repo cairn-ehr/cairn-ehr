@@ -142,7 +142,9 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_open_addition_refusal(uuid[]) FRO
 -- The countersign door's own sentence for the same rule (#1294). The move door's says "it can be
 -- moved once that addition is signed or discarded", which is false of a move that already waits:
 -- once the addition is SIGNED the statement has grown, db/094 check (4) then refuses the waiting
--- move as leaving it out, and it must be withdrawn and filed again. Only a DISCARD frees it.
+-- move as leaving it out, and it must be withdrawn and filed again. Only a DISCARD frees it. The
+-- quarantine timer's commit (db/067, NOT FOREVER above) grows the statement exactly as a signature
+-- does, so "signed" in the sentence covers an addition that went in unsigned that way too.
 CREATE OR REPLACE FUNCTION cairn_reattribution_open_addition_countersign_refusal(p_ids uuid[])
 RETURNS text LANGUAGE sql STABLE
 SET search_path = public, pg_temp

@@ -133,7 +133,7 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   tray at the window's front door lists every waiting move and draws its statement from the sealed bodies, never the
   twins, in one snapshot; *Countersign* is offered only on a drawn statement and the command re-checks before the key;
   *Decline* withdraws; a superuser grants the countersign right from the panel; the countersign door's open-addition
-  sentence has its own home (#1294); RUNBOOK §44 owes the ≤ 15 s figure; filed #1305 (5b-2). Rules:
+  sentence has its own home (#1294); RUNBOOK §44 owes the ≤ 15 s figure; filed #1305 (5b-2), #1307. Rules:
   `developers/durable-rules.md`'s slice 5b-1, 5a, 4b, 4a, 3 and 2 blocks. It answers the misfiled-entry half of
   **#1226** (Critical) for notes, allergies, demographics and medication, at the window for notes (a note wrong for
   every patient still cannot be retracted); a reversal / de-repudiation event; a chart-history VIEW rendering struck

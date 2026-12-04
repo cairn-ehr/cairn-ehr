@@ -10,7 +10,8 @@
 //! `countersign_waiting_move_impl` is strictly ordered (pinned by `act_tests.rs`'s
 //! `the_order_of_steps`), so every verdict the window can judge is said BEFORE the key is asked for
 //! (a passphrase that signs nothing is a step paper never has). The floor's own refusals (the
-//! mover's own move, a signer without the right) come after it, at the commit:
+//! mover's own move, a signer without the right, an addition still open on a moved note) come
+//! after it, at the commit:
 //! 1. fixture mode cannot write;
 //! 2. ONE call to [`drawn_detail`] answers steps 2 and 3 in one snapshot: whether the move still
 //!    waits (`NOT_WAITING` otherwise);
@@ -93,11 +94,15 @@ fn report(text: &str, reasons: Vec<String>) -> ActReport {
 }
 
 /// A failed act: `Ok(not_known)`'s report when its commit got no ordinary answer (#814: it may
-/// have landed), else the refusal in the node's words with nothing prefixed (5a's `led` with an
-/// empty lead).
+/// have landed), its one reason the event to look for and the cause (as the move door's own
+/// not-known sentence names them); else the refusal in the node's words with nothing prefixed
+/// (5a's `led` with an empty lead).
 fn unknown_or_refused(e: anyhow::Error, not_known: &str) -> Result<ActReport, ErrorView> {
     match commit_outcome_unknown_event(&e) {
-        Some(_) => Ok(report(not_known, vec![])),
+        Some(event) => Ok(report(
+            not_known,
+            vec![format!("event {event}: {}", cairn_gui_live::cause_of(&e))],
+        )),
         None => Err(led("", &e)),
     }
 }
@@ -156,9 +161,11 @@ async fn chart_now(db: &tokio_postgres::Client, m: &PendingMove) -> anyhow::Resu
             &[&first.to_string()],
         )
         .await?;
+    // A chart id that does not parse is an error (COUNTERSIGNED_UNPLACED), never "not held".
     Ok(row
         .and_then(|r| r.get::<_, Option<String>>(0))
-        .and_then(|c| c.parse().ok()))
+        .map(|c| c.parse())
+        .transpose()?)
 }
 
 /// Is move `id` still in the node's waiting list? `NOT_WAITING` when it is not; a failed read is

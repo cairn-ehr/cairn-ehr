@@ -5186,9 +5186,9 @@ and say so in the notes.
       the move*); press *Countersign* at the first: *This move no longer waits for a second signature.*, and the tray
       is read again.
 - [ ] File another. Open its row, then as `nurse-a` sign an addition to the note at a second terminal. Press
-      *Countersign*: *This has changed since the move was filed, so it cannot be countersigned: the mover must
-      withdraw it and file it again.*, said before any passphrase is asked for. Open the row afresh: the addition is
-      drawn too, with the same sentence and only *Decline*.
+      *Countersign*: *This has changed since the move was filed, so it cannot be countersigned: Decline
+      withdraws it, and the mover can file it again.*, said before any passphrase is asked for. Open the row
+      afresh: the addition is drawn too, with the same sentence and only *Decline*.
 - [ ] File another, then as `nurse-a` start *Add to this note* at a second terminal and leave it unsigned. Open the
       row: it can be countersigned (an unsigned draft is not part of the note). Press *Countersign*: refused in the
       floor's words (*…someone is still adding to this note; once that addition is signed the move must be withdrawn
