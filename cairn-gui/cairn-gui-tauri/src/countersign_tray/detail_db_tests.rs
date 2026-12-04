@@ -145,6 +145,62 @@ async fn a_note_that_grew_after_filing_is_changed() {
     assert!(!detail.can_countersign);
 }
 
+/// A peer's move takes the statement away while Sue's still waits: Bea's own move of her note to
+/// B, signed on another node and needing no second signature, arrives through the remote door and
+/// takes effect. (This node's own door refuses a second move of an event already waiting.) The
+/// note is still held and readable, on B now, so the detail says the statement CHANGED, never
+/// that it "cannot be read".
+#[tokio::test]
+async fn a_statement_a_peer_moved_away_meanwhile_is_changed_not_unreadable() {
+    let Some((_guard, owner, state, a, note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    sue_files(&state, a, note, b).await;
+    let move_id = the_waiting_move(&state).await;
+
+    let (sk, kid) = state
+        .signer_for_act(credential("bea"), Now::read())
+        .await
+        .unwrap();
+    let peer_move = StatementMove {
+        event: note,
+        to: b,
+        reason: REASON,
+        basis: Basis::Misfiled,
+        dose_received_by: None,
+    };
+    let hlc = cairn_node::db::next_hlc(&owner, "peer").await.unwrap();
+    let events = [note.to_string()];
+    let body = cairn_node::reattribution::reattribution_body(
+        Uuid::now_v7(),
+        a,
+        &peer_move,
+        &events,
+        0,
+        &kid,
+        hlc,
+    )
+    .unwrap();
+    let signed = cairn_event::sign(&body, &sk).unwrap();
+    let token =
+        cairn_event::sign_attestation(&signed.content_address, &kid, "attested", &sk).unwrap();
+    let vk = sk.verifying_key().to_bytes().to_vec();
+    owner
+        .execute(
+            "SELECT apply_remote_event($1, $2, $3, NULL)",
+            &[&signed.signed_bytes, &token, &vk],
+        )
+        .await
+        .unwrap();
+
+    let detail = countersign_move_detail_impl(&state, &move_id)
+        .await
+        .unwrap();
+    assert_eq!(detail.blocked.as_deref(), Some(CHANGED));
+    assert!(!detail.can_countersign);
+}
+
 /// Bea records a drug allergy to penicillin on `a` (correcting `corrects` when given, with a
 /// reaction then): the new entry's id.
 async fn bea_records(

@@ -144,3 +144,140 @@ fn sets_are_compared_regardless_of_order() {
         Ok(())
     );
 }
+
+/// Over-coverage, the false-positive direction: the pane's own fold over hand-built rows, through
+/// [`allergy_drawing`] and [`pane`]. A row the pane does not word must leave the move NOT_SHOWN.
+mod allergy_coverage {
+    use super::*;
+    use cairn_medication_view::ChartSet;
+    use cairn_node::allergy::read::{AllergyRow, ChallengeRow, KeyState, RetractionRow};
+
+    const CHART: u128 = 1;
+
+    fn at() -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::from_timestamp(1_762_600_000, 0).unwrap()
+    }
+
+    /// Entry `n`, correcting `corrects` when given; its HLC counter is `n`, so a larger id is later.
+    fn entry(n: u128, corrects: Option<u128>) -> AllergyRow {
+        AllergyRow {
+            event_id: id(n),
+            chart: id(CHART),
+            allergen_kind: "drug".into(),
+            term: "penicillin".into(),
+            kind: "allergy".into(),
+            category: "rash".into(),
+            reaction_text: corrects.map(|_| "hives".into()),
+            onset_precision: "not-known".into(),
+            onset_value: None,
+            source: "patient-stated".into(),
+            recorded_at: at(),
+            hlc: (at().timestamp_millis(), n as i32),
+            signer: Some("Dr Bea".into()),
+            corrects: corrects.map(id),
+            key: KeyState::Standing,
+            coding: None,
+        }
+    }
+
+    /// De-label `n` of entry `target`.
+    fn delabel(n: u128, target: u128) -> ChallengeRow {
+        ChallengeRow {
+            event_id: id(n),
+            chart: id(CHART),
+            target: id(target),
+            tolerated: "penicillin".into(),
+            date_precision: "not-known".into(),
+            date_value: None,
+            text: None,
+            recorded_at: at(),
+            hlc: (at().timestamp_millis(), n as i32),
+            signer: Some("Dr Bea".into()),
+            key: KeyState::Standing,
+        }
+    }
+
+    /// Withdrawal `n` of `target`.
+    fn withdrawal(n: u128, target: u128) -> RetractionRow {
+        RetractionRow {
+            event_id: id(n),
+            chart: id(CHART),
+            target: id(target),
+            text: Some("wrong patient".into()),
+            recorded_at: at(),
+            hlc: (at().timestamp_millis(), n as i32),
+            signer: Some("Dr Bea".into()),
+            key: KeyState::Standing,
+        }
+    }
+
+    /// The verdict on a move of `events`, every one readable and the statement unchanged, as the
+    /// pane over `a` draws it.
+    fn verdict(a: &PatientAllergies, events: &[Uuid]) -> Result<(), &'static str> {
+        let view = pane(a, &ChartSet::single(id(CHART)), &HashMap::new());
+        let d = allergy_drawing(a, &view, events);
+        drawable(
+            StatementKind::AllergyLine,
+            events,
+            events,
+            &d.drawn,
+            &d.covered,
+            true,
+        )
+    }
+
+    fn allergies(
+        entries: Vec<AllergyRow>,
+        challenges: Vec<ChallengeRow>,
+        retractions: Vec<RetractionRow>,
+    ) -> PatientAllergies {
+        PatientAllergies {
+            entries,
+            none: vec![],
+            challenges,
+            retractions,
+            doubted_charts: vec![],
+            unreadable: 0,
+        }
+    }
+
+    /// The control: one de-label of a line is worded on its historical line, so it is shown.
+    #[test]
+    fn a_line_and_its_one_delabel_are_shown() {
+        let a = allergies(vec![entry(10, None)], vec![delabel(30, 10)], vec![]);
+        assert_eq!(verdict(&a, &[id(10), id(30)]), Ok(()));
+    }
+
+    /// (i) Two standing de-labels of one line: the pane words only the newer, so the older is not
+    /// shown and the move cannot be countersigned here.
+    #[test]
+    fn an_older_delabel_a_newer_one_replaced_is_not_shown() {
+        let a = allergies(
+            vec![entry(10, None)],
+            vec![delabel(30, 10), delabel(31, 10)],
+            vec![],
+        );
+        assert_eq!(verdict(&a, &[id(10), id(30), id(31)]), Err(NOT_SHOWN));
+    }
+
+    /// (ii) An older version both withdrawn and de-labelled: its "Earlier:" line words only the
+    /// withdrawal, so the de-label is not shown.
+    #[test]
+    fn a_delabel_the_earlier_line_does_not_word_is_not_shown() {
+        let a = allergies(
+            vec![entry(10, None), entry(11, Some(10))],
+            vec![delabel(30, 10)],
+            vec![withdrawal(40, 10)],
+        );
+        let view = pane(&a, &ChartSet::single(id(CHART)), &HashMap::new());
+        let earlier = &view.drug_allergies[0].earlier;
+        assert!(
+            earlier[0].contains("entered in error") && !earlier[0].contains("de-labelled"),
+            "{earlier:?}"
+        );
+        assert_eq!(
+            verdict(&a, &[id(10), id(11), id(30), id(40)]),
+            Err(NOT_SHOWN)
+        );
+    }
+}

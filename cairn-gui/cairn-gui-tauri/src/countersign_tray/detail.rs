@@ -9,9 +9,10 @@
 //! checked against bodies (#1233), so a peer could forge one.
 //!
 //! Flow of [`drawn_detail`] (Task 5 calls it again before signing):
-//! 1. ONE snapshot (`in_snapshot`, ruling R1) reads the types of the move's events, the
-//!    statement they belong to NOW (db/097's `cairn_reattribution_statement`), and, for a note or
-//!    an allergy line, the pane's read of the `from` chart. The parts and the "still the same
+//! 1. ONE snapshot (`in_snapshot`, ruling R1) reads whether the move still waits (`pending`),
+//!    the types of its events, the statement they belong to NOW and which of them this node can
+//!    open (db/097's `cairn_reattribution_statement`), and, for a note or an allergy line, the
+//!    pane's read of the `from` chart. The parts, the waiting check and the "still the same
 //!    statement" answer therefore come from one moment.
 //! 2. Pure code keeps the rows the move names ([`note_drawing`] / [`allergy_drawing`]) and asks
 //!    [`drawable`] whether the whole statement was drawn and is still the one the move named.
@@ -112,8 +113,6 @@ struct Drawing {
     drawn: Vec<Uuid>,
     /// The ids shown through a drawn row.
     covered: Vec<Uuid>,
-    /// Every id the read returned at all: an event missing here is not held, or not readable.
-    readable: HashSet<Uuid>,
 }
 
 /// The note parts the move names, root first, each as the notes pane words it; their
@@ -128,10 +127,6 @@ where
     Tz::Offset: std::fmt::Display,
 {
     let mut d = Drawing::default();
-    for n in &list.notes {
-        d.readable.insert(n.event_id);
-        d.readable.extend(n.vouches.iter().map(|v| v.event_id));
-    }
     // The read is newest first; a note reads as it was written, the root before its additions.
     for n in list
         .notes
@@ -208,10 +203,6 @@ fn signed_by(signer: Option<&str>) -> String {
 /// covered. **Pure.**
 fn allergy_drawing(a: &PatientAllergies, view: &AllergyPane, events: &[Uuid]) -> Drawing {
     let mut d = Drawing::default();
-    d.readable.extend(a.entries.iter().map(|r| r.event_id));
-    d.readable.extend(a.none.iter().map(|r| r.event_id));
-    d.readable.extend(a.challenges.iter().map(|r| r.event_id));
-    d.readable.extend(a.retractions.iter().map(|r| r.event_id));
     let shows = allergy_shows(a);
     let named = |id: &str| id.parse().ok().filter(|id| events.contains(id));
     let mut draw = |id: Uuid, part: DrawnPart| {
@@ -291,17 +282,56 @@ async fn statement_now(
         .collect()
 }
 
-/// The parts the move names and whether it may be countersigned, read in ONE snapshot (module
-/// doc). `Err` only when the read failed (or `--mock`, where nothing waits).
+/// The move's events this node holds AND can open, wherever they read now: each one its own
+/// statement contains (db/095 leaves out an event not held, or one it cannot read). Asked per
+/// event, never of `from`'s pane, so an event moved to another chart is still readable (and the
+/// statement test then says CHANGED).
+async fn openable(
+    tx: &(impl GenericClient + Sync),
+    events: &[Uuid],
+) -> anyhow::Result<HashSet<Uuid>> {
+    let events: Vec<String> = events.iter().map(Uuid::to_string).collect();
+    tx.query(
+        "SELECT u::text FROM unnest($1::text[]::uuid[]) u \
+          WHERE u = ANY(COALESCE((SELECT events FROM cairn_reattribution_statement(u)), '{}'))",
+        &[&events],
+    )
+    .await?
+    .iter()
+    .map(|r| Ok(r.get::<_, String>(0).parse()?))
+    .collect()
+}
+
+/// What the detail's snapshot read: the move as still waiting, its kind, its statement now, which
+/// of its events can be opened, and the pane read its kind calls for.
+struct SnapshotRead {
+    m: PendingMove,
+    kind: StatementKind,
+    statement: Vec<Uuid>,
+    openable: HashSet<Uuid>,
+    read: PaneRead,
+}
+
+/// The waiting move `move_id`, its parts and whether it may be countersigned, all read in ONE
+/// snapshot (module doc), the waiting check included: a move declined meanwhile is never drawn
+/// with the Countersign slot. `Err` when the read failed, or the move does not wait (NOT_WAITING).
+/// Task 5 calls it again before signing, so it needs no waiting check of its own.
 pub async fn drawn_detail(
     state: &AppState,
-    m: &PendingMove,
-) -> Result<(Vec<DrawnPart>, Result<(), &'static str>), ErrorView> {
+    move_id: Uuid,
+) -> Result<(PendingMove, Vec<DrawnPart>, Result<(), &'static str>), ErrorView> {
     let Some(db) = state.db.as_ref() else {
         return Err(not_waiting());
     };
     let mut db = db.lock().await?;
-    let (kind, statement, read) = in_snapshot(&mut db, async |tx| {
+    let snap = in_snapshot(&mut db, async |tx| {
+        let Some(m) = pending(tx, None)
+            .await?
+            .into_iter()
+            .find(|m| m.move_id == move_id)
+        else {
+            return Ok(None);
+        };
         let types = event_types(tx, &m.events).await?;
         let types: Vec<String> = m
             .events
@@ -309,10 +339,12 @@ pub async fn drawn_detail(
             .filter_map(|e| types.get(e).cloned())
             .collect();
         let kind = statement_kind(&types);
-        let statement = statement_now(tx, m).await?;
+        let statement = statement_now(tx, &m).await?;
+        let openable = openable(tx, &m.events).await?;
         // The `from` chart's pane read, as its pane reads it: a waiting move has moved nothing.
         let read = match kind {
             StatementKind::Note => PaneRead::Notes(list_patient_notes(tx, m.from).await?),
+            // The same three reads as `allergies::read_list` (the pane's twin): keep them in step.
             StatementKind::AllergyLine => {
                 let set = person_charts(tx, m.from).await?;
                 let a = list_patient_allergies(tx, m.from).await?;
@@ -321,12 +353,22 @@ pub async fn drawn_detail(
             }
             _ => PaneRead::Nothing,
         };
-        Ok((kind, statement, read))
+        Ok(Some(SnapshotRead {
+            m,
+            kind,
+            statement,
+            openable,
+            read,
+        }))
     })
     .await
     .map_err(|e| chart_read_failed(db.explain(e)))?;
     drop(db);
-    let d = match read {
+    let Some(snap) = snap else {
+        return Err(not_waiting());
+    };
+    let m = snap.m;
+    let d = match snap.read {
         PaneRead::Notes(list) => {
             let today = chrono::Local::now().date_naive();
             note_drawing(&list, &m.events, &chrono::Local, today)
@@ -336,9 +378,16 @@ pub async fn drawn_detail(
         }
         PaneRead::Nothing => Drawing::default(),
     };
-    let readable = m.events.iter().all(|e| d.readable.contains(e));
-    let verdict = drawable(kind, &m.events, &statement, &d.drawn, &d.covered, readable);
-    Ok((d.parts, verdict))
+    let readable = m.events.iter().all(|e| snap.openable.contains(e));
+    let verdict = drawable(
+        snap.kind,
+        &m.events,
+        &snap.statement,
+        &d.drawn,
+        &d.covered,
+        readable,
+    );
+    Ok((m, d.parts, verdict))
 }
 
 /// The move is not in the node's waiting list (or this is `--mock`, where nothing waits): the
@@ -356,21 +405,11 @@ pub async fn countersign_move_detail_impl(
     state: &AppState,
     move_id: &str,
 ) -> Result<MoveDetailView, ErrorView> {
-    let (Some(db), Ok(id)) = (state.db.as_ref(), move_id.parse::<Uuid>()) else {
+    let Ok(id) = move_id.parse::<Uuid>() else {
         return Err(not_waiting());
     };
     // Asked of the node, not remembered: the tray is node-wide, so this is the list it showed.
-    let waiting = {
-        let db = db.lock().await?;
-        pending(&db, None)
-            .await
-            .map_err(|e| chart_read_failed(db.explain(e)))?
-    };
-    let m = waiting
-        .into_iter()
-        .find(|m| m.move_id == id)
-        .ok_or_else(not_waiting)?;
-    let (parts, verdict) = drawn_detail(state, &m).await?;
+    let (m, parts, verdict) = drawn_detail(state, id).await?;
     Ok(MoveDetailView {
         move_id: m.move_id.to_string(),
         parts,

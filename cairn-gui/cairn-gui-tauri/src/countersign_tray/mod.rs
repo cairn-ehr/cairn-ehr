@@ -50,7 +50,7 @@ pub async fn countersign_tray_count_impl(state: &AppState) -> TrayCountView {
         Ok(db) => db,
         Err(lost) => return count_view(Err(lost.to_string())),
     };
-    let count = pending(&db, None)
+    let count = pending(&*db, None)
         .await
         .map(|moves| moves.len())
         .map_err(|e| operator_chain(&db.explain(e)));

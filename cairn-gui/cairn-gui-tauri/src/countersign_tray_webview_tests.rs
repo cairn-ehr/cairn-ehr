@@ -175,14 +175,14 @@ fn the_detail_read_is_ordered_and_a_stale_answer_is_dropped() {
     );
 }
 
-/// Each part's when, byline and text is its own element of text (the text keeps its line
-/// breaks); then EITHER the blocked sentence OR the slot the acts go in, never both.
+/// Each part's when, byline and text is its own element of text, an empty when or byline left
+/// out (the text keeps its line breaks); then the slot the acts go in ONLY on Rust's
+/// `can_countersign === true`, otherwise the blocked sentence, never both.
 #[test]
 fn each_part_is_drawn_as_text_then_why_or_the_acts_slot() {
     let part = js_fn(TRAY_JS, "drawnPart");
     for field in [
-        "cell(\"p\", part.when)",
-        "cell(\"p\", part.byline)",
+        "for (const value of [part.when, part.byline]) if (value) li.append(cell(\"p\", value));",
         "cell(\"p\", part.text, { class: \"note-text\" })",
         "part.earlier.map((earlier) => cell(\"p\", earlier))",
     ] {
@@ -191,8 +191,9 @@ fn each_part_is_drawn_as_text_then_why_or_the_acts_slot() {
     let load = js_fn(TRAY_JS, "loadMoveDetail");
     assert!(
         load.contains(
-            "if (detail.blocked) box.append(cell(\"p\", detail.blocked));\n  \
-             else box.append(cell(\"div\", \"\", { class: \"countersign-acts\" }));"
+            "if (detail.can_countersign === true) \
+             box.append(cell(\"div\", \"\", { class: \"countersign-acts\" }));\n  \
+             else box.append(cell(\"p\", detail.blocked));"
         ),
         "{load}"
     );

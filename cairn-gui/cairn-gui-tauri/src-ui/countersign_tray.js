@@ -128,8 +128,9 @@ function openButton(patientId) {
  */
 function drawnPart(part) {
   const li = document.createElement("li");
-  const text = cell("p", part.text, { class: "note-text" }); // its line breaks are part of it
-  li.append(cell("p", part.when), cell("p", part.byline), text);
+  // A "none known" or "Entered in error" line words its when and who in its text: no empty cell.
+  for (const value of [part.when, part.byline]) if (value) li.append(cell("p", value));
+  li.append(cell("p", part.text, { class: "note-text" })); // its line breaks are part of it
   li.append(...part.earlier.map((earlier) => cell("p", earlier)));
   return li;
 }
@@ -163,9 +164,9 @@ async function loadMoveDetail(moveId, box) {
   const parts = document.createElement("ol");
   parts.append(...detail.parts.map(drawnPart));
   box.replaceChildren(parts);
-  // Countersign and Decline go in the slot (Task 5); a move that cannot be countersigned says why.
-  if (detail.blocked) box.append(cell("p", detail.blocked));
-  else box.append(cell("div", "", { class: "countersign-acts" }));
+  // Countersign and Decline go in the slot (Task 5), only on Rust's yes; otherwise why not.
+  if (detail.can_countersign === true) box.append(cell("div", "", { class: "countersign-acts" }));
+  else box.append(cell("p", detail.blocked));
 }
 
 /** One waiting move: closed until opened, its summary what moves, who filed it, and when. */
