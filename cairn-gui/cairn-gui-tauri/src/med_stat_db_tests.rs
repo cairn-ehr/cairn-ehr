@@ -36,7 +36,7 @@ pub(super) async fn payloads(owner: &Client, chart: Uuid) -> Vec<serde_json::Val
 /// the attempt number of its last release), so unchanged means "refused before the key". Not the
 /// row count, which is one per member and so never moves once that member has signed anything
 /// (#1139).
-async fn release_mark(owner: &Client) -> i64 {
+pub(crate) async fn release_mark(owner: &Client) -> i64 {
     owner
         .query_one(
             "SELECT coalesce(sum(success_mark), 0)::bigint FROM vault_attempt",

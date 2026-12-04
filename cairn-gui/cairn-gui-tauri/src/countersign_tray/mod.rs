@@ -24,6 +24,7 @@
 //! change once written, and the names and facts are read as they stand now, as any list's are.
 //! Then, with the lock released and only once every row was built, every row's two charts are
 //! admitted to `AppState::shown`, so **Open** works through the ordinary `open_chart`.
+pub mod act;
 pub mod detail;
 pub mod view;
 

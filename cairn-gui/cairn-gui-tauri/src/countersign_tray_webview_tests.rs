@@ -1,5 +1,6 @@
 //! Reattribution slice 5b-1 (#1301): the countersigner's tray at the front door
-//! (`countersign_tray.js`): the list, and an opened row's detail. The acts come with their task.
+//! (`countersign_tray.js`): the list, an opened row's detail, and its acts (Countersign and
+//! Decline; the order of steps inside their Rust commands is pinned by `countersign_tray/act_tests.rs`).
 //!
 //! The window's scripts have no test rig (no npm or bundler, by design), so, like
 //! `notes_move_webview_tests.rs`, each guard reads the script's source (`crate::source_guard`)
@@ -176,8 +177,8 @@ fn the_detail_read_is_ordered_and_a_stale_answer_is_dropped() {
 }
 
 /// Each part's when, byline and text is its own element of text, an empty when or byline left
-/// out (the text keeps its line breaks); then the slot the acts go in ONLY on Rust's
-/// `can_countersign === true`, otherwise the blocked sentence, never both.
+/// out (the text keeps its line breaks); then Countersign ONLY on Rust's `can_countersign ===
+/// true`, otherwise the blocked sentence and Decline alone.
 #[test]
 fn each_part_is_drawn_as_text_then_why_or_the_acts_slot() {
     let part = js_fn(TRAY_JS, "drawnPart");
@@ -191,9 +192,8 @@ fn each_part_is_drawn_as_text_then_why_or_the_acts_slot() {
     let load = js_fn(TRAY_JS, "loadMoveDetail");
     assert!(
         load.contains(
-            "if (detail.can_countersign === true) \
-             box.append(cell(\"div\", \"\", { class: \"countersign-acts\" }));\n  \
-             else box.append(cell(\"p\", detail.blocked));"
+            "if (detail.can_countersign === true) box.append(moveActs(moveId, true));\n  \
+             else box.append(cell(\"p\", detail.blocked), moveActs(moveId, false));"
         ),
         "{load}"
     );
@@ -240,5 +240,47 @@ fn a_move_settled_elsewhere_rereads_the_tray() {
     assert!(
         reread < position(load, "detail.parts.map(drawnPart)"),
         "{load}"
+    );
+}
+
+/// Countersign is built only when the detail said yes; Decline on every opened row. Each button
+/// sends its own command, and both commands are the ones `main.rs` registers.
+#[test]
+fn countersign_only_on_a_drawn_row_and_decline_on_every_row() {
+    let acts = js_fn(TRAY_JS, "moveActs");
+    for line in [
+        "(credential) => invoke(\"countersign_waiting_move\", { moveId, credential });",
+        "(credential) => invoke(\"decline_waiting_move\", { moveId, credential });",
+        "if (canCountersign) acts.append(actButton(\"Countersign\", countersign));",
+        "acts.append(actButton(\"Decline\", decline));",
+    ] {
+        assert!(acts.contains(line), "{acts}");
+    }
+    assert!(!acts.contains("if (!canCountersign)"), "{acts}");
+}
+
+/// A press is ONE act in flight (#1002), signed with the strip's credential, the strip cleared
+/// both ways out (remembered only when signed). Then Rust's sentence and each reason go on the
+/// outcome line as text, each its own element, and only THEN are the count and list re-read.
+#[test]
+fn a_press_is_one_act_in_flight_with_the_strip_and_rereads_after_saying() {
+    let press = js_fn(TRAY_JS, "pressAct");
+    assert!(press.contains("void chartAct(async () => {"), "{press}");
+    assert!(
+        press.contains("}, \"countersign-tray-outcome\");"),
+        "{press}"
+    );
+    let sent = position(press, "await send(signerCredential());");
+    assert!(sent < position(press, "clearSigner(true);"), "{press}");
+    let failed = position(press, "} catch (failure) {");
+    assert!(failed < position(press, "clearSigner();"), "{press}");
+    let said = position(
+        press,
+        "outcome.replaceChildren(cell(\"p\", said), ...reasons.map((reason) => cell(\"p\", reason)));",
+    );
+    assert!(failed < said, "{press}");
+    assert!(
+        said < position(press, "await refreshCountersignTray();"),
+        "{press}"
     );
 }

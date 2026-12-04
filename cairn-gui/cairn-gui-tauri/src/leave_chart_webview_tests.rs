@@ -318,6 +318,7 @@ fn every_credential_reader_is_placed() {
     let in_flight = [
         ("allergies.js", 2),
         ("allergy_overlays.js", 1),
+        ("countersign_tray.js", 1),
         ("holds.js", 2),
         ("main.js", 2),
         ("med_list_sign.js", 1),

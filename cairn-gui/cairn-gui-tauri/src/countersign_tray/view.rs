@@ -36,17 +36,32 @@ pub const DOSE_UNKNOWN: &str =
 pub const DOSE_UNREADABLE: &str =
     "The mover's statement of who received the dose recorded as given is not one this window can read.";
 
-/// The detail could not draw part of what the move names (`detail::drawable`).
+/// Part of what the move names is not held on this node, or cannot be opened here
+/// (`detail::drawable`).
 pub const NOT_READABLE: &str =
     "Part of what this move names cannot be read on this node, so it cannot be countersigned here.";
-/// Part of what the move names is held and readable, but the chart pane no longer draws it (an
-/// overlay the pane does not count, or an older de-label another has replaced).
+/// Part of what the move names is held and readable, but the chart pane does not draw it (an
+/// overlay the pane does not count, or an older de-label a newer one replaced).
 pub const NOT_SHOWN: &str =
     "Part of what this move names is not shown on the chart, so it cannot be countersigned here.";
 /// The statement the move named is no longer the statement its events belong to.
 pub const CHANGED: &str = "This has changed since the move was filed, so it cannot be countersigned: the mover must withdraw it and file it again.";
 /// The move is not in the node's list of waiting moves now.
 pub const NOT_WAITING: &str = "This move no longer waits for a second signature.";
+
+/// The countersign took effect: the statement reads on the move's `to` chart now.
+pub const COUNTERSIGNED: &str = "Countersigned. It now reads on the \"To\" chart.";
+/// The countersign was recorded, but the statement does not read on `to` here; the reasons follow,
+/// each its own line.
+pub const COUNTERSIGNED_WAITS: &str = "Countersigned, but it has not moved on this node:";
+/// The decline (a withdraw signed by the countersigner, or the mover) was recorded.
+pub const DECLINED: &str = "Declined. The move was withdrawn; it stays on the \"From\" chart.";
+/// The countersign's commit got no ordinary answer (#814): it may have landed.
+pub const NOT_KNOWN_CS: &str =
+    "Whether this was countersigned is NOT known: the node did not answer. The list has been read again.";
+/// The decline's commit got no ordinary answer (#814): it may have landed.
+pub const NOT_KNOWN_DECLINE: &str =
+    "Whether this was declined is NOT known: the node did not answer. The list has been read again.";
 
 /// `NOT_DRAWN` with the kind's words: a `&'static str` per kind, so the detail's verdict needs
 /// no allocation (`detail::drawable`).

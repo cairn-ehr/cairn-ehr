@@ -392,7 +392,7 @@ pub async fn drawn_detail(
 
 /// The move is not in the node's waiting list (or this is `--mock`, where nothing waits): the
 /// window reads the list again, and nothing was recorded.
-fn not_waiting() -> ErrorView {
+pub(super) fn not_waiting() -> ErrorView {
     ErrorView {
         text: NOT_WAITING.into(),
         retry: Retry::AfterReread(Recorded::No),

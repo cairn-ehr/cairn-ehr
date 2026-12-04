@@ -9,8 +9,10 @@
 // The tray is a native <details>, as the duplicate tray is: closed by default, its <summary> the
 // count, hidden only when nothing waits. Each move is a <details> of its own; opening it shows
 // both patients (each with Open), the reason, the mover's dose statement, and what moves, read
-// then (`countersign_move_detail`). A peer's text (a name, a recorded value, the reason, a part)
-// is set as text in an element of its own, after a label written here.
+// then (`countersign_move_detail`), with Countersign and Decline (`countersign_waiting_move`,
+// `decline_waiting_move`) on it. A peer's text (a name, a recorded value, the reason, a part)
+// is set as text in an element of its own, after a label written here. The acts use
+// leave_chart.js's `chartAct` and signer.js's strip, both read only when a button is pressed.
 "use strict";
 
 /**
@@ -164,9 +166,56 @@ async function loadMoveDetail(moveId, box) {
   const parts = document.createElement("ol");
   parts.append(...detail.parts.map(drawnPart));
   box.replaceChildren(parts);
-  // Countersign and Decline go in the slot (Task 5), only on Rust's yes; otherwise why not.
-  if (detail.can_countersign === true) box.append(cell("div", "", { class: "countersign-acts" }));
-  else box.append(cell("p", detail.blocked));
+  // Countersign only on Rust's yes; otherwise why not, and Decline alone (a countersigner may
+  // decline what this window cannot draw).
+  if (detail.can_countersign === true) box.append(moveActs(moveId, true));
+  else box.append(cell("p", detail.blocked), moveActs(moveId, false));
+}
+
+/** The acts of an opened row: Countersign (only when Rust drew the whole statement), Decline. */
+function moveActs(moveId, canCountersign) {
+  const acts = cell("div", "", { class: "countersign-acts" });
+  // Each command named as a literal, so the command-registry guard sees it.
+  const countersign = (credential) => invoke("countersign_waiting_move", { moveId, credential });
+  const decline = (credential) => invoke("decline_waiting_move", { moveId, credential });
+  if (canCountersign) acts.append(actButton("Countersign", countersign));
+  acts.append(actButton("Decline", decline));
+  return acts;
+}
+
+/** A button whose press is `pressAct(send)`: `send` takes the strip's credential. */
+function actButton(label, send) {
+  const button = cell("button", label, { type: "button" });
+  button.addEventListener("click", () => pressAct(send));
+  return button;
+}
+
+/**
+ * A press of Countersign or Decline: one act in flight (leave_chart.js's `chartAct`, #1002: one
+ * strip credential serves one act at a time), signed with the strip's credential, the strip
+ * cleared both ways out. Rust's sentence, then each of its reasons, each its own element of text,
+ * go on the outcome line (outside the tray, so the re-read that follows cannot wipe it); then the
+ * count and the list are read again, so a settled move's row is gone. The node decides who may.
+ */
+function pressAct(send) {
+  void chartAct(async () => {
+    const outcome = el("countersign-tray-outcome");
+    setMessage(outcome, "");
+    let said;
+    let reasons = [];
+    try {
+      const report = await send(signerCredential());
+      clearSigner(true);
+      said = report.text; // worded in Rust: `countersign_tray::act`
+      reasons = report.reasons;
+    } catch (failure) {
+      clearSigner();
+      said = failureText(failure); // the floor's own words, or why nothing was signed
+    }
+    outcome.replaceChildren(cell("p", said), ...reasons.map((reason) => cell("p", reason)));
+    outcome.hidden = false;
+    await refreshCountersignTray();
+  }, "countersign-tray-outcome");
 }
 
 /** One waiting move: closed until opened, its summary what moves, who filed it, and when. */
