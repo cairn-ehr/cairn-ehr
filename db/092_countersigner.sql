@@ -17,8 +17,8 @@
 --     cairn_vault_set_countersigner (superuser only, signed), and the owner's console door,
 --     cairn_countersigner_console_set (approved_by 'console'). Both run ONE body,
 --     cairn_countersigner_apply, so they cannot disagree about who may hold the right.
---   * the window's helpers (the prior to sign over, the address, the list of members and who holds
---     the right: the superuser panel's and the countersigner's tray's, #1301) and the console's list.
+--   * the window's helpers (the prior to sign over, the address, and the superuser panel's list of
+--     members and who holds the right, #1301) and the console's list.
 --
 -- THE TRUST BOUNDARY. cairn_window (so any raw-SQL client holding it) reaches the token door. It
 -- acts only on a superuser's signature over cairn_vault_countersigner_address, which binds the
@@ -162,8 +162,8 @@ RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg
 $$;
 
 -- The console's list (`cairn-node countersigner-list`): every member who may hold the right
--- (everyone but superusers and admins) and whether they hold it now. The window reads it too
--- (the superuser panel and the countersigner's tray, #1301); cairn_agent does not.
+-- (everyone but superusers and admins) and whether they hold it now. The window's superuser panel
+-- reads it too (#1301); cairn_agent does not.
 CREATE OR REPLACE FUNCTION cairn_countersigner_staff()
 RETURNS TABLE(staff_id text, display_name text, role text, holds boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$

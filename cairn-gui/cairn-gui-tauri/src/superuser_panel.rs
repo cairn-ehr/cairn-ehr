@@ -249,7 +249,10 @@ pub async fn list_enrollers_impl(state: &AppState) -> Result<Vec<EnrollerView>, 
     let rows = cairn_node::vault_admin::enrollers(&db)
         .await
         .map_err(|e| read_fault("the grant list", db.explain(e)))?;
-    // Same hold, so both reads see one moment of the vault.
+    // Same hold, but two statements, not one snapshot: a grant landing between them shows beside
+    // the older rows. A stale flag does no harm: its button names the direction, and the token door
+    // refuses a grant to a holder or a withdraw from a non-holder, and checks the signature over
+    // the CURRENT prior (`cairn_vault_countersigner_prior`; db/092 `cairn_countersigner_apply`).
     let held: Vec<(String, bool)> = cairn_node::vault_admin::countersigner_list(&db)
         .await
         .map_err(|e| read_fault("the grant list", db.explain(e)))?

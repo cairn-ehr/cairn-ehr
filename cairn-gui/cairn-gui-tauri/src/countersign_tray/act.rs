@@ -8,8 +8,9 @@
 //! who may sign either; its refusal reaches the clinician in its own words, prefixed by nothing.
 //!
 //! `countersign_waiting_move_impl` is strictly ordered (pinned by `act_tests.rs`'s
-//! `the_order_of_steps`), so every verdict is said BEFORE the key is asked for (a passphrase that
-//! signs nothing is a step paper never has):
+//! `the_order_of_steps`), so every verdict the window can judge is said BEFORE the key is asked for
+//! (a passphrase that signs nothing is a step paper never has). The floor's own refusals (the
+//! mover's own move, a signer without the right) come after it, at the commit:
 //! 1. fixture mode cannot write;
 //! 2. ONE call to [`drawn_detail`] answers steps 2 and 3 in one snapshot: whether the move still
 //!    waits (`NOT_WAITING` otherwise);

@@ -331,8 +331,9 @@ async fn a_grant_row_on_a_superuser_or_admin_confers_no_standing() {
     }
 }
 
-/// #1294 / slice 5b-1: the countersigner's tray lists who may countersign, and the window's login
-/// reads it (db/092). `cairn_agent` must not (#1129: each window grant is paired with a revoke).
+/// #1294 / slice 5b-1: the superuser panel lists who may hold the countersigner right, and the
+/// window's login reads it (db/092). `cairn_agent` must not (#1129: each window grant is paired
+/// with a revoke).
 #[tokio::test]
 async fn the_window_reads_the_countersigner_list() {
     db_gated!();
