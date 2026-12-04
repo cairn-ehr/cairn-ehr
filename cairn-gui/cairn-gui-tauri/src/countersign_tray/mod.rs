@@ -12,16 +12,18 @@
 //!    kept);
 //! 2. the types of the events the moves name (`kind_words`), one statement;
 //! 3. the movers' names (`cairn_note_signer_name`), one statement;
-//! 4. ONE `candidates_by_id` over both charts of every move: the name and age as the search shows
+//! 4. why each tier-3 move needs particular care (`cairn_reattribution_tier3_reasons`, the
+//!    floor's own words), one statement;
+//! 5. ONE `candidates_by_id` over both charts of every move: the name and age as the search shows
 //!    them (so a synthetic chart is marked as on every list);
-//! 5. ONE `chart_facts` over the same charts: the date of birth (with its precision) and sex at
+//! 6. ONE `chart_facts` over the same charts: the date of birth (with its precision) and sex at
 //!    birth from `patient_demographic` — never `patient_chart.dob`/`sex`, which registration never
 //!    fills.
 //!
 //! They are separate statements, not one snapshot: `pending`'s rows and an event's type never
 //! change once written, and the names and facts are read as they stand now, as any list's are.
-//! Then, with the lock released, every row's two charts are admitted to `AppState::shown`, so
-//! **Open** works through the ordinary `open_chart`.
+//! Then, with the lock released and only once every row was built, every row's two charts are
+//! admitted to `AppState::shown`, so **Open** works through the ordinary `open_chart`.
 pub mod view;
 
 use crate::state::AppState;
@@ -31,7 +33,7 @@ use cairn_medication_view::ChartSet;
 use cairn_node::db_diagnosis::operator_chain;
 use cairn_node::patient::candidate_read::candidates_by_id;
 use cairn_node::patient::compare::chart_facts;
-use cairn_node::reattribution_followup::pending;
+use cairn_node::reattribution_followup::{pending, PendingMove};
 use view::{count_view, list_view, CountersignListView, TrayRead};
 
 /// The tray's `<summary>`: how many moves wait. `--mock` has no moves, so the tray hides (a
@@ -65,11 +67,17 @@ pub async fn countersign_tray_list_impl(state: &AppState) -> CountersignListView
         .await
         .map_err(|e| operator_chain(&db.explain(e)));
     drop(db);
-    if let Ok(read) = &read {
-        admit(state, read.candidates.values()).await;
-    }
+    let shown: Vec<_> = read
+        .as_ref()
+        .map(|r| r.candidates.values().cloned().collect())
+        .unwrap_or_default();
     // The window supplies the zone, as the notes pane does (ruling R10).
-    list_view(read, &chrono::Local, today())
+    let view = list_view(read, &chrono::Local, today());
+    // A list that failed shows no row, so no chart of it is put on screen.
+    if view.error.is_none() {
+        admit(state, shown.iter()).await;
+    }
+    view
 }
 
 /// The terminal's today, which dates the filed times.
@@ -110,6 +118,25 @@ async fn read_tray(db: &tokio_postgres::Client) -> anyhow::Result<TrayRead> {
         .iter()
         .map(|r| (r.get(0), r.get(1)))
         .collect();
+    // Tier-3 moves only: a move the node did not rank first has no reasons to show.
+    let tier3: Vec<_> = moves.iter().filter(|m| m.tier3).collect();
+    let column = |f: fn(&PendingMove) -> String| tier3.iter().map(|m| f(m)).collect::<Vec<_>>();
+    let care = db
+        .query(
+            "SELECT m::text, cairn_reattribution_tier3_reasons(f, t, b) \
+               FROM unnest($1::text[]::uuid[], $2::text[]::uuid[], $3::text[]::uuid[], \
+                           $4::text[]) AS x(m, f, t, b)",
+            &[
+                &column(|m| m.move_id.to_string()),
+                &column(|m| m.from.to_string()),
+                &column(|m| m.to.to_string()),
+                &column(|m| m.basis.clone()),
+            ],
+        )
+        .await?
+        .iter()
+        .map(|r| Ok((r.get::<_, String>(0).parse()?, r.get(1))))
+        .collect::<anyhow::Result<_>>()?;
     let today: String = db.query_one("SELECT current_date::text", &[]).await?.get(0);
     let candidates = candidates_by_id(db, charts.members(), &today)
         .await?
@@ -125,6 +152,7 @@ async fn read_tray(db: &tokio_postgres::Client) -> anyhow::Result<TrayRead> {
         moves,
         event_types,
         mover_names,
+        care,
         candidates,
         charts,
     })

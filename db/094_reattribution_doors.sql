@@ -42,9 +42,14 @@ AS $$
              THEN 'the basis is identity theft' END], NULL)
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_tier3_reasons(uuid, uuid, text) FROM PUBLIC;
+-- The countersigner's tray (slice 5b-1, #1301) reads the reasons, in these words, to show why a
+-- waiting move needs particular care. Invoker's rights: it reads only what the window may read.
+GRANT EXECUTE ON FUNCTION cairn_reattribution_tier3_reasons(uuid, uuid, text) TO cairn_window;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_tier3_reasons(uuid, uuid, text) FROM cairn_agent; -- #1129
 
--- 1b. Is a move between these charts, on this basis, Tier 3? SECURITY DEFINER so the window can
---     ask it without EXECUTE on the reasons list (it reads only what the window may read anyway).
+-- 1b. Is a move between these charts, on this basis, Tier 3? SECURITY DEFINER, though the window
+--     now also holds EXECUTE on the reasons list (1a: the countersigner's tray reads the reasons
+--     to show why a move needs care); the pending read below asks this through its own definer.
 CREATE OR REPLACE FUNCTION cairn_reattribution_tier3(p_from uuid, p_to uuid, p_basis text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp

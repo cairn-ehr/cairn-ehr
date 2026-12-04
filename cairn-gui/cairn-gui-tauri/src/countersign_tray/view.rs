@@ -15,6 +15,7 @@
 use crate::funnel::view::candidate_view;
 use crate::reattribution::marks_view::mover_words;
 use crate::worklist::view::TrayCountView;
+use cairn_event::reattribution::Basis;
 use cairn_node::note::view::instant;
 use cairn_node::patient::compare::{ChartFacts, FieldFact};
 use cairn_node::patient::kind::kind_band;
@@ -35,6 +36,13 @@ pub const DOSE_UNKNOWN: &str =
 pub const DOSE_UNREADABLE: &str =
     "The mover's statement of who received the dose recorded as given is not one this window can read.";
 
+/// The mark on a row the node ranks first (`tier3`): its reasons are listed when it is opened.
+pub const CARE_MARK: &str = "needs particular care";
+/// An absent identity value; the webview's label ("Born:", "Age:", …) precedes it.
+pub const NOT_RECORDED: &str = "not recorded";
+/// An absent value on a chart whose registration this node does not hold (principle 4).
+pub const NOT_RECEIVED: &str = "unknown — registration not yet received here";
+
 /// The count, as the tray's `<summary>` says it.
 pub fn summary(n: usize) -> String {
     format!("Moves waiting for a second signature ({n})")
@@ -50,7 +58,7 @@ pub struct ChartLineView {
     /// The date of birth as recorded, its precision said when coarser than a day; or why there
     /// is none.
     pub born: String,
-    /// `"54 y"`, or `"age not recorded"` (the list rows' own wording).
+    /// `"54 y"`, or why there is none.
     pub age: String,
     /// The sex recorded at birth, as recorded; or why there is none.
     pub sex: String,
@@ -71,6 +79,13 @@ pub struct WaitingMoveView {
     pub filed: String,
     /// The node ranks these first (`cairn_reattribution_tier3`); the row is marked.
     pub tier3: bool,
+    /// [`CARE_MARK`] on a tier-3 row, so the webview words nothing.
+    pub care_mark: Option<&'static str>,
+    /// Why the move needs particular care, each reason exactly as the floor words it
+    /// (`cairn_reattribution_tier3_reasons`); empty when it is not tier 3.
+    pub care: Vec<String>,
+    /// The mover's basis, in the window's words ([`basis_words`]).
+    pub basis: String,
     pub from: ChartLineView,
     pub to: ChartLineView,
     /// The mover's reason as signed: a peer's text, drawn in an element of its own.
@@ -92,6 +107,8 @@ pub struct TrayRead {
     pub moves: Vec<PendingMove>,
     /// event id → event type, for the events this node holds.
     pub event_types: HashMap<Uuid, String>,
+    /// move id → the floor's reasons it needs particular care (none: not tier 3).
+    pub care: HashMap<Uuid, Vec<String>>,
     /// mover key → name; a key this node cannot name has no entry.
     pub mover_names: HashMap<String, String>,
     pub candidates: HashMap<Uuid, Candidate>,
@@ -125,19 +142,23 @@ pub fn dose_words(dose_received_by: Option<&str>) -> Option<&'static str> {
     })
 }
 
-/// A field's value, or why there is none: "not recorded" on a chart held here, "unknown" on one
-/// whose registration has not arrived (nothing says it was never recorded; principle 4).
-fn recorded(
-    f: &ChartFacts,
-    field: Option<&FieldFact>,
-    what: &str,
-    value: fn(&FieldFact) -> String,
-) -> String {
-    match (field, f.held) {
-        (Some(fact), _) => value(fact),
-        (None, true) => format!("{what} not recorded"),
-        (None, false) => format!("{what} unknown — registration not yet received here"),
+/// The mover's basis in the window's words. **Pure.** Read through `Basis::from_wire`, so the
+/// spellings are the wire's own; a word this build does not know is never echoed.
+pub fn basis_words(basis: &str) -> &'static str {
+    match Basis::from_wire(basis) {
+        Some(Basis::Misfiled) => "Filed in the wrong chart",
+        Some(Basis::WrongChart) => "Written on the wrong chart",
+        Some(Basis::WrongMark) => "The chart is marked wrongly as a training or a real patient",
+        Some(Basis::IdentityTheft) => "Identity theft",
+        Some(Basis::Other) => "Another reason",
+        None => "A reason this window does not know",
     }
+}
+
+/// Why a value is absent: "not recorded" on a chart held here, "unknown" on one whose
+/// registration has not arrived (nothing says it was never recorded; principle 4).
+fn absent(f: &ChartFacts) -> String {
+    if f.held { NOT_RECORDED } else { NOT_RECEIVED }.into()
 }
 
 /// A date of birth as recorded; a precision coarser than a day is said, so "1950" recorded as a
@@ -158,11 +179,13 @@ pub fn chart_line_view(c: &Candidate, f: &ChartFacts) -> ChartLineView {
     ChartLineView {
         patient_id: row.patient_id,
         name: row.name,
-        born: recorded(f, f.dob.as_ref(), "date of birth", born),
-        age: row.age,
-        sex: recorded(f, f.sex_at_birth.as_ref(), "sex at birth", |s| {
-            s.value.clone()
-        }),
+        born: f.dob.as_ref().map_or_else(|| absent(f), born),
+        // The list rows' "46 y" when there is an age; their absence words are their own.
+        age: c.age.as_ref().map_or_else(|| absent(f), |_| row.age),
+        sex: f
+            .sex_at_birth
+            .as_ref()
+            .map_or_else(|| absent(f), |s| s.value.clone()),
         kind: kind_band(c.kind).unwrap_or_default().into(),
     }
 }
@@ -206,6 +229,9 @@ where
         mover: mover_words(read.mover_names.get(&m.mover_key).map(String::as_str)),
         filed: filed(&m.recorded_at, tz, today),
         tier3: m.tier3,
+        care_mark: m.tier3.then_some(CARE_MARK),
+        care: read.care.get(&m.move_id).cloned().unwrap_or_default(),
+        basis: basis_words(&m.basis).into(),
         from: line(m.from)?,
         to: line(m.to)?,
         reason: m.reason.clone(),

@@ -134,14 +134,18 @@ fn a_year_only_date_of_birth_says_its_precision() {
     assert_eq!(line.born, "1972 (year precision)");
 }
 
+/// Absence is named, never blank, in short words: the webview's label ("Born:", "Age:", "Sex at
+/// birth:") precedes each.
 #[test]
-fn an_absent_date_and_sex_are_named_not_blank() {
-    let line = chart_line_view(
-        &candidate(1, "Mary Jones", PatientKind::Real),
-        &facts(1, None, None),
-    );
-    assert_eq!(line.born, "date of birth not recorded");
-    assert_eq!(line.sex, "sex at birth not recorded");
+fn an_absent_date_age_and_sex_are_named_not_blank() {
+    let c = Candidate {
+        age: None,
+        ..candidate(1, "Mary Jones", PatientKind::Real)
+    };
+    let line = chart_line_view(&c, &facts(1, None, None));
+    assert_eq!(line.born, "not recorded");
+    assert_eq!(line.age, "not recorded");
+    assert_eq!(line.sex, "not recorded");
 }
 
 /// A chart whose registration has not arrived has nothing recorded HERE; that is not "not
@@ -152,15 +156,14 @@ fn a_chart_not_held_here_is_unknown_not_unrecorded() {
         held: false,
         ..facts(1, None, None)
     };
-    let line = chart_line_view(&candidate(1, "x", PatientKind::Unknown), &f);
-    assert_eq!(
-        line.born,
-        "date of birth unknown — registration not yet received here"
-    );
-    assert_eq!(
-        line.sex,
-        "sex at birth unknown — registration not yet received here"
-    );
+    let c = Candidate {
+        age: None,
+        ..candidate(1, "x", PatientKind::Unknown)
+    };
+    let line = chart_line_view(&c, &f);
+    for absent in [&line.born, &line.age, &line.sex] {
+        assert_eq!(absent, "unknown — registration not yet received here");
+    }
 }
 
 /// A training patient is marked in the name, as every list row is, and its kind says so in the
@@ -206,6 +209,10 @@ fn two_moves() -> TrayRead {
     read.event_types
         .insert(id(111), "clinical.medication.asserted".into());
     read.mover_names.insert("kid-sue".into(), "Dr Sue".into());
+    read.care.insert(
+        id(10),
+        vec!["the move crosses the line between a training chart and a real one".into()],
+    );
     for (n, name) in [(1, "Mary Jones"), (2, "Marie Jones")] {
         read.candidates
             .insert(id(n), candidate(n, name, PatientKind::Real));
@@ -233,6 +240,14 @@ fn the_rows_keep_the_nodes_order() {
     assert_eq!(ids, vec![id(10).to_string(), id(11).to_string()]);
     let (first, second) = (&list.rows[0], &list.rows[1]);
     assert!(first.tier3 && !second.tier3);
+    assert_eq!(first.care_mark, Some("needs particular care"));
+    assert_eq!(second.care_mark, None);
+    assert_eq!(
+        first.care,
+        vec!["the move crosses the line between a training chart and a real one"]
+    );
+    assert!(second.care.is_empty());
+    assert_eq!(first.basis, "Filed in the wrong chart");
     assert_eq!(first.kind_words, "A note");
     assert_eq!(second.kind_words, "A medication line");
     assert_eq!(first.mover, "Dr Sue");
@@ -277,4 +292,23 @@ fn a_failed_read_is_the_lists_error() {
         list.error.as_deref(),
         Some("Could not read the moves waiting for a second signature: connection lost")
     );
+}
+
+/// Every wire basis has its words (spellings read through `Basis::from_wire`), and a word this
+/// build does not know is never echoed.
+#[test]
+fn each_basis_has_its_words() {
+    for (wire, words) in [
+        ("misfiled", "Filed in the wrong chart"),
+        ("wrong-chart", "Written on the wrong chart"),
+        (
+            "wrong-mark",
+            "The chart is marked wrongly as a training or a real patient",
+        ),
+        ("identity-theft", "Identity theft"),
+        ("other", "Another reason"),
+        ("<b>stolen</b>", "A reason this window does not know"),
+    ] {
+        assert_eq!(basis_words(wire), words, "{wire}");
+    }
 }

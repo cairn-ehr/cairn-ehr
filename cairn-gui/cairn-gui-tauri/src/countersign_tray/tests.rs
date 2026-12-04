@@ -30,25 +30,8 @@ async fn fixture_mode_has_no_waiting_moves() {
 /// A registered patient, Mary Jones, born 12 March 1972, female at birth, admitted to `shown` as
 /// a search would (so a move may name her chart).
 async fn mary(owner: &mut tokio_postgres::Client, state: &AppState) -> Uuid {
-    let node_sk = fixture_node_key();
-    let node_kid = hex::encode(node_sk.verifying_key().to_bytes());
-    let name = "Mary Jones";
-    let nobody = CandidateList {
-        people: vec![],
-        incomplete: false,
-        incomplete_reason: None,
-    };
-    let chart = cairn_node::patient::register::register_patient(
-        owner,
-        &node_sk,
-        &node_kid,
-        &state.node_origin,
-        Some(name),
-        &SearchQuery::new(name, Some("1972-03-12"), &[]),
-        &nobody,
-    )
-    .await
-    .unwrap();
+    let (node_sk, node_kid) = node_key();
+    let chart = registered(owner, state, "Mary Jones", false).await;
     let sex = cairn_node::patient::demographic::DemographicFact::SexAtBirth {
         value: "female".into(),
     };
@@ -63,8 +46,65 @@ async fn mary(owner: &mut tokio_postgres::Client, state: &AppState) -> Uuid {
     )
     .await
     .unwrap();
+    chart
+}
+
+fn node_key() -> (cairn_event::SigningKey, String) {
+    let node_sk = fixture_node_key();
+    let node_kid = hex::encode(node_sk.verifying_key().to_bytes());
+    (node_sk, node_kid)
+}
+
+/// A patient registered as `name`, born 12 March 1972, real or a training patient
+/// (`synthetic`), admitted to `shown` as a search would (so a move may name the chart).
+async fn registered(
+    owner: &mut tokio_postgres::Client,
+    state: &AppState,
+    name: &str,
+    synthetic: bool,
+) -> Uuid {
+    let (node_sk, node_kid) = node_key();
+    let nobody = CandidateList {
+        people: vec![],
+        incomplete: false,
+        incomplete_reason: None,
+    };
+    let query = SearchQuery::new(name, Some("1972-03-12"), &[]);
+    let origin = &state.node_origin;
+    use cairn_node::patient::register as r;
+    let chart = if synthetic {
+        r::register_synthetic_patient_returning_event(
+            owner,
+            &node_sk,
+            &node_kid,
+            origin,
+            Some(name),
+            &query,
+            &nobody,
+        )
+        .await
+        .unwrap()
+        .value
+    } else {
+        r::register_patient(
+            owner,
+            &node_sk,
+            &node_kid,
+            origin,
+            Some(name),
+            &query,
+            &nobody,
+        )
+        .await
+        .unwrap()
+    };
     let row = cairn_patient_search::Candidate {
         patient_id: chart,
+        kind: if synthetic {
+            cairn_patient_search::PatientKind::Synthetic
+        } else {
+            cairn_patient_search::PatientKind::Real
+        },
         ..sample_candidate()
     };
     state.shown.lock().await.insert(chart, row);
@@ -118,13 +158,15 @@ async fn a_waiting_note_move_lists_with_both_patients() {
     assert_eq!(row.mover, "Dr Sue");
     assert_eq!(row.reason, REASON);
     assert_eq!(row.dose, None);
+    assert_eq!(row.basis, "Filed in the wrong chart");
+    assert!(!row.tier3 && row.care_mark.is_none() && row.care.is_empty());
     assert!(!row.filed.is_empty());
 
     // A, the John Doe: named by its callsign, nothing recorded of its birth.
     assert_eq!(row.from.patient_id, a.to_string());
     assert!(!row.from.name.is_empty());
-    assert_eq!(row.from.born, "date of birth not recorded");
-    assert_eq!(row.from.sex, "sex at birth not recorded");
+    assert_eq!(row.from.born, "not recorded");
+    assert_eq!(row.from.sex, "not recorded");
     // Mary, as registered and asserted.
     assert_eq!(row.to.patient_id, mary.to_string());
     assert!(row.to.name.contains("Mary"), "{}", row.to.name);
@@ -213,4 +255,26 @@ async fn a_mover_not_enrolled_here_is_not_named() {
     assert_eq!(list.error, None);
     assert_eq!(list.rows.len(), 1);
     assert_eq!(list.rows[0].mover, mover_words(None));
+}
+
+/// A move between a training chart and a real one needs particular care: the row is marked and
+/// lists the floor's own reason.
+#[tokio::test]
+async fn a_move_across_the_training_line_lists_why_it_needs_care() {
+    let Some((_guard, mut owner, state, a, note, _b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let trainee = registered(&mut owner, &state, "Test Trainee", true).await;
+    sue_files(&state, a, note, trainee).await;
+    let list = countersign_tray_list_impl(&state).await;
+    assert_eq!(list.error, None);
+    let row = &list.rows[0];
+    assert!(row.tier3);
+    assert_eq!(row.care_mark, Some("needs particular care"));
+    assert_eq!(
+        row.care,
+        vec!["the move crosses the line between a training chart and a real one"]
+    );
+    assert!(row.to.name.starts_with("[SYNTHETIC] "), "{}", row.to.name);
 }
