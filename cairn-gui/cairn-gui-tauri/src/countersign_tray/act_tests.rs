@@ -185,12 +185,12 @@ fn the_order_of_steps() {
         decline,
         &[
             "is_mock()",
-            "drawn_detail(",
+            "still_waiting(",
             "signer_for_act(",
             "withdraw_move(",
             "decline_outcome(",
         ],
     );
-    // Decline never asks the drawn verdict: what the tray cannot draw may still be declined.
-    assert!(!decline.contains("verdict.map_err("), "{decline}");
+    // Decline never reads the pane: what the tray cannot draw may still be declined.
+    assert!(!decline.contains("drawn_detail("), "{decline}");
 }

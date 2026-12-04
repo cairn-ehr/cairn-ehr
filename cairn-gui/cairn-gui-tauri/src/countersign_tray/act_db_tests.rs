@@ -296,3 +296,39 @@ async fn a_lost_commit_is_not_known() {
     );
     assert!(report.reasons.is_empty());
 }
+
+/// Final review M1: Decline asks only whether the move still waits, never the pane read, so a
+/// countersigner may decline what the tray cannot draw even when drawing it FAILS. The seam: the
+/// owner holds the notes pane's drafts table (`note_draft_part`, read by `list_patient_notes` and
+/// by nothing on the decline path) locked, and the window's own connection waits at most 200 ms
+/// for a lock, so the pane read fails with 55P03. The opened row fails, proving the seam bites;
+/// Decline still signs. (Grant subtraction cannot reach here: a `SET ROLE` connection is refused
+/// at the key as over-powered, before the withdraw.)
+#[tokio::test]
+async fn decline_does_not_wait_on_the_pane_read() {
+    use crate::countersign_tray::detail::countersign_move_detail_impl;
+    let Some((_guard, owner, state, a, note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    grant_zed(&owner).await;
+    let move_id = sue_filed(&owner, &state, a, note, b).await;
+    let window = state.db.as_ref().unwrap();
+    let set = |t: &'static str| async move {
+        window.lock().await.unwrap().batch_execute(t).await.unwrap()
+    };
+    set("SET lock_timeout = '200ms'").await;
+    owner
+        .batch_execute("BEGIN; LOCK TABLE note_draft_part IN ACCESS EXCLUSIVE MODE")
+        .await
+        .unwrap();
+    let opened = countersign_move_detail_impl(&state, &move_id).await;
+    let report = decline_waiting_move_impl(&state, &move_id, credential("zed")).await;
+    owner.batch_execute("ROLLBACK").await.unwrap();
+    set("RESET lock_timeout").await;
+    let why = opened.expect_err("the seam fails the pane read").text;
+    assert!(why.contains("lock"), "{why}");
+    let report = report.expect("Decline does not read the pane");
+    assert_eq!(report.text, DECLINED);
+    assert_eq!(count(&owner, WITHDRAWS).await, 1);
+}

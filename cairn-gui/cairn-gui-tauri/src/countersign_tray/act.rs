@@ -19,8 +19,9 @@
 //! 4. the key (`signer_for_act`);
 //! 5. `countersign_move`, then where the statement reads now, which words the outcome.
 //!
-//! `decline_waiting_move_impl` has the same shape without the drawn verdict: a countersigner may
-//! decline what the tray cannot draw (a medication line, a demographic entry).
+//! `decline_waiting_move_impl` asks only `still_waiting` before the key, never the pane read: a
+//! countersigner may decline what the tray cannot draw (a medication line, a demographic entry),
+//! or cannot draw right now (a peer's note the notes read trips on).
 use super::detail::{drawn_detail, not_waiting};
 use super::view::{
     COUNTERSIGNED, COUNTERSIGNED_UNPLACED, COUNTERSIGNED_WAITS, DECLINED, NOT_HELD_NOW,
@@ -31,10 +32,10 @@ use crate::link::judgement_view::refused;
 use crate::reattribution::move_note::{led, FIXTURE};
 use crate::signer::Credential;
 use crate::state::{AppState, Now};
-use crate::write_failure::{key_locked, node_cannot_write};
+use crate::write_failure::{chart_read_failed, key_locked, node_cannot_write};
 use cairn_node::chart_link::Reviewer;
 use cairn_node::db_diagnosis::{commit_outcome_unknown_event, operator_chain};
-use cairn_node::reattribution_followup::{countersign_move, withdraw_move, PendingMove};
+use cairn_node::reattribution_followup::{countersign_move, pending, withdraw_move, PendingMove};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -159,7 +160,25 @@ async fn chart_now(db: &tokio_postgres::Client, m: &PendingMove) -> anyhow::Resu
         .and_then(|c| c.parse().ok()))
 }
 
-/// Decline (withdraw) the waiting move `move_id`, signed with the strip's key.
+/// Is move `id` still in the node's waiting list? `NOT_WAITING` when it is not; a failed read is
+/// the chart-read failure. Decline's only question before the key: the parts and the drawn verdict
+/// are not read, so nothing the tray fails to draw can hold a decline hostage.
+async fn still_waiting(state: &AppState, id: Uuid) -> Result<(), ErrorView> {
+    let Some(db) = state.db.as_ref() else {
+        return Err(not_waiting());
+    };
+    let db = db.lock().await?;
+    let waiting = pending(&*db, None)
+        .await
+        .map_err(|e| chart_read_failed(db.explain(e)))?;
+    if waiting.iter().any(|m| m.move_id == id) {
+        Ok(())
+    } else {
+        Err(not_waiting())
+    }
+}
+
+/// Decline (withdraw) the waiting move `move_id`, signed with the strip's key. See the module doc.
 pub async fn decline_waiting_move_impl(
     state: &AppState,
     move_id: &str,
@@ -169,8 +188,7 @@ pub async fn decline_waiting_move_impl(
         return Err(refused(FIXTURE));
     }
     let id = move_id.parse::<Uuid>().map_err(|_| not_waiting())?;
-    // Still waiting; the drawn verdict is not asked: what the tray cannot draw may be declined.
-    let (m, _, _) = drawn_detail(state, id).await?;
+    still_waiting(state, id).await?;
     let (human_sk, human_kid) = state
         .signer_for_act(credential, Now::read())
         .await
@@ -185,7 +203,7 @@ pub async fn decline_waiting_move_impl(
         human_sk: &human_sk,
         human_kid: &human_kid,
     };
-    let result = withdraw_move(&mut db, &signer, &state.node_origin, m.move_id).await;
+    let result = withdraw_move(&mut db, &signer, &state.node_origin, id).await;
     decline_outcome(result.map_err(|e| db.explain(e)))
 }
 
