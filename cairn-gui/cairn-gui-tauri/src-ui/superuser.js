@@ -59,6 +59,10 @@ async function superuserRefresh(outcome) {
           superuserButton(m.enroller ? "Withdraw" : "Grant", () =>
             superuserAct("set_enroller", { staffId: m.staff_id, grant: !m.enroller }),
           ),
+          // `null`: a superuser or admin, who may not hold the right, gets no button.
+          ...(m.countersigner !== null ? [superuserButton(
+            m.countersigner ? "Countersigner: Withdraw" : "Countersigner: Grant", () =>
+              superuserAct("set_countersigner", { staffId: m.staff_id, grant: !m.countersigner }))] : []),
           // The member's CURRENT key, carried by the row: a confirmed key (an impostor found
           // later) or an enroller's own is never on the worklist below (§5.5). No question asked.
           ...(m.kid ? [superuserButton("Repudiate key", () =>

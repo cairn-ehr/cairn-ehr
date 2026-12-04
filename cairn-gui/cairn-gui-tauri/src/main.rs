@@ -302,6 +302,7 @@ fn main() -> anyhow::Result<()> {
             superuser_panel::list_unconfirmed,
             superuser_panel::list_enrollers,
             superuser_panel::set_enroller,
+            superuser_panel::set_countersigner,
             superuser_panel::judge_key,
             supervision_panel::list_supervision,
             supervision_panel::list_my_supervisees,
