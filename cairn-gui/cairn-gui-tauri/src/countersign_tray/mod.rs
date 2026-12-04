@@ -24,6 +24,7 @@
 //! change once written, and the names and facts are read as they stand now, as any list's are.
 //! Then, with the lock released and only once every row was built, every row's two charts are
 //! admitted to `AppState::shown`, so **Open** works through the ordinary `open_chart`.
+pub mod detail;
 pub mod view;
 
 use crate::state::AppState;
@@ -34,6 +35,9 @@ use cairn_node::db_diagnosis::operator_chain;
 use cairn_node::patient::candidate_read::candidates_by_id;
 use cairn_node::patient::compare::chart_facts;
 use cairn_node::reattribution_followup::{pending, PendingMove};
+use std::collections::HashMap;
+use tokio_postgres::GenericClient;
+use uuid::Uuid;
 use view::{count_view, list_view, CountersignListView, TrayRead};
 
 /// The tray's `<summary>`: how many moves wait. `--mock` has no moves, so the tray hides (a
@@ -92,20 +96,8 @@ async fn read_tray(db: &tokio_postgres::Client) -> anyhow::Result<TrayRead> {
     let Some(charts) = ChartSet::new(moves.iter().flat_map(|m| [m.from, m.to])) else {
         return Ok(TrayRead::default());
     };
-    let events: Vec<String> = moves
-        .iter()
-        .flat_map(|m| m.events.iter().map(uuid::Uuid::to_string))
-        .collect();
-    let event_types = db
-        .query(
-            "SELECT event_id::text, event_type FROM event_log \
-              WHERE event_id = ANY($1::text[]::uuid[])",
-            &[&events],
-        )
-        .await?
-        .iter()
-        .map(|r| Ok((r.get::<_, String>(0).parse()?, r.get(1))))
-        .collect::<anyhow::Result<_>>()?;
+    let events: Vec<Uuid> = moves.iter().flat_map(|m| m.events.clone()).collect();
+    let event_types = event_types(db, &events).await?;
     let keys: Vec<&str> = moves.iter().map(|m| m.mover_key.as_str()).collect();
     // A key this node cannot name gives NULL, and is left out: the row then says so.
     let mover_names = db
@@ -156,6 +148,25 @@ async fn read_tray(db: &tokio_postgres::Client) -> anyhow::Result<TrayRead> {
         candidates,
         charts,
     })
+}
+
+/// The types of the named `events` this node holds (event id → type), in one statement: what a
+/// row's kind is worded from (`statement_kind`), here and in the detail. An event not held has
+/// no entry. Types only, never `patient_id`.
+pub(crate) async fn event_types(
+    db: &(impl GenericClient + Sync),
+    events: &[Uuid],
+) -> anyhow::Result<HashMap<Uuid, String>> {
+    let events: Vec<String> = events.iter().map(Uuid::to_string).collect();
+    db.query(
+        "SELECT event_id::text, event_type FROM event_log \
+          WHERE event_id = ANY($1::text[]::uuid[])",
+        &[&events],
+    )
+    .await?
+    .iter()
+    .map(|r| Ok((r.get::<_, String>(0).parse()?, r.get(1))))
+    .collect()
 }
 
 /// Tauri forwarder for [`countersign_tray_count_impl`]; never `Err` — a failure is worded.

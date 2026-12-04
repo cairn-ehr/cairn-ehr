@@ -333,6 +333,7 @@ fn main() -> anyhow::Result<()> {
             worklist::duplicate_worklist,
             countersign_tray::countersign_tray_count,
             countersign_tray::countersign_tray_list,
+            countersign_tray::detail::countersign_move_detail,
             update::update_state,
             update::installed_program,
             update::restart_window,

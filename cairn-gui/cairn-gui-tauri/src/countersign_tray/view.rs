@@ -20,7 +20,7 @@ use cairn_node::note::view::instant;
 use cairn_node::patient::compare::{ChartFacts, FieldFact};
 use cairn_node::patient::kind::kind_band;
 use cairn_node::reattribution_followup::PendingMove;
-use cairn_node::reattribution_marks::statement_kind;
+use cairn_node::reattribution_marks::{statement_kind, StatementKind};
 use cairn_patient_search::Candidate;
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use serde::Serialize;
@@ -35,6 +35,39 @@ pub const DOSE_UNKNOWN: &str =
     "The mover states that it is not known which patient received the dose recorded as given.";
 pub const DOSE_UNREADABLE: &str =
     "The mover's statement of who received the dose recorded as given is not one this window can read.";
+
+/// The detail could not draw part of what the move names (`detail::drawable`).
+pub const NOT_READABLE: &str =
+    "Part of what this move names cannot be read on this node, so it cannot be countersigned here.";
+/// The statement the move named is no longer the statement its events belong to.
+pub const CHANGED: &str = "This has changed since the move was filed, so it cannot be countersigned: the mover must withdraw it and file it again.";
+/// The move is not in the node's list of waiting moves now.
+pub const NOT_WAITING: &str = "This move no longer waits for a second signature.";
+
+/// `NOT_DRAWN` with the kind's words: a `&'static str` per kind, so the detail's verdict needs
+/// no allocation (`detail::drawable`).
+macro_rules! not_drawn {
+    ($kind:literal) => {
+        concat!(
+            "This window cannot show ",
+            $kind,
+            " yet, so it cannot be countersigned here. Decline it, or countersign it at the \
+             node's command line."
+        )
+    };
+}
+
+/// Why a move of `kind` cannot be countersigned at this window (only notes and allergy lines
+/// are drawn yet). Every kind has its sentence, so a caller never needs a fallback. **Pure.**
+pub fn not_drawn(kind: StatementKind) -> &'static str {
+    match kind {
+        StatementKind::Note => not_drawn!("a note"),
+        StatementKind::AllergyLine => not_drawn!("an allergy line"),
+        StatementKind::MedicationLine => not_drawn!("a medication line"),
+        StatementKind::DemographicEntry => not_drawn!("a demographic entry"),
+        StatementKind::Record => not_drawn!("a record"),
+    }
+}
 
 /// The mark on a row the node ranks first (`tier3`): its reasons are listed when it is opened.
 pub const CARE_MARK: &str = "needs particular care";

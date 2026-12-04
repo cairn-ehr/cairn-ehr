@@ -493,7 +493,7 @@ mod restore_db_tests;
 
 #[cfg(test)]
 #[path = "med_stat_db_tests.rs"]
-mod stat_db_tests;
+pub(crate) mod stat_db_tests;
 
 #[cfg(test)]
 #[path = "med_list_signed_db_tests.rs"]

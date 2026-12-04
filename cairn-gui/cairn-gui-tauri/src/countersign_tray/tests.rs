@@ -112,7 +112,7 @@ async fn registered(
 }
 
 /// Sue files a move of Bea's note from `a` to `to`: it waits.
-async fn sue_files(state: &AppState, a: Uuid, note: Uuid, to: Uuid) {
+pub(super) async fn sue_files(state: &AppState, a: Uuid, note: Uuid, to: Uuid) {
     let report = move_note_impl(
         state,
         &a.to_string(),

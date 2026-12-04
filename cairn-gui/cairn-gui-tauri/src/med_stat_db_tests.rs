@@ -73,7 +73,7 @@ async fn current(owner: &Client, medication_id: Uuid) -> bool {
 }
 
 /// Chart "ceftriaxone 1g iv stat" on `chart` through the list's Sign; its one stat order.
-async fn stat_line(state: &AppState, owner: &Client, chart: Uuid) -> StatOrder {
+pub(crate) async fn stat_line(state: &AppState, owner: &Client, chart: Uuid) -> StatOrder {
     let a = save(
         state,
         chart,
@@ -94,7 +94,7 @@ async fn stat_line(state: &AppState, owner: &Client, chart: Uuid) -> StatOrder {
 }
 
 /// Press Given on `medication_id` from `chart` (its own chart set `charts`), Bea's key.
-async fn give(
+pub(crate) async fn give(
     state: &AppState,
     chart: Uuid,
     charts: &[Uuid],

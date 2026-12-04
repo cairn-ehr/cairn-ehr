@@ -8,8 +8,9 @@
 //
 // The tray is a native <details>, as the duplicate tray is: closed by default, its <summary> the
 // count, hidden only when nothing waits. Each move is a <details> of its own; opening it shows
-// both patients, the reason and the mover's dose statement. A peer's text (a name, a recorded
-// value, the reason) is set as text in an element of its own, after a label written here.
+// both patients (each with Open), the reason, the mover's dose statement, and what moves, read
+// then (`countersign_move_detail`). A peer's text (a name, a recorded value, the reason, a part)
+// is set as text in an element of its own, after a label written here.
 "use strict";
 
 /**
@@ -96,7 +97,62 @@ function chartLine(label, chart) {
     labelled("Sex at birth:", chart.sex),
   );
   if (chart.kind) div.append(cell("p", chart.kind));
+  div.append(openButton(chart.patient_id));
   return div;
+}
+
+/**
+ * Open: the chart through funnel.js's `openChart`, as the duplicate tray's Review does (the list
+ * read admitted both charts). A refusal is written into the tray's error line, shown only then.
+ */
+function openButton(patientId) {
+  const open = document.createElement("button");
+  open.type = "button";
+  open.textContent = "Open";
+  // Disabled while a registration saves, as the duplicate tray's Review is (funnel.js's
+  // `setCandidatesEnabled`): `openChart` ignores a click then, and a dead button misleads.
+  open.dataset.candidate = "true";
+  open.disabled = registering;
+  open.addEventListener("click", async () => {
+    const errorLine = el("countersign-tray-error");
+    setMessage(errorLine, "");
+    await openChart(patientId, "countersign-tray-error");
+    errorLine.hidden = !errorLine.textContent;
+  });
+  return open;
+}
+
+/** One part of what moves, as its chart shows it: when, who, and the text, each its own element. */
+function drawnPart(part) {
+  const li = document.createElement("li");
+  const text = cell("p", part.text, { class: "note-text" }); // its line breaks are part of it
+  li.append(cell("p", part.when), cell("p", part.byline), text);
+  return li;
+}
+
+/**
+ * Read and draw an opened row's detail into `box`: the parts the move names (Rust drew them from
+ * the event bodies), then why it cannot be countersigned here, or the slot its acts go in.
+ * Emptied when the read STARTS, and an answer whose read is no longer this box's newest is
+ * dropped (#752), as the list's is: the box keeps its own counter.
+ */
+async function loadMoveDetail(moveId, box) {
+  const revision = Number(box.dataset.revision || 0) + 1;
+  box.dataset.revision = String(revision);
+  box.replaceChildren();
+  let detail;
+  try {
+    detail = await invoke("countersign_move_detail", { moveId });
+  } catch (failure) {
+    detail = { parts: [], blocked: failureText(failure) };
+  }
+  if (String(revision) !== box.dataset.revision) return; // a newer read of this row is on its way
+  const parts = document.createElement("ol");
+  parts.append(...detail.parts.map(drawnPart));
+  box.replaceChildren(parts);
+  // Countersign and Decline go in the slot (Task 5); a move that cannot be countersigned says why.
+  if (detail.blocked) box.append(cell("p", detail.blocked));
+  else box.append(cell("div", "", { class: "countersign-acts" }));
 }
 
 /** One waiting move: closed until opened, its summary what moves, who filed it, and when. */
@@ -115,6 +171,12 @@ function waitingMoveItem(row) {
     details.append(cell("p", "Needs particular care because:"), reasons);
   }
   if (row.dose) details.append(cell("p", row.dose));
+  // What moves, read when the row is opened (never before: the read is the node's, now).
+  const box = document.createElement("div");
+  details.append(box);
+  details.addEventListener("toggle", () => {
+    if (details.open) void loadMoveDetail(row.move_id, box);
+  });
   li.append(details);
   return li;
 }

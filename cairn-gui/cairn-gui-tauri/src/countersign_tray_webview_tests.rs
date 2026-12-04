@@ -1,5 +1,5 @@
 //! Reattribution slice 5b-1 (#1301): the countersigner's tray at the front door
-//! (`countersign_tray.js`), the closed list only. The detail and the acts come with their tasks.
+//! (`countersign_tray.js`): the list, and an opened row's detail. The acts come with their task.
 //!
 //! The window's scripts have no test rig (no npm or bundler, by design), so, like
 //! `notes_move_webview_tests.rs`, each guard reads the script's source (`crate::source_guard`)
@@ -141,4 +141,76 @@ fn the_outcome_survives_the_tray_hiding() {
         outcome < open || outcome > close,
         "the outcome is inside the tray"
     );
+}
+
+/// An opened row reads what moves then, never before: the read is the node's, now.
+#[test]
+fn an_opened_row_reads_its_detail() {
+    let item = js_fn(TRAY_JS, "waitingMoveItem");
+    assert!(
+        item.contains("if (details.open) void loadMoveDetail(row.move_id, box);"),
+        "{item}"
+    );
+}
+
+/// #752 for the detail: the box's own counter is bumped and the box emptied BEFORE the read's
+/// await, and a stale answer is dropped AFTER it, before anything is drawn.
+#[test]
+fn the_detail_read_is_ordered_and_a_stale_answer_is_dropped() {
+    let load = js_fn(TRAY_JS, "loadMoveDetail");
+    let read = position(
+        load,
+        "await invoke(\"countersign_move_detail\", { moveId })",
+    );
+    let bumped = position(load, "box.dataset.revision = String(revision);");
+    assert!(bumped < position(load, "box.replaceChildren();") && bumped < read);
+    assert!(position(load, "box.replaceChildren();") < read, "{load}");
+    let dropped = position(
+        load,
+        "if (String(revision) !== box.dataset.revision) return;",
+    );
+    assert!(
+        dropped > read && dropped < position(load, "detail.parts.map(drawnPart)"),
+        "{load}"
+    );
+}
+
+/// Each part's when, byline and text is its own element of text (the text keeps its line
+/// breaks); then EITHER the blocked sentence OR the slot the acts go in, never both.
+#[test]
+fn each_part_is_drawn_as_text_then_why_or_the_acts_slot() {
+    let part = js_fn(TRAY_JS, "drawnPart");
+    for field in [
+        "cell(\"p\", part.when)",
+        "cell(\"p\", part.byline)",
+        "cell(\"p\", part.text, { class: \"note-text\" })",
+    ] {
+        assert!(part.contains(field), "{part}");
+    }
+    let load = js_fn(TRAY_JS, "loadMoveDetail");
+    assert!(
+        load.contains(
+            "if (detail.blocked) box.append(cell(\"p\", detail.blocked));\n  \
+             else box.append(cell(\"div\", \"\", { class: \"countersign-acts\" }));"
+        ),
+        "{load}"
+    );
+}
+
+/// Each patient's line opens that chart through funnel.js's `openChart` (the list admitted it),
+/// disabled while a registration saves, as the duplicate tray's Review is.
+#[test]
+fn each_chart_line_opens_its_chart() {
+    let line = js_fn(TRAY_JS, "chartLine");
+    assert!(line.contains("openButton(chart.patient_id)"), "{line}");
+    let open = js_fn(TRAY_JS, "openButton");
+    assert!(
+        open.contains("await openChart(patientId, \"countersign-tray-error\");"),
+        "{open}"
+    );
+    assert!(
+        open.contains("open.dataset.candidate = \"true\";"),
+        "{open}"
+    );
+    assert!(open.contains("open.disabled = registering;"), "{open}");
 }
