@@ -278,3 +278,30 @@ async fn a_move_across_the_training_line_lists_why_it_needs_care() {
     );
     assert!(row.to.name.starts_with("[SYNTHETIC] "), "{}", row.to.name);
 }
+
+/// Interim guard for #1306: the tray never reads a legibility twin. A twin is never checked
+/// against its event's body (#1233), so a peer can sign a move whose twin says one thing and whose
+/// body another; the tray draws from bodies through the panes' own reads (`detail.rs`'s module
+/// doc). No DB test plants a twin that disagrees with its body (#1306), so a twin read would pass
+/// every walk while the two agree. Until one does, the tray's source must never name `twin` or
+/// `event_clear` (where a twin is stored, beside its body) outside a comment. Its limit: it reads
+/// the tray's own files, not the `cairn_node` readers they call (`list_patient_notes`, the allergy
+/// reads), which are the panes' own and draw from bodies.
+#[test]
+fn the_tray_reads_no_twin() {
+    let mut files = vec![];
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/countersign_tray");
+    crate::source_guard::sources(std::path::Path::new(dir), &mut files);
+    assert!(files.len() >= 4, "the walk found the tray's sources");
+    for (name, src) in files {
+        let code: String = src
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .to_lowercase();
+        for word in ["twin", "event_clear"] {
+            assert!(!code.contains(word), "{name} names `{word}`");
+        }
+    }
+}
