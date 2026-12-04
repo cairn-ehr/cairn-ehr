@@ -104,9 +104,16 @@ function waitingMoveItem(row) {
   const li = document.createElement("li");
   const details = document.createElement("details");
   const summary = cell("summary", row.kind_words + " · moved by " + row.mover + " · filed " + row.filed);
-  if (row.tier3) summary.append(cell("strong", " · Tier 3"));
+  // The mark is Rust's (`CARE_MARK`), on a move the node ranks first.
+  if (row.care_mark) summary.append(cell("strong", " · " + row.care_mark));
   details.append(summary, chartLine("From:", row.from), chartLine("To:", row.to));
-  details.append(labelled("Why:", row.reason));
+  details.append(labelled("Basis:", row.basis), labelled("Why:", row.reason));
+  if (row.care.length > 0) {
+    // Each reason in the floor's own words, in an element of its own.
+    const reasons = document.createElement("ul");
+    reasons.append(...row.care.map((reason) => cell("li", reason)));
+    details.append(cell("p", "Needs particular care because:"), reasons);
+  }
   if (row.dose) details.append(cell("p", row.dose));
   li.append(details);
   return li;

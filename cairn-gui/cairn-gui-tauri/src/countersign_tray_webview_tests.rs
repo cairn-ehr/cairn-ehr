@@ -111,3 +111,34 @@ fn the_reason_is_its_own_element_after_a_label() {
     let labelled = js_fn(TRAY_JS, "labelled");
     assert!(labelled.contains("cell(\"span\", value)"), "{labelled}");
 }
+
+/// The care mark is Rust's, read from the view: the script words no tier of its own. Each of the
+/// floor's reasons is its own element after the window's label, and the basis follows its label.
+#[test]
+fn the_care_mark_and_reasons_are_drawn_from_the_view() {
+    let item = js_fn(TRAY_JS, "waitingMoveItem");
+    assert!(item.contains("if (row.care_mark)"), "{item}");
+    assert!(
+        item.contains("row.care.map((reason) => cell(\"li\", reason))"),
+        "{item}"
+    );
+    assert!(
+        item.contains("\"Needs particular care because:\""),
+        "{item}"
+    );
+    assert!(item.contains("labelled(\"Basis:\", row.basis)"), "{item}");
+    assert!(!TRAY_JS.contains("Tier 3"), "the script words a tier");
+}
+
+/// The outcome line is NOT inside the tray's <details>: settling the last move hides the tray,
+/// and the sentence saying what happened must survive that (as the duplicate tray's status line).
+#[test]
+fn the_outcome_survives_the_tray_hiding() {
+    let open = position(INDEX_HTML, "<details id=\"countersign-tray\"");
+    let close = open + position(&INDEX_HTML[open..], "</details>");
+    let outcome = position(INDEX_HTML, "id=\"countersign-tray-outcome\"");
+    assert!(
+        outcome < open || outcome > close,
+        "the outcome is inside the tray"
+    );
+}
