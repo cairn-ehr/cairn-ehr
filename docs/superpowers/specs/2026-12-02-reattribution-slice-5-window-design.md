@@ -381,18 +381,12 @@ tray):
 - After either act the list is re-read and the row is gone; the outcome sentence stays above the list.
 - A mover the node cannot name reads *someone not enrolled at this node* (5a's rule).
 
-### 5b-2: what the charts' readers see (outline; its own design pass before its plan)
+### 5b-2: what the charts' readers see
 
-- **#1295**: the marks carry the countersigner and when the move took effect here: *Moved here … by Dr A,
-  filed 14:02; countersigned by Dr B, 18:30.* New keys in `cairn_reattribution_marks`.
-- **#1270**: a move that was countersigned on some node and then undone by a withdraw signed without sight of
-  that countersign is marked on both charts: who countersigned, who withdrew, that the withdraw won. A read;
-  the rows are held.
-- **A declined move** (a waiting move withdrawn by someone other than its mover) leaves a mark on the chart
-  the note stayed on, so the mover learns it was declined and by whom (proposed here; 5a draws nothing for a
-  withdrawn move). No reason exists to show (T1).
-- An older window would draw the old, misleading words, so **the window floor rises to 98** (or the next
-  generation free) with this PR.
+Designed in its own section below, **"Design — 5b-2"** (2026-12-05). In short: a countersigned move's marks name
+the countersigner and when the move took effect here (#1295); a move countersigned and then withdrawn is marked
+on both charts (#1270); a declined move is marked on the chart its statement stayed on; the window floor rises
+to 98.
 
 ### Paper-parity benchmark (§1.2) — 5b
 
@@ -430,6 +424,261 @@ tray):
 5. **The countersigner toggle sits in each member's row of the superuser panel**, beside Grant/Withdraw
    enroller, worded *Countersigner: Grant / Withdraw*.
 6. **The window floor stays at 97 in 5b-1** and rises in 5b-2.
+
+## Design — 5b-2: what the charts' readers see (2026-12-05; issue #1305)
+
+**Maintainer's choices (2026-12-05).** (1) A new mark sits **on the note when the notes pane shows it, and
+otherwise as a line beside the notes**, where the slips are. (2) A declined mark **stays while its move is the
+newest move of that statement**: a move filed again, or any later move of the statement, replaces it; if nobody
+files again it stays for good.
+
+**Intent.** After 5b-1 a move can wait, be countersigned or be declined from the window, but the charts tell
+only half of it. Three readers are misled or left out:
+
+- A reader of either chart sees *Moved … by Dr A, 14:02* for a move that took effect at 18:30 when Dr B
+  countersigned it, and concludes the note was on the chart four hours before it was (#1295).
+- A reader who saw a note on chart B, after a countersign, finds it gone again with nothing saying why: a
+  withdraw signed elsewhere, without sight of the countersign, undid it (#1270).
+- A mover whose move was declined learns of it only by finding the waiting mark gone (ADR-0124, Not
+  guaranteed).
+
+### What the tree says (checked 2026-12-05)
+
+| # | Fact | Where |
+|---|---|---|
+| U1 | `event_log.recorded_at` is **this node's arrival time**, not on the wire. A move and its follow-ups carry no `t_effective`. An HLC is not a clock. So the only time a node can vouch for is when it recorded an event. | db/001:108; `reattribution.rs:97`; `reattribution_followup.rs:108` |
+| U2 | `reattribution_countersign` and `reattribution_withdrawal` hold the follow-up's event id, the move's id and address, the signer's key and `filed_under`; indexed on the move; no time (join `event_log` by its key). | db/093 §3 |
+| U3 | This node's door refuses a withdraw of a countersigned move and a countersign of a withdrawn one. So a move that both a counted countersign and a counted withdrawal name was acted on at two nodes that had not met (or by a peer that skipped its own door). | db/094 check 2 |
+| U4 | "The mover" is the move's signer key or another key of the same actor (`cairn_note_keys_share_actor`). | db/094 check 6 |
+| U5 | The rule's two arms ("a withdrawal counts", "a countersign counts") are inline `EXISTS` tests in `cairn_reattribution_pending_state`. Nothing else can ask *which* row counted. | db/093 §4 |
+| U6 | db/097's four kinds are final: `marks()` raises on a kind it does not know, and ignores keys it does not know. The generation changes only when a new file lands; a door the window calls lands in a new file. | `reattribution_marks.rs`; `schema_generation.rs`; ADR-0111 d2 |
+| U7 | In the tray, **Decline is the only button** for a medication line or a demographic entry (ADR-0124), so those are the likeliest declines, and neither has a note in the pane. `compound_marks` silently drops a mark that matches no shown note (#1293 item 1). | ADR-0124; `marks_view.rs` |
+| U8 | The withdraw's applier deletes the move's overlay rows. Nothing records whether the move ever took effect on this node. | db/093 §6b |
+| U9 | `cairn_reattribution_moves_naming(move, ids)` returns every other held, replay-eligible move naming one of the events; it reads every move row on the node (#1298). | db/093 §6a |
+
+### Goals
+
+- Close **#1295** and **#1270**, and draw the declined mark (#1305).
+- Every sentence states only what this node can vouch for (principle 4): who signed, and when **this node**
+  recorded it.
+- A declined or undone move of **any** kind of statement shows somewhere (U7).
+
+### Non-goals
+
+- No new event type, no wire change, no decline reason (a wire change; 5b's call 4 stands).
+- **#1293** for the old kinds: an `arrived` or `waiting-here` mark that matches no shown note is still dropped,
+  and a stale waiting move still has no Withdraw. 5c draws the allergy and medication panes' own marks.
+- **#1292** (a chart with no slip after crossing moves) and **#1296** (event ids in the waiting reasons).
+- The tray's and the waiting marks' *Filed by NAME, WHEN* keep their words (ADR-0123 ruling 10).
+- No dismissal of a mark: that would be a new signed event.
+
+### Anti-goals
+
+- A sentence that says **when someone signed**. The node knows only when it recorded the signature (U1).
+- A sentence that says a note **was** readable on the other chart. The node cannot know (U8): it says *may
+  have been*.
+- A second definition of "this countersign counts" or "this withdrawal counts" (U5).
+- A mark that names the other chart, or, on the destination chart, an event of the statement (5a's rule).
+
+### Approaches
+
+1. **Chosen: new keys in place on db/097's read, and one new function in a new `db/098` for the new kinds.**
+   The existing read keeps its one question (*where does each event read now, and which move took it there*)
+   and gains only who countersigned and since when. The new function answers a different question (*which
+   moves were withdrawn after someone else had acted on them*), per move and not per event. The new file
+   raises the generation, which the floor raise needs anyway (U6).
+2. A second version of the marks function in `db/098`: dropped. Two copies of "which move marks an event"
+   would have to be kept in step, or db/097's copy deleted from a file older windows were built against.
+3. The new kinds added to db/097's function in place, with an empty `db/098` to raise the generation: dropped.
+   It breaks db/097's "four kinds are final" rule, and it mixes a per-event rule with a per-move one.
+
+### 1. The floor
+
+**(a) One definition of "counts", in db/093 in place.** Two set-returning functions, each returning the rows
+the rule counts for move `m`, and `cairn_reattribution_pending_state` rewritten to ask them (`EXISTS (SELECT 1
+FROM …)`), so its answers do not change:
+
+- `cairn_reattribution_counted_withdrawals(m event_log)`: rows of `reattribution_withdrawal` naming `m` by id
+  and address, filed under `m.patient_id`.
+- `cairn_reattribution_counted_countersigns(m event_log)`: the same three tests on `reattribution_countersign`,
+  and signed by a different actor from the mover (U4).
+
+Not window-facing. The rule's existing tests must stay green unchanged: that is the proof the refactor moved
+nothing.
+
+**(b) db/097 in place: the countersigner on `arrived` and `left`.** When the mark's move states `needs` 1 (so
+it is in effect by a countersign), its object gains three keys:
+
+- `countersigner_key`, `countersigner_name` (`cairn_note_signer_name`, NULL when this node cannot name the key);
+- `in_effect_at`: `GREATEST(the move's recorded_at, the countersign's recorded_at)`. Either can arrive first;
+  the move took effect here when the later one was recorded.
+
+"The countersign" is the counted row whose event this node recorded **first** (then lowest event id): the one
+that made the move take effect here. A `needs` 0 move's object carries none of the three keys. The waiting
+kinds are unchanged.
+
+**(c) `db/098_reattribution_withdrawn_marks.sql` (generation 98, window floor 98).** One function,
+`cairn_reattribution_withdrawn_marks(p_charts uuid[]) RETURNS SETOF jsonb`: `STABLE`, `SECURITY DEFINER`,
+granted to `cairn_window`, revoked from `PUBLIC` and `cairn_agent` (#1129), listed in
+`db/window_door_surface.txt`.
+
+It starts from the **withdrawal rows**, never from every move (#1298): each row leads to its move by
+`event_log`'s key. A move is a candidate when it is held, clear (not sealed), replay-eligible,
+`cairn_reattribution_pending_state` calls it `'withdrawn'`, and exactly one of its `from` and `to` is in
+`p_charts` (db/097's guarded casts: a chart that is not a uuid crosses nothing). Three kinds:
+
+| Kind | On | When | `events` |
+|---|---|---|---|
+| `declined` | the chart in `p_charts` is `from` | no counted countersign, and a counted withdrawal signed by an actor other than the mover's | the move's named events, in its order |
+| `returned` | `from` | a counted countersign exists | the same |
+| `taken-back` | `to` | a counted countersign exists | **never** (5a's rule) |
+
+- A withdrawal by the mover, with no counted countersign, leaves **no mark** (5a's rule stands: the mover
+  changed their mind and knows).
+- A counted countersign takes precedence: a move both countersigned and withdrawn is `returned` /
+  `taken-back`, whoever withdrew it.
+- **Lifetime.** `declined` and `returned` are returned only while **no other held, clear, replay-eligible
+  move naming any of the same events is newer** than this one, in the overlay's own order (`hlc_wall`,
+  `hlc_counter`, `node_origin` in byte order, `content_address`), whatever that newer move's state.
+  `cairn_reattribution_moves_naming` (U9) finds the others; it runs only for a chart that has a withdrawn
+  crossing move. **`taken-back` stays for good**, as a slip does: readers of that chart may have read the
+  statement there.
+- **Keys.** Every object: `move`, `kind`, `mover_key`, `mover_name`, `recorded_at` (the move's), `basis`,
+  `reason`, `event_types` (of the named events held here), `withdrawn_by_key`, `withdrawn_by_name`,
+  `withdrawn_at`. `returned` and `taken-back` add `countersigner_key`, `countersigner_name`,
+  `countersigned_at`. `declined` and `returned` add `events`. No chart id anywhere.
+- **Which row names the person.** The withdrawal: for `declined`, the counted withdrawal **by another actor**
+  that this node recorded first; for the other two, the counted withdrawal recorded first. The countersign:
+  as in (b). `…_at` is that row's event's `recorded_at`.
+- Ordered by the move's `recorded_at`, then `move`, as db/097's read is.
+- It casts nothing unchecked and skips sealed and deferred moves, as db/097's read does.
+
+**The window floor.** `SCHEMA_GENERATION` 98, `WINDOW_FLOOR_GENERATION` 98, with a ledger entry whose
+`old_window_misses` is *who countersigned a move and since when it has been in effect, and that a move was
+declined or taken back*.
+
+### 2. `cairn-node`
+
+- `reattribution_marks.rs` (420 lines): `Mark` gains `countersigned: Option<Countersigned>` (`name:
+  Option<String>`, `in_effect_at`), read from the three new keys; all three absent is `None`, and a
+  `countersigner_key` without `in_effect_at` is an error, never a guess.
+- A new module beside it (the file would pass 500 lines otherwise) with `WithdrawnMark`, its three kinds, and
+  `withdrawn_marks(client, patient)`. It resolves the charts through `notes_pane_charts`, as `marks` does. A
+  kind it does not know is an error, never skipped (db/097's rule, for the same reason: a dropped mark hides a
+  move).
+
+### 3. The window
+
+- **One snapshot.** `note_list_impl` reads the withdrawn marks inside the notes' snapshot, after the marks
+  (5a's rule: a note is never drawn against marks read at another moment).
+- **Placing a mark (the maintainer's choice 1), a pure function in `marks_view.rs` or a file beside it.** A
+  `declined` or `returned` mark sits on the compound note that holds **any** of its events. One that no shown
+  compound holds becomes a line beside the notes, worded by its statement kind (`statement_kind`). `taken-back`
+  is always a line beside the notes. A compound shows at most one of each kind: the newest by the move's
+  `recorded_at` (as `mark_on` picks today).
+- **Views.** A compound gains `move_declined` and `move_returned` (each `words` + `reason`);
+  `MoveMarksView` gains one list of lines (`words` + `reason`) for the beside-the-notes marks. The mover's
+  reason stays in its own field, drawn in its own element after a label the window wrote (5a's rule). Names
+  are joined into sentences, as a byline is; a key this node cannot name reads *someone not enrolled at this
+  node*.
+- **`can_move` is unchanged.** A declined or returned note can be moved again; filing again replaces the mark.
+- **Webview** (`notes_move.js`, 401 lines; a new file if it would pass 500): the two on-note marks beside
+  `moved_here`, the lines beside the slips. Cleared with the slips when the chart changes.
+
+### 4. The words
+
+`WHEN` is the notes' own time words for a `recorded_at`. `KIND` is `statement_kind`'s words (*A note*, *An
+allergy line*, …).
+
+| Mark | Words |
+|---|---|
+| On a note that arrived, countersigned | *Moved here from another patient's chart by A, filed WHEN; countersigned by B. On this chart since WHEN₂.* then *Why:* reason |
+| Slip, countersigned | *KIND was moved to another patient's chart by A, filed WHEN; countersigned by B. Gone from this chart since WHEN₂.* *Why:* reason. *Move* id |
+| Either, `needs` 0 | unchanged (*… by A, WHEN.*) |
+| Declined, on the note | *Not moved to another patient's chart: the move was declined by B, WHEN. Filed by A, WHEN.* *Why:* reason |
+| Declined, beside the notes | *KIND was not moved to another patient's chart: the move was declined by B, WHEN. Filed by A, WHEN.* *Why:* reason |
+| Returned, on the note | *Not moved to another patient's chart: the move was countersigned by B (recorded here WHEN) and withdrawn by C (recorded here WHEN). A withdrawal overrides a countersignature. This note may have been readable on the other chart in between. Filed by A, WHEN.* *Why:* reason |
+| Returned, beside the notes | the same, starting *KIND was not moved …* and saying *It may have been readable …* |
+| Taken back (the destination chart) | *KIND moved here from another patient's chart is not on this chart: the move was countersigned by B (recorded here WHEN) and withdrawn by C (recorded here WHEN). A withdrawal overrides a countersignature. It may have been readable here in between.* |
+
+`WHEN₂` is `in_effect_at`. The taken-back line shows no reason and no move id: the mover's reason was
+written about the other chart's patient, and nothing on this chart can act on the move.
+
+Why the countersigned sentence carries a "since" and not *countersigned by B, 18:30* (#1295's own example):
+the time is when this node recorded the countersign, which for a peer's can be long after it was signed (U1).
+"On this chart since" is true on every node and is what the reader needs.
+
+### 5. What a reader of each chart can and cannot learn
+
+- Chart A (`from`): that a move of this statement was declined, or countersigned and then withdrawn; by whom;
+  when this node recorded each. Not the other patient.
+- Chart B (`to`): that a statement of some kind was moved here and is not here; who countersigned and who
+  withdrew. Not which statement, not from which chart, not the mover's reason.
+- Nobody learns from a mark whether the statement was ever shown on chart B at this node (U8).
+
+### Paper-parity benchmark (§1.2) — 5b-2
+
+- **Paper counterpart:** the refiling slip. It carries both sets of initials and the date the sheet went; a
+  slip the records officer refused is handed back to whoever wrote it; a sheet filed and then pulled back
+  leaves a struck slip in the folder it visited.
+- **Steps:** paper N = 0 → architecture M = 0 → window K = 0. No new act: every mark is read with the notes.
+  Paper's "hand the slip back" is one act by the officer; here the Decline already signed in 5b-1 is that act.
+- **Time + cognitive load:** nothing added to any gesture. Each mark is one sentence, plus the mover's reason
+  on its own line. The notes read gains one indexed lookup per countersigned crossing move, and nothing more
+  on a chart no withdrawn move crosses. A human reads the new marks aloud in a RUNBOOK section this slice
+  writes (VoiceOver and keyboard, as §43's marks pass). Outside that is a finding to file.
+
+### Not guaranteed (5b-2)
+
+- **Every time in a mark is when this node recorded the event**, not when it was signed. For an event signed
+  at another node it is when it arrived, which can be days later after a partition. Two nodes can show
+  different times for one move, and a node that received its events from a peer or a restore shows when it
+  received them.
+- **Two countersigners in a partition:** each node names the one whose countersign it recorded first, so two
+  nodes can name different people. Both signed.
+- **"May have been readable"**: the node does not know whether a withdrawn move ever took effect here or
+  anywhere (U8).
+- **A deferred move promoted later** took effect at its promotion, which can be after `in_effect_at`.
+- **A declined mark names whoever signed the withdraw**, and a decline carries no reason.
+- **A mover's own withdrawal leaves no mark.** When another person declined the same move at another node
+  at the same time, the decline is marked (a counted withdrawal by another actor exists).
+- **A declined or returned mark disappears when any newer move names the statement**, including one its own
+  mover then withdrew: the chart can then show nothing.
+- **#1293 stands for the old kinds**, and a declined medication, allergy or demographic move shows under the
+  notes pane until 5c.
+- **A window older than generation 98 is refused by an upgraded node.**
+
+### Tests (what must be shown, not how)
+
+- The refactor: db/093's rule gives the same four answers as before (its existing tests, unchanged).
+- A countersigned move's `arrived` and `left` marks carry the countersigner and `in_effect_at`; a `needs` 0
+  move's carry neither; a countersign by the mover's own actor names nobody and marks nothing.
+- `in_effect_at` is the later of the two, in both arrival orders.
+- Each new kind appears on the right chart and only there; `taken-back` carries no `events` and no chart id
+  (mutate the fixture: a test green on its first run is untested).
+- The mover's own withdrawal marks nothing; a decline by another actor marks; a decline plus the mover's own
+  withdrawal marks.
+- A newer move of the statement, in each state (waiting, in effect, withdrawn), removes `declined` and
+  `returned`; it never removes `taken-back`.
+- Sealed and deferred moves, and a body with a chart or event that is not a uuid, raise nothing and mark
+  nothing.
+- The window: every sentence in the table, pinned without a database; a mark with no shown compound becomes
+  a beside line; the snapshot holds notes, marks and withdrawn marks together.
+- The webview: each new mark is **visible** (computed display, no hidden ancestor), not only present in text.
+- The window-floor ledger and the guards that pin a new window-facing function.
+
+### Calls made in 5b-2, for the maintainer to check
+
+1. **The countersigned marks say "since WHEN", not "countersigned by B, WHEN"** (U1). #1295's example
+   sentence is not used.
+2. **`taken-back` stays for good**; the maintainer's lifetime choice is applied to `declined` and `returned`.
+3. **A countersigned-then-withdrawn move is never called "declined"**, whoever withdrew it.
+4. **The taken-back line shows no reason and no move id.**
+5. **The person named is the one whose signature this node recorded first** (countersign and withdrawal).
+6. **The sentences do not say "without sight of the countersignature"** (#1270's phrase): a peer that skipped
+   its door could have seen it. They say what happened and that a withdrawal overrides.
+7. **#1293's fallback is built for the new kinds only.**
+8. **"A decline plus the mover's own withdrawal" is marked as declined.**
 
 ## Outline — 5b and 5c (each gets its own design section and plan before it is built)
 
