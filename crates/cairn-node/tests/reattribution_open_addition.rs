@@ -8,8 +8,10 @@
 //! writing may believe they are writing about the patient whose chart they have open.
 //!
 //! So this node's doors refuse to move a statement while an open draft adds to any part of it, at
-//! filing AND at countersign, from one function (`cairn_reattribution_open_addition_refusal`). A
-//! withdraw is never refused by it, and a peer's move is admitted as stated (ADR-0118 decision
+//! filing AND at countersign: one rule, two sentences, the move door's
+//! (`cairn_reattribution_open_addition_refusal`) and the countersign door's
+//! (`cairn_reattribution_open_addition_countersign_refusal`, #1294). A withdraw is never refused
+//! by it, and a peer's move is admitted as stated (ADR-0118 decision
 //! 9): that one can still strand a draft here, and a test pins it so.
 //!
 //! The race (a draft begun while a move is being filed) is `reattribution_open_addition_race.rs`'s.

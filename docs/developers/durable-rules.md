@@ -102,9 +102,11 @@ db/095 in place; ADR-0122) — do not undo.**
   db/094's countersign branch after check (4), with the MOVE's payload). A line can be reconciled while its move
   waits. A withdraw is never refused by it. Both are this node's doors' rules: a peer's move is admitted as stated.
   **Tempting wrong fixes:** check only where the move is filed; pass the countersign's own payload; or refuse a
-  withdraw "for symmetry" (the move would then pend for good, slice 3's Ruling R8). At the countersign door each
-  refusal ends "; it cannot be countersigned here as it stands", with no advice to withdraw (the move may be valid
-  on another node, and a reconciled line can be separated and then countersigned). Pins:
+  withdraw "for symmetry" (the move would then pend for good, slice 3's Ruling R8). At the countersign door the
+  medication refusal ends "; it cannot be countersigned here as it stands", with no advice to withdraw (the move
+  may be valid on another node, and a reconciled line can be separated and then countersigned). The open-addition
+  refusal carries its own complete sentence (db/070's countersign sibling of the move door's, #1294) and no such
+  tail. Pins:
   `reattribution_medication_door.rs::a_line_reconciled_while_its_move_waits_is_not_countersigned`,
   `destination_moves_once_countersigned`,
   `a_peers_move_of_a_given_dose_that_does_not_say_who_received_it_is_not_countersigned_here`;

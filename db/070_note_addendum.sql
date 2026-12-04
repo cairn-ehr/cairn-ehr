@@ -17,6 +17,8 @@
 --     which read the target from the header, never from the window.
 --   * cairn_reattribution_open_addition_refusal: not a door. The rule a move of a note obeys while
 --     one of these drafts adds to it (slice 5a, W15), kept here with the column it reads.
+--   * cairn_reattribution_open_addition_countersign_refusal: not a door either. The same rule in the
+--     words that are true of a move already waiting for its countersignature (#1294); owner only.
 --
 -- LOCK ORDER is every draft door's (db/066): the advisory lock 'note_draft:' || draft_id first,
 -- then the header row FOR UPDATE. db/066's door takes the same advisory lock again inside this
