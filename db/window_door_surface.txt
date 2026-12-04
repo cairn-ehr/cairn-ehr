@@ -757,6 +757,7 @@ fn cairn_clear_payload(event_log) -> jsonb
 fn cairn_clock_grade_is_ratified(text) -> boolean
 fn cairn_clock_grade_rank(text) -> integer
 fn cairn_clock_health() -> TABLE(rtc_now timestamp with time zone, hlc_floor timestamp with time zone, behind_by_ms bigint, is_behind boolean, effective_lower_bound timestamp with time zone, default_grade text)
+fn cairn_countersigner_staff() -> TABLE(staff_id text, display_name text, role text, holds boolean)
 fn cairn_demographic_field_policy(text) -> text
 fn cairn_dose_effective_sort_key(text,bigint) -> text
 fn cairn_drug_available() -> boolean

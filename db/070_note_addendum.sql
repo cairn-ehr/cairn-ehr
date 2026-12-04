@@ -137,6 +137,19 @@ AS $$
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_open_addition_refusal(uuid[]) FROM PUBLIC;
 
+-- The countersign door's own sentence for the same rule (#1294). The move door's says "it can be
+-- moved once that addition is signed or discarded", which is false of a move that already waits:
+-- once the addition is SIGNED the statement has grown, db/094 check (4) then refuses the waiting
+-- move as leaving it out, and it must be withdrawn and filed again. Only a DISCARD frees it.
+CREATE OR REPLACE FUNCTION cairn_reattribution_open_addition_countersign_refusal(p_ids uuid[])
+RETURNS text LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT 'someone is still adding to this note; once that addition is signed the move must be withdrawn and filed again, and once it is discarded it can be countersigned'
+     WHERE EXISTS (SELECT 1 FROM note_draft d WHERE d.addendum_to = ANY (p_ids))
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_open_addition_countersign_refusal(uuid[]) FROM PUBLIC;
+
 REVOKE EXECUTE ON FUNCTION cairn_note_draft_addendum_part_save(uuid, uuid, text, text, text, timestamptz, uuid),
     cairn_note_draft_addendum_to(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cairn_note_draft_addendum_part_save(uuid, uuid, text, text, text, timestamptz, uuid),

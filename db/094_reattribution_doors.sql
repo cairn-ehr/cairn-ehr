@@ -300,16 +300,20 @@ BEGIN
         -- A medication line reconciled since the move was filed, or a peer's move admitted as
         -- stated: the move door's own rules (db/096 section 5), run again on the whole statement
         -- (4) just confirmed, as the move takes effect only now. (A dose given or struck since is a
-        -- new event of the line: (4) refused it above, as left out.) So is the move door's
-        -- open-addition rule (db/070): an addendum draft begun while the move waited, until it is
-        -- signed (the statement grows, and (4) then refuses the move as leaving it out) or
-        -- discarded. Every such refusal ends saying what the holder cannot do, with no advice to
-        -- withdraw: the move may be valid on another node, and a line reconciled since can be
-        -- separated and then countersigned.
-        v_refusal := COALESCE(cairn_reattribution_medication_refusal(v_ids, m.body),
-                              cairn_reattribution_open_addition_refusal(v_ids));
+        -- new event of the line: (4) refused it above, as left out.) The medication refusal ends
+        -- saying what the holder cannot do, with no advice to withdraw: the move may be valid on
+        -- another node, and a line reconciled since can be separated and then countersigned.
+        -- The move door's open-addition rule (db/070) is run again too: an addendum draft begun
+        -- while the move waited. Its move-door sentence ("it can be moved once ... signed") would
+        -- be false of a waiting move, so it has its own (#1294), which carries its own advice and
+        -- no "cannot be countersigned" tail.
+        v_refusal := cairn_reattribution_medication_refusal(v_ids, m.body);
         IF v_refusal IS NOT NULL THEN
             RAISE EXCEPTION '%: %; it cannot be countersigned here as it stands', v_label, v_refusal;
+        END IF;
+        v_refusal := cairn_reattribution_open_addition_countersign_refusal(v_ids);
+        IF v_refusal IS NOT NULL THEN
+            RAISE EXCEPTION '%: %', v_label, v_refusal;
         END IF;
 
         -- (5) The mover is still good: their key not repudiated (the impostor case), and their
