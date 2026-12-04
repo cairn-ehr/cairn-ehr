@@ -39,6 +39,8 @@ mod command_registry_tests;
 mod commands;
 mod countersign_tray;
 #[cfg(test)]
+mod countersign_tray_webview_tests;
+#[cfg(test)]
 mod delabel_webview_tests;
 #[cfg(test)]
 mod drug_pick_webview_tests;

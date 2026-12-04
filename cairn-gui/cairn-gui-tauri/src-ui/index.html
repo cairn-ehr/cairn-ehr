@@ -276,6 +276,18 @@
           <ol id="duplicate-tray-list" aria-label="Possible duplicates, newest first"></ol>
           <p id="duplicate-tray-more" hidden></p>
         </details>
+
+        <!-- The countersigner's tray (reattribution slice 5b-1, #1301): every move waiting for a
+             second signature on this node, both patients named. Below the duplicate tray, built
+             the same way: closed by default, its summary the count, hidden only when nothing waits
+             (countersign_tray/view.rs). Never role="alert", never takes focus. -->
+        <p id="countersign-tray-status" hidden></p>
+        <details id="countersign-tray" hidden>
+          <summary id="countersign-tray-summary"></summary>
+          <p id="countersign-tray-error" role="status" hidden></p>
+          <ol id="countersign-tray-list" aria-label="Moves waiting for a second signature"></ol>
+          <p id="countersign-tray-outcome" role="status" hidden></p>
+        </details>
       </section>
 
       <section id="chart-view" hidden>
@@ -708,6 +720,7 @@
     <script src="chart_stale.js"></script>
     <script src="duplicates.js"></script>
     <script src="worklist.js"></script>
+    <script src="countersign_tray.js"></script>
     <script src="funnel.js"></script>
     <script src="leave_chart.js"></script>
     <script src="update.js"></script>

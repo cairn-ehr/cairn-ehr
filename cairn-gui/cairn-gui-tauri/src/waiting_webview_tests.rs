@@ -10,7 +10,7 @@ const WAITING_JS: &str = include_str!("../src-ui/waiting.js");
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
 /// Every script index.html loads (`every_command_goes_through_the_bar` checks it against the
 /// page, so a new script cannot go unscanned).
-const SCRIPTS: [(&str, &str); 38] = [
+const SCRIPTS: [(&str, &str); 39] = [
     ("main.js", include_str!("../src-ui/main.js")),
     ("waiting.js", include_str!("../src-ui/waiting.js")),
     ("chart_stale.js", include_str!("../src-ui/chart_stale.js")),
@@ -70,6 +70,10 @@ const SCRIPTS: [(&str, &str); 38] = [
     ("stop_reasons.js", include_str!("../src-ui/stop_reasons.js")),
     ("unlink.js", include_str!("../src-ui/unlink.js")),
     ("worklist.js", include_str!("../src-ui/worklist.js")),
+    (
+        "countersign_tray.js",
+        include_str!("../src-ui/countersign_tray.js"),
+    ),
 ];
 
 /// The number a top-level `const name = 12_345;` declares, underscores dropped.

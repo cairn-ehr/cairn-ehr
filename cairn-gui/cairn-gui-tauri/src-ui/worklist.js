@@ -25,6 +25,8 @@ let trayListRevision = 0;
 
 /** Re-read the count (front-door show, and every return to it); re-read the list if open. */
 async function refreshTray() {
+  // The countersigner's tray re-reads on every front-door show too (countersign_tray.js).
+  void refreshCountersignTray();
   const revision = ++trayCountRevision;
   // A return to the front door: `close_chart` has emptied the backend's list of openable charts,
   // so entries still on screen would have their Review refused with advice that does not fit the

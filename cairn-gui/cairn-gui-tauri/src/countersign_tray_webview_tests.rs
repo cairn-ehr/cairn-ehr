@@ -1,0 +1,113 @@
+//! Reattribution slice 5b-1 (#1301): the countersigner's tray at the front door
+//! (`countersign_tray.js`), the closed list only. The detail and the acts come with their tasks.
+//!
+//! The window's scripts have no test rig (no npm or bundler, by design), so, like
+//! `notes_move_webview_tests.rs`, each guard reads the script's source (`crate::source_guard`)
+//! and pins the ORDER or the CHOICE a property is.
+use crate::source_guard::{js_fn, position};
+
+const TRAY_JS: &str = include_str!("../src-ui/countersign_tray.js");
+const WORKLIST_JS: &str = include_str!("../src-ui/worklist.js");
+const INDEX_HTML: &str = include_str!("../src-ui/index.html");
+
+/// A peer's text (a patient's name, a recorded value, the mover's reason) is only ever set as
+/// text: the script parses no markup.
+#[test]
+fn nothing_is_drawn_as_markup() {
+    for markup in [
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+    ] {
+        assert!(
+            !TRAY_JS.contains(markup),
+            "countersign_tray.js uses {markup}"
+        );
+    }
+}
+
+/// After worklist.js, whose `refreshTray` calls into this script, and before funnel.js, whose
+/// `boot()` calls `refreshTray` (load order, never a typeof guard).
+#[test]
+fn the_script_loads_after_the_worklist_and_before_the_funnel() {
+    let at = |name: &str| position(INDEX_HTML, &format!("<script src=\"{name}\"></script>"));
+    let tray = at("countersign_tray.js");
+    assert!(at("worklist.js") < tray && tray < at("funnel.js"));
+}
+
+/// The tray sits below the duplicate tray, with the ids the script draws into.
+#[test]
+fn the_markup_is_below_the_duplicate_tray() {
+    let below = position(INDEX_HTML, "id=\"duplicate-tray-more\"");
+    for id in [
+        "countersign-tray-status",
+        "countersign-tray",
+        "countersign-tray-summary",
+        "countersign-tray-error",
+        "countersign-tray-list",
+        "countersign-tray-outcome",
+    ] {
+        assert!(
+            position(INDEX_HTML, &format!("id=\"{id}\"")) > below,
+            "{id}"
+        );
+    }
+}
+
+/// Every return to the front door re-reads this tray too.
+#[test]
+fn the_front_door_refresh_reads_this_tray() {
+    assert!(js_fn(WORKLIST_JS, "refreshTray").contains("refreshCountersignTray();"));
+}
+
+/// #752, as worklist.js: each read bumps its counter BEFORE its await and drops a stale answer
+/// AFTER it, before drawing; the list is emptied when a read starts; an open tray's list is made
+/// stale and emptied before the count's await, so an older list answer cannot redraw it.
+#[test]
+fn the_reads_are_ordered_and_a_stale_list_never_returns() {
+    let refresh = js_fn(TRAY_JS, "refreshCountersignTray");
+    let count = position(refresh, "await invoke(\"countersign_tray_count\")");
+    assert!(position(refresh, "++countersignCountRevision") < count);
+    let open = &refresh[..count];
+    let open = &open[position(open, "if (el(\"countersign-tray\").open)")..];
+    assert!(
+        position(open, "countersignListRevision += 1;") < position(open, "clearCountersignList();"),
+        "{refresh}"
+    );
+    assert!(
+        position(
+            refresh,
+            "if (revision !== countersignCountRevision) return;"
+        ) > count
+    );
+
+    let load = js_fn(TRAY_JS, "loadCountersignTray");
+    let read = position(load, "await invoke(\"countersign_tray_list\")");
+    assert!(position(load, "++countersignListRevision") < read, "{load}");
+    assert!(position(load, "clearCountersignList();") < read, "{load}");
+    let dropped = position(load, "if (revision !== countersignListRevision) return;");
+    assert!(
+        dropped > read && dropped < position(load, ".map(waitingMoveItem)"),
+        "{load}"
+    );
+    assert!(load.contains("console.error(failure)"), "{load}");
+}
+
+/// Opening the tray reads its list.
+#[test]
+fn opening_the_tray_reads_the_list() {
+    let toggle = &TRAY_JS[position(
+        TRAY_JS,
+        "el(\"countersign-tray\").addEventListener(\"toggle\"",
+    )..];
+    assert!(toggle.contains("void loadCountersignTray();"));
+}
+
+/// The reason follows the window's own "Why:" label in an element of its own.
+#[test]
+fn the_reason_is_its_own_element_after_a_label() {
+    assert!(js_fn(TRAY_JS, "waitingMoveItem").contains("labelled(\"Why:\", row.reason)"));
+    let labelled = js_fn(TRAY_JS, "labelled");
+    assert!(labelled.contains("cell(\"span\", value)"), "{labelled}");
+}
