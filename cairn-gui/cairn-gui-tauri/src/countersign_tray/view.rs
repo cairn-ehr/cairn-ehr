@@ -63,8 +63,10 @@ pub const NOT_HELD_NOW: &str = "This node does not hold it now.";
 /// The countersign was recorded, but reading where the statement reads now failed; that read's
 /// error follows as the one reason (never "has not moved": that is not known).
 pub const COUNTERSIGNED_UNPLACED: &str = "Countersigned. Where it reads now could not be read:";
-/// The decline (a withdraw signed by the countersigner, or the mover) was recorded.
-pub const DECLINED: &str = "Declined. The move was withdrawn; it stays on the \"From\" chart.";
+/// The decline (a withdraw signed by the countersigner, or the mover) was recorded. It says only
+/// what the withdraw did: where the statement reads is not read (a peer's move of it may have been
+/// admitted meanwhile, so "it stays on From" could be false).
+pub const DECLINED: &str = "Declined. The move was withdrawn and moved nothing.";
 /// The countersign's commit got no ordinary answer (#814): it may have landed.
 pub const NOT_KNOWN_CS: &str =
     "Whether this was countersigned is NOT known: the node did not answer. The list has been read again.";

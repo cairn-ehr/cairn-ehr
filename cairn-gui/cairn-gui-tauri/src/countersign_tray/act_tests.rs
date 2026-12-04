@@ -27,7 +27,7 @@ fn the_sentences_are_fixed() {
     );
     assert_eq!(
         DECLINED,
-        "Declined. The move was withdrawn; it stays on the \"From\" chart."
+        "Declined. The move was withdrawn and moved nothing."
     );
     assert_eq!(
         NOT_KNOWN_CS,

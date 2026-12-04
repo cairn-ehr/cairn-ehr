@@ -112,11 +112,13 @@ withdrawn and filed again (#1294).
    asks where the statement reads now (`cairn_reattribution_statement` of the first event) and has five arms: on
    `to`, *Countersigned. It now reads on the "To" chart.*; on `from`, on another chart, or not held, *Countersigned,
    but it has not moved on this node:* with one line saying which; and when that read fails, *Countersigned. Where
-   it reads now could not be read:* with the read's error. A recorded decline is *Declined. The move was withdrawn;
-   it stays on the "From" chart.* The outcome line sits outside the tray's `<details>`, so it stays on screen when
-   settling the last waiting move hides the tray. When a row's move was settled at another terminal, opening or
-   pressing it puts *This move no longer waits for a second signature.* on the outcome line, and the tray is read
-   again.
+   it reads now could not be read:* with the read's error. A recorded decline is *Declined. The move was withdrawn
+   and moved nothing.* It says only what the withdraw did and reads nothing more: a peer's move of the same
+   statement may have been admitted while this one waited (db/091 allows one pending move per statement only at
+   this node's door), so "it stays on the From chart" could be false. The outcome line sits outside the tray's
+   `<details>`, so it stays on screen when settling the last waiting move hides the tray. When a row's move was
+   settled at another terminal, opening or pressing it puts *This move no longer waits for a second signature.* on
+   the outcome line, and the tray is read again.
 
 9. **Each press is one act in flight, signed by the strip.** **Countersign** and **Decline** exist only on an opened
    row, never on a list line. A press runs through `leave_chart.js`'s `chartAct` (#1002), takes the strip's

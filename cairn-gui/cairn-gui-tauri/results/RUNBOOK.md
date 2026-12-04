@@ -5141,7 +5141,7 @@ window has no waiting moves, so the tray stays hidden. **Not yet run by a human;
 | Gesture | Start | Stop | Budget |
 |---|---|---|---|
 | Countersign a waiting note move, the strip already holding the countersigner's ID, nothing to type | the click that opens the tray | the outcome *Countersigned. It now reads on the "To" chart.* | **≤ 15 s** |
-| Decline a waiting move | the same click | *Declined. The move was withdrawn; it stays on the "From" chart.* | stated (a finding if it is far over 15 s) |
+| Decline a waiting move | the same click | *Declined. The move was withdrawn and moved nothing.* | stated (a finding if it is far over 15 s) |
 | Grant the countersigner right from the superuser panel | the press on *Countersigner: Grant* | the outcome *{staff id} may now countersign moves to another patient's chart.* | stated |
 
 The window writes no timing row for these gestures (db/044's `gesture_kind` admits none, #1297): the stopwatch is the
@@ -5179,7 +5179,7 @@ and say so in the notes.
 **Measurement 3 — decline, and the refusals.**
 
 - [ ] File a waiting move as in Measurement 2. As `cs-d`, open its row and press *Decline*: *Declined. The move was
-      withdrawn; it stays on the "From" chart.*; the note is still on *A* and offers *Move to the correct patient*.
+      withdrawn and moved nothing.*; the note is still on *A* and offers *Move to the correct patient*.
 - [ ] File another. Put `dr-b` (the mover) in the strip and press *Countersign*: refused in the floor's words (*…the
       mover cannot countersign their own move; a second person must agree*); *Decline* as `dr-b` works.
 - [ ] File another. Open its row, then at a second terminal, as `dr-b`, withdraw it from the note on *A* (*Withdraw

@@ -96,7 +96,7 @@ and what moves drawn as the chart shows it, and countersigns or declines it with
 | `CHANGED` | `This has changed since the move was filed, so it cannot be countersigned: the mover must withdraw it and file it again.` |
 | `COUNTERSIGNED` | `Countersigned. It now reads on the "To" chart.` |
 | `COUNTERSIGNED_WAITS` | `Countersigned, but it has not moved on this node:` (then the floor's reasons, each its own line) |
-| `DECLINED` | `Declined. The move was withdrawn; it stays on the "From" chart.` |
+| `DECLINED` | `Declined. The move was withdrawn and moved nothing.` |
 | `NOT_KNOWN_CS` | `Whether this was countersigned is NOT known: the node did not answer. The list has been read again.` |
 | `NOT_KNOWN_DECLINE` | `Whether this was declined is NOT known: the node did not answer. The list has been read again.` |
 | `NOT_WAITING` | `This move no longer waits for a second signature.` |

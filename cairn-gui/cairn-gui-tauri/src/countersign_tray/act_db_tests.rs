@@ -103,7 +103,7 @@ async fn the_mover_cannot_countersign_but_may_decline() {
         .unwrap();
     assert_eq!(
         report.text,
-        "Declined. The move was withdrawn; it stays on the \"From\" chart."
+        "Declined. The move was withdrawn and moved nothing."
     );
     assert_eq!(count(&owner, WITHDRAWS).await, 1);
     assert_eq!(
@@ -127,7 +127,7 @@ async fn a_countersigner_declines() {
         .unwrap();
     assert_eq!(
         report.text,
-        "Declined. The move was withdrawn; it stays on the \"From\" chart."
+        "Declined. The move was withdrawn and moved nothing."
     );
     assert_eq!(count(&owner, WITHDRAWS).await, 1);
     assert_eq!(notes_on(&owner, a).await, 1);
