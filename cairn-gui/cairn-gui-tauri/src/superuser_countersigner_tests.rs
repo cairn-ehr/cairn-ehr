@@ -17,6 +17,25 @@ async fn a_superuser_grants_and_withdraws_the_countersigner_right() {
             .find(|r| r.staff_id == id)
             .map(|r| r.countersigner)
     };
+    let ap = super::tests::pass("ad");
+    let admin = crate::enrol::NewMemberForm {
+        staff_id: "admin1".into(),
+        display_name: "Ada Admin".into(),
+        role: "admin".into(),
+        phone: String::new(),
+        email: "a@example.org".into(),
+        passphrase: zeroize::Zeroizing::new(ap.clone()),
+        passphrase_again: zeroize::Zeroizing::new(ap),
+        hint: String::new(),
+    };
+    crate::enrol::enrol_member_impl(&state, credential("boss", &su_p), admin)
+        .await
+        .expect("an admin is enrolled");
+    assert_eq!(
+        of(list_enrollers_impl(&state).await.unwrap(), "admin1"),
+        Some(None),
+        "an admin may not hold the right, so the row has no flag"
+    );
     let refused = set_countersigner_impl(&state, credential("enrol1", &en_p), "nurse1", true).await;
     assert_eq!(refused.unwrap_err(), ONLY_SUPERUSER);
     assert_eq!(
