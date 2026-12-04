@@ -74,37 +74,40 @@ withdrawn and filed again (#1294).
    given is not one this window can read.* for a word this build does not know, which is never echoed.
 
 5. **What moves is drawn from bodies, never twins, and as its chart pane draws it.** A legibility twin is never
-   checked against its body (#1233), so a peer could sign a move whose twin says one thing and whose body another.
-   An opened row's detail (`countersign_move_detail`, `detail.rs`) reads, in ONE `REPEATABLE READ READ ONLY`
-   snapshot (`in_snapshot`): whether the move still waits (`pending`), the types of its events, the statement its
-   first event belongs to now (`cairn_reattribution_statement`, db/097, counted only if it reads under the move's
-   `from`), which of its events this node holds and can open (each one asked of its own statement), and the pane's
-   read of the `from` chart: `list_patient_notes` for a note, and for an allergy line the three reads
-   `allergies::read_list` makes (`person_charts`, `list_patient_allergies`, `group_status`), called directly so they
-   join the snapshot. Pure code keeps the rows the move names: a note part through the notes pane's
-   `note_row_view`, root first; an allergy item through `allergy_pane::pane`, including its *Earlier:* versions and
-   *Entered in error* lines. A note part's co-signatures count as shown through its byline; an allergy item's older
-   versions, de-label and withdrawal count as shown when its words name them (`allergy_shows`, over
+   checked against its body (#1233), so a peer could sign a move whose twin says one thing and whose body another. An
+   opened row's detail (`countersign_move_detail`, `detail.rs`) reads, in ONE `REPEATABLE READ READ ONLY` snapshot
+   (`in_snapshot`): whether the move still waits (`pending`), the types of its events, the statement its first event
+   belongs to now (`cairn_reattribution_statement`, db/097, counted only if it reads under the move's `from`), which
+   of its events this node holds and can open (each one asked of its own statement), and the pane's read of the `from`
+   chart: `list_patient_notes` for a note, and for an allergy line the allergy pane's own read,
+   `allergy_pane::read_list_in` (`person_charts`, `list_patient_allergies`, `group_status`), which reads on the
+   caller's snapshot, so it joins this one. Pure code keeps the rows the move names: a note part through the notes
+   pane's `note_row_view`, root first; an allergy item through `allergy_pane::pane`, including its *Earlier:* versions
+   and *Entered in error* lines. A note part's co-signatures count as shown through its byline; an allergy item's
+   older versions, de-label and withdrawal count as shown when its words name them (`allergy_shows`, over
    `allergy::thread::resolve`, the fold the pane is built on).
 
 6. **Countersign is offered only for a statement the detail drew whole and unchanged.** `drawable` answers, first
    failure winning: the kind is a note or an allergy line, or *This window cannot show {kind} yet, so it cannot be
-   countersigned here. Decline it, or countersign it at the node's command line.*; every named event is held and
-   can be opened, or *Part of what this move names cannot be read on this node, so it cannot be countersigned
-   here.*; the statement now is the move's set, in any order, or *This has changed since the move was filed, so it
-   cannot be countersigned: the mover must withdraw it and file it again.*; every named event was drawn or shown
-   through a drawn row, or *Part of what this move names is not shown on the chart, so it cannot be countersigned
-   here.* Otherwise only **Decline** and the two **Open** buttons remain. **The command re-runs the same test before
-   it signs**, so a stale screen cannot sign: `countersign_waiting_move` checks, in a pinned order
-   (`act_tests.rs::the_order_of_steps`), fixture mode, then one `drawn_detail` call (still waiting, else *This move
-   no longer waits for a second signature.*; drawn whole and unchanged, else its sentence), then the strip's key,
-   then `countersign_move`. Every verdict is said before the key is asked for. Nothing is remembered in `AppState`.
-   The floor's check (4) still refuses a statement that changes between that test and the commit.
+   countersigned here. Decline it, or countersign it at the node's command line.*; every named event is held and can
+   be opened, or *Part of what this move names cannot be read on this node, so it cannot be countersigned here.*; the
+   statement now is the move's set, in any order, or *This has changed since the move was filed, so it cannot be
+   countersigned: the mover must withdraw it and file it again.*; every named event was drawn or shown through a drawn
+   row, or *Part of what this move names is not shown on the chart, so it cannot be countersigned here.* Otherwise
+   only **Decline** and the two **Open** buttons remain. **The command re-runs the same test before it signs**, so a
+   stale screen cannot sign: `countersign_waiting_move` checks, in a pinned order
+   (`act_tests.rs::the_order_of_steps`), fixture mode, then one `drawn_detail` call (still waiting, else *This move no
+   longer waits for a second signature.*; drawn whole and unchanged, else its sentence), then the strip's key, then
+   `countersign_move`. Every verdict the window can judge is said before the key is asked for; the floor's own
+   refusals (a mover countersigning their own move, a signer without the countersigner right) come after it, at the
+   commit. Nothing is remembered in `AppState`. The floor's check (4) still refuses a statement that changes between
+   that test and the commit.
 
 7. **Decline is a withdraw, signed by whoever presses it.** `decline_waiting_move` checks fixture mode and that the
-   move still waits, asks for the key, and calls `withdraw_move`. It does not ask whether the statement was drawn: a
-   countersigner may decline what this window cannot show. The floor (db/094) decides who may: the mover or a
-   holder of the countersigner right.
+   move still waits (`still_waiting`: the node's waiting list alone), asks for the key, and calls `withdraw_move`. It
+   reads neither the statement nor the pane: a countersigner may decline what this window cannot show, and a pane read
+   that fails cannot hold a decline hostage. The floor (db/094) decides who may: the mover or a holder of the
+   countersigner right.
 
 8. **The outcome is worded from the state after the act.** A refusal is the floor's own sentence, prefixed by
    nothing. A commit with no ordinary answer (#814) is *Whether this was countersigned is NOT known: the node did
@@ -167,9 +170,10 @@ withdrawn and filed again (#1294).
 **During the build** (rulings R1 to R11):
 
 1. **One snapshot (R1).** `drawn_detail` does not call `allergies::read_list`, which takes the connection's lock and
-   runs its own snapshot. It runs that function's three reads inside its own snapshot, with the waiting check and
-   the statement read, so the parts, "still waiting" and "still the same statement" come from one moment. **The
-   allergy read therefore has two homes** (`allergies::read_list` and `detail.rs`): change both.
+   runs its own snapshot. It runs those three reads inside its own snapshot, with the waiting check and the statement
+   read, so the parts, "still waiting" and "still the same statement" come from one moment. The final review gave the
+   three reads one home, `allergy_pane::read_list_in`, which reads on the caller's snapshot: `allergies::read_list`
+   runs it in a snapshot of its own, `drawn_detail` in the detail's.
 2. **The webview's tests are source guards plus one walk (R2).** No JS test rig exists, by design. The tray and the
    toggle were walked once headlessly with Playwright against a stubbed `invoke`; between walks their behaviour is
    pinned only by source guards, as every other window script's is.
@@ -232,10 +236,12 @@ change.
     Decline and Open.
   - **Until 5b-2 (#1305), the marks name the filer and the filing time** (#1295), and a move a late withdraw undid
     is unmarked (#1270).
-  - **A press carries no fingerprint of what was drawn.** The command re-checks that the statement can be drawn now
-    and is still the move's set, and the floor checks the set again, but the countersignature covers the move by its
-    address, not the screen. Anything that changes how a part reads without changing the statement's events is not
-    caught between the opening and the press.
+  - **A press carries no fingerprint of what was drawn.** The countersignature covers the move by its address, not the
+    screen. A part's text cannot change between the opening and the press: the statement is checked to be the move's
+    set at the opening, again at the press, and by the floor at the commit, and an event's body never changes. Only a
+    part's annotations can: who signed it and their key's standing, a chart's doubt mark, the drug list's review
+    suffix, the relative date words. A change in which parts the pane draws is *Part of what this move names is not
+    shown on the chart, so it cannot be countersigned here.* at the press.
   - **The tray's list is not one snapshot** (decision 4): a name or a date of birth asserted between its reads can
     show beside an older one. The detail, which decides Countersign, is one snapshot.
   - **Rewording a Tier-3 reason in SQL changes the tray's copy** (decision 2).

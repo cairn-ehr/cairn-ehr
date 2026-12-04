@@ -17,10 +17,11 @@ ADR-0124) — do not undo.**
   never checked against its body (#1233), so a peer can sign a move whose twin says one thing and whose body another:
   a tray drawn from twins would not show what is signed. **Tempting wrong fix:** "read `event_clear.twin`, it covers
   every type" (it would also let Countersign reach medication lines and demographic entries before 5c and #1211 draw
-  them). Second tempting fix: call `allergies::read_list` instead of its three reads; it takes the connection's lock
-  and its own snapshot, so the parts and the "still the same statement" answer would come from two moments (ruling
-  R1). **The allergy read has two homes** (`allergies::read_list` and `drawn_detail`): change both. Pins (the
-  drawing): `countersign_tray/detail_db_tests.rs::a_waiting_note_move_draws_both_parts_and_may_be_countersigned`,
+  them). Second tempting fix: call `allergies::read_list`; it takes the connection's lock and its own snapshot, so the
+  parts and the "still the same statement" answer would come from two moments (ruling R1). **The allergy read has ONE
+  home,** `allergy_pane::read_list_in`, which reads on the caller's snapshot: `allergies::read_list` runs it in a
+  snapshot of its own, `drawn_detail` in the detail's. Pins (the drawing):
+  `countersign_tray/detail_db_tests.rs::a_waiting_note_move_draws_both_parts_and_may_be_countersigned`,
   `a_corrected_line_draws_its_earlier_version`, `a_withdrawn_line_draws_as_entered_in_error`,
   `a_delabelled_line_draws_its_challenge`, `a_waiting_medication_line_move_is_not_drawn`; the coverage rule:
   `detail_tests.rs::an_event_not_drawn_is_refused`, `a_line_and_its_one_delabel_are_shown`,
@@ -32,10 +33,11 @@ ADR-0124) — do not undo.**
   strip's key, then `countersign_move`. The hidden button is not the control. **Tempting wrong fixes:** trust the
   webview's `can_countersign` ("the button is not shown, so the command need not ask"); remember the drawn verdict in
   `AppState` (a second memory that goes stale while the row is open); ask for the key first. Decline asks only "still
-  waiting": a countersigner may decline what the window cannot draw. Pins:
-  `countersign_tray/act_tests.rs::the_order_of_steps`,
+  waiting" (`still_waiting`: `pending` alone, never `drawn_detail`): a countersigner may decline what the window
+  cannot draw, and a pane read that fails cannot hold a decline hostage. **Tempting wrong fix:** reuse `drawn_detail`
+  for Decline "since it checks waiting too". Pins: `countersign_tray/act_tests.rs::the_order_of_steps`,
   `act_db_tests.rs::an_addition_signed_after_the_row_was_drawn_is_changed_before_the_key` (no key released, no
-  countersign written, Decline still works),
+  countersign written, Decline still works), `act_db_tests.rs::decline_does_not_wait_on_the_pane_read`,
   `countersign_tray_webview_tests.rs::countersign_only_on_a_drawn_row_and_decline_on_every_row`.
 - **The open-addition rule has two sentences, each with one home** (db/070): the move door's
   `cairn_reattribution_open_addition_refusal` (*…it can be moved once that addition is signed or discarded*, called by
