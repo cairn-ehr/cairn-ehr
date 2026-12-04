@@ -261,7 +261,10 @@ fn countersign_only_on_a_drawn_row_and_decline_on_every_row() {
 
 /// A press is ONE act in flight (#1002), signed with the strip's credential, the strip cleared
 /// both ways out (remembered only when signed). Then Rust's sentence and each reason go on the
-/// outcome line as text, each its own element, and only THEN are the count and list re-read.
+/// outcome line as text, each its own element, and only THEN are the count and list re-read. The
+/// run resolves its words, the sentence and reasons space-joined (final review M6): `chartAct`
+/// otherwise falls back to the outcome line's `textContent`, which runs the `<p>`s together, and
+/// a who's-here switch repeats those words in its picker.
 #[test]
 fn a_press_is_one_act_in_flight_with_the_strip_and_rereads_after_saying() {
     let press = js_fn(TRAY_JS, "pressAct");
@@ -279,8 +282,10 @@ fn a_press_is_one_act_in_flight_with_the_strip_and_rereads_after_saying() {
         "outcome.replaceChildren(cell(\"p\", said), ...reasons.map((reason) => cell(\"p\", reason)));",
     );
     assert!(failed < said, "{press}");
+    let reread = position(press, "await refreshCountersignTray();");
+    assert!(said < reread, "{press}");
     assert!(
-        said < position(press, "await refreshCountersignTray();"),
+        reread < position(press, "return [said, ...reasons].join(\" \");"),
         "{press}"
     );
 }

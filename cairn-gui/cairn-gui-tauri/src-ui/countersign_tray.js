@@ -199,6 +199,8 @@ function actButton(label, send, moveId) {
  * cleared both ways out. Rust's sentence, then each of its reasons, each its own element of text,
  * go on the outcome line (outside the tray, so the re-read that follows cannot wipe it); then the
  * count and the list are read again, so a settled move's row is gone. The node decides who may.
+ * The run resolves the words it said, space-joined, for `chartAct` to settle with (a who's-here
+ * switch repeats them in its picker; the outcome line's own text would run its lines together).
  */
 function pressAct(send) {
   void chartAct(async () => {
@@ -218,6 +220,7 @@ function pressAct(send) {
     outcome.replaceChildren(cell("p", said), ...reasons.map((reason) => cell("p", reason)));
     outcome.hidden = false;
     await refreshCountersignTray();
+    return [said, ...reasons].join(" ");
   }, "countersign-tray-outcome");
 }
 
