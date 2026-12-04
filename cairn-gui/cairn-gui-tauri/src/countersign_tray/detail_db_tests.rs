@@ -8,6 +8,7 @@
 use super::super::tests::sue_files;
 use super::*;
 use crate::allergies::{allergy_record_impl, EntryInput};
+use crate::allergy_overlays::{allergy_challenge_impl, allergy_retract_impl};
 use crate::countersign_tray::countersign_tray_list_impl;
 use crate::countersign_tray::view::DOSE_DESTINATION;
 use crate::med_list::stat_db_tests::{give, stat_line};
@@ -144,26 +145,37 @@ async fn a_note_that_grew_after_filing_is_changed() {
     assert!(!detail.can_countersign);
 }
 
-/// A drug allergy Bea recorded, moved by Sue: its line is drawn as the allergy pane draws it.
-#[tokio::test]
-async fn a_waiting_allergy_line_move_draws_its_line() {
-    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
-        eprintln!("skipped: set CAIRN_TEST_PG");
-        return;
+/// Bea records a drug allergy to penicillin on `a` (correcting `corrects` when given, with a
+/// reaction then): the new entry's id.
+async fn bea_records(
+    owner: &tokio_postgres::Client,
+    state: &AppState,
+    a: Uuid,
+    corrects: Option<Uuid>,
+) -> Uuid {
+    let entries = async || {
+        cairn_node::allergy::read::list_patient_allergies(owner, a)
+            .await
+            .unwrap()
+            .entries
+            .iter()
+            .map(|e| e.event_id)
+            .collect::<Vec<_>>()
     };
+    let before = entries().await;
     let patient = a.to_string();
     let entry = EntryInput {
         allergen_kind: Some("drug".into()),
         term: "penicillin".into(),
         kind: Some("allergy".into()),
         category: Some("anaphylaxis".into()),
-        reaction_text: None,
+        reaction_text: corrects.map(|_| "hives".into()),
         onset: None,
         source: Some("patient-stated".into()),
-        corrects: None,
+        corrects: corrects.map(|c| c.to_string()),
     };
     allergy_record_impl(
-        &state,
+        state,
         &patient,
         vec![patient.clone()],
         entry,
@@ -172,24 +184,115 @@ async fn a_waiting_allergy_line_move_draws_its_line() {
     )
     .await
     .unwrap();
-    let line = cairn_node::allergy::read::list_patient_allergies(&owner, a)
-        .await
-        .unwrap()
-        .entries[0]
-        .event_id;
-    sue_moves(&mut owner, &state, line, b, None).await;
+    let after = entries().await;
+    *after.iter().find(|e| !before.contains(e)).unwrap()
+}
 
-    let move_id = the_waiting_move(&state).await;
-    let detail = countersign_move_detail_impl(&state, &move_id)
-        .await
-        .unwrap();
+/// Sue moves the allergy statement `line` belongs to, from `a` to `b`: the detail of the one
+/// waiting move.
+async fn moved_allergy(
+    owner: &mut tokio_postgres::Client,
+    state: &AppState,
+    line: Uuid,
+    b: Uuid,
+) -> MoveDetailView {
+    sue_moves(owner, state, line, b, None).await;
+    let move_id = the_waiting_move(state).await;
+    countersign_move_detail_impl(state, &move_id).await.unwrap()
+}
+
+/// A drug allergy Bea recorded, moved by Sue: its line is drawn as the allergy pane draws it,
+/// when and by whom in words.
+#[tokio::test]
+async fn a_waiting_allergy_line_move_draws_its_line() {
+    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let line = bea_records(&owner, &state, a, None).await;
+    let detail = moved_allergy(&mut owner, &state, line, b).await;
     assert_eq!(detail.blocked, None);
     assert!(detail.can_countersign);
     assert_eq!(detail.parts.len(), 1, "{:?}", detail.parts);
     let part = &detail.parts[0];
     assert!(part.text.contains("penicillin"), "{part:?}");
-    assert_eq!(part.byline, "Dr Bea");
-    assert_eq!(part.when.len(), "2026-12-05".len(), "{part:?}");
+    assert!(part.earlier.is_empty(), "{part:?}");
+    assert_eq!(part.byline, "signed by Dr Bea");
+    assert!(part.when.starts_with("recorded "), "{part:?}");
+    assert_eq!(part.when.len(), "recorded 2026-12-05".len(), "{part:?}");
+}
+
+/// A corrected line: the version it replaced is drawn in the line's part, as the pane's
+/// "Earlier: …" line, so it counts as shown and the move may be countersigned.
+#[tokio::test]
+async fn a_corrected_line_draws_its_earlier_version() {
+    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let first = bea_records(&owner, &state, a, None).await;
+    let head = bea_records(&owner, &state, a, Some(first)).await;
+    let detail = moved_allergy(&mut owner, &state, head, b).await;
+    assert_eq!(detail.blocked, None);
+    assert!(detail.can_countersign);
+    assert_eq!(detail.parts.len(), 1, "{:?}", detail.parts);
+    let part = &detail.parts[0];
+    assert!(part.text.contains("hives"), "{part:?}");
+    assert_eq!(part.earlier.len(), 1, "{part:?}");
+    assert!(part.earlier[0].starts_with("Earlier: "), "{part:?}");
+}
+
+/// A withdrawn line: the pane still draws it ("Entered in error: …", with who withdrew it), so the
+/// entry and its withdrawal are shown and the move may be countersigned.
+#[tokio::test]
+async fn a_withdrawn_line_draws_as_entered_in_error() {
+    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let line = bea_records(&owner, &state, a, None).await;
+    let here = a.to_string();
+    let target = line.to_string();
+    let charts = vec![here.clone()];
+    let why = Some("wrong patient");
+    allergy_retract_impl(&state, &here, charts, &target, why, credential("bea"))
+        .await
+        .unwrap();
+    let detail = moved_allergy(&mut owner, &state, line, b).await;
+    assert_eq!(detail.blocked, None);
+    assert!(detail.can_countersign);
+    assert_eq!(detail.parts.len(), 1, "{:?}", detail.parts);
+    let text = &detail.parts[0].text;
+    assert!(text.starts_with("Entered in error: "), "{text}");
+    assert!(text.contains("wrong patient"), "{text}");
+}
+
+/// A de-labelled line: the pane draws it as historical, its de-label in its words, so the
+/// challenge is shown and the move may be countersigned.
+#[tokio::test]
+async fn a_delabelled_line_draws_its_challenge() {
+    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let line = bea_records(&owner, &state, a, None).await;
+    let here = a.to_string();
+    let target = line.to_string();
+    let charts = vec![here.clone()];
+    let tolerated = "penicillin";
+    let bea = credential("bea");
+    allergy_challenge_impl(
+        &state, &here, charts, &target, tolerated, None, None, None, bea,
+    )
+    .await
+    .unwrap();
+    let detail = moved_allergy(&mut owner, &state, line, b).await;
+    assert_eq!(detail.blocked, None);
+    assert!(detail.can_countersign);
+    assert_eq!(detail.parts.len(), 1, "{:?}", detail.parts);
+    let text = &detail.parts[0].text;
+    assert!(text.starts_with("Historically reported: "), "{text}");
+    assert!(text.contains("Challenged: tolerated penicillin"), "{text}");
 }
 
 /// A medication line whose stat dose was given, moved by Sue stating the "To" patient received

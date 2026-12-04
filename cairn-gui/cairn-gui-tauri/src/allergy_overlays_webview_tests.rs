@@ -492,6 +492,7 @@ fn every_nested_field_the_scripts_read_is_one_rust_sends() {
         doubted_chart: false,
     };
     let withdrawn = EnteredInErrorLine {
+        event_id: String::new(),
         text: String::new(),
         earlier: vec![],
     };

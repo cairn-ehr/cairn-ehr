@@ -184,6 +184,7 @@ fn each_part_is_drawn_as_text_then_why_or_the_acts_slot() {
         "cell(\"p\", part.when)",
         "cell(\"p\", part.byline)",
         "cell(\"p\", part.text, { class: \"note-text\" })",
+        "part.earlier.map((earlier) => cell(\"p\", earlier))",
     ] {
         assert!(part.contains(field), "{part}");
     }
@@ -213,4 +214,30 @@ fn each_chart_line_opens_its_chart() {
         "{open}"
     );
     assert!(open.contains("open.disabled = registering;"), "{open}");
+}
+
+/// The detail answers NOT_WAITING (`retry: { after_reread }`): the move was settled at another
+/// terminal, so its row is stale. The sentence goes on the outcome line, which a list re-read
+/// cannot wipe, and only THEN are the count and the list read again; a stale answer does neither.
+#[test]
+fn a_move_settled_elsewhere_rereads_the_tray() {
+    let load = js_fn(TRAY_JS, "loadMoveDetail");
+    assert!(
+        load.contains("settled = Boolean(failure && failure.retry && failure.retry.after_reread);"),
+        "{load}"
+    );
+    let dropped = position(
+        load,
+        "if (String(revision) !== box.dataset.revision) return;",
+    );
+    let said = position(
+        load,
+        "setMessage(el(\"countersign-tray-outcome\"), detail.blocked);",
+    );
+    let reread = position(load, "await refreshCountersignTray();");
+    assert!(dropped < said && said < reread, "{load}");
+    assert!(
+        reread < position(load, "detail.parts.map(drawnPart)"),
+        "{load}"
+    );
 }

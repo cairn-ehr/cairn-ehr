@@ -25,6 +25,7 @@ fn full_pane() -> AllergyPane {
         unreadable: 0,
         historical: vec![],
         entered_in_error: vec![EnteredInErrorLine {
+            event_id: String::new(),
             text: "Entered in error: de-label — tolerated amoxicillin (withdrawn 9 Nov 2026)"
                 .into(),
             earlier: vec![],

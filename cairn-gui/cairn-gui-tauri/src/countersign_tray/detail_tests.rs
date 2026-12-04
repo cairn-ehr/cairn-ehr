@@ -1,7 +1,7 @@
 //! [`drawable`], without a database: each refusal, the order they are checked in, and what counts
 //! as drawn.
 use super::*;
-use crate::countersign_tray::view::not_drawn;
+use crate::countersign_tray::view::{not_drawn, NOT_SHOWN};
 
 fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
@@ -82,14 +82,14 @@ fn a_statement_that_changed_is_refused() {
     );
 }
 
-/// An event that is in the statement but neither drawn nor shown through a drawn row is
-/// NOT_READABLE: the countersigner could not see it.
+/// An event that is held and readable, in the statement, but neither drawn nor shown through a
+/// drawn row is NOT_SHOWN: the countersigner could not see it.
 #[test]
 fn an_event_not_drawn_is_refused() {
     let events = [id(1), id(2)];
     assert_eq!(
         drawable(StatementKind::Note, &events, &events, &[id(1)], &[], true),
-        Err(NOT_READABLE)
+        Err(NOT_SHOWN)
     );
 }
 

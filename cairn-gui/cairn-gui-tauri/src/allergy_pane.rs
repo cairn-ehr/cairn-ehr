@@ -96,6 +96,8 @@ pub struct NoneLineView {
 /// One "Entered in error: …" line, with the older versions a withdrawn entry had replaced.
 #[derive(Debug, serde::Serialize)]
 pub struct EnteredInErrorLine {
+    /// The event struck: the withdrawn entry, de-label or "none known" statement.
+    pub event_id: String,
     pub text: String,
     pub earlier: Vec<String>,
 }
@@ -165,6 +167,7 @@ pub(crate) fn pane(
             .entered_in_error
             .into_iter()
             .map(|e| EnteredInErrorLine {
+                event_id: e.event_id.to_string(),
                 text: e.text,
                 earlier: e.earlier,
             })

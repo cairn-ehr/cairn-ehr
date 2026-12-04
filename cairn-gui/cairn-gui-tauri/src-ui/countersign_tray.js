@@ -122,11 +122,15 @@ function openButton(patientId) {
   return open;
 }
 
-/** One part of what moves, as its chart shows it: when, who, and the text, each its own element. */
+/**
+ * One part of what moves, as its chart shows it: when, who, the text, and each older version the
+ * pane shows under an allergy line ("Earlier: …", Rust's words), each its own element.
+ */
 function drawnPart(part) {
   const li = document.createElement("li");
   const text = cell("p", part.text, { class: "note-text" }); // its line breaks are part of it
   li.append(cell("p", part.when), cell("p", part.byline), text);
+  li.append(...part.earlier.map((earlier) => cell("p", earlier)));
   return li;
 }
 
@@ -141,12 +145,21 @@ async function loadMoveDetail(moveId, box) {
   box.dataset.revision = String(revision);
   box.replaceChildren();
   let detail;
+  let settled = false; // the move no longer waits (NOT_WAITING): settled at another terminal
   try {
     detail = await invoke("countersign_move_detail", { moveId });
   } catch (failure) {
+    settled = Boolean(failure && failure.retry && failure.retry.after_reread);
     detail = { parts: [], blocked: failureText(failure) };
   }
   if (String(revision) !== box.dataset.revision) return; // a newer read of this row is on its way
+  if (settled) {
+    // Its row is stale. The sentence goes on the outcome line, which a re-read of the list
+    // cannot wipe, then the count and the list are read again.
+    setMessage(el("countersign-tray-outcome"), detail.blocked);
+    await refreshCountersignTray();
+    return;
+  }
   const parts = document.createElement("ol");
   parts.append(...detail.parts.map(drawnPart));
   box.replaceChildren(parts);

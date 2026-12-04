@@ -39,6 +39,10 @@ pub const DOSE_UNREADABLE: &str =
 /// The detail could not draw part of what the move names (`detail::drawable`).
 pub const NOT_READABLE: &str =
     "Part of what this move names cannot be read on this node, so it cannot be countersigned here.";
+/// Part of what the move names is held and readable, but the chart pane no longer draws it (an
+/// overlay the pane does not count, or an older de-label another has replaced).
+pub const NOT_SHOWN: &str =
+    "Part of what this move names is no longer shown on the chart, so it cannot be countersigned here.";
 /// The statement the move named is no longer the statement its events belong to.
 pub const CHANGED: &str = "This has changed since the move was filed, so it cannot be countersigned: the mover must withdraw it and file it again.";
 /// The move is not in the node's list of waiting moves now.
