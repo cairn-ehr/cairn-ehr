@@ -97,9 +97,10 @@ where
 /// `C1`, the countersign clause: "countersigned by B (recorded here WHEN)" when it counts, and
 /// when it does not (signed with another key of the mover's own: no name is joined, it is the
 /// mover's) "countersigned with another key of the mover's (recorded here WHEN), which does not
-/// count". Bare "countersigned" for a mark naming none, which the database never returns for the
-/// two kinds that say it (db/098 makes them `returned`/`taken-back` BECAUSE one names the move).
-/// Pure.
+/// count," — the comma closes the relative clause, since the clause is always followed by "and
+/// withdrawn by C": without it, read aloud, the countersign would seem to be what was withdrawn.
+/// Bare "countersigned" for a mark naming none, which the database never returns for the two
+/// kinds that say it (db/098 makes them `returned`/`taken-back` BECAUSE one names the move). Pure.
 fn countersign_clause<Tz: TimeZone>(m: &ExceptionMark, tz: &Tz, today: NaiveDate) -> String
 where
     Tz::Offset: std::fmt::Display,
@@ -115,7 +116,7 @@ where
         ),
         Some(cs) => format!(
             "countersigned with another key of the mover's (recorded here {}), which does not \
-             count",
+             count,",
             instant(cs.recorded_at, tz, today)
         ),
     }

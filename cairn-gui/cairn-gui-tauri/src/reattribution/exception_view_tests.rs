@@ -122,9 +122,9 @@ fn returned_beside_the_notes_with_a_countersign_that_does_not_count() {
     assert_eq!(
         beside(uncounted(mark(ExceptionKind::Returned, 90, &[1]))),
         "A note was not moved to another patient's chart: the move was countersigned with \
-         another key of the mover's (recorded here 03:50), which does not count and withdrawn by \
-         Dr Eve (recorded here 04:10). A withdrawal overrides a countersignature. It may have \
-         been readable on the other chart in between. Filed by Dr Bea, 03:40."
+         another key of the mover's (recorded here 03:50), which does not count, and withdrawn \
+         by Dr Eve (recorded here 04:10). A withdrawal overrides a countersignature. It may \
+         have been readable on the other chart in between. Filed by Dr Bea, 03:40."
     );
 }
 
@@ -142,7 +142,7 @@ fn taken_back() {
         beside(uncounted(mark(ExceptionKind::TakenBack, 90, &[]))),
         "A note moved here from another patient's chart is not on this chart: the move was \
          countersigned with another key of the mover's (recorded here 03:50), which does not \
-         count and withdrawn by Dr Eve (recorded here 04:10). A withdrawal overrides a \
+         count, and withdrawn by Dr Eve (recorded here 04:10). A withdrawal overrides a \
          countersignature. It may have been readable here in between."
     );
 }
