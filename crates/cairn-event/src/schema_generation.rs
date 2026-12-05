@@ -39,17 +39,17 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/097_reattribution_window.sql` → 97).
+/// (`db/098_reattribution_exception_marks.sql` → 98).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 97;
+pub const SCHEMA_GENERATION: i32 = 98;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
 /// A window built at generation G keeps working against a database stamped at any generation
 /// whose floor is <= G. Raise it ONLY when a change would make an old window misbehave, and
 /// record the raise in [`WINDOW_FLOOR_LEDGER`] in the same commit (the tests enforce this).
-pub const WINDOW_FLOOR_GENERATION: i32 = 97;
+pub const WINDOW_FLOOR_GENERATION: i32 = 98;
 
 /// One row of the floor ledger: at `generation`, the floor stood at `floor`, and why.
 pub struct FloorEntry {
@@ -170,6 +170,19 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
               shows a note moved to a chart with nothing saying it came from another, and \
               nothing on the chart it left",
         old_window_misses: Some("that a note was moved from or to another patient's chart"),
+    },
+    FloorEntry {
+        generation: 98,
+        floor: 98,
+        why: "raised: the window draws who countersigned a move and since when, a declined or \
+              taken-back move, and a move in effect with no countersignature that counts, from \
+              db/097's new keys and db/098. A window older than 98 names only the filer and the \
+              filing time and shows nothing for the rest",
+        old_window_misses: Some(
+            "who countersigned a move and since when it has been in effect, that a move was \
+             declined or taken back, and that a move is in effect with no countersignature that \
+             counts",
+        ),
     },
 ];
 
@@ -397,7 +410,11 @@ mod tests {
     fn the_latest_floor_reason_is_the_raise_that_set_todays_floor() {
         assert_eq!(
             latest_floor_reason(),
-            Some("that a note was moved from or to another patient's chart")
+            Some(
+                "who countersigned a move and since when it has been in effect, that a move was \
+                 declined or taken back, and that a move is in effect with no countersignature \
+                 that counts"
+            )
         );
     }
 }

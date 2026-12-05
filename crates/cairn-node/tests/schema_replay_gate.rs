@@ -207,8 +207,13 @@ async fn the_floor_is_stamped_and_read_only_for_its_own_generation() {
     assert_eq!(
         floor(db::read_schema_stamp(&c).await.unwrap()),
         Some(db::WindowFloor {
-            floor: 97,
-            reason: Some("that a note was moved from or to another patient's chart".into())
+            floor: 98,
+            reason: Some(
+                "who countersigned a move and since when it has been in effect, that a move was \
+                 declined or taken back, and that a move is in effect with no countersignature \
+                 that counts"
+                    .into()
+            )
         }),
         "a replay stamps the floor for its own generation"
     );

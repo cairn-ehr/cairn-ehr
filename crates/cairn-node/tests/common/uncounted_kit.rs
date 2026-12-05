@@ -27,6 +27,14 @@ use tokio_postgres::Client;
 pub async fn uncounted_by_old_build(c: &Client, k: &Case) -> Wire {
     let m = peer_move(c, k, k.w.a, k.w.b, 1).await;
     admit(c, &m).await;
+    old_build_rows(c, &m).await;
+    m
+}
+
+/// The overlay rows an older build's applier wrote for move `m` (held), and A and B re-folded:
+/// [`uncounted_by_old_build`]'s second half, on its own so a suite can put them back after a
+/// withdraw removed them (a withdrawn move whose rows still stand).
+pub async fn old_build_rows(c: &Client, m: &Wire) {
     c.execute(
         "INSERT INTO event_reattribution AS r \
              (event_id, to_patient, by_event, by_hlc_wall, by_hlc_counter, by_origin, by_address) \
@@ -58,7 +66,6 @@ pub async fn uncounted_by_old_build(c: &Client, k: &Case) -> Wire {
     .await
     .unwrap_or_else(|e| panic!("re-folding A and B: {}", db_msg(&e)));
     assert!(overlay_rows(c, m.id).await > 0, "the old build's rows");
-    m
 }
 
 /// #1267's shape: returns (the move, its countersign). A peer's `needs` 1 move from A to B is
