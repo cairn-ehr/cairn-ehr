@@ -97,6 +97,8 @@ mod notes_discard_webview_tests;
 #[cfg(test)]
 mod notes_fork_webview_tests;
 #[cfg(test)]
+mod notes_move_exceptions_webview_tests;
+#[cfg(test)]
 mod notes_move_webview_tests;
 #[cfg(test)]
 mod notes_sign_off_webview_tests;

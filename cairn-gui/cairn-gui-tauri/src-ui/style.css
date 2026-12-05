@@ -479,7 +479,8 @@ h1:focus-visible {
 }
 
 .move-row ul,
-#note-slips {
+#note-slips,
+#note-move-exceptions {
   list-style: none;
   padding: 0;
 }
@@ -497,6 +498,7 @@ h1:focus-visible {
 .move-why,
 .move-row,
 #note-slips,
+#note-move-exceptions,
 #note-arriving,
 #note-move-outcome {
   overflow-wrap: anywhere;
