@@ -367,6 +367,7 @@ fn a_waiting_move_takes_move_away() {
         reason: "Filed in the wrong chart".into(),
         events: vec![id(2)],
         event_types: vec!["clinical.note.asserted".into()],
+        countersigned: None,
     };
     let v = compound_view(&c, id(OPENED), None, &[waiting], &bne(), nov(3));
     assert!(!v.can_move);

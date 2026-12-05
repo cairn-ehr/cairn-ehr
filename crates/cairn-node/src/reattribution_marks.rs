@@ -68,6 +68,20 @@ pub struct Mark {
     pub events: Vec<Uuid>,
     /// The types of the events, so the window can say what moved ([`statement_kind`]).
     pub event_types: Vec<String>,
+    /// Who countersigned the move and since when it has been in effect here: on `Arrived` and
+    /// `Left` of a move that waited for a countersignature, `None` otherwise.
+    pub countersigned: Option<Countersigned>,
+}
+
+/// The countersign that put a waiting move in effect here: the counted one this node recorded
+/// first (db/097).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Countersigned {
+    /// Who countersigned, when this node can name the key (`cairn_note_signer_name`).
+    pub name: Option<String>,
+    /// When the move took effect here: the later of the move's and the countersign's arrival.
+    /// The only time this node can vouch for (it recorded both); not when anyone signed.
+    pub in_effect_at: DateTime<Utc>,
 }
 
 /// What kind of statement a mark is about, in the window's words.
@@ -204,7 +218,35 @@ fn parse_mark(v: &serde_json::Value) -> anyhow::Result<Mark> {
             .into_iter()
             .map(str::to_string)
             .collect(),
+        countersigned: parse_countersigned(v)?,
     })
+}
+
+/// The three countersigner keys of one object: all absent is `None` (the move never waited, or
+/// the mark is not an arrival or a slip). Present, `countersigner_key` must be text and
+/// `in_effect_at` a time, never guessed; `countersigner_name` is text or JSON null (this node
+/// cannot name the key), never missing, as `mover_name`.
+fn parse_countersigned(v: &serde_json::Value) -> anyhow::Result<Option<Countersigned>> {
+    const KEYS: [&str; 3] = ["countersigner_key", "countersigner_name", "in_effect_at"];
+    if KEYS.iter().all(|k| v.get(k).is_none()) {
+        return Ok(None);
+    }
+    let bad = |k: &str| anyhow::anyhow!("cairn_reattribution_marks: no text `{k}` in {v}");
+    v["countersigner_key"]
+        .as_str()
+        .ok_or_else(|| bad("countersigner_key"))?;
+    let name = match v.get("countersigner_name") {
+        Some(serde_json::Value::Null) => None,
+        Some(serde_json::Value::String(s)) => Some(s.clone()),
+        _ => return Err(bad("countersigner_name")),
+    };
+    let at = v["in_effect_at"]
+        .as_str()
+        .ok_or_else(|| bad("in_effect_at"))?;
+    let in_effect_at = DateTime::parse_from_rfc3339(at)
+        .with_context(|| format!("cairn_reattribution_marks: `in_effect_at` not a time in {v}"))?
+        .with_timezone(&Utc);
+    Ok(Some(Countersigned { name, in_effect_at }))
 }
 
 #[cfg(test)]
@@ -384,6 +426,28 @@ mod tests {
                 format!("{err:#}").contains("cairn_reattribution_marks"),
                 "{key}: {err:#}"
             );
+        }
+    }
+
+    /// A countersigner without the time the move took effect is an error, never a mark drawn
+    /// with a guessed time; all three keys absent is no countersigner.
+    #[test]
+    fn a_key_without_its_time_is_an_error() {
+        let signed = |mut v: serde_json::Value| {
+            v["countersigner_key"] = "k2".into();
+            v["countersigner_name"] = "Dr Cid".into();
+            v["in_effect_at"] = "2026-12-03T04:50:00+08:00".into();
+            v
+        };
+        for kind in ["arrived", "left"] {
+            assert_eq!(super::parse_mark(&whole(kind)).unwrap().countersigned, None);
+            let cs = super::parse_mark(&signed(whole(kind)))
+                .unwrap()
+                .countersigned;
+            assert_eq!(cs.unwrap().name.as_deref(), Some("Dr Cid"), "{kind}");
+            let mut no_time = signed(whole(kind));
+            no_time.as_object_mut().unwrap().remove("in_effect_at");
+            assert!(super::parse_mark(&no_time).is_err(), "{kind}");
         }
     }
 

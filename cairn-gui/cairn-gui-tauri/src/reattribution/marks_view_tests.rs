@@ -36,6 +36,7 @@ fn mark(kind: MarkKind, move_id: u128, events: &[u128]) -> Mark {
             "clinical.note.asserted".into(),
             "clinical.note-attestation.asserted".into(),
         ],
+        countersigned: None,
     }
 }
 
