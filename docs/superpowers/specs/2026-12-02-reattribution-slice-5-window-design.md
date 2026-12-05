@@ -5,7 +5,9 @@
   [`plans/2026-12-02-reattribution-slice-5a-window-notes.md`](../plans/2026-12-02-reattribution-slice-5a-window-notes.md).
   5a BUILT (PR #1291, ADR-0123). **Section "Design — 5b" APPROVED by the maintainer 2026-12-05** (#1301). Plan for
   5b-1: [`plans/2026-12-05-reattribution-slice-5b1-countersign-tray.md`](../plans/2026-12-05-reattribution-slice-5b1-countersign-tray.md).
-  5b-1 BUILT (PR #1304, ADR-0124); 5b-2 is #1305.
+  5b-1 BUILT (PR #1304, ADR-0124); 5b-2 is #1305. Plan for 5b-2:
+  [`plans/2026-12-06-reattribution-slice-5b2-marks.md`](../plans/2026-12-06-reattribution-slice-5b2-marks.md).
+  5b-2 BUILT (draft PR #1308, ADR-0125).
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -564,7 +566,11 @@ crosses nothing). Five kinds, in two groups:
 | `left-uncounted` | `from` | `cairn_reattribution_in_effect_uncounted` | **never** |
 
 "Withdrawn" is `cairn_reattribution_pending_state(m) = 'withdrawn'` and not in effect uncounted (a withdrawn
-move whose rows a deferred withdraw has not yet removed is `…-uncounted` until it does).
+move whose overlay rows still stand is `…-uncounted`). *Corrected at the build:* this said such rows stand
+because "a deferred withdraw has not yet removed" them. No door of this node reaches that state: a deferred
+withdraw writes no withdrawal row, the withdraw's applier writes its row and deletes the rows in one
+transaction, and a move or countersign arriving after a withdrawal writes none. Only a test fixture builds it,
+and db/098's handling of it is defensive (ADR-0125, Not guaranteed).
 
 - **The withdrawn group starts from the withdrawal rows**, never from every move: it reads every row of
   `reattribution_withdrawal` on the node (one per withdraw ever signed; no chart index, and none is added),
@@ -589,9 +595,10 @@ move whose rows a deferred withdraw has not yet removed is `…-uncounted` until
 - **Keys.** Every object: `move`, `kind`, `mover_key`, `mover_name`, `recorded_at` (the move's), `basis`,
   `reason`, `event_types` (of the events concerned that are held here). The withdrawn group adds
   `withdrawn_by_key`, `withdrawn_by_name`, `withdrawn_at`. Every kind adds, **when a countersign names the
-  move**, `countersigner_key`, `countersigner_name`, `countersigned_at` and `countersign_counts` (always
-  false on an `…-uncounted` kind). `declined`, `returned` and `arrived-uncounted` add `events`. No chart id
-  anywhere.
+  move**, `countersigner_key`, `countersigner_name`, `countersigned_at` and `countersign_counts` (false on an
+  `…-uncounted` kind in every state this node's doors reach; *corrected at the build:* this said "always false",
+  but in the fixture-only state above, a withdrawn move whose rows still stand, a counted countersign gives
+  true). `declined`, `returned` and `arrived-uncounted` add `events`. No chart id anywhere.
 - **Which row names the person.** The withdrawal: for `declined`, the counted withdrawal **by another actor**
   that this node recorded first; for the other two, the counted withdrawal recorded first. The countersign:
   the naming row this node recorded first, a counted one before one that is not. `…_at` is that row's
@@ -711,7 +718,9 @@ the time is when this node recorded the countersign, which for a peer's can be l
   anywhere (U8).
 - **An uncounted move that an older build applied (#1265) leaves no mark once it is undone**, by a withdraw
   or a rebuild: no countersign names it, and the node holds nothing that says it ever took effect (U8). While
-  it stands it is marked. Recording the undo is not built (#1309).
+  it stands it is marked. Recording the undo is not built (#1309). *Corrected at the build:* nothing says it
+  took effect, but it is not unmarked: after a rebuild it is pending again and db/097 marks it as waiting on
+  both charts, and after a withdraw by anyone but the mover the chart it left shows `declined` (ADR-0125).
 - **The tray lists an uncounted move as waiting.** Its Countersign is refused as stale; Decline withdraws it
   and returns the statement (U10). Only the charts and the CLI say what it is.
 - **"No second signature that counts" is this node's answer.** Another node, with a different actor registry,

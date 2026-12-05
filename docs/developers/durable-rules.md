@@ -10,6 +10,64 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #1305 / #1295 / #1270 / #1265 / #1267 — REATTRIBUTION SLICE 5b-2: WHAT THE CHARTS' READERS SEE (db/098;
+db/093, db/097 in place; ADR-0125) — do not undo.**
+- **"Counts" and "uncounted" each have ONE definition, in db/093 section 4.**
+  `cairn_reattribution_counted_withdrawals(m)` and `cairn_reattribution_naming_countersigns(m)` (its `counts`
+  column: a signer that is neither the mover's key nor another key of the mover's actor) say which follow-up
+  rows count; the rule, `cairn_reattribution_pending_state`, asks them, and db/097, db/098 and the command line
+  read them. `cairn_reattribution_in_effect_uncounted(m)` says what an uncounted move is: it does not state
+  `needs` 0, the rule says it is not in effect, and it holds overlay rows (`event_reattribution.by_event`).
+  **Tempting wrong fix:** ask `cairn_reattribution_in_effect` and look for overlay rows inline, or test a
+  countersign's key inline, in a new reader "because it is one line". That is a second definition, and the next
+  change to the rule (#1267's late link was one) moves one copy and not the other. One comparison is still
+  written out: db/098's `declined` asks whether a withdrawal's signer is another actor than the mover's, which
+  no db/093 function answers; it is the same test as the `counts` column, and a change to one is a change to
+  both. **Second tempting fix:** grant the predicate to `cairn_window` so `reattribution-pending` runs on the
+  window's login again; none of the three is window-facing, and the command line now needs the owner's login.
+  Pins: `reattribution_uncounted.rs::the_rule_answers_as_before`, `uncounted_is_overlay_rows_without_effect`,
+  `none_of_the_three_is_window_facing`;
+  `reattribution_marks_countersigner.rs::an_uncounted_move_is_not_waiting`;
+  `reattribution_cli.rs::reattribution_pending_flags_an_uncounted_move`.
+- **Every time a new mark shows says *recorded here* or *since*, never when someone signed.**
+  `event_log.recorded_at` is this node's arrival time; a move and its follow-ups carry no `t_effective`, and a
+  peer's countersign can arrive days after it was signed. So a countersigned move reads *countersigned by B. On
+  this chart since WHEN₂* (or *Gone from this chart since*), `WHEN₂` being `in_effect_at`, the LATER of the
+  move's and the countersign's `recorded_at`; and a decline, a withdrawal or a countersign in an exception mark
+  reads *(recorded here WHEN)*. **Tempting wrong fixes:** #1295's own example, *countersigned by B, 18:30*,
+  which states a signing time the node cannot know; or take `in_effect_at` from the countersign alone, which is
+  false when the move arrives after its countersign. 5a's *Filed by A, WHEN* keeps its words (ADR-0123 ruling
+  8). Pins: `reattribution_marks_countersigner.rs::in_effect_at_is_the_later_arrival` (both arrival orders);
+  `cairn-gui-tauri` `marks_view_tests.rs::a_countersigned_move_names_its_countersigner_and_since_when`,
+  `exception_view_tests.rs::declined_on_the_note`, `returned_on_the_note`, `taken_back`.
+- **`taken-back` follows the slip's rule, not "the newest move".** `declined` and `returned` last while their
+  move is the newest move naming any of the statement's events (the maintainer's lifetime choice); `taken-back`,
+  on the chart the statement may have been read on, lasts while none of the move's events held here reads on
+  that chart. **Tempting wrong fix:** give all three one lifetime "for consistency". A later move of the
+  statement to a third chart would then wipe the only line telling chart B's readers that what they may have
+  read there is gone. Pins:
+  `reattribution_exception_marks.rs::taken_back_goes_only_when_the_statement_reads_here_again` (it stays through
+  a move to a third chart, and goes when the statement reads on B again),
+  `a_newer_move_replaces_declined_and_returned`.
+- **A countersign that does NOT count still marks the undo.** db/098 reads
+  `cairn_reattribution_naming_countersigns` without `WHERE counts`: a countersign signed with another key of the
+  mover's actor names the move, so a withdrawn move it names is `returned` / `taken-back`, worded *countersigned
+  with another key of the mover's (recorded here WHEN), which does not count,* (the comma keeps the countersign
+  from reading as what was withdrawn). **Tempting wrong fix:** add `WHERE counts` "since only a counting
+  countersign matters". #1267's undo (a late actor link took the countersign's weight away, then a withdraw
+  returned the statement) would then leave no trace on chart B, and chart A would read *declined* or nothing.
+  The uncounted marks' *It was countersigned with another key of the mover's …, which does not count.* is added
+  only when the countersign does not count; on a counting one it would be false. Pins:
+  `reattribution_exception_marks.rs::a_countersign_that_does_not_count_still_marks_the_undo`; `cairn-gui-tauri`
+  `exception_view_tests.rs::returned_beside_the_notes_with_a_countersign_that_does_not_count`,
+  `a_counting_countersign_on_an_uncounted_mark_adds_no_clause`.
+- **The exception marks are read inside the notes' snapshot, after the marks** (`note_list_impl`), and a failed
+  read fails the pane, never notes drawn without their marks. No exception mark carries a chart id, and
+  `taken-back` and `left-uncounted` carry no event id. Pins: `cairn-gui-tauri`
+  `reattribution/exception_db_tests.rs::the_pane_reads_notes_marks_and_exceptions_in_one_snapshot`,
+  `an_exception_read_that_fails_fails_the_pane`;
+  `reattribution_exception_marks.rs::countersigned_then_withdrawn_marks_both_charts`.
+
 **⇒ #1219 / #1226 / #1301 — REATTRIBUTION SLICE 5b-1: THE COUNTERSIGNER'S TRAY (db/070, db/092, db/094 in place;
 ADR-0124) — do not undo.**
 - **What moves is drawn from the event BODIES through the panes' own reads, never from a legibility twin, and in ONE

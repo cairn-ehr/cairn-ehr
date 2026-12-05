@@ -5230,3 +5230,144 @@ those, #905). The tray and the toggle were walked once headlessly with Playwrigh
 5b-1, Task 6): two rows, a 4 000-character reason drawn as one text node, a medication row with its dose line and
 only *Decline*, the outcome surviving the tray hiding; the real Tauri window, its argument casing, real focus and
 VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Countersign from the tray*).
+
+## 45. What the charts' readers see of a countersigned, declined, withdrawn or uncounted move (reattribution slice 5b-2, ADR-0125)
+
+**What this section is for.** After slice 5b-2 both charts of a move say who countersigned it and since when it
+has been in effect on this node, that a move was declined, that a countersigned move was withdrawn again, and
+that a move is in effect on this node with no countersignature that counts. This is the human pass the slice's
+paper-parity benchmark owes: each new mark read aloud with VoiceOver and reached by keyboard, on a note and
+beside the notes. Paper counterpart: the refiling slip, which carries both sets of initials and the date the
+sheet went; a slip the records officer refused is handed back to whoever wrote it; a sheet filed and then pulled
+back leaves a struck slip in the folder it visited. Paper *N* = 0 → forced *M* = 0 → window *K* = 0: every mark
+is read with the notes, and no gesture changes. **Live only**: a `--mock` window holds no notes and no moves.
+**Not yet run by a human; every box below is open.**
+
+**Budgets (the slice plan's §1.2).**
+
+| Gesture | Start | Stop | Budget |
+|---|---|---|---|
+| Learn that a move was countersigned, declined, withdrawn after a countersign, or is in effect uncounted | — | — | **0 acts** (the mark is read with the notes) |
+| Read one mark | — | — | **one sentence**, plus the mover's reason on its own line |
+
+**A mark missing, unreadable, or naming the other chart's patient is the finding — file an issue; never adjust
+the budget.** Every time a new mark shows is when *this node* recorded the event (*recorded here*, *since*),
+never when anyone signed: on two nodes the same move can show different times, and that is correct.
+
+**Setup.** Section 44's setup (`boss`, `nurse-a`, `dr-b`; `cs-d` holding the countersigner right; patients *A*
+and *B*; `rec-c` with a key file), on a node at **generation 98** with a window built from the same commit.
+Launch as section 3 with `--key-hold-seconds 900`. In what follows *a waiting move* means: as `nurse-a` sign a
+short note on *A*, then as `dr-b` move it to *B* with *Move to the correct patient*; it waits, because the note
+is another person's.
+
+**Measurement 1 — a countersigned move names its countersigner.** File a waiting move; as `cs-d`, countersign it
+from the tray (section 44, Measurement 2).
+
+- [ ] Open *B*. The note reads *Moved here from another patient's chart by {dr-b's name}, filed {time};
+      countersigned by {cs-d's name}. On this chart since {time}.*, then *Why:* and the reason. Nothing on *B*
+      names *A*'s patient.
+- [ ] Open *A*. Beside the notes: *A note was moved to another patient's chart by {dr-b's name}, filed {time};
+      countersigned by {cs-d's name}. Gone from this chart since {time}.*, then *Why:*, then *Move:* and an id.
+- [ ] As `dr-b`, sign a note of `dr-b`'s own on *A* and move it to *B* (it needs no second signature). Its marks
+      are unchanged from section 43: *… by {dr-b's name}, {time}.*, with no *countersigned* and no *since*.
+
+**Measurement 2 — a declined move, on the note and beside the notes.**
+
+- [ ] File a waiting move; as `cs-d`, *Decline* it from the tray. On *A* the note is still there, marked *Not
+      moved to another patient's chart: the move was declined by {cs-d's name} (recorded here {time}). Filed by
+      {dr-b's name}, {time}.*, then *Why:* and the reason; *Move to the correct patient* is still offered. On
+      *B*: nothing.
+- [ ] File the same note again as `dr-b`: the declined mark is gone and the waiting mark stands. Now *Withdraw
+      the move* as `dr-b`: the note carries no mark at all (a mover's own withdrawal leaves none).
+- [ ] As section 44's Measurement 4, have `rec-c` move a medication line from *A* to *B* at the console, and as
+      `cs-d` *Decline* it from the tray. On *A*, **beside the notes** (the notes pane draws no medication line):
+      *A medication line was not moved to another patient's chart: the move was declined by {cs-d's name}
+      (recorded here {time}). Filed by {rec-c's name}, {time}.*, then *Why:* and the reason, and no *Move:* id.
+
+**Measurement 3 — countersigned, then withdrawn (needs two nodes).** This state arises only when a countersign
+and a withdraw are signed at two nodes that have not yet received each other's act: on one node, db/094 refuses
+to withdraw a countersigned move and to countersign a withdrawn one. It needs two nodes that sync with each
+other (`cairn-sync`), each holding both patients and the note, with every signer's key enrolled at both (the
+remote door admits an event only once its signer is enrolled there: db/020's known limitation, the actor
+registry does not replicate). **This runbook has no recipe for such a pair yet: record how yours was built.
+Without a pair, mark these boxes *not run*.**
+
+- [ ] With both nodes synced, file a waiting move at node 1 and let it reach node 2. Stop the sync. At node 1,
+      as `cs-d`, countersign it from the tray. At node 2, as `dr-b`, *Withdraw the move* from the note on *A*.
+      Start the sync again, both ways, and let it settle.
+- [ ] On each node, open *A*. The note is on *A*, marked *Not moved to another patient's chart: the move was
+      countersigned by {cs-d's name} (recorded here {time}) and withdrawn by {dr-b's name} (recorded here
+      {time}). A withdrawal overrides a countersignature. This note may have been readable on the other chart in
+      between. Filed by {dr-b's name}, {time}.*, then *Why:*. A name that node's vault does not hold reads
+      *someone not enrolled at this node*. The two nodes' times may differ; note both.
+- [ ] On each node, open *B*. Beside the notes: *A note moved here from another patient's chart is not on this
+      chart: the move was countersigned by … and withdrawn by …. A withdrawal overrides a countersignature. It
+      may have been readable here in between.* — with **no** *Why:* and **no** *Move:* id, and nothing naming
+      *A*'s patient or the note.
+- [ ] At node 1, move the note to *B* again (and countersign it): on *B* the taken-back line is gone and the
+      note reads there; on *A* the returned mark is gone.
+
+**Measurement 4 — a move in effect with no countersignature that counts (throwaway database only).** This
+build's doors cannot make one on demand. One kind (#1265) is a move a node at generation 91 applied at once; the
+other (#1267, a countersign whose key is later linked to the mover's own actor) is not reachable through this
+node's doors as the issue states it (ADR-0125). The first shape can be made **on a throwaway database only**, by
+writing as the database's owner the overlay rows an older build's applier wrote (the SQL of the test kit's
+`uncounted_kit::old_build_rows`). File a waiting move; `cnode reattribution-pending` prints its id first on its
+line:
+
+```bash
+MOVE=<the waiting move's id>
+psql "$CONN" -v move="$MOVE" <<'SQL'
+INSERT INTO event_reattribution
+       (event_id, to_patient, by_event, by_hlc_wall, by_hlc_counter, by_origin, by_address)
+SELECT x::uuid, (m.body ->> 'to')::uuid, m.event_id, m.hlc_wall, m.hlc_counter, m.node_origin, m.content_address
+  FROM event_log m, jsonb_array_elements_text(m.body -> 'events') x
+ WHERE m.event_id = :'move'::uuid;
+SELECT cairn_refold_charts(
+         ARRAY[(m.body ->> 'from')::uuid, (m.body ->> 'to')::uuid],
+         ARRAY(SELECT DISTINCT el.event_type FROM event_log el
+                WHERE el.event_id IN (SELECT x::uuid FROM jsonb_array_elements_text(m.body -> 'events') x)
+                  AND cairn_event_type_movable(el.event_type)))
+  FROM event_log m WHERE m.event_id = :'move'::uuid;
+SQL
+```
+
+- [ ] Open *B*. The note reads there, marked *Moved here from another patient's chart by {dr-b's name}, filed
+      {time}. This node holds no second signature that counts for this move, so it may be returned to the other
+      chart.*, then *Why:*. No line says a note is waiting to be moved here.
+- [ ] Open *A*. Beside the notes: *A note was moved to another patient's chart by {dr-b's name}, filed {time}.
+      This node holds no second signature that counts for this move, so it may be returned to this chart.*, then
+      *Why:*, then *Move:* and the id. No waiting mark.
+- [ ] `cnode reattribution-pending` (it needs the owner's login, as `cnode` has): under the move's line, *IN
+      EFFECT ON THIS NODE with no countersignature that counts*.
+- [ ] The tray still lists it. Opened, the row says *This has changed since the move was filed, so it cannot be
+      countersigned: Decline withdraws it, and the mover can file it again.*, with only *Decline*. As `cs-d`,
+      *Decline* it: the note is back on *A*, marked declined as in Measurement 2; *B* shows nothing.
+- [ ] #1267's shape (*…, which does not count.*) cannot be made here; its words are pinned only by the window's
+      tests (`exception_view_tests.rs`). Mark it *not run*.
+
+**Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only), for every mark above
+that was produced:
+
+- [ ] **On a note:** with VoiceOver's own navigation (VO-Right), each new mark is read as one sentence, and its
+      *Why:* line as a separate line after it. No new mark has a button, so Tab passes it by; *Move to the
+      correct patient* on the same note is still reached by Tab.
+- [ ] **Beside the notes:** the list is read with its label, *Moves that are not in effect or not final*, and
+      its number of items; each line is read as its sentence, then *Why:* (absent on a taken-back line), then
+      *Move:* and the id (only on a line saying the move may be returned to this chart).
+- [ ] A reason holding a newline or markup is read as plain text, never as a second mark.
+- [ ] Opening another chart empties the list: no line from the chart before is read on the next.
+- [ ] No dialog appears at any point.
+
+**Chromium and WebKit.** The window is WebKit (Tauri on macOS). Compare each step above with the headless walk
+(below), and note any difference.
+
+**What could not be run here.** Every VoiceOver and keyboard check needs the real window. The floor's reads
+(db/093's functions, db/097's new keys, db/098's five kinds and their lifetimes) and the command line's flag
+were run against throwaway databases by the slice's DB-gated tests, and the window's read in the notes' snapshot
+by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #905). The webview was walked once headlessly in
+**Chromium only**, through the real `renderNotes` against a stubbed `invoke` (slice 5b-2, Task 6): all eight
+marks drawn and visible (computed display and visibility on the element and every ancestor), a reason holding a
+newline, markup and 4 000 characters set as one text node forging no element, no button on any new mark, the
+list emptied by `clearMoveMarks`. WebKit, the real Tauri window, its IPC and VoiceOver were not seen.
+`TEMPLATE.md` carries a matching block (*What the charts' readers see*).

@@ -253,6 +253,7 @@ nav:
       - ADR-0122 · A medication line moves whole: spec/decisions/0122-a-medication-line-moves-as-its-restore-lineage.md
       - ADR-0123 · The window moves a note: spec/decisions/0123-the-window-moves-a-note.md
       - ADR-0124 · The countersigner's tray: spec/decisions/0124-the-countersigners-tray.md
+      - ADR-0125 · The marks say who countersigned: spec/decisions/0125-the-marks-say-who-countersigned-and-what-was-undone.md
   - Spikes (build-prep):
       - spikes/README.md
       - Spike 0001 · Walking skeleton, WAN-sync & Pi cost: spikes/0001-walking-skeleton-wan-sync-and-pi-cost.md
