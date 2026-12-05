@@ -663,8 +663,10 @@ allergy line*, …).
 
 **When the countersign that names a move does not count** (`countersign_counts` false), the clause
 *countersigned by B (recorded here WHEN)* reads *countersigned with another key of the mover's (recorded here
-WHEN), which does not count*, and the two uncounted sentences add *It was countersigned with another key of
-the mover's (recorded here WHEN), which does not count.* No name is joined: it is the mover's.
+WHEN), which does not count,* (with its closing comma, added at the build: without it *which does not count
+and withdrawn by C* read as the countersign being withdrawn), and the two uncounted sentences add *It was
+countersigned with another key of the mover's (recorded here WHEN), which does not count.* No name is joined:
+it is the mover's.
 
 `WHEN₂` is `in_effect_at`. The taken-back line shows no reason and no move id: the mover's reason was
 written about the other chart's patient, and nothing on this chart can act on the move.

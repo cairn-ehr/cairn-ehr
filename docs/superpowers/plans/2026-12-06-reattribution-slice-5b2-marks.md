@@ -395,9 +395,12 @@ section *Design — 5b-2* (approved 2026-12-06). Decisions: ADR-0118 to ADR-0124
 `WHEN` through `instant`; `KIND` is `statement_kind(..).words()`):
 
 - `C1` (the countersign clause): counted, `countersigned by B (recorded here WHEN)`; not counted,
-  `countersigned with another key of the mover's (recorded here WHEN), which does not count`.
-- `U1` (appended to both uncounted sentences when a countersign names the move): ` It was countersigned with
-  another key of the mover's (recorded here WHEN), which does not count.`
+  `countersigned with another key of the mover's (recorded here WHEN), which does not count,` (the closing
+  comma added at the build: without it "which does not count and withdrawn by C" read as the countersign
+  being withdrawn).
+- `U1` (appended to both uncounted sentences when a countersign that does **not** count names the move; no
+  clause when it counts, a ruling at the build): ` It was countersigned with another key of the mover's
+  (recorded here WHEN), which does not count.`
 
 | Mark | Sentence |
 |---|---|
