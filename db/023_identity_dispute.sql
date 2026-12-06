@@ -41,25 +41,11 @@ BEGIN
     END IF;
     -- dispute_id: present, string, valid uuid (its own identity — a chart may carry
     -- several concurrent, independently-resolvable disputes).
-    IF jsonb_typeof(p -> 'dispute_id') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'dispute assertion: dispute_id must be a uuid string (§5.7)';
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'dispute_id')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'dispute assertion: dispute_id must be a valid uuid (§5.7)';
-    END;
+    PERFORM cairn_require_uuid(p, 'dispute_id', 'dispute assertion (§5.7)');
     -- subject: present, string, valid uuid (the patient chart under dispute). No
     -- cross-existence check — a dispute may arrive before or independently of the chart
     -- it names (offline-first, set-union; the safety signal must exist without the body).
-    IF jsonb_typeof(p -> 'subject') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'dispute assertion: subject must be a uuid string (§5.7)';
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'subject')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'dispute assertion: subject must be a valid uuid (§5.7)';
-    END;
+    PERFORM cairn_require_uuid(p, 'subject', 'dispute assertion (§5.7)');
     -- The descriptive field: `reason` opens, `resolution` closes. Present + non-empty
     -- (§4.1 ladder; value-open — "unknown" is honest, "" is fabrication-only; principle 4).
     v_field := CASE WHEN p_type = 'identity.dispute.resolved' THEN 'resolution' ELSE 'reason' END;

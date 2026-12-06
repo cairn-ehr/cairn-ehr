@@ -63,22 +63,8 @@ BEGIN
             WHERE e ? 'responsibility') THEN
         RAISE EXCEPTION 'medication attestation: requires a responsibility-bearing contributor (an attestation confers responsibility; ADR-0049/principle 10)';
     END IF;
-    IF jsonb_typeof(p -> 'medication_id') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'medication attestation: medication_id must be a uuid string';
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'medication_id')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'medication attestation: medication_id must be a valid uuid';
-    END;
-    IF jsonb_typeof(b -> 'patient_id') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'medication attestation: patient_id must be a uuid string';
-    END IF;
-    BEGIN
-        PERFORM (b ->> 'patient_id')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'medication attestation: patient_id must be a valid uuid';
-    END;
+    PERFORM cairn_require_uuid(p, 'medication_id', 'medication attestation');
+    PERFORM cairn_require_uuid(b, 'patient_id', 'medication attestation');
     -- reviewed_commitment: a non-empty, EVEN-length hex string (the pinned set
     -- commitment). Even length is required because the part-2 apply trigger
     -- decode()s this value as bytea ('hex') — an odd-length string makes decode()

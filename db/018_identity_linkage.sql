@@ -35,28 +35,17 @@ CREATE OR REPLACE FUNCTION cairn_check_link_assertion(p_type text, b jsonb)
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
     p jsonb := b -> 'payload';
-    a text;
-    c text;
+    a uuid;
+    c uuid;
 BEGIN
     IF p IS NULL THEN
         RAISE EXCEPTION 'link assertion: missing payload';
     END IF;
-    -- subject_a / subject_b: present, string.
-    IF jsonb_typeof(p -> 'subject_a') IS DISTINCT FROM 'string'
-       OR jsonb_typeof(p -> 'subject_b') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'link assertion: subject_a and subject_b must be uuid strings (§5.7)';
-    END IF;
-    a := p ->> 'subject_a';
-    c := p ->> 'subject_b';
-    -- ...valid UUIDs (a bad cast here is a legible reject, not an opaque crash).
-    BEGIN
-        PERFORM a::uuid;
-        PERFORM c::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'link assertion: subject_a/subject_b must be valid uuids (§5.7)';
-    END;
+    -- subject_a / subject_b: present, string, valid uuid — each refused by name (db/001).
+    a := cairn_require_uuid(p, 'subject_a', 'link assertion (§5.7)');
+    c := cairn_require_uuid(p, 'subject_b', 'link assertion (§5.7)');
     -- ...and distinct (a self-link is meaningless and would corrupt the component walk).
-    IF a::uuid = c::uuid THEN
+    IF a = c THEN
         RAISE EXCEPTION 'link assertion: self-link refused (subject_a = subject_b) (§5.1)';
     END IF;
     -- provenance: present, non-empty (§4.1 ladder; value-open, "unknown" is honest).

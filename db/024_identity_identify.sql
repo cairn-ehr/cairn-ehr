@@ -51,14 +51,7 @@ BEGIN
     -- asserts). No cross-existence check — a pending marker or identify may arrive before
     -- or independently of the chart it names (offline-first, set-union; the safety signal
     -- must exist without the body, mirroring §5.9 and the C3 dispute floor).
-    IF jsonb_typeof(p -> 'subject') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'identity-state assertion: subject must be a uuid string (§5.7)';
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'subject')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'identity-state assertion: subject must be a valid uuid (§5.7)';
-    END;
+    PERFORM cairn_require_uuid(p, 'subject', 'identity-state assertion (§5.7)');
     -- The descriptive field: `basis` opens the unconfirmed state (§5.4), `method` records
     -- the identification (§5.7 "method recorded"). Present + non-empty (§4.1 ladder;
     -- value-open — "unknown" is honest, "" is fabrication-only; principle 4).

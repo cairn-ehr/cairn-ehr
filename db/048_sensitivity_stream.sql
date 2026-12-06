@@ -101,18 +101,10 @@ BEGIN
         RAISE EXCEPTION 'sensitivity assertion: subject_kind must be a non-empty string';
     END IF;
 
-    -- jsonb_typeof(NULL) is NULL, and `NULL IS DISTINCT FROM 'string'` is TRUE, so an
-    -- ABSENT key lands in this branch rather than falling through (the #346 fail-OPEN
-    -- pattern, avoided deliberately).
-    IF jsonb_typeof(p -> 'subject_id') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'sensitivity assertion: subject_id must be a uuid string';
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'subject_id')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'sensitivity assertion: subject_id "%" is not a valid uuid',
-            p ->> 'subject_id';
-    END;
+    -- An ABSENT subject_id is refused, not waved through: jsonb_typeof(NULL) is NULL, and
+    -- cairn_require_uuid (db/001) tests `IS DISTINCT FROM 'string'`, which is TRUE for it
+    -- (the #346 fail-OPEN pattern, avoided deliberately).
+    PERFORM cairn_require_uuid(p, 'subject_id', 'sensitivity assertion');
 
     -- A blank grade would rank MAX and coarsen everything — safe-looking, but a shape no
     -- author meant to write, and it would mask a UI bug forever (append-only: no UPDATE).
