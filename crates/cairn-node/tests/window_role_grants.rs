@@ -220,7 +220,14 @@ async fn the_windows_reads_run_under_its_own_login_and_registration_is_refused()
 
     // The duplicate banner and the worklist.
     let r = cairn_node::duplicate_review::possible_duplicates(&window, &charts).await;
-    assert!(!expect_as_window("duplicate_review::possible_duplicates", r).is_empty());
+    let banner = expect_as_window("duplicate_review::possible_duplicates", r);
+    assert!(!banner.is_empty());
+    // Each other record's read is folded into its entry (#757), so a denial there never reaches
+    // the outer Result: every other record must have READ.
+    assert!(
+        banner.iter().all(|e| e.other_record.is_ok()),
+        "duplicate_review::possible_duplicates: an other record failed on the window's login"
+    );
     let r = cairn_node::duplicate_review::open_pairs_between(&window, &charts, &other).await;
     assert!(!expect_as_window("duplicate_review::open_pairs_between", r).is_empty());
     let r = cairn_node::duplicate_review::worklist::worklist(&window, 25).await;
@@ -229,12 +236,16 @@ async fn the_windows_reads_run_under_its_own_login_and_registration_is_refused()
         !list.items.is_empty(),
         "the open proposal is on the worklist"
     );
-    // `worklist` folds each side's record read into a per-item String, so a denial there never
-    // reaches the outer Result: both sides must have READ.
+    // `worklist` folds each side's record read, and the flags read (#757), into a per-item
+    // String, so a denial there never reaches the outer Result: all three must have READ.
     for item in &list.items {
         assert!(
             item.newer.is_ok() && item.older.is_ok(),
             "duplicate_review::worklist::worklist: a side's record failed on the window's login"
+        );
+        assert!(
+            item.entry.flags.is_ok(),
+            "duplicate_review::worklist::worklist: the flags read failed on the window's login"
         );
     }
     let r = cairn_node::duplicate_review::worklist::worklist_count(&window).await;

@@ -20,6 +20,7 @@
 //! the [`WorklistEntry`] the tray shows. An entry whose flags were never read would otherwise look
 //! exactly like one read and found clean — and the veto and dispute notes would silently vanish.
 use super::{is_another_record, DISPUTED_SQL};
+use crate::db_diagnosis::operator_chain;
 use crate::patient::person::person_charts;
 use anyhow::Context;
 use cairn_medication_view::ChartSet;
@@ -75,10 +76,11 @@ pub struct WorklistEntry {
     pub pairs: Vec<(Uuid, Uuid)>,
     /// The strongest band over the pairs (`auto_candidate` over `review`).
     pub band: String,
-    /// Any pair is vetoed by the db/016 floor NOW.
-    pub vetoed: bool,
-    /// An un-attested unlink stands for any pair (`DISPUTED_SQL`, ADR-0078).
-    pub disputed: bool,
+    /// The pairs' veto and dispute flags, ORed: `vetoed` if any pair is vetoed by the db/016 floor
+    /// NOW, `disputed` if an un-attested unlink stands for any (`DISPUTED_SQL`, ADR-0078). `Err`
+    /// when the one flags read failed: the flags are UNKNOWN, never "neither" (principle 4), and
+    /// the entry still shows (#757).
+    pub flags: Result<PairFlag, String>,
     /// A human already accepted any pair as the same person (status `accepted`, #736).
     pub accepted: bool,
     /// The newest of the pairs' `created_ms` — orders the tray, newest first.
@@ -198,18 +200,26 @@ pub struct PairFlag {
 
 /// The tray entry for `entry`: `vetoed` / `disputed` set if ANY of its pairs is. **Pure.**
 ///
+/// `flags` is the ONE flags read's result: when it failed, every entry carries that error as its
+/// flags (unknown, #757) rather than the whole tray failing or the entry reading clean.
+///
 /// [`read_pair_flags`] returns a row for every pair it is given — it reads the pairs straight
 /// from its input and does not re-check that their proposals are still open — so in
 /// [`worklist`] no pair is ever missing here. A pair missing from `flags` can only come from a
 /// caller passing pairs that were never read; it counts as neither, adding no false note.
-pub fn with_pair_flags(entry: RecordPairEntry, flags: &FlagsByPair) -> WorklistEntry {
-    let mut vetoed = false;
-    let mut disputed = false;
-    for pair in &entry.pairs {
-        let f = flags.get(pair).copied().unwrap_or_default();
-        vetoed |= f.vetoed;
-        disputed |= f.disputed;
-    }
+pub fn with_pair_flags(
+    entry: RecordPairEntry,
+    flags: &Result<FlagsByPair, String>,
+) -> WorklistEntry {
+    let flags = flags.as_ref().map_err(Clone::clone).map(|flags| {
+        let mut ored = PairFlag::default();
+        for pair in &entry.pairs {
+            let f = flags.get(pair).copied().unwrap_or_default();
+            ored.vetoed |= f.vetoed;
+            ored.disputed |= f.disputed;
+        }
+        ored
+    });
     WorklistEntry {
         newer_record: entry.newer_record,
         older_record: entry.older_record,
@@ -217,8 +227,7 @@ pub fn with_pair_flags(entry: RecordPairEntry, flags: &FlagsByPair) -> WorklistE
         older_chart: entry.older_chart,
         pairs: entry.pairs,
         band: entry.band,
-        vetoed,
-        disputed,
+        flags,
         accepted: entry.accepted,
         newest_ms: entry.newest_ms,
     }
@@ -315,12 +324,17 @@ pub fn item_of(
 }
 
 /// One side's record, read through `chart`; a failure is worded with the chart and returned as
-/// that side's own error rather than failing the list.
-async fn record_of(client: &(impl GenericClient + Sync), chart: Uuid) -> Result<ChartSet, String> {
+/// that side's own error rather than failing the list. The banner's `possible_duplicates` reads
+/// each other record through it too, so the two surfaces word an unread record alike (#757).
+pub(super) async fn record_of(
+    client: &(impl GenericClient + Sync),
+    chart: Uuid,
+) -> Result<ChartSet, String> {
+    // `operator_chain`, never `{e:#}`: it keeps the SQLSTATE / DETAIL / HINT on one line (#467).
     person_charts(client, chart)
         .await
         .with_context(|| format!("reading the record of chart {chart}"))
-        .map_err(|e| format!("{e:#}"))
+        .map_err(|e| operator_chain(&e))
 }
 
 /// The worklist: every entry grouped, the newest `limit` read in full (both records).
@@ -334,7 +348,8 @@ async fn record_of(client: &(impl GenericClient + Sync), chart: Uuid) -> Result<
 /// `total` is the number of entries at read time. An entry whose two records have meanwhile
 /// come to share a chart (a link landing between this function's reads) is not shown; `total`
 /// still counts it, so "N more" can be one high in that race — the next read is exact. A side
-/// whose record could not be read is kept, carrying its error (see [`WorklistItem`]).
+/// whose record could not be read is kept, carrying its error (see [`WorklistItem`]); a failed
+/// flags read is kept the same way, as each entry's unknown flags ([`WorklistEntry::flags`]).
 pub async fn worklist(
     client: &(impl GenericClient + Sync),
     limit: usize,
@@ -372,7 +387,10 @@ pub async fn worklist(
     let total = entries.len();
     let shown: Vec<RecordPairEntry> = entries.into_iter().take(limit).collect();
     let shown_pairs: Vec<(Uuid, Uuid)> = shown.iter().flat_map(|e| e.pairs.clone()).collect();
-    let flags = read_pair_flags(client, &shown_pairs).await?;
+    // A failed flags read is every shown entry's unknown flags, never the tray's error (#757).
+    let flags = read_pair_flags(client, &shown_pairs)
+        .await
+        .map_err(|e| operator_chain(&e));
     let mut items = Vec::new();
     for entry in shown {
         let entry = with_pair_flags(entry, &flags);
@@ -384,179 +402,5 @@ pub async fn worklist(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A chart id whose UUIDv7 time is `ms`, with `n` telling ids of one millisecond apart.
-    fn at(ms: u64, n: u128) -> Uuid {
-        Uuid::from_u128(((ms as u128) << 80) | n)
-    }
-    fn row(low: Uuid, high: Uuid, lr: Uuid, hr: Uuid, created_ms: i64) -> ProposalRow {
-        ProposalRow {
-            low: low.min(high),
-            high: low.max(high),
-            low_record: if low < high { lr } else { hr },
-            high_record: if low < high { hr } else { lr },
-            band: "review".into(),
-            accepted: false,
-            created_ms,
-        }
-    }
-
-    #[test]
-    fn registered_ms_reads_the_uuidv7_time() {
-        assert_eq!(registered_ms(at(1_700_000_000_000, 7)), 1_700_000_000_000);
-    }
-
-    #[test]
-    fn two_members_against_one_record_are_one_entry_with_both_pairs() {
-        let (a1, a2, b) = (at(10, 1), at(11, 2), at(50, 3));
-        let rec_a = a1; // a1 and a2 are one record keyed a1
-        let rows = vec![row(a1, b, rec_a, b, 100), row(a2, b, rec_a, b, 200)];
-        let got = group_by_record_pair(&rows);
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].pairs.len(), 2);
-        assert_eq!(got[0].newest_ms, 200);
-    }
-
-    #[test]
-    fn the_newer_record_holds_the_most_recently_registered_chart_and_review_opens_it() {
-        let (old, new) = (at(10, 1), at(99, 2));
-        let got = group_by_record_pair(&[row(old, new, old, new, 5)]);
-        assert_eq!(got[0].newer_record, new);
-        assert_eq!(got[0].older_record, old);
-        assert_eq!((got[0].open_chart, got[0].older_chart), (new, old));
-        // Either orientation of the input row gives the same answer.
-        assert_eq!(group_by_record_pair(&[row(new, old, new, old, 5)]), got);
-    }
-
-    #[test]
-    fn a_registration_time_tie_goes_to_the_smaller_id() {
-        let (x, y) = (at(10, 1), at(10, 2));
-        let got = group_by_record_pair(&[row(x, y, x, y, 5)]);
-        assert_eq!(got[0].newer_record, x);
-        // x is the LOW side here: Review opens it, not the proposal's high side.
-        assert_eq!((got[0].open_chart, got[0].older_chart), (x, y));
-    }
-
-    /// Review's chart is the newer RECORD's side of the newest proposal — not the newest chart,
-    /// and not whichever side happens to be `high`. A = {a1, a3} (keyed a1) holds the latest
-    /// registration, a3, but the newest proposal names A through a1, so Review opens a1.
-    #[test]
-    fn review_opens_the_newer_records_side_of_the_newest_proposal() {
-        let (a1, b, a3) = (at(10, 1), at(20, 2), at(30, 3));
-        let rows = vec![row(a1, b, a1, b, 200), row(a3, b, a1, b, 100)];
-        let got = &group_by_record_pair(&rows)[0];
-        assert_eq!(got.newer_record, a1, "A holds a3, the latest registration");
-        assert_eq!(got.older_record, b);
-        assert_eq!((got.open_chart, got.older_chart), (a1, b));
-    }
-
-    #[test]
-    fn a_pair_inside_one_record_is_not_an_entry() {
-        let (x, y) = (at(10, 1), at(11, 2));
-        assert!(group_by_record_pair(&[row(x, y, x, x, 5)]).is_empty());
-    }
-
-    #[test]
-    fn band_and_accepted_are_the_strongest_over_the_pairs() {
-        let (a1, a2, b) = (at(10, 1), at(11, 2), at(50, 3));
-        let mut r1 = row(a1, b, a1, b, 1);
-        r1.band = "auto_candidate".into();
-        let mut r2 = row(a2, b, a1, b, 2);
-        r2.accepted = true;
-        let got = &group_by_record_pair(&[r1, r2])[0];
-        assert_eq!(got.band, "auto_candidate");
-        assert!(got.accepted);
-    }
-
-    /// ANY pair's flag marks the entry — one pair vetoed, the OTHER disputed, both show; a pair
-    /// with no flags row reads as neither.
-    #[test]
-    fn pair_flags_are_ored_into_the_entry() {
-        let (a1, a2, b) = (at(10, 1), at(11, 2), at(50, 3));
-        let entry = group_by_record_pair(&[row(a1, b, a1, b, 1), row(a2, b, a1, b, 2)]).remove(0);
-        let mut flags = FlagsByPair::new();
-        let vetoed = PairFlag {
-            vetoed: true,
-            disputed: false,
-        };
-        let disputed = PairFlag {
-            vetoed: false,
-            disputed: true,
-        };
-        flags.insert((a1, b), vetoed);
-        flags.insert((a2, b), disputed);
-        let got = with_pair_flags(entry.clone(), &flags);
-        assert!(got.vetoed && got.disputed);
-        let none = with_pair_flags(entry, &FlagsByPair::new());
-        assert!(!none.vetoed && !none.disputed);
-    }
-
-    fn flagged(entry: RecordPairEntry) -> WorklistEntry {
-        with_pair_flags(entry, &FlagsByPair::new())
-    }
-
-    /// An unreadable side never hides a possible duplicate — on EITHER side, or both; only two
-    /// readable records sharing a chart (a link landed between the reads) leave it out.
-    #[test]
-    fn only_two_readable_records_sharing_a_chart_leave_an_entry_out() {
-        let (x, y) = (at(10, 1), at(11, 2));
-        let entry = flagged(group_by_record_pair(&[row(x, y, x, y, 5)]).remove(0));
-        let failed = || Err::<ChartSet, String>("reading the record of chart …".into());
-        let (sx, sy) = (ChartSet::single(x), ChartSet::single(y));
-        assert!(item_of(entry.clone(), failed(), Ok(sx.clone())).is_some());
-        assert!(item_of(entry.clone(), Ok(sy.clone()), failed()).is_some());
-        assert!(item_of(entry.clone(), failed(), failed()).is_some());
-        assert!(
-            item_of(entry.clone(), Ok(sy), Ok(sx)).is_some(),
-            "two records: kept"
-        );
-        let one = ChartSet::new([x, y]).unwrap();
-        assert!(
-            item_of(entry, Ok(one.clone()), Ok(one)).is_none(),
-            "now one record: left out"
-        );
-    }
-
-    /// Two proposals of one entry written in the SAME millisecond: the smaller `(low, high)` is
-    /// "the newest", whichever row comes first.
-    #[test]
-    fn a_created_ms_tie_inside_an_entry_picks_the_smaller_pair() {
-        let (a1, a2, b) = (at(10, 1), at(11, 2), at(50, 3));
-        let rows = vec![row(a2, b, a1, b, 7), row(a1, b, a1, b, 7)];
-        let got = &group_by_record_pair(&rows)[0];
-        assert_eq!(got.open_chart, b, "b is the newer record's chart");
-        assert_eq!(
-            got.older_chart, a1,
-            "the newest proposal is the smaller pair, (a1, b)"
-        );
-        let mut rev = rows.clone();
-        rev.reverse();
-        assert_eq!(&group_by_record_pair(&rev)[0], got);
-    }
-
-    /// Two entries with the same `newest_ms` order by `(newer_record, older_record)`, whatever
-    /// order the rows arrive in.
-    #[test]
-    fn entries_tied_on_newest_ms_order_by_their_records() {
-        let (p, q, r, s) = (at(1, 1), at(2, 2), at(3, 3), at(4, 4));
-        let rows = vec![row(r, s, r, s, 10), row(p, q, p, q, 10)];
-        let got = group_by_record_pair(&rows);
-        assert_eq!((got[0].newer_record, got[1].newer_record), (q, s));
-        let mut rev = rows.clone();
-        rev.reverse();
-        assert_eq!(group_by_record_pair(&rev), got);
-    }
-
-    #[test]
-    fn entries_are_newest_first_and_input_order_does_not_matter() {
-        let (p, q, r, s) = (at(1, 1), at(2, 2), at(3, 3), at(4, 4));
-        let rows = vec![row(p, q, p, q, 10), row(r, s, r, s, 20)];
-        let got = group_by_record_pair(&rows);
-        assert_eq!(got[0].newest_ms, 20);
-        let mut rev = rows.clone();
-        rev.reverse();
-        assert_eq!(group_by_record_pair(&rev), got);
-    }
-}
+#[path = "worklist_tests.rs"]
+mod tests;

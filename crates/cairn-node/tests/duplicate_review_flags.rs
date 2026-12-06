@@ -39,7 +39,7 @@ async fn the_banner_carries_accepted_and_disputed() {
     let got = possible_duplicates(&c, &ChartSet::single(a)).await.unwrap();
     let to = |chart: Uuid| {
         got.iter()
-            .find(|e| e.other_record.contains(&chart))
+            .find(|e| e.other_record.as_ref().unwrap().contains(&chart))
             .unwrap()
     };
     assert!(to(b).accepted && !to(b).disputed);

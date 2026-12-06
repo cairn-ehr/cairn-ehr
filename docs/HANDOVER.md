@@ -223,7 +223,7 @@
 >    lists DIFFER, with continue / discontinue / withhold per line; needs #803 and **#690**). From #797's reviews:
 >    **#812** (window type/test tightening) · **#808** (two outcome-line races) · **#809** (window tech debt).
 >    **Open repair-path issues:** #712's items 1, 2, 4, 5 · from R7 **#790** · **#791** (both decisions) ·
->    from R6 **#784** · **#785** · from R5b **#750** · **#751** · **#753** · **#755** · **#756** · **#757** · from R5a
+>    from R6 **#784** · **#785** · from R5b **#750** · **#751** · **#753** · **#755** · **#756** · from R5a
 >    **#738** · **#739** · **#746** (a decision) · **#747** · #722 · from R4 **#730** (a decision) · **#731** ·
 >    **#734**. Earlier: **#709** · **#710** · **#712** · **#714** · **#715** · **#718** · **#719** · **#720** ·
 >    **#699** · **#703** · **#705** · **#706** · from R1: #690 (a decision) · #691 · #692 · #693 · #694 · #695 · #696;
@@ -427,7 +427,7 @@ ROADMAP has each PR (#724 → #1202), durable-rules each slice's rules. Lessons 
   HTML tag; a test assert must never echo identity-built text (CodeQL).
 - **Still open from these sessions:** #1002 · #1021 · #1102 · #1127 · #1149 · #1150 · #1151 · #1196 · #1203 ·
   #1241 · #1245 · #1266 · #946 · #994 · #995 · #996 (commented by 3c-1) · #902 · #909 · #910 · #986 · #987 · #970 ·
-  #220 · #427 · #585 (nothing reads Postgres notices) · #712 · #718 · #738 · #754 · #755 · #756 · #757 · #778 ·
+  #220 · #427 · #585 (nothing reads Postgres notices) · #712 · #718 · #738 · #754 · #755 · #756 · #778 ·
   #784 · #785 · #790 · #791 · #803 · #804 · #812 (items 7–10) · #837 · #891; **decisions owed:** #613 · #628 ·
   #649 · #780 (`casefold()`) · #825 · #850 · #866 · #867 · #870 · #871. Turkish dotless `ı` is the ADR-0014
   profile's job.

@@ -82,14 +82,18 @@ pub async fn duplicate_section(
                 Ok(entries) => {
                     let total = entries.len();
                     let mut shown = vec![];
-                    for entry in entries.into_iter().take(MAX_SHOWN) {
-                        let ids = cairn_node::patient::person::chart_identities(
-                            &*db,
-                            &entry.other_record,
-                        )
-                        .await
-                        .map(|ids| ids.iter().map(member_line).collect::<Vec<_>>())
-                        .map_err(|e| operator_chain(&db.explain(e)));
+                    for mut entry in entries.into_iter().take(MAX_SHOWN) {
+                        // Under the lock: the cut flag is the CLIENT's (`CutWatch`).
+                        name_cut_in_record(&mut entry, db.cut_off());
+                        let ids = match &entry.other_record {
+                            Err(e) => Err(e.clone()),
+                            Ok(record) => {
+                                cairn_node::patient::person::chart_identities(&*db, record)
+                                    .await
+                                    .map(|ids| ids.iter().map(member_line).collect::<Vec<_>>())
+                                    .map_err(|e| operator_chain(&db.explain(e)))
+                            }
+                        };
                         shown.push((entry, ids));
                     }
                     Ok((total, shown))
@@ -106,12 +110,16 @@ pub async fn duplicate_section(
         Ok((total, found)) => {
             let mut shown = vec![];
             for (entry, ids) in found {
-                let meds = medications_of(
-                    &entry.other_record,
-                    read_chart_of(state, entry.review_chart)
-                        .await
-                        .map_err(|e| format!("{e:#}")),
-                );
+                // An unread record has no set to check the list against: not read at all.
+                let meds = match &entry.other_record {
+                    Err(e) => Err(e.clone()),
+                    Ok(record) => medications_of(
+                        record,
+                        read_chart_of(state, entry.review_chart)
+                            .await
+                            .map_err(|e| format!("{e:#}")),
+                    ),
+                };
                 shown.push(entry_view(
                     entry.review_chart,
                     EntryFlags {
@@ -127,6 +135,19 @@ pub async fn duplicate_section(
         }
     };
     section_view(entries, check_lines(opened, &checks, members, status))
+}
+
+/// An entry whose other record could not be read (#757 — that entry's failure alone, never the
+/// banner's), with the cut named if the window cut the read off (#893). `cairn-node` words the
+/// failure as text, so only its words can say so; a read refused for its own reason keeps them
+/// (`name_cut_in`). The tray's twin is `worklist::name_cut_in_sides`. **Pure.**
+fn name_cut_in_record(
+    entry: &mut duplicate_review::PossibleDuplicate,
+    cut: Option<cairn_gui_live::CutOff>,
+) {
+    if let Err(text) = &mut entry.other_record {
+        *text = cairn_gui_live::name_cut_in(text, cut);
+    }
 }
 
 /// The banner ALONE, read without the medication list (the webview's `redrawBannerAlone`). Three
