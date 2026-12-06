@@ -169,7 +169,7 @@ FROM patient_demographic WHERE field = 'dob'
   AND (facets ->> 'precision') IS DISTINCT FROM 'year-range'
   -- Two "year unknown" (0000) DOBs share only ignorance, as two 'unknown' sexes do (#766).
   -- IS DISTINCT FROM: a value with no 4-digit run (NULL here) keeps its exact key.
-  AND substring(value FROM '[0-9]{4}') IS DISTINCT FROM '0000'
+  AND substring(value FROM '[0-9]{{4}}') IS DISTINCT FROM '0000'
 GROUP BY value HAVING count(DISTINCT patient_id) >= 2
 UNION ALL
 SELECT 'name', token, array_agg(patient_id)
