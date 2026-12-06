@@ -249,7 +249,9 @@ pub fn operator_chain(e: &anyhow::Error) -> String {
 ///
 /// `db.rs` renders its failures as `anyhow!("\u{2026}: {}", legible_db_error(&e))`, and that is
 /// right there: nothing downstream of the schema loader reads the cause, so moving the
-/// rendered string in and dropping the error costs nothing.
+/// rendered string in and dropping the error costs nothing. The one exception is
+/// `db::next_hlc`, a `LocalDbFault`: its callers DO read the tick's cause (the terminal
+/// service's verdict test, `answered_with_error`, the primary-message log line; #1154).
 ///
 /// `sync.rs` is different. Its `run` loop must tell apart two failures that look identical
 /// from the outside \u{2014} *this node's database failed* and *the peer did not answer* \u{2014} because
