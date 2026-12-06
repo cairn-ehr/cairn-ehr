@@ -75,10 +75,11 @@ pub struct WorklistEntry {
     pub pairs: Vec<(Uuid, Uuid)>,
     /// The strongest band over the pairs (`auto_candidate` over `review`).
     pub band: String,
-    /// Any pair is vetoed by the db/016 floor NOW.
-    pub vetoed: bool,
-    /// An un-attested unlink stands for any pair (`DISPUTED_SQL`, ADR-0078).
-    pub disputed: bool,
+    /// The pairs' veto and dispute flags, ORed: `vetoed` if any pair is vetoed by the db/016 floor
+    /// NOW, `disputed` if an un-attested unlink stands for any (`DISPUTED_SQL`, ADR-0078). `Err`
+    /// when the one flags read failed: the flags are UNKNOWN, never "neither" (principle 4), and
+    /// the entry still shows (#757).
+    pub flags: Result<PairFlag, String>,
     /// A human already accepted any pair as the same person (status `accepted`, #736).
     pub accepted: bool,
     /// The newest of the pairs' `created_ms` — orders the tray, newest first.
@@ -198,18 +199,26 @@ pub struct PairFlag {
 
 /// The tray entry for `entry`: `vetoed` / `disputed` set if ANY of its pairs is. **Pure.**
 ///
+/// `flags` is the ONE flags read's result: when it failed, every entry carries that error as its
+/// flags (unknown, #757) rather than the whole tray failing or the entry reading clean.
+///
 /// [`read_pair_flags`] returns a row for every pair it is given — it reads the pairs straight
 /// from its input and does not re-check that their proposals are still open — so in
 /// [`worklist`] no pair is ever missing here. A pair missing from `flags` can only come from a
 /// caller passing pairs that were never read; it counts as neither, adding no false note.
-pub fn with_pair_flags(entry: RecordPairEntry, flags: &FlagsByPair) -> WorklistEntry {
-    let mut vetoed = false;
-    let mut disputed = false;
-    for pair in &entry.pairs {
-        let f = flags.get(pair).copied().unwrap_or_default();
-        vetoed |= f.vetoed;
-        disputed |= f.disputed;
-    }
+pub fn with_pair_flags(
+    entry: RecordPairEntry,
+    flags: &Result<FlagsByPair, String>,
+) -> WorklistEntry {
+    let flags = flags.as_ref().map_err(Clone::clone).map(|flags| {
+        let mut ored = PairFlag::default();
+        for pair in &entry.pairs {
+            let f = flags.get(pair).copied().unwrap_or_default();
+            ored.vetoed |= f.vetoed;
+            ored.disputed |= f.disputed;
+        }
+        ored
+    });
     WorklistEntry {
         newer_record: entry.newer_record,
         older_record: entry.older_record,
@@ -217,8 +226,7 @@ pub fn with_pair_flags(entry: RecordPairEntry, flags: &FlagsByPair) -> WorklistE
         older_chart: entry.older_chart,
         pairs: entry.pairs,
         band: entry.band,
-        vetoed,
-        disputed,
+        flags,
         accepted: entry.accepted,
         newest_ms: entry.newest_ms,
     }
@@ -315,8 +323,12 @@ pub fn item_of(
 }
 
 /// One side's record, read through `chart`; a failure is worded with the chart and returned as
-/// that side's own error rather than failing the list.
-async fn record_of(client: &(impl GenericClient + Sync), chart: Uuid) -> Result<ChartSet, String> {
+/// that side's own error rather than failing the list. The banner's `possible_duplicates` reads
+/// each other record through it too, so the two surfaces word an unread record alike (#757).
+pub(super) async fn record_of(
+    client: &(impl GenericClient + Sync),
+    chart: Uuid,
+) -> Result<ChartSet, String> {
     person_charts(client, chart)
         .await
         .with_context(|| format!("reading the record of chart {chart}"))
@@ -334,7 +346,8 @@ async fn record_of(client: &(impl GenericClient + Sync), chart: Uuid) -> Result<
 /// `total` is the number of entries at read time. An entry whose two records have meanwhile
 /// come to share a chart (a link landing between this function's reads) is not shown; `total`
 /// still counts it, so "N more" can be one high in that race — the next read is exact. A side
-/// whose record could not be read is kept, carrying its error (see [`WorklistItem`]).
+/// whose record could not be read is kept, carrying its error (see [`WorklistItem`]); a failed
+/// flags read is kept the same way, as each entry's unknown flags ([`WorklistEntry::flags`]).
 pub async fn worklist(
     client: &(impl GenericClient + Sync),
     limit: usize,
@@ -372,7 +385,10 @@ pub async fn worklist(
     let total = entries.len();
     let shown: Vec<RecordPairEntry> = entries.into_iter().take(limit).collect();
     let shown_pairs: Vec<(Uuid, Uuid)> = shown.iter().flat_map(|e| e.pairs.clone()).collect();
-    let flags = read_pair_flags(client, &shown_pairs).await?;
+    // A failed flags read is every shown entry's unknown flags, never the tray's error (#757).
+    let flags = read_pair_flags(client, &shown_pairs)
+        .await
+        .map_err(|e| format!("{e:#}"));
     let mut items = Vec::new();
     for entry in shown {
         let entry = with_pair_flags(entry, &flags);
@@ -487,14 +503,33 @@ mod tests {
         };
         flags.insert((a1, b), vetoed);
         flags.insert((a2, b), disputed);
-        let got = with_pair_flags(entry.clone(), &flags);
-        assert!(got.vetoed && got.disputed);
-        let none = with_pair_flags(entry, &FlagsByPair::new());
-        assert!(!none.vetoed && !none.disputed);
+        let got = with_pair_flags(entry.clone(), &Ok(flags));
+        assert_eq!(
+            got.flags,
+            Ok(PairFlag {
+                vetoed: true,
+                disputed: true
+            })
+        );
+        let none = with_pair_flags(entry, &Ok(FlagsByPair::new()));
+        assert_eq!(none.flags, Ok(PairFlag::default()));
+    }
+
+    /// #757: a flags read that failed leaves every entry standing with its flags UNKNOWN — the
+    /// read's error, never "neither" (principle 4: unknown is not false) — and the rest of the
+    /// entry (its pairs, band, acceptance) exactly as grouped.
+    #[test]
+    fn a_failed_flags_read_is_every_entrys_unknown_never_clean() {
+        let (x, y) = (at(10, 1), at(11, 2));
+        let entry = group_by_record_pair(&[row(x, y, x, y, 5)]).remove(0);
+        let failed: Result<FlagsByPair, String> = Err("reading the veto and dispute flags".into());
+        let got = with_pair_flags(entry.clone(), &failed);
+        assert_eq!(got.flags, Err("reading the veto and dispute flags".into()));
+        assert_eq!((got.pairs, got.band), (entry.pairs, entry.band));
     }
 
     fn flagged(entry: RecordPairEntry) -> WorklistEntry {
-        with_pair_flags(entry, &FlagsByPair::new())
+        with_pair_flags(entry, &Ok(FlagsByPair::new()))
     }
 
     /// An unreadable side never hides a possible duplicate — on EITHER side, or both; only two

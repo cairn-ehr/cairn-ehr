@@ -30,8 +30,8 @@ use cairn_patient_search::{Candidate, PersonRow};
 use std::collections::HashMap;
 use uuid::Uuid;
 use view::{
-    entry_view, tray_count_view, worklist_view, TrayCountView, WorklistEntryView, WorklistView,
-    MAX_SHOWN,
+    entry_view, flags_unread_note, tray_count_view, worklist_view, TrayCountView,
+    WorklistEntryView, WorklistView, MAX_SHOWN,
 };
 
 /// The ONE candidate read's result, by chart id — or why it failed (worded, operator chain).
@@ -133,12 +133,18 @@ fn names_read_error(e: anyhow::Error) -> String {
     operator_chain(&e.context("reading the names of the shown charts"))
 }
 
-/// Each side whose record read failed, with the cut named if the window cut the read off (#893).
-/// `cairn-node` words a side's failure as text inside the list, so only its words can say so
-/// (`name_cut_in`: a side refused for its own reason keeps them). **Pure.**
+/// Each side whose record read failed, and each entry whose flags read failed (#757), with the
+/// cut named if the window cut the read off (#893). `cairn-node` words those failures as text
+/// inside the list, so only its words can say so (`name_cut_in`: a read refused for its own
+/// reason keeps them). **Pure.**
 fn name_cut_in_sides(items: &mut [WorklistItem], cut: Option<cairn_gui_live::CutOff>) {
-    for side in items.iter_mut().flat_map(|i| [&mut i.newer, &mut i.older]) {
-        if let Err(text) = side {
+    for item in items.iter_mut() {
+        let failed = [
+            item.entry.flags.as_mut().err(),
+            item.newer.as_mut().err(),
+            item.older.as_mut().err(),
+        ];
+        for text in failed.into_iter().flatten() {
             *text = cairn_gui_live::name_cut_in(text, cut);
         }
     }
@@ -232,15 +238,17 @@ fn entry_of_item(
         .flat_map(|(c, _)| c)
         .cloned()
         .collect();
+    // Unread flags draw neither note; `flags_unread_note` below says they are unknown (#757).
+    let read = item.entry.flags.as_ref().copied().unwrap_or_default();
     let flags = EntryFlags {
-        vetoed: item.entry.vetoed,
+        vetoed: read.vetoed,
         accepted: item.entry.accepted,
-        disputed: item.entry.disputed,
+        disputed: read.disputed,
     };
     let row = |(c, in_doubt): (Vec<Candidate>, bool)| {
         PersonRow::new(c).map(|r| person_row_view(&r.with_doubt(in_doubt)))
     };
-    let view = entry_view(
+    let mut view = entry_view(
         flags,
         &item.entry.band,
         newer.map(row),
@@ -248,6 +256,9 @@ fn entry_of_item(
         (item.entry.open_chart, item.entry.older_chart),
         open_chart,
     );
+    if let Err(e) = &item.entry.flags {
+        view.notes.push(flags_unread_note(e));
+    }
     (view, admitted)
 }
 

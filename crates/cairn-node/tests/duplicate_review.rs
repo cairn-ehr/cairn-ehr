@@ -77,7 +77,7 @@ async fn a_members_proposals_show_once_per_other_record() {
     let mine = ChartSet::new([a, m]).unwrap();
     let got = possible_duplicates(&c, &mine).await.unwrap();
     assert_eq!(got.len(), 1, "one other person, one entry");
-    assert_eq!(got[0].other_record, ChartSet::new([x, y]).unwrap());
+    assert_eq!(got[0].other_record, Ok(ChartSet::new([x, y]).unwrap()));
     let mut want = vec![(a.min(x), a.max(x)), (m.min(y), m.max(y))];
     want.sort();
     assert_eq!(got[0].pairs, want);

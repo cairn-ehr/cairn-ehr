@@ -18,7 +18,6 @@
 use crate::chart_link::{
     canonical_pair, unlink_charts_as_shown, LinkOutcome, RecordsShown, Reviewer,
 };
-use crate::patient::person::person_charts;
 use anyhow::Context;
 use cairn_medication_view::ChartSet;
 use std::collections::{BTreeMap, HashMap};
@@ -65,8 +64,10 @@ pub struct OpenProposal {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PossibleDuplicate {
     /// The other side's whole record (`person_charts`), so the banner can name every chart of
-    /// that person and read their medications as one list.
-    pub other_record: ChartSet,
+    /// that person and read their medications as one list — or why it could not be read, worded
+    /// with the chart it was read through. An unread record is that entry's failure alone (#757,
+    /// the worklist's per-side rule): the entry still shows, and so do the others.
+    pub other_record: Result<ChartSet, String>,
     /// The chart Review compares against: the other side of the NEWEST proposal.
     pub review_chart: Uuid,
     /// Every open pair this entry stands for, canonical `(low, high)`, sorted, no duplicates —
@@ -102,11 +103,20 @@ pub fn orient(low: Uuid, high: Uuid, charts: &ChartSet) -> Option<(Uuid, Uuid)> 
 /// Input-order-independent: on a `created_ms` tie the SMALLER `other` chart is Review's chart,
 /// so the same proposals in any order give the same entry (the SQL read orders ties, but this
 /// function does not rely on it).
-pub fn group_by_other_record(found: Vec<(OpenProposal, ChartSet)>) -> Vec<PossibleDuplicate> {
-    let mut groups: BTreeMap<Vec<Uuid>, PossibleDuplicate> = BTreeMap::new();
+///
+/// A record that could not be read is keyed by its `other` chart alone (`Err(chart)`): which
+/// record it belongs to is unknown, so it is grouped with nothing — two unread charts are two
+/// entries, never guessed into one person (#757).
+pub fn group_by_other_record(
+    found: Vec<(OpenProposal, Result<ChartSet, String>)>,
+) -> Vec<PossibleDuplicate> {
+    let mut groups: BTreeMap<Result<Vec<Uuid>, Uuid>, PossibleDuplicate> = BTreeMap::new();
     for (p, record) in found {
         let pair = canonical_pair(p.here, p.other);
-        let key = record.members().to_vec();
+        let key = match &record {
+            Ok(r) => Ok(r.members().to_vec()),
+            Err(_) => Err(p.other),
+        };
         match groups.get_mut(&key) {
             Some(g) => {
                 g.pairs.push(pair);
@@ -159,6 +169,16 @@ pub fn is_another_record(record: &ChartSet, charts: &ChartSet) -> bool {
     !record.members().iter().any(|c| charts.contains(c))
 }
 
+/// Whether an entry whose other side read as `record` stays on the banner for `charts`. **Pure.**
+/// Dropped ONLY when the record was read and holds a displayed chart ([`is_another_record`]); a
+/// record that could not be read is never grounds to hide a possible duplicate (#757) — the
+/// worklist's `item_of` keeps an unread side the same way.
+pub fn stays_on_banner(record: &Result<ChartSet, String>, charts: &ChartSet) -> bool {
+    record
+        .as_ref()
+        .map_or(true, |r| is_another_record(r, charts))
+}
+
 fn ids(charts: &ChartSet) -> Vec<String> {
     charts.members().iter().map(Uuid::to_string).collect()
 }
@@ -205,24 +225,28 @@ pub async fn open_proposals_touching(
 
 /// The banner's entries for `charts`: open proposals grouped by the other side's record.
 /// One `person_charts` read per distinct other chart; a record that has meanwhile come to hold
-/// a displayed chart is dropped ([`is_another_record`]) — the next read no longer lists it.
+/// a displayed chart is dropped ([`stays_on_banner`]) — the next read no longer lists it.
+///
+/// `Err` only when the proposals themselves could not be read. One other record that could not
+/// be read is that entry's error ([`PossibleDuplicate::other_record`]), never the whole banner's:
+/// failing whole would hide every OTHER possible duplicate of this chart (#757).
 pub async fn possible_duplicates(
     client: &(impl GenericClient + Sync),
     charts: &ChartSet,
 ) -> anyhow::Result<Vec<PossibleDuplicate>> {
     let open = open_proposals_touching(client, charts).await?;
-    let mut records: HashMap<Uuid, ChartSet> = HashMap::new();
+    let mut records: HashMap<Uuid, Result<ChartSet, String>> = HashMap::new();
     let mut found = Vec::with_capacity(open.len());
     for p in open {
         let record = match records.get(&p.other) {
             Some(r) => r.clone(),
             None => {
-                let r = person_charts(client, p.other).await?;
+                let r = worklist::record_of(client, p.other).await;
                 records.insert(p.other, r.clone());
                 r
             }
         };
-        if is_another_record(&record, charts) {
+        if stays_on_banner(&record, charts) {
             found.push((p, record));
         }
     }

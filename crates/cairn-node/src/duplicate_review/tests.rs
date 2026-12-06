@@ -36,12 +36,12 @@ fn a_pair_is_oriented_by_which_side_the_record_holds() {
 fn proposals_against_one_other_record_are_one_entry() {
     let other = set(&[8, 9]);
     let got = group_by_other_record(vec![
-        (prop(1, 8, false, 100), other.clone()),
-        (prop(2, 9, true, 200), other.clone()),
+        (prop(1, 8, false, 100), Ok(other.clone())),
+        (prop(2, 9, true, 200), Ok(other.clone())),
     ]);
     assert_eq!(got.len(), 1);
     let e = &got[0];
-    assert_eq!(e.other_record, other);
+    assert_eq!(e.other_record, Ok(other));
     assert_eq!(e.review_chart, id(9), "the newest proposal's other chart");
     assert_eq!(e.pairs, vec![(id(1), id(8)), (id(2), id(9))]);
     assert!(e.vetoed, "any vetoed pair marks the entry");
@@ -54,10 +54,10 @@ fn a_created_time_tie_picks_the_same_review_chart_in_either_order() {
     let other = set(&[8, 9]);
     let (p1, p2) = (prop(1, 8, false, 100), prop(2, 9, false, 100));
     let fwd = group_by_other_record(vec![
-        (p1.clone(), other.clone()),
-        (p2.clone(), other.clone()),
+        (p1.clone(), Ok(other.clone())),
+        (p2.clone(), Ok(other.clone())),
     ]);
-    let rev = group_by_other_record(vec![(p2, other.clone()), (p1, other)]);
+    let rev = group_by_other_record(vec![(p2, Ok(other.clone())), (p1, Ok(other))]);
     assert_eq!(
         fwd[0].review_chart,
         id(8),
@@ -70,8 +70,8 @@ fn a_created_time_tie_picks_the_same_review_chart_in_either_order() {
 #[test]
 fn entries_are_newest_first_and_records_stay_apart() {
     let got = group_by_other_record(vec![
-        (prop(1, 7, false, 100), set(&[7])),
-        (prop(1, 9, false, 300), set(&[9])),
+        (prop(1, 7, false, 100), Ok(set(&[7]))),
+        (prop(1, 9, false, 300), Ok(set(&[9]))),
     ]);
     let order: Vec<Uuid> = got.iter().map(|e| e.review_chart).collect();
     assert_eq!(order, vec![id(9), id(7)]);
@@ -104,11 +104,45 @@ fn accepted_and_disputed_are_ored_across_one_records_proposals() {
     first.accepted = true;
     let mut second = prop(2, 9, false, 200);
     second.disputed = true;
-    let got = group_by_other_record(vec![(first, other.clone()), (second, other)]);
+    let got = group_by_other_record(vec![(first, Ok(other.clone())), (second, Ok(other))]);
     assert_eq!(got.len(), 1);
     assert!(
         got[0].accepted,
         "the first proposal's acceptance survives the second"
     );
     assert!(got[0].disputed);
+}
+
+/// #757: an other record that could not be read is that entry's failure alone — the entry stands
+/// (keyed by its own chart, since its record is unknown), carrying the error, and the readable
+/// entry beside it stands too. Two unread charts stay two entries: nothing says they are one.
+#[test]
+fn an_unread_other_record_is_its_own_entry_carrying_its_error() {
+    let failed = |c: u128| Err(format!("reading the record of chart {}", id(c)));
+    let got = group_by_other_record(vec![
+        (prop(1, 7, false, 100), failed(7)),
+        (prop(1, 8, true, 200), Ok(set(&[8]))),
+        (prop(2, 9, false, 300), failed(9)),
+    ]);
+    assert_eq!(got.len(), 3, "one entry per other chart; none hidden");
+    let of = |c: u128| got.iter().find(|e| e.review_chart == id(c)).unwrap();
+    assert_eq!(of(7).other_record, failed(7));
+    assert_eq!(of(7).pairs, vec![(id(1), id(7))]);
+    assert_eq!(of(8).other_record, Ok(set(&[8])));
+    assert!(of(8).vetoed && !of(7).vetoed);
+    assert_eq!(of(9).other_record, failed(9));
+}
+
+/// #757: only a READ record holding a displayed chart drops its entry (a link landed between the
+/// reads); a record that could not be read is never grounds to hide it — as the worklist's
+/// `item_of` keeps an unread side.
+#[test]
+fn only_a_read_record_holding_a_displayed_chart_leaves_the_banner() {
+    let mine = set(&[1, 2]);
+    assert!(stays_on_banner(&Ok(set(&[8, 9])), &mine));
+    assert!(!stays_on_banner(&Ok(set(&[2, 9])), &mine));
+    assert!(stays_on_banner(
+        &Err("reading the record of chart …".into()),
+        &mine
+    ));
 }

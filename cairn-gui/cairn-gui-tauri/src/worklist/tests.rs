@@ -53,8 +53,7 @@ fn item_of(
         older_chart: older,
         pairs: vec![(open_chart.min(older), open_chart.max(older))],
         band: "review".into(),
-        vetoed: false,
-        disputed: false,
+        flags: Ok(Default::default()),
         accepted: false,
         newest_ms: 1,
     };
@@ -95,6 +94,38 @@ fn an_unreadable_newer_record_is_worded_and_review_is_withheld() {
         admitted.iter().map(|c| c.patient_id).collect::<Vec<_>>(),
         vec![o]
     );
+}
+
+/// #757: a failed veto/dispute read is said on the entry — the flags are unknown, not "neither"
+/// — and the entry itself still stands, both sides and Review included. A read flag is a note.
+#[test]
+fn unread_flags_are_a_note_on_an_entry_that_still_stands() {
+    let (newer, older) = fixture_pair();
+    let (n, o) = (newer[0].patient_id, older[0].patient_id);
+    let found: Found = Ok(newer
+        .iter()
+        .chain(older.iter())
+        .map(|c| (c.patient_id, c.clone()))
+        .collect());
+    let mut item = item_of(Ok(cairn_medication_view::ChartSet::new([n]).unwrap()), o, n);
+    item.entry.flags = Err("reading the veto and dispute flags: boom".into());
+    let (view, admitted) = entry_of_item(&item, &found, &Doubted::new());
+    assert_eq!(
+        view.notes,
+        vec![view::flags_unread_note(
+            "reading the veto and dispute flags: boom"
+        )]
+    );
+    assert!(view.newer.row.is_some() && view.older.row.is_some());
+    assert_eq!(view.open_chart, Some(n.to_string()));
+    assert_eq!(admitted.len(), 2);
+
+    item.entry.flags = Ok(cairn_node::duplicate_review::worklist::PairFlag {
+        vetoed: true,
+        disputed: false,
+    });
+    let (view, _) = entry_of_item(&item, &found, &Doubted::new());
+    assert_eq!(view.notes, vec![crate::duplicates::view::VETO_NOTE.to_string()]);
 }
 
 /// ONE candidate read serves every side — each side takes its own record's charts from
@@ -271,6 +302,13 @@ fn a_side_the_window_cut_off_names_the_cut() {
     assert_eq!(cut_items[0].newer, Err(format!("{cut}: {cut_side}")));
     assert_eq!(cut_items[1].newer, Err(own.to_string()));
     assert!(cut_items[0].older.is_ok());
+
+    // #757: an entry's unread FLAGS are node-worded text too, and name the cut the same way.
+    let flags_cut = "reading the veto and dispute flags: connection closed";
+    let mut flagged = items();
+    flagged[0].entry.flags = Err(flags_cut.into());
+    name_cut_in_sides(&mut flagged, Some(cut));
+    assert_eq!(flagged[0].entry.flags, Err(format!("{cut}: {flags_cut}")));
 
     let mut plain = items();
     name_cut_in_sides(&mut plain, None);

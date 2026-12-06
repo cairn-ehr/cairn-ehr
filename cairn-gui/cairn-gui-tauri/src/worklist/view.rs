@@ -93,6 +93,16 @@ pub fn more_line(shown: usize, total: usize) -> Option<String> {
     }
 }
 
+/// An entry whose veto and dispute flags could not be read (#757): both notes are UNKNOWN, so
+/// their absence must not read as "nothing disagrees, nobody disputed it" (principle 4). The
+/// entry itself still shows; Review's compare panel reads the facts fresh. **Pure.**
+pub fn flags_unread_note(error: &str) -> String {
+    format!(
+        "Whether recorded facts disagree between these charts, or another writer recorded them \
+         as not the same person, could not be checked: {error}"
+    )
+}
+
 /// One side of an entry. **Pure.** A side with no row is worded, never left blank: the clerk
 /// must not read an empty side as "nothing on file".
 fn side(read: Result<Option<PersonRowView>, String>) -> SideView {

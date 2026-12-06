@@ -119,7 +119,7 @@ async fn only_an_attested_unlink_clears_the_entry_and_an_unattested_one_is_a_dis
     apply_remote_raw(&c, &sk, agent).await.unwrap();
     let w = worklist(&c, 20).await.unwrap();
     assert_eq!(w.total, 1);
-    assert!(w.items[0].entry.disputed);
+    assert!(w.items[0].entry.flags.as_ref().unwrap().disputed);
     let human = link_assertion_event(
         &kid_h,
         a,
@@ -167,9 +167,10 @@ async fn flags_and_the_one_record_case() {
             .find(|i| i.entry.pairs.iter().any(|p| p.0 == chart || p.1 == chart))
             .unwrap()
     };
-    assert!(of(v1).entry.vetoed && !of(v1).entry.accepted);
-    assert!(of(p).entry.accepted && !of(p).entry.vetoed);
-    assert!(!of(v1).entry.disputed && !of(p).entry.disputed);
+    let flags = |chart: Uuid| of(chart).entry.flags.clone().unwrap();
+    assert!(flags(v1).vetoed && !of(v1).entry.accepted);
+    assert!(of(p).entry.accepted && !flags(p).vetoed);
+    assert!(!flags(v1).disputed && !flags(p).disputed);
 }
 
 /// `limit` bounds the entries READ IN FULL, never `total` — and the entries read are the NEWEST:
