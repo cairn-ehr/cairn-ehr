@@ -471,7 +471,8 @@ fn a_columns_heading_leads_with_the_charts_kind() {
 #[test]
 fn link_js_comparison_reads_no_field_the_backend_does_not_send() {
     use crate::commands::tests::fields_read_in;
-    use crate::funnel::view::{ErrorView, Retry};
+    use crate::funnel::view::tests::sample_candidate;
+    use crate::funnel::view::{candidate_view, ErrorView, Retry};
     use crate::link::judgement_view::LinkReportView;
     use std::collections::BTreeSet;
     let js = include_str!("../../src-ui/link.js");
@@ -487,6 +488,11 @@ fn link_js_comparison_reads_no_field_the_backend_does_not_send() {
         ("view", serde_json::to_value(&view).unwrap()),
         ("col", serde_json::to_value(&view.columns[0]).unwrap()),
         ("row", serde_json::to_value(&view.rows[0]).unwrap()),
+        // Each member of a search row, drawn as a Compare button (`compareItem`).
+        (
+            "cand",
+            serde_json::to_value(candidate_view(&sample_candidate())).unwrap(),
+        ),
         (
             "report",
             serde_json::to_value(LinkReportView {
