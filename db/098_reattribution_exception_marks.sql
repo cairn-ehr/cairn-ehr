@@ -1,6 +1,6 @@
 -- db/098_reattribution_exception_marks.sql
 -- Cairn — §5.5 reattribution, slice 5b-2: what the charts' readers see of a move the rule does
--- not call in effect, that someone acted on all the same (#1305, #1270; ADR-0124; design
+-- not call in effect, that someone acted on all the same (#1305, #1270; ADR-0125; design
 -- docs/superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md, "Design — 5b-2",
 -- section 1(c)).
 --
@@ -60,9 +60,11 @@ BEGIN;
 -- KEYS. Every object: `move`, `kind`, `mover_key`, `mover_name` (cairn_note_signer_name: NULL when
 -- this node cannot name the key), `recorded_at` (the move's arrival here), `event_types` (the
 -- sorted types of the events concerned held here: the move's named events, or for the uncounted
--- group those its overlay rows hold). Every kind but 'taken-back' adds `basis` and `reason`: chart
--- B's reader does not learn the mover's reason (design section 5: it was written about the other
--- chart's patient), and a hard rule lives in the floor, so neither is sent there. The withdrawn
+-- group those its overlay rows hold). Every kind but 'taken-back' adds `basis` and `reason`: the
+-- reader of a chart a statement was taken back from does not learn the mover's reason (design
+-- section 5: it was written about the other chart's patient, and the statement is not on this
+-- chart), and a hard rule lives in the floor, so neither is sent there. A statement that READS
+-- on chart B, counted or not ('arrived-uncounted', db/097's 'arrived'), carries it. The withdrawn
 -- group adds `withdrawn_by_key`, `withdrawn_by_name`, `withdrawn_at`; the uncounted group has none
 -- of them. When a countersign names the move: `countersigner_key`, `countersigner_name`,
 -- `countersigned_at`, `countersign_counts` (on an uncounted kind it is a countersign that does not

@@ -9,7 +9,8 @@
   not the countersigner), #1270's countersigned-then-withdrawn case, the declined-move mark ADR-0124 left out,
   and the maintainer's requirement that a move in effect with no countersignature that counts be findable
   (#1265, #1267).
-- **Supersedes:** nothing. ADR-0123's and ADR-0124's "until 5b-2" sentences are history and stay as written.
+- **Supersedes:** nothing. ADR-0123's "5b" and ADR-0124's "until 5b-2" sentences are history and stay as
+  written.
 - **Design:**
   [`superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md`](../../superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md),
   section "Design — 5b-2" (maintainer-approved 2026-12-06), plan
@@ -118,15 +119,17 @@ A move is **uncounted** when it holds overlay rows while the rule says it is not
 
 5. **Keys, and which row names the person.** Every object carries `move`, `kind`, `mover_key`, `mover_name`,
    `recorded_at` (the move's) and `event_types` (the sorted types of the events concerned that are held here).
-   Every kind but `taken-back` adds `basis` and `reason`: chart B's reader does not learn the mover's reason
-   (the design's section 5), and a hard rule belongs in the floor, so db/098 does not send them there; a bespoke
-   window on the same door cannot show what it never receives (the raw object is pinned in
-   `countersigned_then_withdrawn_marks_both_charts`). The withdrawn group adds `withdrawn_by_key`,
-   `withdrawn_by_name` and `withdrawn_at`. When a countersign names the move, every kind adds
-   `countersigner_key`, `countersigner_name`, `countersigned_at` and `countersign_counts`. The withdrawal named
-   is, for `declined`, the counted withdrawal by another actor that this node recorded first, and otherwise the
-   counted withdrawal recorded first, then the lowest event id. The countersign named is a counting row before
-   one that does not count, then the one recorded first, then the lowest event id
+   Every kind but `taken-back` adds `basis` and `reason`: the reader of a chart a statement was taken back from
+   does not learn the mover's reason (the design's section 5: it was written about the other chart's patient, and
+   the statement is not on this chart), and a hard rule belongs in the floor, so db/098 does not send them there; a
+   bespoke window on the same door cannot show what it never receives (the raw object is pinned in
+   `countersigned_then_withdrawn_marks_both_charts`). A statement that reads on chart B, counted or not
+   (`arrived-uncounted`, db/097's `arrived`), still carries the reason. The withdrawn group adds
+   `withdrawn_by_key`, `withdrawn_by_name` and `withdrawn_at`. When a countersign names the move, every kind adds
+   `countersigner_key`, `countersigner_name`, `countersigned_at` and `countersign_counts`. The withdrawal named is,
+   for `declined`, the counted withdrawal by another actor that this node recorded first, and otherwise the counted
+   withdrawal recorded first, then the lowest event id. The countersign named is a counting row before one that
+   does not count, then the one recorded first, then the lowest event id
    (`two_withdrawals_or_two_countersigns_name_the_first_recorded`). Every `…_at` is that row's event's
    `recorded_at`. Objects are ordered by the move's `recorded_at`, then `move`. In `cairn-node`,
    `reattribution_exception_marks::exception_marks` reads it for the charts the notes pane shows
@@ -278,6 +281,19 @@ A move is **uncounted** when it holds overlay rows while the rule says it is not
    was moved into db/098 before release. Adding the keys back later would be an additive change.
 5. **An index on `event_reattribution (by_event)`** in db/098 (decision 3), so the uncounted predicate costs one
    index lookup, not a pass over the overlay.
+
+**After the final review** (the same PR):
+
+1. **No approved sentence was reworded.** The review found seven that are false, or say more than this node
+   knows, in a state the code can reach: *filed WHEN* in the new sentences, *moved here* on a taken-back line,
+   an uncounted note that names no way out, *Not moved* after an older build's move is declined, *holds no
+   second signature that counts* in the state no door reaches, the tray's *has changed*, and *since WHEN*. They
+   are the design's own words, so they are listed for the maintainer in #1311 and under *Not guaranteed* below.
+2. **The reader refuses a `declined` object that carries a countersign** (`parse_exception_mark`). db/098 never
+   sends one; the sentence would have dropped it unseen.
+3. **This node's own doors are pinned against an uncounted move** (`reattribution_uncounted_doors.rs`): until
+   then every test ended one through the remote door, while the window's "no Move" and its Decline rest on the
+   local one.
 6. **One different-actor helper**, `cairn_reattribution_by_other_actor` (decision 1), for db/093 and db/098.
 7. **The reader refuses a `returned` or `taken-back` mark with no countersign** (decision 5); the window's
    bare-word fallbacks for one stay, documented as unreachable.
@@ -286,8 +302,9 @@ A move is **uncounted** when it holds overlay rows while the rule says it is not
 
 - The design said `countersign_counts` is "always false on an `…-uncounted` kind" and that a withdrawn move
   whose rows "a deferred withdraw has not yet removed" is uncounted. No door of this node reaches a withdrawn
-  move whose overlay rows stand (see *Not guaranteed*); only a test fixture builds it, and there a counted
-  countersign gives `countersign_counts` true. The design now says so.
+  move whose overlay rows stand (see *Not guaranteed*); only a test fixture builds it, and in that state a
+  counted countersign beside the withdrawal would give `countersign_counts` true (by the SQL; no database
+  test builds one with a countersign). The design now says so.
 - The design's *Not guaranteed* said an older build's move (#1265) "leaves no mark once it is undone". Narrower:
   once it is undone nothing says it ever took effect here, but it is not unmarked. After a rebuild it holds no
   overlay rows and the rule calls it pending, so db/097 marks it as waiting again on both charts. After a
@@ -333,16 +350,29 @@ finding to file, never a budget to change.
     was filed…*; for a medication line or a demographic entry it says that kind is not drawn here
     (`countersign_tray/detail.rs`, `drawable`, which tests the kind first and readability second). In every case
     only Decline is offered, and at the command line the floor refuses a countersign as stale (db/094 check 3).
-    A withdraw, Decline included, returns the statement (`a_withdraw_ends_it`), which is why the tray then says
-    only *Declined. The move was withdrawn.* Only the charts and the command line say what the move is.
+    A withdraw, Decline included, returns the statement (a peer's by `a_withdraw_ends_it`; this node's own
+    door by `reattribution_uncounted_doors.rs`, and the tray's Decline by `cairn-gui-tauri`'s
+    `an_uncounted_move_is_marked_offers_no_move_and_a_decline_returns_it`), which is why the tray then says
+    only *Declined. The move was withdrawn.* Only the charts and the command line say what the move is; the
+    tray's *has changed* names the wrong cause (#1311).
   - **On this node an uncounted move ends only by a withdraw (the tray's Decline or `reattribution-withdraw`) or
     a rebuild.** The door refuses its countersign as stale and any new move of its statement as already waiting
-    (db/091 check (e)), so the window offers no Move on a note that arrived uncounted. From a peer, a
+    (db/091 check (e)), so the window offers no Move on a note that arrived uncounted
+    (`reattribution_uncounted_doors.rs` pins both refusals). From a peer, a
     countersign that counts ends it too, and so does a newer move that takes every event; after a rebuild or
     such a newer move the old move reads as waiting on both charts again (`a_countersign_that_counts_ends_it`,
     `a_withdraw_ends_it`, `a_rebuild_ends_it`, `a_newer_peer_move_of_every_event_ends_it`).
   - **"On this chart since" is computed from the rows that count today.** For a move that was in effect
-    uncounted and was then countersigned, the statement had been on the chart since before that time.
+    uncounted and was then countersigned, the statement had been on the chart since before that time: the
+    time shown is when this node recorded the countersign (`a_countersign_that_counts_ends_it` pins it). The
+    same holds when a first countersign stopped counting (#1267) before a second arrived, and when the move
+    was re-applied after another move of the statement was undone. The node records nothing about when a
+    move's overlay rows were first written (#1311).
+  - **The uncounted test asks only whether the move holds an overlay row.** A row db/091 wrote for a named
+    event not held yet, which then arrived as a type that cannot move, is a row no reader honours, and the move
+    is still marked uncounted (#1311). It needs a peer's move naming such an event.
+  - **A counted mark and an uncounted mark can sit on one note,** when two moves took the statement to the
+    same chart and the uncounted one holds the overlay row (#1310, #1311).
   - **A late-link move undone by a rebuild reads as waiting,** with nothing saying it took effect or that a
     countersign names it.
   - **"In between" assumes the countersign came first.** When this node recorded the countersign after the
@@ -353,8 +383,9 @@ finding to file, never a budget to change.
     can count the same countersign (#1267).
   - **A deferred move promoted later** took effect at its promotion, which can be after `in_effect_at`.
   - **A declined mark names whoever signed the withdraw**, and a decline carries no reason.
-  - **A mover's own withdrawal leaves no mark.** When another person declined the same move at another node at
-    the same time, the decline is marked.
+  - **A mover's own withdrawal of a move no countersign names leaves no mark.** When another person declined
+    the same move at another node at the same time, the decline is marked. (A countersigned move the mover
+    then withdrew is `returned` and `taken-back`, decision 4.)
   - **A declined or returned mark disappears when any newer move names the statement**, including one its own
     mover then withdrew: the chart can then show nothing.
   - **#1293 stands for the old kinds**, and a declined medication, allergy or demographic move shows as a line
@@ -364,16 +395,18 @@ finding to file, never a budget to change.
   - **A withdrawn move whose overlay rows still stand is handled defensively; no door of this node reaches it.**
     The withdraw's applier (`reattribution_withdraw_apply`, db/093 section 6b) writes its
     `reattribution_withdrawal` row and deletes the move's overlay rows in one transaction. A deferred withdraw
-    writes no row at all: no applier runs for a deferred event, and when db/043's gate 4 promotes it, it runs
-    the applier inside a subtransaction that a failure rolls back whole, the row with it. The only writer of
-    overlay rows, db/091's `event_reattribution_apply`, takes the move's lock and asks
-    `cairn_reattribution_in_effect` first, so a move or countersign arriving after a withdrawal writes none.
-    db/098 classes such a state as uncounted, and its header says the handling is defensive (until the review of
-    the whole branch it gave a reason, *a deferred withdraw has not removed them yet*, that is not a path this
-    node has). Only a test fixture builds it (`a_withdrawn_move_whose_rows_stand_is_uncounted`); there a counted
-    countersign can stand beside the withdrawal, so `countersign_counts` is true on an uncounted kind and the
-    window adds no countersign sentence (build call 5). The command line lists only waiting moves, so it would
-    not flag that state.
+    writes no row at all: no applier runs for a deferred event, and when db/043's gate 4 promotes it, it runs the
+    applier inside a subtransaction that a failure rolls back whole, the row with it. The only writer of overlay
+    rows, db/091's `event_reattribution_apply`, takes the move's lock and asks `cairn_reattribution_in_effect`
+    first, so a move or countersign arriving after a withdrawal writes none. db/098 classes such a state as
+    uncounted, and its header says the handling is defensive (until the review of the whole branch it gave a
+    reason, *a deferred withdraw has not removed them yet*, that is not a path this node has). Only a test fixture
+    builds it (`a_withdrawn_move_whose_rows_stand_is_uncounted`, with no countersign); a counted countersign could
+    stand beside the withdrawal there, and `countersign_counts` would then be true on an uncounted kind, for which
+    the window adds no countersign sentence (build call 5; pinned without a database by
+    `a_counting_countersign_on_an_uncounted_mark_adds_no_clause`). The sentence's *holds no second signature that
+    counts* would be false of it (#1311). The command line lists only waiting moves, so it would not flag that
+    state.
   - **`reattribution-pending` now needs the database owner's login,** because the predicate it asks is not
     window-facing. Before this slice its one read was `pending()`, which the window's login also runs (the tray
     does).

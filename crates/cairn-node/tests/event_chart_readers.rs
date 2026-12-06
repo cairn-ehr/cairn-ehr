@@ -28,6 +28,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("cairn-gui/cairn-gui-tauri/src/countersign_tray/mod.rs", 1, "the countersigner's tray reads each waiting move's named events by id for their types only (the kind's words), never patient_id"),
     ("cairn-gui/cairn-gui-tauri/src/med_list_db_tests.rs", 1, "test module"),
     ("cairn-gui/cairn-gui-tauri/src/med_stat_db_tests.rs", 2, "test module"),
+    ("cairn-gui/cairn-gui-tauri/src/reattribution/exception_db_tests.rs", 3, "test module"),
     ("cairn-gui/cairn-gui-tauri/src/reattribution/move_note_db_tests.rs", 1, "test module"),
     ("crates/cairn-node/src/allergy/read.rs", 4, "each list joins its event by id for the signer key and filters on the projection's patient_id: already effective (the unreadable count is db/095's)"),
     ("crates/cairn-node/src/event_lookup.rs", 1, "`cairn-node event` names the SIGNED chart (did my write land)"),

@@ -247,10 +247,9 @@ pub(crate) fn exception_lines<Tz: TimeZone>(
 where
     Tz::Offset: std::fmt::Display,
 {
-    let always_beside = |k| matches!(k, ExceptionKind::TakenBack | ExceptionKind::LeftUncounted);
     marks
         .iter()
-        .filter(|m| always_beside(m.kind) || !m.events.iter().any(|e| shown.contains(e)))
+        .filter(|m| !m.kind.names_events() || !m.events.iter().any(|e| shown.contains(e)))
         .map(|m| ExceptionLineView {
             words: words(m, Place::Beside, tz, today),
             reason: (m.kind != ExceptionKind::TakenBack).then(|| m.reason.clone()),

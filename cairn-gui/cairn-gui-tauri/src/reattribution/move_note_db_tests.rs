@@ -46,7 +46,7 @@ async fn admit(state: &AppState, chart: Uuid) {
 }
 
 /// Open `chart` in the window, as the clinician would from a list.
-pub(super) async fn open(state: &AppState, chart: Uuid) {
+pub(crate) async fn open(state: &AppState, chart: Uuid) {
     admit(state, chart).await;
     open_chart_impl(state, &chart.to_string()).await.unwrap();
 }

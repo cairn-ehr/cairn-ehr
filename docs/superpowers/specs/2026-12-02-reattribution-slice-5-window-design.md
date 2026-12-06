@@ -439,7 +439,7 @@ countersignature that counts must be findable and identifiable**, on both charts
 #1267; section 1(d) and the `…-uncounted` kinds).
 
 **Intent.** After 5b-1 a move can wait, be countersigned or be declined from the window, but the charts tell
-only half of it. Three readers are misled or left out:
+only half of it. Four readers are misled or left out:
 
 - A reader of either chart sees *Moved … by Dr A, 14:02* for a move that took effect at 18:30 when Dr B
   countersigned it, and concludes the note was on the chart four hours before it was (#1295).
@@ -527,8 +527,9 @@ And one predicate beside the rule, **`cairn_reattribution_in_effect_uncounted(m 
 `by_event = m.event_id`. It is the one definition of "in effect here with no countersignature that counts"
 (U10) for db/097, db/098 and the CLI.
 
-None of the three is window-facing. The rule's existing tests must stay green unchanged: that is the proof
-the refactor moved nothing.
+None of the three is window-facing (four at the build: the different-actor test both row functions share
+became `cairn_reattribution_by_other_actor`, ADR-0125). The rule's existing tests must stay green unchanged:
+that is the proof the refactor moved nothing.
 
 **(b) db/097 in place: the countersigner on `arrived` and `left`.** The file's header says its functions'
 return shapes are final; its own section 2 and ADR-0123 ruling 2 say this read is jsonb *because a later slice
@@ -736,9 +737,13 @@ the time is when this node recorded the countersign, which for a peer's can be l
 - **"No second signature that counts" is this node's answer.** Another node, with a different actor registry,
   can count the same countersign (#1267).
 - **A deferred move promoted later** took effect at its promotion, which can be after `in_effect_at`.
+  *Found at the final review:* "since" can also be later than the truth. For a move that was in effect
+  uncounted and was then countersigned, the statement was on the chart before the time shown (ADR-0125, Not
+  guaranteed; #1311).
 - **A declined mark names whoever signed the withdraw**, and a decline carries no reason.
-- **A mover's own withdrawal leaves no mark.** When another person declined the same move at another node
-  at the same time, the decline is marked (a counted withdrawal by another actor exists).
+- **A mover's own withdrawal of a move no countersign names leaves no mark.** When another person declined
+  the same move at another node at the same time, the decline is marked (a counted withdrawal by another
+  actor exists).
 - **A declined or returned mark disappears when any newer move names the statement**, including one its own
   mover then withdrew: the chart can then show nothing.
 - **#1293 stands for the old kinds**, and a declined medication, allergy or demographic move shows under the

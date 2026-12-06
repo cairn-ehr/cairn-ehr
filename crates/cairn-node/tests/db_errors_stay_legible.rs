@@ -727,9 +727,10 @@ fn the_marks_read_names_what_it_was_doing() {
 }
 
 /// `reattribution_exception_marks.rs` (#1305, slice 5b-2) has ONE postgres call of its own, the
-/// exception marks read (the chart-set reads `notes_pane_charts` makes first are counted with
-/// `reattribution_marks.rs`'s). It runs inside the notes pane's snapshot too, so a failure there
-/// must say it was the exception marks that failed, not the notes or db/097's marks.
+/// exception marks read (the chart-set reads `notes_pane_charts` makes first are
+/// `list_patient_notes`'s own, as the guard above says, and are counted in neither file). It runs
+/// inside the notes pane's snapshot too, so a failure there must say it was the exception marks
+/// that failed, not the notes or db/097's marks.
 const REATTRIBUTION_EXCEPTION_MARKS_LOCAL_DB_FAULT_SITES: usize = 1;
 
 #[test]

@@ -6,8 +6,9 @@
 //!
 //! The rule (`cairn_reattribution_pending_state`, db/093 section 4) used to test "a withdrawal
 //! counts" and "a countersign counts" inline, so nothing else could ask WHICH row counted. Those
-//! tests now live in two set-returning functions the rule asks, and one predicate names a move in
-//! effect here with no countersignature that counts:
+//! tests now live in two set-returning functions the rule asks (with the different-actor test
+//! both share, `cairn_reattribution_by_other_actor`), and one predicate names a move in effect
+//! here with no countersignature that counts:
 //!   - the rule gives the same four answers as before, for a move in each state (the refactor
 //!     moved nothing);
 //!   - `cairn_reattribution_naming_countersigns` returns a countersign by the mover's own actor
@@ -16,7 +17,8 @@
 //!   - `cairn_reattribution_in_effect_uncounted` is true exactly when a `needs` 1 move holds
 //!     overlay rows the rule does not account for: #1265's old build and #1267's late link
 //!     (`common/uncounted_kit.rs`), and false for a waiting, a `needs` 0 or a countersigned move;
-//!   - none of the three is window-facing (`42501` on the window's login).
+//!   - none of the four is window-facing (`42501` on the window's login; the test keeps the
+//!     name it had when there were three).
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 

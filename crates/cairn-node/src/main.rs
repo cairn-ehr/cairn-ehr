@@ -5613,12 +5613,14 @@ async fn run() -> anyhow::Result<()> {
         Cmd::ReattributionPending { chart } => {
             let db = cairn_node::db::connect(&cli.conn).await?;
             let rows = cairn_node::reattribution_followup::pending(&db, chart).await?;
+            // The rows that are in effect here already, though the rule lists them as waiting.
+            // Read before anything is printed: a login that may not ask (only the owner may)
+            // fails here, and must not have been told "no move is waiting" first.
+            let ids: Vec<Uuid> = rows.iter().map(|p| p.move_id).collect();
+            let uncounted = cairn_node::reattribution_followup::uncounted(&db, &ids).await?;
             if rows.is_empty() {
                 println!("no move is waiting for a countersignature");
             }
-            // The rows that are in effect here already, though the rule lists them as waiting.
-            let ids: Vec<Uuid> = rows.iter().map(|p| p.move_id).collect();
-            let uncounted = cairn_node::reattribution_followup::uncounted(&db, &ids).await?;
             for p in rows {
                 println!(
                     "{} chart {} to chart {} by key {} at {} {}{}: {} ({} event{})",

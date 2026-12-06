@@ -5,8 +5,8 @@
 //! Beside `reattribution_marks` (db/097's slips and "moved here" marks), not inside it: that file
 //! would pass 500 lines, and db/097's four kinds are final (a new kind is a new function). db/098's
 //! `cairn_reattribution_exception_marks(charts)` answers a different, per-move question: which
-//! moves were declined, or countersigned and then withdrawn, and (slice 5b-2, Task 4) which are
-//! in effect here with no countersignature that counts.
+//! moves were declined, or countersigned and then withdrawn, and which are in effect here with no
+//! countersignature that counts.
 //!
 //! Flow of [`exception_marks`]: resolve the charts the notes pane shows
 //! (`reattribution_marks::notes_pane_charts`, the one rule the marks and the window's Move check
@@ -14,9 +14,10 @@
 //! database decides every rule; this module only reads, and strictly: an unknown kind, or a key a
 //! kind needs that is missing, is an error, never a mark dropped or drawn with a guess.
 //!
-//! A `taken-back` line and a `left-uncounted` line carry no id of the statement's events and no
-//! chart id (5a's rule: the destination chart's reader must not learn which statement moved, nor
-//! from which chart); a `taken-back` line carries no reason either (db/098 does not send one).
+//! A `taken-back` line and a `left-uncounted` line carry no id of the statement's events, and no
+//! mark a chart id (5a's rule: a reader of a chart the statement is not on must not learn which
+//! statement moved, nor to or from which chart); a `taken-back` line carries no reason either
+//! (db/098 does not send one).
 
 use crate::db_diagnosis::LocalDbFault;
 use crate::reattribution_marks::notes_pane_charts;
@@ -36,7 +37,7 @@ pub enum ExceptionKind {
     /// On `to`: the same move, seen from the chart it was taken back from.
     TakenBack,
     /// On `to`: a move in effect here with no countersignature that counts (db/093's
-    /// `cairn_reattribution_in_effect_uncounted`). Returned by db/098 from slice 5b-2, Task 4.
+    /// `cairn_reattribution_in_effect_uncounted`).
     ArrivedUncounted,
     /// On `from`: the same move, seen from the chart its statement left.
     LeftUncounted,
@@ -56,17 +57,21 @@ impl ExceptionKind {
     }
 
     /// The three kinds of the withdrawn group, each of which names who withdrew it and when.
+    /// (Both tables here list every kind, so a new kind does not compile until it is placed.)
     fn is_withdrawn(self) -> bool {
-        matches!(self, Self::Declined | Self::Returned | Self::TakenBack)
+        match self {
+            Self::Declined | Self::Returned | Self::TakenBack => true,
+            Self::ArrivedUncounted | Self::LeftUncounted => false,
+        }
     }
 
     /// The kinds that name the move's events: never one drawn on the destination of a move that
     /// is not there (`TakenBack`) nor the slip's place (`LeftUncounted`).
-    fn names_events(self) -> bool {
-        matches!(
-            self,
-            Self::Declined | Self::Returned | Self::ArrivedUncounted
-        )
+    pub fn names_events(self) -> bool {
+        match self {
+            Self::Declined | Self::Returned | Self::ArrivedUncounted => true,
+            Self::TakenBack | Self::LeftUncounted => false,
+        }
     }
 }
 
@@ -104,8 +109,8 @@ pub struct ExceptionMark {
     /// When the move was recorded here.
     pub recorded_at: DateTime<Utc>,
     /// The mover's reason, as signed. A peer's text: draw it on its own, never join it into a
-    /// sentence. Empty on `TakenBack`: the floor does not send it (chart B's reader does not
-    /// learn the reason, which was written about the other chart's patient).
+    /// sentence. Empty on `TakenBack`: the floor does not send it (the statement is not on that
+    /// chart, and the reason was written about the other chart's patient).
     pub reason: String,
     /// The move's events; empty for `TakenBack` and `LeftUncounted`, which never name one.
     pub events: Vec<Uuid>,
@@ -189,7 +194,8 @@ fn strings<'a>(v: &'a serde_json::Value, key: &str) -> anyhow::Result<Vec<&'a st
 /// required on the kinds that name events and never read on the two that do not. The withdrawn
 /// group's `withdrawn_by_key`, `withdrawn_by_name` and `withdrawn_at` are required on it and
 /// never read on the uncounted kinds. `returned` and `taken-back` say a countersign names the
-/// move (db/098 makes them those kinds BECAUSE one does), so on them the countersign is required.
+/// move (db/098 makes them those kinds BECAUSE one does), so on them the countersign is required;
+/// `declined` says none does, so on it a countersign is an error (the sentence would drop it).
 fn parse_exception_mark(v: &serde_json::Value) -> anyhow::Result<ExceptionMark> {
     let word = text(v, "kind")?;
     let kind =
@@ -221,6 +227,9 @@ fn parse_exception_mark(v: &serde_json::Value) -> anyhow::Result<ExceptionMark> 
     let countersign = parse_countersign(v)?;
     if matches!(kind, ExceptionKind::Returned | ExceptionKind::TakenBack) && countersign.is_none() {
         return Err(bad(v, "no countersign on a kind that says one"));
+    }
+    if kind == ExceptionKind::Declined && countersign.is_some() {
+        return Err(bad(v, "a countersign on `declined`, which says none"));
     }
     Ok(ExceptionMark {
         move_id: text(v, "move")?
@@ -317,8 +326,7 @@ mod tests {
         with(v, "countersign_counts", json!(false))
     }
 
-    /// All five words parse, the uncounted two included (db/098 returns them from Task 4), and
-    /// an unknown word is an error, never a mark dropped unseen.
+    /// All five words parse, and an unknown word is an error, never a mark dropped unseen.
     #[test]
     fn every_kind_word_parses_and_an_unknown_one_is_an_error() {
         for (word, kind) in WORDS {
@@ -412,8 +420,8 @@ mod tests {
     }
 
     /// Every kind but `taken-back` must carry its `basis` and `reason`; `taken-back` carries
-    /// neither (db/098 does not send them: chart B's reader does not learn the reason), and its
-    /// `reason` reads as empty.
+    /// neither (db/098 does not send them: the statement is not on that chart), and its `reason`
+    /// reads as empty.
     #[test]
     fn every_kind_but_taken_back_needs_its_basis_and_reason() {
         for (word, kind) in WORDS {
@@ -428,7 +436,8 @@ mod tests {
     }
 
     /// No countersign keys is no countersign, and an error on `returned` and `taken-back`, which
-    /// say one names the move; all four is one; any one missing is an error.
+    /// say one names the move; all four is one, and an error on `declined`, which says none does;
+    /// any one missing is an error.
     #[test]
     fn a_countersign_is_all_four_keys_or_none() {
         for (word, kind) in WORDS {
@@ -441,10 +450,12 @@ mod tests {
                 Ok(mark) => assert!(!says_one && mark.countersign.is_none(), "{word}"),
                 Err(_) => assert!(says_one, "{word}: no countersign is an error"),
             }
-            let cs = parse_exception_mark(&countersigned(whole(word)))
-                .unwrap()
-                .countersign
-                .expect(word);
+            let both = parse_exception_mark(&countersigned(whole(word)));
+            if kind == ExceptionKind::Declined {
+                assert!(both.is_err(), "declined says no countersign names it");
+                continue;
+            }
+            let cs = both.unwrap().countersign.expect(word);
             assert_eq!(cs.name.as_deref(), Some("Dr Cid"), "{word}");
             assert!(!cs.counts, "{word}");
             assert_eq!(cs.recorded_at.to_rfc3339(), "2026-12-02T20:50:00+00:00");

@@ -9,8 +9,9 @@
 //
 // What is decided elsewhere, not in this file: which charts are offered (this terminal's charts
 // opened in this sitting, without the open record's own: `reattribution/destinations.rs`), every
-// sentence of every mark (`reattribution/marks_view.rs`: chart A never names chart B, nor B A), and
-// every outcome and refusal. What IS decided here, each pinned in notes_move_webview_tests.rs:
+// sentence of every mark (`reattribution/marks_view.rs`, and `exception_view.rs` for a move
+// declined, taken back or uncounted: chart A never names chart B, nor B A), and every outcome and
+// refusal. What IS decided here, each pinned in notes_move_webview_tests.rs:
 //  - No destination is preselected, and Move does nothing until one is picked. That is the safety,
 //    not a confirmation dialog (principle 3: a dialog is a step paper never charges).
 //  - A peer's text (the mover's reason, the floor's reasons) is never joined into a sentence: it is

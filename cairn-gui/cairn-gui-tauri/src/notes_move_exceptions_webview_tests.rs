@@ -5,6 +5,8 @@
 //! Source-text pins, as `notes_move_webview_tests.rs` (which is at its 500-line cap). Nothing here
 //! is an act: no mark draws a button. The behaviour was walked headlessly with a stub `invoke`:
 //! see the slice's PR.
+use crate::commands::tests::fields_read_in;
+use crate::reattribution::exception_view::{ExceptionLineView, ExceptionOnNoteView};
 use crate::source_guard::js_fn;
 
 const MOVE_JS: &str = include_str!("../src-ui/notes_move.js");
@@ -80,5 +82,39 @@ fn no_new_mark_draws_a_button() {
             !js_fn(MOVE_JS, name).contains("button"),
             "{name} draws no button"
         );
+    }
+}
+
+/// The webview reads no field of the two new views that Rust does not send. The guard in
+/// `notes_move_webview_tests.rs` checks `mark` against `MovedHereView` and has no `line`
+/// binding, so a field renamed here alone would pass it: `mark.words` would draw an empty
+/// paragraph, and a renamed `reason` or `move_id` would pass `!== null` as `undefined` and draw
+/// a stray "Why:" or "Move:".
+#[test]
+fn the_webview_reads_no_field_the_new_views_do_not_send() {
+    let line = serde_json::to_value(ExceptionLineView {
+        words: "w".into(),
+        reason: None,
+        move_id: None,
+    })
+    .unwrap();
+    let mark = serde_json::to_value(ExceptionOnNoteView {
+        words: "w".into(),
+        reason: "r".into(),
+    })
+    .unwrap();
+    for (binding, function, sent) in [
+        ("line", "exceptionItem", &line),
+        ("mark", "noteMoveMarks", &mark),
+    ] {
+        let available = sent.as_object().expect("an object");
+        let read = fields_read_in(js_fn(MOVE_JS, function), binding);
+        assert!(!read.is_empty(), "{function} reads `{binding}`");
+        for field in read {
+            assert!(
+                available.contains_key(&field),
+                "{function} reads `{binding}.{field}`, not sent"
+            );
+        }
     }
 }

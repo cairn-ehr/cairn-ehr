@@ -65,8 +65,9 @@ db/093, db/097 in place; ADR-0125) — do not undo.**
 - **The exception marks are read inside the notes' snapshot, after the marks** (`note_list_impl`), and a failed
   read fails the pane, never notes drawn without their marks. No exception mark carries a chart id; `taken-back`
   and `left-uncounted` carry no id of an event of the statement (each carries `move`, the move's own id); and
-  db/098 sends `taken-back` no `reason` and no `basis`, so no window on the door can show chart B's reader the
-  mover's reason. Pins: `cairn-gui-tauri`
+  db/098 sends `taken-back` no `reason` and no `basis`, so no window on the door can show the reader of a chart a
+  statement was taken back from the mover's reason (a statement that reads on chart B still carries it). Pins:
+  `cairn-gui-tauri`
   `reattribution/exception_db_tests.rs::the_pane_reads_notes_marks_and_exceptions_in_one_snapshot`,
   `an_exception_read_that_fails_fails_the_pane`;
   `reattribution_exception_marks.rs::countersigned_then_withdrawn_marks_both_charts`.

@@ -15,7 +15,7 @@
 //!   - a move that never waited (`needs` 0) names nobody, even when a peer countersigned it;
 //!   - a move in effect here with no countersignature that counts (`common/uncounted_kit.rs`: an
 //!     older build's #1265, a late actor link's #1267) gives neither waiting kind: its statement
-//!     is not waiting to move, it has moved. (db/098's `…-uncounted` kinds will mark it.)
+//!     is not waiting to move, it has moved. (db/098's `…-uncounted` kinds mark it.)
 //!
 //! The late-link fixture records its countersign AFTER the overlay rows, where a real node records
 //! it before, so no time or arrival order is asserted on that shape: only which kinds come back.

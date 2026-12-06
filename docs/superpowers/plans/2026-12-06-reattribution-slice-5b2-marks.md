@@ -47,7 +47,8 @@ section *Design — 5b-2* (approved 2026-12-06). Decisions: ADR-0118 to ADR-0124
   `SECURITY DEFINER`, `SET search_path = public, pg_temp`, `REVOKE EXECUTE … FROM PUBLIC`, `GRANT EXECUTE … TO
   cairn_window`, `REVOKE EXECUTE … FROM cairn_agent` (#1129), and is added to `db/window_door_surface.txt`
   (regenerate: `CAIRN_REGEN_DOOR_SURFACE=1 cargo test -p cairn-node --test window_door_surface`).
-- **db/093's three new functions are not window-facing** (`REVOKE EXECUTE … FROM PUBLIC`, no grant).
+- **db/093's three new functions are not window-facing** (`REVOKE EXECUTE … FROM PUBLIC`, no grant). Four
+  at the build: `cairn_reattribution_by_other_actor` joined them (ADR-0125).
 - **db/097's four kinds and every released key keep their meaning.** Keys may be added. Its header is
   reworded to say so.
 - **A reader of every move skips sealed and deferred rows and casts nothing unchecked** (`NOT m.sealed`,
@@ -224,10 +225,10 @@ section *Design — 5b-2* (approved 2026-12-06). Decisions: ADR-0118 to ADR-0124
     | `returned` | `from` | state `withdrawn`; `naming_countersigns` not empty | the same |
     | `taken-back` | `to` | the same as `returned` | key absent |
 
-    Keys on every object: `move`, `kind`, `mover_key`, `mover_name`, `recorded_at`, `basis`, `reason`,
-    `event_types` (sorted types of the named events held here), `withdrawn_by_key`, `withdrawn_by_name`,
-    `withdrawn_at`. When a countersign names the move: `countersigner_key`, `countersigner_name`,
-    `countersigned_at`, `countersign_counts`.
+    Keys on every object (corrected at the build: `taken-back` carries no `basis` and no `reason`, ADR-0125):
+    `move`, `kind`, `mover_key`, `mover_name`, `recorded_at`, `basis`, `reason`, `event_types` (sorted types of the
+    named events held here), `withdrawn_by_key`, `withdrawn_by_name`, `withdrawn_at`. When a countersign names the
+    move: `countersigner_key`, `countersigner_name`, `countersigned_at`, `countersign_counts`.
     - The withdrawal named: for `declined`, the counted withdrawal by another actor whose event has the
       earliest `recorded_at` (then lowest `event_id`); for the other two, the earliest counted withdrawal.
     - The countersign named: a `counts` row before one that is not, then earliest `recorded_at`, then lowest
@@ -318,9 +319,10 @@ section *Design — 5b-2* (approved 2026-12-06). Decisions: ADR-0118 to ADR-0124
     | `arrived-uncounted` | `to` | the events its `event_reattribution` rows hold that read inside `p_charts` now, in the move's order |
     | `left-uncounted` | `from` | key absent |
 
-    No `withdrawn_*` keys. The countersign keys as in Task 3 (`countersign_counts` is false whenever present).
-    A move that is `withdrawn` and still holds overlay rows is `…-uncounted`, not a withdrawn kind. The group
-    starts from `event_reattribution`'s rows, grouped by `by_event`.
+    No `withdrawn_*` keys. The countersign keys as in Task 3 (`countersign_counts` is false whenever present in a
+    state this node's doors reach; ADR-0125 names the fixture-only state where it could be true). A move that is
+    `withdrawn` and still holds overlay rows is `…-uncounted`, not a withdrawn kind. The group starts from
+    `event_reattribution`'s rows, grouped by `by_event`.
   - `pub async fn uncounted(client: &(impl GenericClient + Sync), moves: &[Uuid]) ->
     anyhow::Result<HashMap<Uuid, bool>>` in `reattribution_followup.rs`: the moves of `moves` the predicate is
     true of, each mapped to whether a countersign names it. Owner-only (the predicate is not window-facing).

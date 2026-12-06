@@ -18,7 +18,10 @@
 //!     (`reattribution_exception_marks.rs` asserts the other half: no withdrawn kind);
 //!   - the marks last exactly as long as db/093's predicate: a countersign that counts, a
 //!     withdraw, a rebuild and a newer peer's move that takes every event each end them, and
-//!     after the last two the move reads as waiting again (db/097's waiting kinds);
+//!     after the last two the move reads as waiting again (db/097's waiting kinds); a newer
+//!     move that takes only SOME events leaves the rest marked;
+//!   - the countersigned mark's "since" is when this node recorded the countersign, though the
+//!     statement read on B before it (ADR-0125, Not guaranteed);
 //!   - a move between two charts of one person's record marks nothing.
 //!
 //! The late-link fixture records its countersign AFTER the overlay rows, where a real node records
@@ -46,7 +49,7 @@ use cairn_node::reattribution_marks::{marks, MarkKind};
 use common::{expect_as_window, submit_link_event};
 use countersign_kit::reproject;
 use countersign_kit::{admit, case, countersign, followup_as, listed, overlay_rows, peer_move};
-use countersign_kit::{withdraw, Case, Wire};
+use countersign_kit::{peer_move_of, withdraw, Case, Wire};
 use exception_marks_kit::{raw, read, recorded_at, xkinds};
 use tokio_postgres::Client;
 use uncounted_kit::{old_build_rows, uncounted_by_late_link, uncounted_by_old_build};
@@ -177,17 +180,23 @@ db_test!(
 );
 
 // A countersign that counts makes the move in effect by the rule: the uncounted marks go, and
-// db/097's ordinary marks take their place.
+// db/097's ordinary marks take their place. Their "since" (`in_effect_at`) is when this node
+// recorded the countersign, NOT when the statement first read on B: the old build's rows put it
+// there earlier, and the node holds nothing that says when (ADR-0125, Not guaranteed). Pinned so
+// a change to that time is seen.
 db_test!(a_countersign_that_counts_ends_it, |owner, window| {
     let k = case(&mut owner).await;
     let m = uncounted_by_old_build(&owner, &k).await;
     only(&window, k.w.b, ArrivedUncounted, &m).await;
-    admit(&owner, &countersign(&owner, &k, &m).await).await;
+    let cs = countersign(&owner, &k, &m).await;
+    admit(&owner, &cs).await;
     for (chart, kind) in [(k.w.a, MarkKind::Left), (k.w.b, MarkKind::Arrived)] {
         assert_eq!(xkinds(&read(&window, chart).await), vec![], "{kind:?}");
         let ordinary = expect_as_window("marks", marks(&window, chart).await);
         let got: Vec<_> = ordinary.iter().map(|x| (x.kind, x.move_id)).collect();
         assert_eq!(got, vec![(kind, m.id)]);
+        let since = ordinary[0].countersigned.as_ref().expect("countersigned");
+        assert_eq!(since.in_effect_at, recorded_at(&owner, cs.id).await);
     }
 });
 
@@ -247,6 +256,35 @@ db_test!(a_newer_peer_move_of_every_event_ends_it, |owner, window| {
         }
     }
 });
+
+// A newer peer's move of only SOME events (the addendum, back to A) takes over that event's
+// overlay row alone: the move still holds the others, so it stays marked on both charts, and B's
+// mark names exactly the events still there. Once a peer's move takes the rest, the marks end.
+db_test!(
+    a_newer_peer_move_of_some_events_leaves_the_rest_marked,
+    |owner, window| {
+        let k = case(&mut owner).await;
+        let m = uncounted_by_old_build(&owner, &k).await;
+        let addendum = *k.parts.iter().find(|p| **p != k.root).unwrap();
+        let rest: Vec<Uuid> = k.set.iter().copied().filter(|e| *e != addendum).collect();
+        admit(
+            &owner,
+            &peer_move_of(&owner, &k, k.w.b, k.w.a, 0, &[addendum]).await,
+        )
+        .await;
+        let on_b = only(&window, k.w.b, ArrivedUncounted, &m).await;
+        assert_eq!(on_b.events, rest, "the events it still holds on B");
+        only(&window, k.w.a, LeftUncounted, &m).await;
+        admit(
+            &owner,
+            &peer_move_of(&owner, &k, k.w.b, k.w.a, 0, &rest).await,
+        )
+        .await;
+        for chart in [k.w.a, k.w.b] {
+            assert_eq!(uncounted_marks(&window, chart).await, vec![], "{chart}");
+        }
+    }
+);
 
 // A and B linked: one person's record, so the move crosses nothing the notes pane shows.
 db_test!(a_move_inside_one_record_marks_nothing, |owner, window| {

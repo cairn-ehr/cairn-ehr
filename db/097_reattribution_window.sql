@@ -105,8 +105,8 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_statement(uuid) FROM cairn_agent;
 --    these charts and named by no crossing move has no mark, so it is never a candidate.
 --
 --    STABLE, reads only events held and their tables. SECURITY DEFINER: the rule reads the
---    follow-up tables and event_deferred, which the window cannot. It returns ids of moves and of
---    the events that arrived or wait here, words, a name and a time, never a chart id.
+--    follow-up tables, the overlay and event_deferred, which the window cannot. It returns ids of
+--    moves and of the events that arrived or wait here, words, names and times, never a chart id.
 CREATE OR REPLACE FUNCTION cairn_reattribution_marks(p_charts uuid[])
 RETURNS SETOF jsonb
 LANGUAGE sql STABLE SECURITY DEFINER
