@@ -103,7 +103,8 @@ def test_the_package_version_moved_with_the_comparator():
     # CODE is not in the digest, so a behaviour change must move the version (spec: Rollout).
     import cairn_matcher
     # 0.2.0 shipped the ADR-0079 comparator; later behaviour changes move it further (0.2.1:
-    # the #775 blocking collation). What this pins is that it never fell back below 0.2.0.
+    # the #775 blocking collation; 0.2.2: parse_dob reads year 0000 as no DOB, #766). What
+    # this pins is that it never fell back below 0.2.0.
     assert _version_tuple(cairn_matcher.__version__) >= (0, 2, 0)
 
 

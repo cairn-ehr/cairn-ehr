@@ -91,6 +91,7 @@ _BIRTH_YEAR_CTE = """birth_year AS (
     FROM patient_demographic
     WHERE field = 'dob' AND value ~ '[0-9]{4}'
       AND (facets ->> 'precision') IS DISTINCT FROM 'year-range'
+      AND substring(value FROM '[0-9]{4}') <> '0000'  -- "year unknown", not a year (#766)
 )"""
 
 _BIRTH_MONTHDAY_CTE = """birth_monthday AS (
@@ -114,6 +115,7 @@ _BIRTH_MONTHDAY_CTE = """birth_monthday AS (
                              || '[ \\t\\n\\r\\f\\v]*$') AS m
     WHERE field = 'dob' AND (facets ->> 'precision') = 'day' AND m IS NOT NULL
       AND m[1]::int BETWEEN 1 AND 12 AND m[2]::int BETWEEN 1 AND 31
+      AND substring(value FROM '[0-9]{4}') <> '0000'  -- parse_dob reads no DOB (#766)
 )"""
 
 _BLOCKING_SEX_CTE = """blocking_sex AS (
@@ -165,6 +167,9 @@ UNION ALL
 SELECT 'dob', value, array_agg(patient_id)
 FROM patient_demographic WHERE field = 'dob'
   AND (facets ->> 'precision') IS DISTINCT FROM 'year-range'
+  -- Two "year unknown" (0000) DOBs share only ignorance, as two 'unknown' sexes do (#766).
+  -- IS DISTINCT FROM: a value with no 4-digit run (NULL here) keeps its exact key.
+  AND substring(value FROM '[0-9]{{4}}') IS DISTINCT FROM '0000'
 GROUP BY value HAVING count(DISTINCT patient_id) >= 2
 UNION ALL
 SELECT 'name', token, array_agg(patient_id)
@@ -274,6 +279,7 @@ _BIRTH_WINDOW_CTE = """birth_window AS (
     WHERE field = 'dob'
       AND value ~ '[0-9]{4}'
       AND (facets ->> 'precision') IS DISTINCT FROM 'year-range'
+      AND substring(value FROM '[0-9]{4}') <> '0000'  -- "year unknown", not a year (#766)
 )"""
 
 # One row per patient: its SET of blocking sexes (blocking_sex has a row per patient AND sex --

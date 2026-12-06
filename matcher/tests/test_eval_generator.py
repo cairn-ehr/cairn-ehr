@@ -51,6 +51,18 @@ def test_shares_key_via_exact_dob():
     assert shares_blocking_key(a, b) is True
 
 
+def test_a_year_0000_dob_shares_no_dob_key():
+    # #766: the blocking SQL keys no DOB pass on a year-0000 ("year unknown") DOB, so the
+    # mirror must not claim the pair is recoverable through one (an over-claim the DB drops).
+    same = {"dob": {"value": "0000-01-07"}, "names": [{"value": "Ann"}]}
+    other = {"dob": {"value": "0000-01-07"}, "names": [{"value": "Bob"}]}
+    assert shares_blocking_key(same, other) is False  # the exact-dob arm
+    initial = {"dob": {"value": "0000-03-03"}, "names": [{"value": "Abe"}]}
+    assert shares_blocking_key(same, initial) is False  # dob+first-initial
+    window = {"dob": {"value": "0000/0002", "precision": "year-range"}, "names": [{"value": "Cy"}]}
+    assert shares_blocking_key(same, window) is False  # dob-range
+
+
 def test_shares_key_via_name_token():
     a = {"dob": {"value": "1990-05-12"}, "names": [{"value": "Alex Nguyen"}]}
     b = {"dob": {"value": "1985-01-01"}, "names": [{"value": "Sam Nguyen"}]}

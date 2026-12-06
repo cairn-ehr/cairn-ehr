@@ -93,6 +93,12 @@ def parse_dob(value: str | None, precision: str | None) -> DateValue | None:
         return None
     nums = [int(p) for p in parts[:needed]]
     year = nums[0]
+    # No one was born in year 0: a legacy import writes 0000 for "year unknown". Read as a
+    # year it would grade DISAGREE against the same person's real DOB — an unknown scored as
+    # a contradiction (#766). The month and day alone are not kept: compare_dob has no
+    # year-less date. The blocking SQL keys no DOB pass on a 0000 year either.
+    if year == 0:
+        return None
     month = nums[1] if needed >= 2 else None
     day = nums[2] if needed >= 3 else None
     # Numeric but out-of-range fields (e.g. month 13, day 45) are not a real date; degrade

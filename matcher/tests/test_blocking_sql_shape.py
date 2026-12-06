@@ -78,6 +78,19 @@ def test_the_anchored_statement_is_the_sweeps_plus_one_cte_and_one_clause():
     assert stripped == b._RANGE_GROUPS_SQL
 
 
+_YEAR_0000_GUARD = re.compile(
+    r"substring\(value FROM '([^']*)'\)\s*(?:<>|IS DISTINCT FROM)\s*'0000'")
+
+
+def test_every_year_0000_guard_reads_the_four_digit_year():
+    # #766: a DOB whose year is 0000 keys no DOB pass. Pinned on the RENDERED SQL: _GROUPS_SQL is
+    # an f-string, where a bare {4} renders as 4 and '[0-9]4' never equals '0000' — the guard
+    # became a no-op that only the DB-gated suite could see. Birth year, monthday and the exact
+    # arm in the groups statement; the point birth window in the range statement.
+    for sql, guards in ((b._GROUPS_SQL, 3), (b._RANGE_GROUPS_SQL, 1)):
+        assert _YEAR_0000_GUARD.findall(sql) == ["[0-9]{4}"] * guards
+
+
 def test_the_anchor_clause_restricts_the_anchor_never_the_member():
     # Each kept anchor's window must be computed IN FULL: its size decides the cap, and the cap's
     # verdict must be the sweep's. Restricting the member side would shrink another chart's
