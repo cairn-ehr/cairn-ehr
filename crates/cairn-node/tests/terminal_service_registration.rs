@@ -581,6 +581,15 @@ async fn a_dropped_transaction_leaves_the_request_pending() {
     let e = failed.expect_err("a non-refusal error is returned");
     // It failed inside the registration (on its savepoint), after the claim and the search.
     assert!(format!("{e:#}").contains("ticking the node HLC"), "{e:#}");
+    // #1154: the tick's database error stays on the chain, so a future floor refusal (P0001)
+    // raised by the tick reads as a verdict, not an accident, and the service's log line gets
+    // the SQLSTATE and primary message only (never DETAIL or HINT).
+    assert!(
+        cairn_node::db_diagnosis::answered_with_error(&e),
+        "the tick's database error is on the chain: {e:#}"
+    );
+    let logged = cairn_node::terminal_service::commit::primary_message(&e);
+    assert!(logged.ends_with("[42501]"), "{logged}");
     // Statements run in order on one connection: once this answers, the dropped transaction's
     // ROLLBACK has run and the claim's row lock is gone.
     broken.batch_execute("RESET ROLE").await.unwrap();
