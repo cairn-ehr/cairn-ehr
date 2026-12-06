@@ -9,10 +9,11 @@
 -- beat paper (§1.2) and §5.11's latency limb is explicit ("type a few chars and enter, no
 -- spinner"). Coupling two services on that path buys no safety.
 --
--- DRIFT NOTE: the three blocking keys below mirror matcher/pipeline/db.py's three-pass
--- disjunction. They are NOT the same query — the sweep blocks all-by-all, this maps
--- query -> set — so only the KEY EXTRACTION is shared. Convergence is tracked as issue #353;
--- if you change a key here, check the matcher.
+-- DRIFT NOTE: the three blocking keys below (identifier, dob, name) mirror the passes of the
+-- same names in matcher/src/cairn_matcher/pipeline/blocking_sql.py's `_GROUPS_SQL`. They are
+-- NOT the same query — the sweep blocks all-by-all, this maps query -> set — so only the KEY
+-- EXTRACTION is shared. Convergence is tracked as issue #353; if you change a key here, check
+-- the matcher.
 --
 -- UPDATE (#636): search is now DELIBERATELY WIDER than the matcher on the name key — it
 -- matches stored token PARTS and 3+ character PREFIXES; the matcher's blocking keys are
