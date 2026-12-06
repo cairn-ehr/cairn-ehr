@@ -10,7 +10,7 @@
 //! proposal (`apply_auto_candidate`) and the batch driver (`apply_auto_candidates`).
 
 use crate::db_diagnosis::{operator_chain, LocalDbFault};
-use crate::duplicate_review::DISPUTED_SQL;
+use crate::duplicate_review::{Band, DISPUTED_SQL};
 use crate::matcher_actor::resolve_matcher_actor;
 use cairn_event::identity::{link_assertion_body, render_link_twin, LinkAssertion};
 use cairn_event::{event_address, sign, EventBody, Hlc, SigningKey};
@@ -158,7 +158,7 @@ pub async fn apply_auto_candidate(
     let status: String = row.get(1);
     let score: f64 = row.get(2);
     let matcher_version: String = row.get(3);
-    if band != "auto_candidate" || status != "pending" {
+    if !Band::parse(&band).is_strong() || status != "pending" {
         return Ok(AutoOutcome::Skipped(format!(
             "band='{band}' status='{status}' — not an actionable auto_candidate"
         )));

@@ -10,6 +10,7 @@ use crate::duplicates::view::{
 };
 use crate::funnel::rows::PersonRowView;
 use cairn_node::duplicate_check::{status_line, CheckState};
+use cairn_node::duplicate_review::Band;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -29,10 +30,13 @@ pub struct TrayCountView {
     pub status_line: Option<String>,
 }
 
+/// One side: a row, or why there is none — never both, never neither. Fields are `pub(super)`
+/// (readable by the tray's tests; the tray builds one only through `side`) so nothing outside
+/// the tray can build the blank side the clerk would read as "nothing on file" (#756).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SideView {
-    pub row: Option<PersonRowView>,
-    pub error: Option<String>,
+    pub(super) row: Option<PersonRowView>,
+    pub(super) error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -51,11 +55,14 @@ pub struct WorklistEntryView {
     pub open_chart: Option<String>,
 }
 
+/// The list, or why it could not be read. Fields are `pub(super)` for the same reason as
+/// [`SideView`]'s: the tray builds one only through [`worklist_view`], so "no entries and no
+/// error" always means the list was read and is empty (#756).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WorklistView {
-    pub entries: Vec<WorklistEntryView>,
-    pub more: Option<String>,
-    pub error: Option<String>,
+    pub(super) entries: Vec<WorklistEntryView>,
+    pub(super) more: Option<String>,
+    pub(super) error: Option<String>,
 }
 
 /// The summary and status line. **Pure.**
@@ -127,7 +134,7 @@ fn side(read: Result<Option<PersonRowView>, String>) -> SideView {
 /// `entry_of_item` enforces it), since Review opens exactly that chart.
 pub fn entry_view(
     flags: EntryFlags,
-    band: &str,
+    band: &Band,
     newer: Result<Option<PersonRowView>, String>,
     older: Result<Option<PersonRowView>, String>,
     // The entry's proposal's two charts, (newer side's, older side's): what a side whose
@@ -136,13 +143,13 @@ pub fn entry_view(
     open_chart: Option<String>,
 ) -> WorklistEntryView {
     let mut notes = vec![];
-    if band == "auto_candidate" {
+    if band.is_strong() {
         notes.push(STRONG_NOTE.into());
     }
-    if flags.vetoed {
+    if flags.pair.vetoed {
         notes.push(VETO_NOTE.into());
     }
-    if flags.disputed {
+    if flags.pair.disputed {
         notes.push(DISPUTED_NOTE.into());
     }
     let (newer_chart, older_chart) = charts;

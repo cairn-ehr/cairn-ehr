@@ -123,9 +123,8 @@ pub async fn duplicate_section(
                 shown.push(entry_view(
                     entry.review_chart,
                     EntryFlags {
-                        vetoed: entry.vetoed,
+                        pair: entry.flags,
                         accepted: entry.accepted,
-                        disputed: entry.disputed,
                     },
                     ids,
                     meds,

@@ -52,7 +52,7 @@ fn item_of(
         open_chart,
         older_chart: older,
         pairs: vec![(open_chart.min(older), open_chart.max(older))],
-        band: "review".into(),
+        band: Band::Review,
         flags: Ok(Default::default()),
         accepted: false,
         newest_ms: 1,
@@ -229,7 +229,7 @@ fn worklist_js_reads_no_field_the_backend_does_not_send() {
     let row = crate::funnel::rows::person_row_view(&PersonRow::new(newer.clone()).unwrap());
     let entry = view::entry_view(
         EntryFlags::default(),
-        "review",
+        &Band::Review,
         Ok(Some(row.clone())),
         Ok(PersonRow::new(older.clone()).map(|r| person_row_view(&r))),
         (newer[0].patient_id, older[0].patient_id),

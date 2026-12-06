@@ -19,7 +19,7 @@
 //! [`RecordPairEntry`] (no flags at all), and [`with_pair_flags`] is the only way to turn one into
 //! the [`WorklistEntry`] the tray shows. An entry whose flags were never read would otherwise look
 //! exactly like one read and found clean — and the veto and dispute notes would silently vanish.
-use super::{is_another_record, DISPUTED_SQL};
+use super::{is_another_record, Band, DISPUTED_SQL};
 use crate::db_diagnosis::operator_chain;
 use crate::patient::person::person_charts;
 use anyhow::Context;
@@ -39,7 +39,7 @@ pub struct ProposalRow {
     /// `COALESCE(person_member.person_id, low)` — the record `low` belongs to.
     pub low_record: Uuid,
     pub high_record: Uuid,
-    pub band: String,
+    pub band: Band,
     /// A human accepted the pair as the same person: `status = 'accepted'`, read in SQL as the
     /// banner reads it (`open_proposals_touching`), so "accepted" is spelled the same way in both.
     pub accepted: bool,
@@ -57,7 +57,7 @@ pub struct RecordPairEntry {
     pub open_chart: Uuid,
     pub older_chart: Uuid,
     pub pairs: Vec<(Uuid, Uuid)>,
-    pub band: String,
+    pub band: Band,
     pub accepted: bool,
     pub newest_ms: i64,
 }
@@ -74,8 +74,8 @@ pub struct WorklistEntry {
     pub older_chart: Uuid,
     /// Every open pair this entry stands for, canonical `(low, high)`, sorted, no duplicates.
     pub pairs: Vec<(Uuid, Uuid)>,
-    /// The strongest band over the pairs (`auto_candidate` over `review`).
-    pub band: String,
+    /// The strongest band over the pairs (`AutoCandidate` over `Review`).
+    pub band: Band,
     /// The pairs' veto and dispute flags, ORed: `vetoed` if any pair is vetoed by the db/016 floor
     /// NOW, `disputed` if an un-attested unlink stands for any (`DISPUTED_SQL`, ADR-0078). `Err`
     /// when the one flags read failed: the flags are UNKNOWN, never "neither" (principle 4), and
@@ -108,15 +108,6 @@ pub struct Worklist {
 /// node's clock claimed it. Used only to decide which record Review opens; never shown.
 pub fn registered_ms(id: Uuid) -> u64 {
     (id.as_u128() >> 80) as u64
-}
-
-/// The band's strength, for "the strongest of the pairs".
-fn band_rank(band: &str) -> u8 {
-    match band {
-        "auto_candidate" => 2,
-        "review" => 1,
-        _ => 0,
-    }
 }
 
 /// Group open proposals into entries, one per pair of RECORDS; newest proposal first. **Pure.**
@@ -178,9 +169,10 @@ fn entry_of(group: Vec<&ProposalRow>) -> RecordPairEntry {
         pairs,
         band: group
             .iter()
-            .max_by_key(|r| band_rank(&r.band))
-            .map(|r| r.band.clone())
-            .unwrap_or_default(),
+            .map(|r| &r.band)
+            .max()
+            .expect("a group has at least one row")
+            .clone(),
         accepted: group.iter().any(|r| r.accepted),
         newest_ms: newest.created_ms,
     }
@@ -198,6 +190,18 @@ pub struct PairFlag {
     pub disputed: bool,
 }
 
+impl PairFlag {
+    /// The flags of two pairs taken together: each set if EITHER pair's is. The ONE fold of
+    /// pairs into an entry (the banner's grouping and the tray's [`with_pair_flags`]), so a new
+    /// flag is folded by adding it here, never by finding every hand-written `|=`. **Pure.**
+    pub fn or(self, other: PairFlag) -> PairFlag {
+        PairFlag {
+            vetoed: self.vetoed || other.vetoed,
+            disputed: self.disputed || other.disputed,
+        }
+    }
+}
+
 /// The tray entry for `entry`: `vetoed` / `disputed` set if ANY of its pairs is. **Pure.**
 ///
 /// `flags` is the ONE flags read's result: when it failed, every entry carries that error as its
@@ -212,13 +216,11 @@ pub fn with_pair_flags(
     flags: &Result<FlagsByPair, String>,
 ) -> WorklistEntry {
     let flags = flags.as_ref().map_err(Clone::clone).map(|flags| {
-        let mut ored = PairFlag::default();
-        for pair in &entry.pairs {
-            let f = flags.get(pair).copied().unwrap_or_default();
-            ored.vetoed |= f.vetoed;
-            ored.disputed |= f.disputed;
-        }
-        ored
+        entry
+            .pairs
+            .iter()
+            .map(|pair| flags.get(pair).copied().unwrap_or_default())
+            .fold(PairFlag::default(), PairFlag::or)
     });
     WorklistEntry {
         newer_record: entry.newer_record,
@@ -377,7 +379,7 @@ pub async fn worklist(
                 high: parse(r, "high")?,
                 low_record: parse(r, "low_record")?,
                 high_record: parse(r, "high_record")?,
-                band: r.get("band"),
+                band: Band::parse(r.get("band")),
                 accepted: r.get("accepted"),
                 created_ms: r.get("created_ms"),
             })

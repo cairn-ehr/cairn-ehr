@@ -12,7 +12,7 @@ fn row(low: Uuid, high: Uuid, lr: Uuid, hr: Uuid, created_ms: i64) -> ProposalRo
         high: low.max(high),
         low_record: if low < high { lr } else { hr },
         high_record: if low < high { hr } else { lr },
-        band: "review".into(),
+        band: Band::Review,
         accepted: false,
         created_ms,
     }
@@ -77,12 +77,49 @@ fn a_pair_inside_one_record_is_not_an_entry() {
 fn band_and_accepted_are_the_strongest_over_the_pairs() {
     let (a1, a2, b) = (at(10, 1), at(11, 2), at(50, 3));
     let mut r1 = row(a1, b, a1, b, 1);
-    r1.band = "auto_candidate".into();
+    r1.band = Band::AutoCandidate;
     let mut r2 = row(a2, b, a1, b, 2);
     r2.accepted = true;
     let got = &group_by_record_pair(&[r1, r2])[0];
-    assert_eq!(got.band, "auto_candidate");
+    assert_eq!(got.band, Band::AutoCandidate);
     assert!(got.accepted);
+}
+
+/// The band is a closed set read ONCE at the row boundary (#756): db/017's two spellings parse
+/// to their variants, anything else is kept as `Other` and ranks BELOW both, so "the strongest"
+/// is `max()` and an unknown band can never outrank a known one. Only `AutoCandidate` is strong.
+#[test]
+fn a_band_parses_once_and_orders_by_strength() {
+    assert_eq!(Band::parse("review"), Band::Review);
+    assert_eq!(Band::parse("auto_candidate"), Band::AutoCandidate);
+    let odd = Band::parse("auto_candidat");
+    assert_eq!(odd, Band::Other("auto_candidat".into()));
+    assert!(odd < Band::Review && Band::Review < Band::AutoCandidate);
+    assert!(Band::AutoCandidate.is_strong());
+    assert!(!Band::Review.is_strong() && !odd.is_strong());
+}
+
+/// `PairFlag::or` is the ONE fold of two pairs' flags (#756): each flag set if EITHER side's is.
+#[test]
+fn pair_flags_or_sets_each_flag_from_either_side() {
+    let vetoed = PairFlag {
+        vetoed: true,
+        disputed: false,
+    };
+    let disputed = PairFlag {
+        vetoed: false,
+        disputed: true,
+    };
+    let both = PairFlag {
+        vetoed: true,
+        disputed: true,
+    };
+    assert_eq!(vetoed.or(disputed), both);
+    assert_eq!(PairFlag::default().or(vetoed), vetoed);
+    assert_eq!(
+        PairFlag::default().or(PairFlag::default()),
+        PairFlag::default()
+    );
 }
 
 /// ANY pair's flag marks the entry — one pair vetoed, the OTHER disputed, both show; a pair

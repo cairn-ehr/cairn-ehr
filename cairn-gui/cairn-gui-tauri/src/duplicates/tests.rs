@@ -175,9 +175,11 @@ fn duplicates_js_reads_no_field_the_backend_does_not_send() {
     let entry = view::entry_view(
         Uuid::from_u128(9),
         view::EntryFlags {
-            vetoed: true,
+            pair: view::PairFlag {
+                vetoed: true,
+                disputed: false,
+            },
             accepted: false,
-            disputed: false,
         },
         Ok(vec![]),
         Err("x".into()),
@@ -328,10 +330,9 @@ fn an_unread_other_record_the_window_cut_off_names_the_cut() {
         other_record: record,
         review_chart: Uuid::from_u128(9),
         pairs: vec![],
-        vetoed: false,
+        flags: Default::default(),
         newest_ms: 1,
         accepted: false,
-        disputed: false,
     };
     let cut_text = "reading the record of chart X: connection closed";
     let own = "reading the record of chart X: permission denied [42501]";

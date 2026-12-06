@@ -317,12 +317,15 @@ async fn the_veto_note_is_the_floor_read_now_not_the_stored_findings() {
         .await
         .unwrap();
     assert_eq!(vetoed.len(), 1);
-    assert!(vetoed[0].vetoed, "the DOBs clash now, whatever was stored");
+    assert!(
+        vetoed[0].flags.vetoed,
+        "the DOBs clash now, whatever was stored"
+    );
     let plain = open_proposals_touching(&c, &ChartSet::single(p1))
         .await
         .unwrap();
     assert_eq!(plain.len(), 1);
-    assert!(!plain[0].vetoed, "no recorded fact disagrees");
+    assert!(!plain[0].flags.vetoed, "no recorded fact disagrees");
 }
 
 /// Final review I4: one pair's failure is CARRIED in its `PairJudgement` and the other pairs
