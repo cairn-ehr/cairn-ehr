@@ -31,8 +31,8 @@ pub struct TrayCountView {
 }
 
 /// One side: a row, or why there is none — never both, never neither. Fields are `pub(super)`
-/// (readable by the tray's tests, built only by `side`) so nothing outside the tray can build
-/// the blank side the clerk would read as "nothing on file" (#756).
+/// (readable by the tray's tests; the tray builds one only through `side`) so nothing outside
+/// the tray can build the blank side the clerk would read as "nothing on file" (#756).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SideView {
     pub(super) row: Option<PersonRowView>,
@@ -56,8 +56,8 @@ pub struct WorklistEntryView {
 }
 
 /// The list, or why it could not be read. Fields are `pub(super)` for the same reason as
-/// [`SideView`]'s: only [`worklist_view`] builds one, so "no entries and no error" always means
-/// the list was read and is empty (#756).
+/// [`SideView`]'s: the tray builds one only through [`worklist_view`], so "no entries and no
+/// error" always means the list was read and is empty (#756).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WorklistView {
     pub(super) entries: Vec<WorklistEntryView>,
