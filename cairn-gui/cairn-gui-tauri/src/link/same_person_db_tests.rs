@@ -24,16 +24,34 @@ async fn the_comparison_is_read_in_one_snapshot() {
     assert_eq!((right[0].patient_id, right[0].held), (stranger, false));
     assert_eq!(findings, Ok(vec![]));
     // The snapshot is over: the connection takes the next command outside any transaction.
+    // The probe must go over the SIMPLE protocol: there a statement outside a block is its own
+    // transaction, so now() = statement_timestamp(). The extended protocol (query_one) starts
+    // the implicit transaction at Bind and re-stamps the statement at Execute, so the two
+    // differ with no transaction open and the probe would always say "open".
     let guard = db.lock().await.unwrap();
-    let open: bool = guard
-        .query_one("SELECT now() <> statement_timestamp()", &[])
-        .await
-        .unwrap()
-        .get(0);
+    let open = simple_bool(&guard, "SELECT now() <> statement_timestamp()").await;
     assert!(
         !open,
         "no transaction is left open on the window's connection"
     );
+    // Positive control: inside a block the same probe does say "open".
+    guard.batch_execute("BEGIN").await.unwrap();
+    let inside = simple_bool(&guard, "SELECT now() <> statement_timestamp()").await;
+    guard.batch_execute("ROLLBACK").await.unwrap();
+    assert!(inside, "the probe sees a transaction that is open");
+}
+
+/// One boolean from a one-row, one-column query sent over the simple protocol.
+async fn simple_bool(client: &tokio_postgres::Client, sql: &str) -> bool {
+    let rows = client.simple_query(sql).await.unwrap();
+    let row = rows
+        .iter()
+        .find_map(|m| match m {
+            tokio_postgres::SimpleQueryMessage::Row(r) => Some(r),
+            _ => None,
+        })
+        .expect("one row");
+    row.get(0) == Some("t")
 }
 
 /// A failed first read aborts the snapshot. The parts after it say they were not read, never
