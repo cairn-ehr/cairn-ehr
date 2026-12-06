@@ -649,7 +649,8 @@ declined or taken back, and that a move is in effect with no countersignature th
   mover's reason stays in its own field, drawn in its own element after a label the window wrote (5a's
   rule). Names are joined into sentences, as a byline is; a key this node cannot name reads *someone not
   enrolled at this node*.
-- **`can_move` is unchanged.** A declined or returned note can be moved again; filing again replaces the mark.
+- **`can_move` is unchanged for a declined or returned note**, which can be moved again; filing again replaces
+  the mark.
   *Corrected at the build:* this said a note that arrived uncounted can be moved too. It cannot: the rule calls
   its move pending, and db/091 check (e) refuses any local move of a statement a pending move names, so
   `can_move` is false on such a note (ADR-0125).

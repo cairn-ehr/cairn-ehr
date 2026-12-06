@@ -390,7 +390,8 @@ section *Design — 5b-2* (approved 2026-12-06). Decisions: ADR-0118 to ADR-0124
   ```
 
   `CompoundView` gains `move_declined`, `move_returned`, `moved_here_uncounted`; `MoveMarksView` gains
-  `exceptions: Vec<ExceptionLineView>`. `can_move` is unchanged. `reason` is `None` and `move_id` is `None`
+  `exceptions: Vec<ExceptionLineView>`. `can_move` is unchanged (corrected after the whole-branch review: it
+  is false on a note carrying `moved_here_uncounted`, ADR-0125). `reason` is `None` and `move_id` is `None`
   on a `TakenBack` line; a `LeftUncounted` line carries both.
 
 **The sentences** (`A` the mover, `B` the countersigner, `C` the withdrawer, each through `mover_words`;

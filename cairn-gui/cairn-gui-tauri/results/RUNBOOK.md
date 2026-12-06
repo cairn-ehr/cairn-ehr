@@ -5355,7 +5355,8 @@ that was produced:
 
 - [ ] **On a note:** with VoiceOver's own navigation (VO-Right), each new mark is read as one sentence, and its
       *Why:* line as a separate line after it. No new mark has a button, so Tab passes it by; *Move to the
-      correct patient* on the same note is still reached by Tab.
+      correct patient* on the same note is still reached by Tab, except on a note that arrived uncounted,
+      which offers no Move (the box above).
 - [ ] **Beside the notes:** the list is read with its label, *Moves that are not in effect or not final*, and
       its number of items; each line is read as its sentence, then *Why:* (absent on a taken-back line), then
       *Move:* and the id (only on a line saying the move may be returned to this chart).
