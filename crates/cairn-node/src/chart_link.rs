@@ -250,8 +250,8 @@ async fn refuse_unless_record_holds_both(
 /// accepted proposal).
 ///
 /// Errors roll the caller's transaction back when it drops: nothing is written and the
-/// proposal does not move (the db/005 gate refuses a non-human attester, db/018 a
-/// self-link or empty provenance).
+/// proposal does not move (the db/005 gate refuses a non-human attester, db/018 an empty
+/// provenance; a self-link cannot reach here — a [`CanonicalPair`] never holds one chart twice).
 #[allow(clippy::too_many_arguments)]
 pub async fn assert_link_in_tx(
     tx: &tokio_postgres::Transaction<'_>,
