@@ -83,9 +83,11 @@ pub struct CompoundView {
     /// The move of it waiting for a second signature, which "Withdraw the move" names.
     pub move_waiting: Option<WaitingView>,
     /// Whether "Move to the correct patient" is offered: no move of it waits already (the floor
-    /// allows one waiting move per statement; Withdraw stands there instead). An exception mark
-    /// never takes it away: a declined or returned note can be filed again, and one that arrived
-    /// uncounted moved back by its author (slice 5b-2).
+    /// allows one waiting move per statement; Withdraw stands there instead), and it did not
+    /// arrive uncounted (slice 5b-2): the rule calls that move pending, so the floor refuses any
+    /// new move of the statement (db/091 check (e)); on this node it ends only by a withdraw (the
+    /// tray's Decline, or `reattribution-withdraw`) or a rebuild. A declined or returned note can
+    /// be filed again, so those marks leave it offered.
     pub can_move: bool,
     /// "Not moved to another patient's chart: the move was declined…" (slice 5b-2,
     /// `reattribution::exception_view`).
@@ -228,7 +230,7 @@ where
         covers_line,
         covers,
         can_review: claim_actor.is_some_and(|a| can_review(c.parts(), a)),
-        can_move: moves.move_waiting.is_none(),
+        can_move: moves.move_waiting.is_none() && exceptions.moved_here_uncounted.is_none(),
         moved_here: moves.moved_here,
         move_waiting: moves.move_waiting,
         move_declined: exceptions.move_declined,

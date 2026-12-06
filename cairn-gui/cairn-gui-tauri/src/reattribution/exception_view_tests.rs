@@ -66,7 +66,7 @@ fn counted(counts: bool) -> NamingCountersign {
     }
 }
 
-/// `m` with a countersign that does not count (signed with another key of the mover's).
+/// `m` with a countersign that does not count (signed with a key of the mover's own).
 fn uncounted(mut m: ExceptionMark) -> ExceptionMark {
     m.countersign = Some(counted(false));
     m
@@ -122,9 +122,34 @@ fn returned_beside_the_notes_with_a_countersign_that_does_not_count() {
     assert_eq!(
         beside(uncounted(mark(ExceptionKind::Returned, 90, &[1]))),
         "A note was not moved to another patient's chart: the move was countersigned with \
-         another key of the mover's (recorded here 03:50), which does not count, and withdrawn \
+         a key of the mover's own (recorded here 03:50), which does not count, and withdrawn \
          by Dr Eve (recorded here 04:10). A withdrawal overrides a countersignature. It may \
          have been readable on the other chart in between. Filed by Dr Bea, 03:40."
+    );
+}
+
+/// `C1` not counted, on the note.
+#[test]
+fn returned_on_the_note_with_a_countersign_that_does_not_count() {
+    let v = on_note(uncounted(mark(ExceptionKind::Returned, 90, &[1])));
+    assert_eq!(
+        v.move_returned.expect("returned").words,
+        "Not moved to another patient's chart: the move was countersigned with a key of the \
+         mover's own (recorded here 03:50), which does not count, and withdrawn by Dr Eve \
+         (recorded here 04:10). A withdrawal overrides a countersignature. This note may have \
+         been readable on the other chart in between. Filed by Dr Bea, 03:40."
+    );
+}
+
+/// `C1` counted, beside the notes.
+#[test]
+fn returned_beside_the_notes() {
+    assert_eq!(
+        beside(mark(ExceptionKind::Returned, 90, &[1])),
+        "A note was not moved to another patient's chart: the move was countersigned by Dr Cid \
+         (recorded here 03:50) and withdrawn by Dr Eve (recorded here 04:10). A withdrawal \
+         overrides a countersignature. It may have been readable on the other chart in between. \
+         Filed by Dr Bea, 03:40."
     );
 }
 
@@ -141,7 +166,7 @@ fn taken_back() {
     assert_eq!(
         beside(uncounted(mark(ExceptionKind::TakenBack, 90, &[]))),
         "A note moved here from another patient's chart is not on this chart: the move was \
-         countersigned with another key of the mover's (recorded here 03:50), which does not \
+         countersigned with a key of the mover's own (recorded here 03:50), which does not \
          count, and withdrawn by Dr Eve (recorded here 04:10). A withdrawal overrides a \
          countersignature. It may have been readable here in between."
     );
@@ -161,7 +186,7 @@ fn arrived_uncounted_on_the_note() {
         with.moved_here_uncounted.expect("arrived").words,
         "Moved here from another patient's chart by Dr Bea, filed 03:40. This node holds no \
          second signature that counts for this move, so it may be returned to the other chart. \
-         It was countersigned with another key of the mover's (recorded here 03:50), which does \
+         It was countersigned with a key of the mover's own (recorded here 03:50), which does \
          not count."
     );
 }
@@ -178,7 +203,7 @@ fn arrived_uncounted_beside_the_notes() {
         beside(uncounted(mark(ExceptionKind::ArrivedUncounted, 90, &[1]))),
         "A note was moved here from another patient's chart by Dr Bea, filed 03:40. This node \
          holds no second signature that counts for this move, so it may be returned to the other \
-         chart. It was countersigned with another key of the mover's (recorded here 03:50), \
+         chart. It was countersigned with a key of the mover's own (recorded here 03:50), \
          which does not count."
     );
 }
@@ -194,7 +219,7 @@ fn left_uncounted() {
         beside(uncounted(mark(ExceptionKind::LeftUncounted, 90, &[]))),
         "A note was moved to another patient's chart by Dr Bea, filed 03:40. This node holds no \
          second signature that counts for this move, so it may be returned to this chart. It was \
-         countersigned with another key of the mover's (recorded here 03:50), which does not \
+         countersigned with a key of the mover's own (recorded here 03:50), which does not \
          count."
     );
 }

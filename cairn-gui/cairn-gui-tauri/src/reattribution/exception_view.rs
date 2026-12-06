@@ -82,8 +82,8 @@ where
 }
 
 /// The withdrawal clause, "{verb} by C (recorded here WHEN)". Bare `verb` for a mark carrying no
-/// withdrawal, which `exception_marks` never returns for a withdrawn kind (its parser requires
-/// one): never a name or a time guessed. Pure.
+/// withdrawal, which cannot reach here: `exception_marks` never returns a withdrawn kind without
+/// one (its parser requires it). Never a name or a time guessed. Pure.
 fn withdrawal<Tz: TimeZone>(verb: &str, m: &ExceptionMark, tz: &Tz, today: NaiveDate) -> String
 where
     Tz::Offset: std::fmt::Display,
@@ -95,12 +95,14 @@ where
 }
 
 /// `C1`, the countersign clause: "countersigned by B (recorded here WHEN)" when it counts, and
-/// when it does not (signed with another key of the mover's own: no name is joined, it is the
-/// mover's) "countersigned with another key of the mover's (recorded here WHEN), which does not
-/// count," — the comma closes the relative clause, since the clause is always followed by "and
+/// when it does not (signed with a key of the mover's own: no name is joined, it is the mover's)
+/// "countersigned with a key of the mover's own (recorded here WHEN), which does not count," —
+/// "own", not "another": a peer that skipped its door can send one signed with the mover's SAME
+/// key. The comma closes the relative clause, since the clause is always followed by "and
 /// withdrawn by C": without it, read aloud, the countersign would seem to be what was withdrawn.
-/// Bare "countersigned" for a mark naming none, which the database never returns for the two
-/// kinds that say it (db/098 makes them `returned`/`taken-back` BECAUSE one names the move). Pure.
+/// Bare "countersigned" for a mark naming none, which cannot reach here: the parser
+/// (`cairn_node::reattribution_exception_marks`) refuses a `returned` or `taken-back` mark with no
+/// countersign, since db/098 makes them those kinds BECAUSE one names the move. Pure.
 fn countersign_clause<Tz: TimeZone>(m: &ExceptionMark, tz: &Tz, today: NaiveDate) -> String
 where
     Tz::Offset: std::fmt::Display,
@@ -115,7 +117,7 @@ where
             today,
         ),
         Some(cs) => format!(
-            "countersigned with another key of the mover's (recorded here {}), which does not \
+            "countersigned with a key of the mover's own (recorded here {}), which does not \
              count,",
             instant(cs.recorded_at, tz, today)
         ),
@@ -124,14 +126,15 @@ where
 
 /// `U1`, the tail of the two uncounted sentences: said only when the countersign naming the move
 /// does NOT count. One that counts (a counted countersign, then a withdrawal, with the overlay
-/// rows still standing) adds nothing: "which does not count" would be false of it. Pure.
+/// rows still standing: a state no door of this node reaches) adds nothing: "which does not
+/// count" would be false of it. Pure.
 fn uncounted_tail<Tz: TimeZone>(m: &ExceptionMark, tz: &Tz, today: NaiveDate) -> String
 where
     Tz::Offset: std::fmt::Display,
 {
     match &m.countersign {
         Some(cs) if !cs.counts => format!(
-            " It was countersigned with another key of the mover's (recorded here {}), which \
+            " It was countersigned with a key of the mover's own (recorded here {}), which \
              does not count.",
             instant(cs.recorded_at, tz, today)
         ),

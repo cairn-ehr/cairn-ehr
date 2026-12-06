@@ -65,8 +65,10 @@ pub const NOT_HELD_NOW: &str = "This node does not hold it now.";
 pub const COUNTERSIGNED_UNPLACED: &str = "Countersigned. Where it reads now could not be read:";
 /// The decline (a withdraw signed by the countersigner, or the mover) was recorded. It says only
 /// what the withdraw did: where the statement reads is not read (a peer's move of it may have been
-/// admitted meanwhile, so "it stays on From" could be false).
-pub const DECLINED: &str = "Declined. The move was withdrawn and moved nothing.";
+/// admitted meanwhile, so "it stays on From" could be false). Slice 5b-1 added "and moved
+/// nothing"; slice 5b-2 took it out: declining a move that was in effect here uncounted (the tray
+/// lists it as waiting) undoes it, and the statement goes back to the "From" chart.
+pub const DECLINED: &str = "Declined. The move was withdrawn.";
 /// The countersign's commit got no ordinary answer (#814): it may have landed.
 pub const NOT_KNOWN_CS: &str =
     "Whether this was countersigned is NOT known: the node did not answer. The list has been read again.";

@@ -10,17 +10,29 @@ use crate::source_guard::js_fn;
 const MOVE_JS: &str = include_str!("../src-ui/notes_move.js");
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
 
-/// The three note-level marks and the list are each read from the Rust view.
+/// The three note-level marks and the list are each read from the Rust view, inside the function
+/// that draws them, and that function is called: a pin on the whole file would pass with the
+/// call deleted.
 #[test]
 fn every_new_mark_is_read() {
+    let controls = js_fn(MOVE_JS, "moveControls");
+    assert!(
+        controls.contains("noteMoveMarks(compound)"),
+        "the note's controls draw its marks"
+    );
+    let on_note = js_fn(MOVE_JS, "noteMoveMarks");
     for field in [
         "compound.move_declined",
         "compound.move_returned",
         "compound.moved_here_uncounted",
-        "pane.moves.exceptions",
+        "whyLine(mark.reason)",
     ] {
-        assert!(MOVE_JS.contains(field), "notes_move.js reads {field}");
+        assert!(on_note.contains(field), "noteMoveMarks reads {field}");
     }
+    assert!(
+        js_fn(MOVE_JS, "renderMoveMarks").contains("pane.moves.exceptions"),
+        "renderMoveMarks draws the list"
+    );
 }
 
 /// A peer's reason is only ever set through `whyLine` (textContent, own element), never joined

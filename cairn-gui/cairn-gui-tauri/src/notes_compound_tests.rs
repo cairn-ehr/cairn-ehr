@@ -376,9 +376,11 @@ fn a_waiting_move_takes_move_away() {
 }
 
 /// Slice 5b-2 (#1305): the pane places each exception mark. A declined move naming the shown
-/// note's addendum sits on that compound (and leaves Move offered: it can be filed again); one
-/// naming no shown part is a line beside the notes; the uncounted arrival and the countersigned
-/// return sit on the note too, each in its own field.
+/// note's addendum sits on that compound (and alone leaves Move offered: it can be filed again);
+/// one naming no shown part is a line beside the notes; the uncounted arrival and the
+/// countersigned return sit on the note too, each in its own field. A note that arrived uncounted
+/// offers no Move: its move is pending by the rule, and the floor refuses a move of a statement a
+/// pending move names (db/091 check (e)).
 #[test]
 fn the_pane_places_each_exception_mark() {
     use cairn_node::reattribution_exception_marks::{ExceptionKind, ExceptionMark, Signed};
@@ -396,33 +398,40 @@ fn the_pane_places_each_exception_mark() {
         }),
         countersign: None,
     };
-    let list = PatientNoteList {
-        notes: vec![
-            note(1, OPENED, None, 0, signed("Dr Ada")),
-            note(2, OPENED, Some(1), 10, signed("Dr Bo")),
-        ],
-        withheld_on_linked: 0,
-        drafts: vec![],
-        discards: vec![],
-        discards_withheld_on_linked: 0,
+    let pane_of = |exceptions: &[ExceptionMark]| {
+        let list = PatientNoteList {
+            notes: vec![
+                note(1, OPENED, None, 0, signed("Dr Ada")),
+                note(2, OPENED, Some(1), 10, signed("Dr Bo")),
+            ],
+            withheld_on_linked: 0,
+            drafts: vec![],
+            discards: vec![],
+            discards_withheld_on_linked: 0,
+        };
+        note_pane(
+            list,
+            id(OPENED),
+            Some("pc-1"),
+            &Claim::NotAsked,
+            None,
+            &Default::default(),
+            &[],
+            exceptions,
+            utc("2026-11-03T00:00:00Z"),
+            &bne(),
+        )
     };
-    let exceptions = [
+    let declined = pane_of(&[mark(ExceptionKind::Declined, 90, 2)]);
+    assert!(
+        declined.notes[0].can_move,
+        "a declined note can be moved again"
+    );
+    let pane = pane_of(&[
         mark(ExceptionKind::Declined, 90, 2),
         mark(ExceptionKind::Declined, 91, 404),
         mark(ExceptionKind::ArrivedUncounted, 92, 1),
-    ];
-    let pane = note_pane(
-        list,
-        id(OPENED),
-        Some("pc-1"),
-        &Claim::NotAsked,
-        None,
-        &Default::default(),
-        &[],
-        &exceptions,
-        utc("2026-11-03T00:00:00Z"),
-        &bne(),
-    );
+    ]);
     let v = &pane.notes[0];
     let declined = v.move_declined.as_ref().expect("declined on the note");
     assert!(
@@ -432,7 +441,7 @@ fn the_pane_places_each_exception_mark() {
     );
     assert!(v.moved_here_uncounted.is_some());
     assert!(v.move_returned.is_none());
-    assert!(v.can_move, "a declined note can be moved again");
+    assert!(!v.can_move, "a note that arrived uncounted offers no Move");
     let lines: Vec<&str> = pane
         .moves
         .exceptions
