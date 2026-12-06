@@ -39,7 +39,7 @@ let compareToken = 0;
  * set the clinician actually compared, so the backend can refuse a changed one (final review
  * I1). `null` whenever there is nothing a Link could honestly be signed over.
  */
-let compared = null; // { patientId, charts, otherId, otherCharts }
+let compared = null; // { patientId, charts, otherId, otherCharts, canLink }
 // The banner chart whose **Review** opened the panel (duplicates.js sets it right after
 // `openLinkPanel`), or null when "Same person as…" did — where Close returns focus.
 let linkOpener = null;
@@ -184,9 +184,17 @@ async function compare(otherId) {
     if (token !== compareToken) return; // a newer compare, or a close, came after this one
     renderComparison(view);
     // Both sets as the BACKEND read them for this comparison — Link sends these back. Only a
-    // WHOLE comparison arms Link: the hidden button is not the only guard (PR #707 review).
-    compared = view.can_link
-      ? { patientId, charts: view.left_charts, otherId, otherCharts: view.other_charts }
+    // WHOLE comparison arms a verdict: the hidden button is not the only guard (PR #707 review).
+    // `canLink` is false over a chart not held here (#710): Link is withheld, "Different people"
+    // (duplicates.js) is not — it has no both-held rule.
+    compared = view.complete
+      ? {
+          patientId,
+          charts: view.left_charts,
+          otherId,
+          otherCharts: view.other_charts,
+          canLink: view.can_link,
+        }
       : null;
   } catch (failure) {
     if (token !== compareToken) return;
@@ -254,7 +262,7 @@ function renderComparison(view) {
   el("link-other-meds-section").hidden = false;
 
   // No Link button unless the whole comparison was read (design: a judgement needs the whole
-  // picture).
+  // picture) and both charts it joins are held here (#710; `view.problems` says why not).
   el("link-confirm").hidden = !view.can_link;
 }
 
@@ -321,6 +329,8 @@ function disarmNewerComparison(sent) {
 
 /** Send the Link judgement for whatever `compare` last rendered. */
 async function linkCompared() {
+  // Withheld over a chart not held here (#710) — not only by hiding the button.
+  if (compared === null || !compared.canLink) return;
   return sendJudgement("link_records");
 }
 

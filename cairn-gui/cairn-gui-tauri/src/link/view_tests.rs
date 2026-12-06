@@ -45,7 +45,12 @@ fn parts() -> ComparisonParts {
 
 #[test]
 fn a_full_comparison_is_linkable_and_names_the_other_record() {
-    let v = comparison_view(parts(), &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let v = comparison_view(
+        parts(),
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     assert!(v.can_link && v.problems.is_empty());
     assert_eq!(v.left_count, 1);
     // PR #707 review: ORDER, not just count — the webview heads the first `left_count`
@@ -74,7 +79,12 @@ fn a_full_comparison_is_linkable_and_names_the_other_record() {
 fn a_partial_comparison_names_what_is_missing_and_cannot_link() {
     let mut p = parts();
     p.other_medications = Err("connection reset".into());
-    let v = comparison_view(p, &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let v = comparison_view(
+        p,
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     assert!(!v.can_link);
     assert_eq!(v.problems.len(), 1);
     assert!(
@@ -92,7 +102,12 @@ fn a_partial_comparison_names_what_is_missing_and_cannot_link() {
 fn unreadable_facts_leave_no_columns_and_cannot_link() {
     let mut p = parts();
     p.right = Err("boom".into());
-    let v = comparison_view(p, &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let v = comparison_view(
+        p,
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     assert!(!v.can_link);
     assert_eq!(v.left_count, 1);
     assert_eq!(
@@ -114,7 +129,12 @@ fn an_absent_fact_says_not_recorded_or_unknown() {
     unheld.names.clear();
     let mut p = parts();
     p.right = Ok(vec![unheld]);
-    let v = comparison_view(p, &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let v = comparison_view(
+        p,
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     let dob = v.rows.iter().find(|r| r.label == "Date of birth").unwrap();
     assert_eq!(dob.cells[0], "1950-07-01 (document-verified)");
     assert_eq!(dob.cells[1], "unknown — registration not yet received here");
@@ -137,7 +157,12 @@ fn an_absent_fact_says_not_recorded_or_unknown() {
         trust: "confirmed".into(),
         ..ChartFacts::default()
     }]);
-    let v = comparison_view(p, &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let v = comparison_view(
+        p,
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     let dob = v.rows.iter().find(|r| r.label == "Date of birth").unwrap();
     assert_eq!(dob.cells[1], "not recorded");
 }
@@ -160,7 +185,12 @@ fn a_coarse_dob_names_its_precision() {
     };
     let mut p = parts();
     p.right = Ok(vec![coarse]);
-    let v = comparison_view(p, &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let v = comparison_view(
+        p,
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     let dob = v.rows.iter().find(|r| r.label == "Date of birth").unwrap();
     assert_eq!(dob.cells[1], "1950 (year precision, patient-stated)");
 }
@@ -203,7 +233,7 @@ fn a_finding_is_a_plain_fact_naming_both_charts() {
         left: id(1),
         right: id(2),
         kind: "dob".into(),
-        severity: "hard_veto".into(),
+        severity: VetoSeverity::HardVeto,
         subject: "dob".into(),
         detail: "verified dob clash (precision day): 'x' vs 'y'".into(),
     };
@@ -220,7 +250,7 @@ fn a_finding_is_a_plain_fact_naming_both_charts() {
         "db/016's own words, verbatim"
     );
     let hold = finding_line(&VetoFinding {
-        severity: "degrade_hold".into(),
+        severity: VetoSeverity::DegradeHold,
         ..f
     });
     assert!(
@@ -232,7 +262,12 @@ fn a_finding_is_a_plain_fact_naming_both_charts() {
 /// Never "no conflicts": an empty finding list renders nothing at all.
 #[test]
 fn no_findings_means_no_lines_and_no_clearance_sentence() {
-    let v = comparison_view(parts(), &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let v = comparison_view(
+        parts(),
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     assert!(v.findings.is_empty());
 }
 
@@ -321,7 +356,12 @@ fn an_empty_list_says_so() {
 fn a_failed_veto_check_withholds_the_link() {
     let mut p = parts();
     p.findings = Err("statement timeout".into());
-    let v = comparison_view(p, &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let v = comparison_view(
+        p,
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     assert!(!v.can_link, "no link over a check that did not run");
     assert!(v.findings.is_empty());
     assert_eq!(v.problems.len(), 1);
@@ -337,7 +377,12 @@ fn a_failed_veto_check_withholds_the_link() {
 fn unreadable_left_facts_leave_only_the_other_records_columns() {
     let mut p = parts();
     p.left = Err("boom".into());
-    let v = comparison_view(p, &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let v = comparison_view(
+        p,
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     assert!(!v.can_link);
     assert_eq!(v.left_count, 0);
     let order: Vec<&str> = v.columns.iter().map(|c| c.patient_id.as_str()).collect();
@@ -373,7 +418,7 @@ fn an_identifier_finding_is_never_called_verified() {
         left: id(1),
         right: id(2),
         kind: "identifier".into(),
-        severity: "hard_veto".into(),
+        severity: VetoSeverity::HardVeto,
         subject: "medicare-au".into(),
         detail: "same system 'medicare-au', no shared normalized identifier".into(),
     };
@@ -383,7 +428,7 @@ fn an_identifier_finding_is_never_called_verified() {
         "an identifier hard veto is labelled by what it checked"
     );
     let hold = finding_line(&VetoFinding {
-        severity: "degrade_hold".into(),
+        severity: VetoSeverity::DegradeHold,
         ..f
     });
     assert!(
@@ -402,7 +447,12 @@ fn an_identifier_finding_is_never_called_verified() {
 fn a_failed_medication_read_says_so_in_its_own_section() {
     let mut p = parts();
     p.other_medications = Err("connection reset".into());
-    let v = comparison_view(p, &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let v = comparison_view(
+        p,
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     assert!(v.other_medications.is_empty());
     assert_eq!(
         v.other_medication_notes,
@@ -476,7 +526,12 @@ fn link_js_comparison_reads_no_field_the_backend_does_not_send() {
     use crate::link::judgement_view::LinkReportView;
     use std::collections::BTreeSet;
     let js = include_str!("../../src-ui/link.js");
-    let view = comparison_view(parts(), &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let view = comparison_view(
+        parts(),
+        &ChartSet::single(id(1)),
+        &ChartSet::single(id(2)),
+        (id(1), id(2)),
+    );
     let keys = |v: serde_json::Value| -> BTreeSet<String> {
         v.as_object()
             .expect("payload must serialize to an object")
@@ -532,7 +587,13 @@ fn link_js_comparison_reads_no_field_the_backend_does_not_send() {
     assert!(fields_read_in(js, "report").contains("reload"));
     assert!(fields_read_in(js, "failure").contains("retry"));
     let view_reads = fields_read_in(js, "view");
-    for field in ["can_link", "left_charts", "other_charts", "problems"] {
+    for field in [
+        "can_link",
+        "complete",
+        "left_charts",
+        "other_charts",
+        "problems",
+    ] {
         assert!(
             view_reads.contains(field),
             "link.js no longer reads `view.{field}`"

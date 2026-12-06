@@ -211,21 +211,16 @@ pub async fn duplicate_banner(
 /// on screen showed (`AppState::shown`, unchanged), OR one an open proposal joins to `left`'s
 /// record at this moment — the banner showed it. `shown` is deliberately NOT widened (design
 /// "R5a"): a pair a colleague resolved a second ago is refused here, never silently compared.
-/// Returns the name the list showed, or `None` for a banner admission (no list showed a name;
+/// Returns the candidate the list showed, or `None` for a banner admission (no list showed one;
 /// only fixture mode reads it, and fixture mode has no proposals to admit by).
 pub(crate) async fn admit_other(
     state: &AppState,
     left: &ChartSet,
     other: Uuid,
-) -> Result<Option<String>, ErrorView> {
-    let shown = state
-        .shown
-        .lock()
-        .await
-        .get(&other)
-        .map(|c| c.display_name.clone());
-    if let Some(name) = shown {
-        return Ok(Some(name));
+) -> Result<Option<cairn_patient_search::Candidate>, ErrorView> {
+    let shown = state.shown.lock().await.get(&other).cloned();
+    if shown.is_some() {
+        return Ok(shown);
     }
     let Some(db) = state.db.as_ref() else {
         return Err(refused(NOT_ON_SCREEN)); // fixture mode has no proposals

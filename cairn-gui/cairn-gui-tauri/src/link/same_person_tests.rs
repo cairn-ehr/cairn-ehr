@@ -115,6 +115,44 @@ async fn a_fixture_comparison_has_a_column_per_chart_and_can_be_walked() {
     );
 }
 
+/// #710 item 3: fixture mode invents no facts. The other column carries the trust and kind its
+/// list showed (not a hard-coded "confirmed", not an unmarked training chart); this column
+/// carries the open chart's header trust.
+#[tokio::test]
+async fn a_fixture_comparison_takes_trust_and_kind_from_what_the_window_showed() {
+    let other = Uuid::from_u128(2);
+    let state = window_showing(&[other]).await;
+    {
+        let mut shown = state.shown.lock().await;
+        let c = shown.get_mut(&other).unwrap();
+        c.trust = TrustState::UnderReview;
+        c.kind = cairn_patient_search::PatientKind::Synthetic;
+    }
+    let header_trust = state
+        .chart
+        .lock()
+        .await
+        .as_ref()
+        .expect("the mock window opens the fixture chart")
+        .header
+        .trust
+        .clone();
+    let (p, charts) = on_screen();
+    let v = compare_impl(&state, &p, charts, &other.to_string())
+        .await
+        .unwrap();
+    let identity = v.rows.iter().find(|r| r.label == "Identity").unwrap();
+    assert_eq!(
+        identity.cells,
+        vec![header_trust, "under-review".to_string()]
+    );
+    assert!(
+        v.columns[1].heading.starts_with("[SYNTHETIC] Other Person"),
+        "{}",
+        v.columns[1].heading
+    );
+}
+
 /// Review Focus 2: the other record changed between Compare and Link.
 #[tokio::test]
 async fn link_refuses_when_the_other_record_changed() {

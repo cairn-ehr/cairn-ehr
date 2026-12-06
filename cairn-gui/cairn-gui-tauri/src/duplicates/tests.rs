@@ -34,10 +34,12 @@ async fn a_shown_chart_is_admitted_by_its_list() {
             photo_ref: None,
         },
     );
-    let name = admit_other(&state, &ChartSet::single(fixture()), other)
+    let shown = admit_other(&state, &ChartSet::single(fixture()), other)
         .await
-        .unwrap();
-    assert_eq!(name.as_deref(), Some("Other Person"));
+        .unwrap()
+        .expect("the list showed it");
+    assert_eq!(shown.display_name, "Other Person");
+    assert_eq!(shown.trust, TrustState::Confirmed);
 }
 
 /// Fixture mode has no proposals, so an unshown chart keeps today's refusal word for word.

@@ -14,6 +14,7 @@
 //!
 //! Split out of `link/mod.rs` (#781), which keeps the module map and the two helpers the
 //! gestures share (`chart_set_of`, the live chart-set read; `as_text`, a read's error as text).
+use super::chart_set_of;
 use super::judgement_view::{
     key_locked, link_error_view, link_report, refused, stale, LinkReportView,
 };
@@ -21,13 +22,14 @@ use super::view::{
     comparison_view, fixture_facts, ComparisonParts, ComparisonView, ALREADY_IN_RECORD,
     NOT_ON_SCREEN, OTHER_CHANGED, THIS_CHANGED,
 };
-use super::{as_text, chart_set_of};
 use crate::chart_set::{check_displayed_set, ChartSetError};
 use crate::commands::read_chart_of;
 use crate::funnel::view::ErrorView;
 use crate::signer::Credential;
 use crate::state::{AppState, Now};
 use cairn_medication_view::ChartSet;
+use cairn_node::patient::compare::{self, ChartFacts, VetoFinding};
+use cairn_patient_search::TrustState;
 use uuid::Uuid;
 
 /// Which command is asking [`resolve_pair`] — it decides only how a CHANGED left-hand set is
@@ -54,7 +56,15 @@ async fn resolve_pair(
     patient_id: &str,
     charts: &[String],
     other_id: &str,
-) -> Result<(Uuid, ChartSet, Uuid, Option<String>), ErrorView> {
+) -> Result<
+    (
+        Uuid,
+        ChartSet,
+        Uuid,
+        Option<cairn_patient_search::Candidate>,
+    ),
+    ErrorView,
+> {
     let patient = state.displayed_patient(patient_id).await.map_err(refused)?;
     let left = check_displayed_set(&chart_set_of(state, patient).await?, charts).map_err(|e| {
         if act == Act::Link && e == ChartSetError::Changed {
@@ -80,7 +90,7 @@ pub async fn compare_impl(
     charts: Vec<String>,
     other_id: &str,
 ) -> Result<ComparisonView, ErrorView> {
-    let (patient, left, other, shown_name) =
+    let (patient, left, other, shown) =
         resolve_pair(state, Act::Compare, patient_id, &charts, other_id).await?;
     let right = chart_set_of(state, other).await?;
     // The other record's list: the SAME custody-applied read opening it would give (§5.9).
@@ -90,48 +100,108 @@ pub async fn compare_impl(
         .map_err(|e| format!("{e:#}"));
     let parts = match state.db.as_ref() {
         None => {
+            // What the window already showed, and nothing invented (#710): the open chart's
+            // header, and the candidate the list showed (fixture mode admits only by a list —
+            // it has no proposals — so `shown` is there; `None` would leave the column unnamed).
             let header = state
                 .chart
                 .lock()
                 .await
                 .as_ref()
-                .map(|c| c.header.name.clone());
+                .map(|c| (c.header.name.clone(), c.header.trust.clone()));
+            let (left_name, left_trust) = match &header {
+                Some((name, trust)) => (Some(name.as_str()), trust.as_str()),
+                None => (None, TrustState::Unknown.as_str()),
+            };
+            let right_trust = shown.as_ref().map_or(TrustState::Unknown, |c| c.trust);
+            let mut right_facts = fixture_facts(
+                other,
+                shown.as_ref().map(|c| c.display_name.as_str()),
+                right_trust.as_str(),
+            );
+            // The list's own kind, so `view::heading` marks a training candidate (ADR-0115).
+            if let Some(c) = &shown {
+                right_facts.kind = c.kind;
+            }
             ComparisonParts {
-                left: Ok(vec![fixture_facts(
-                    patient,
-                    &header.unwrap_or_default(),
-                    "confirmed",
-                )]),
-                // Fixture mode admits only by a list (it has no proposals), so a name is there.
-                right: Ok(vec![fixture_facts(
-                    other,
-                    shown_name.as_deref().unwrap_or_default(),
-                    "confirmed",
-                )]),
+                left: Ok(vec![fixture_facts(patient, left_name, left_trust)]),
+                right: Ok(vec![right_facts]),
                 findings: Ok(vec![]),
                 other_medications: meds,
             }
         }
         Some(db) => {
-            let db = db.lock().await?;
+            let (left_facts, right_facts, findings) =
+                read_in_one_snapshot(db, &left, &right).await?;
             ComparisonParts {
-                left: as_text(
-                    &db,
-                    cairn_node::patient::compare::chart_facts(&*db, &left).await,
-                ),
-                right: as_text(
-                    &db,
-                    cairn_node::patient::compare::chart_facts(&*db, &right).await,
-                ),
-                findings: as_text(
-                    &db,
-                    cairn_node::patient::compare::cross_vetoes(&*db, &left, &right).await,
-                ),
+                left: left_facts,
+                right: right_facts,
+                findings,
                 other_medications: meds,
             }
         }
     };
-    Ok(comparison_view(parts, &left, &right))
+    Ok(comparison_view(parts, &left, &right, (patient, other)))
+}
+
+/// Said for a part never read because an earlier read of the same comparison failed: that
+/// aborts the snapshot, and Postgres's own "current transaction is aborted" would hide which
+/// read actually failed (#710).
+const NOT_READ: &str = "not read — an earlier read of this comparison failed";
+
+/// Both records' facts and the veto findings between them, from ONE `REPEATABLE READ READ ONLY`
+/// snapshot (#710). The lock alone would not do it: it keeps out only this window's other
+/// commands, while the sync door applies peer events through its own connection, and each
+/// autocommit statement takes its own snapshot — a link or a dob landing between two of them
+/// would put two states of the records side by side in one panel.
+///
+/// Each part keeps its own result, as the panel shows what was read and names what was not.
+/// After the first failure the rest are [`NOT_READ`]. Read-only, so it never raises the
+/// isolation of a door write (db/005's custody note). Only taking the lock fails the whole read.
+async fn read_in_one_snapshot(
+    db: &cairn_gui_live::NodeConnection,
+    left: &ChartSet,
+    right: &ChartSet,
+) -> Result<
+    (
+        Result<Vec<ChartFacts>, String>,
+        Result<Vec<ChartFacts>, String>,
+        Result<Vec<VetoFinding>, String>,
+    ),
+    ErrorView,
+> {
+    let mut db = db.lock().await?;
+    // Taken before the snapshot borrows the guard: says a cut-off read was cut off (#893).
+    let cut = db.cut_watch();
+    let text = |e: anyhow::Error| cairn_node::db_diagnosis::operator_chain(&cut.explain(e));
+    // A fn, not a closure: it is used at two different `T`s.
+    fn not_read<T>() -> Result<T, String> {
+        Err(NOT_READ.to_string())
+    }
+    let snapshot = db
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::RepeatableRead)
+        .read_only(true)
+        .start()
+        .await;
+    let tx = match snapshot {
+        Ok(tx) => tx,
+        Err(e) => return Ok((Err(text(e.into())), not_read(), not_read())),
+    };
+    let left_facts = compare::chart_facts(&tx, left).await.map_err(text);
+    let right_facts = if left_facts.is_ok() {
+        compare::chart_facts(&tx, right).await.map_err(text)
+    } else {
+        not_read()
+    };
+    let findings = if right_facts.is_ok() {
+        compare::cross_vetoes(&tx, left, right).await.map_err(text)
+    } else {
+        not_read()
+    };
+    // Nothing was written: dropping `tx` rolls back, which ends the read exactly as COMMIT would.
+    drop(tx);
+    Ok((left_facts, right_facts, findings))
 }
 
 /// "Link — same person" — the attested judgement, then what it did.

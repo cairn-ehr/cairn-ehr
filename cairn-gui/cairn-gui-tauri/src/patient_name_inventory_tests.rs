@@ -46,10 +46,10 @@ const INVENTORY: &[(&str, usize, &str)] = &[
         "row_view marks the name with name_with_kind",
     ),
     (
-        "duplicates/mod.rs",
+        "link/same_person.rs",
         1,
-        "admit_other hands back the name a list already showed; only fixture mode reads it, \
-         for the compare panel's fixture column",
+        "compare_impl's fixture column takes the name a list already showed, with that \
+         candidate's kind; view::heading marks it with name_with_kind",
     ),
     (
         "worklist/mod.rs",
