@@ -644,9 +644,9 @@ async fn a_stored_name_with_surrounding_whitespace_is_not_matched_by_an_empty_qu
 #[tokio::test]
 async fn a_john_doe_callsign_chart_is_returned_by_its_callsign_token() {
     // Load-bearing: the chart a clerk needs when the family arrives with a name.
-    // Contrast with matcher/pipeline/db.py, which EXCLUDES callsigns from its feature
-    // space — correct there (a callsign is not evidence of identity) and wrong here
-    // (a clerk searching "Unknown-ED" must find the chart in front of them).
+    // Contrast with matcher/src/cairn_matcher/pipeline/db.py, which EXCLUDES callsigns from
+    // its feature space — correct there (a callsign is not evidence of identity) and wrong
+    // here (a clerk searching "Unknown-ED" must find the chart in front of them).
     let Some(base) = cs() else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
