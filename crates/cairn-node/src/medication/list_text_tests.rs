@@ -138,7 +138,6 @@ fn list_row(group: u128, outside_set: bool, doubted_link: bool) -> MedicationRow
         }],
         reconciliation_flagged: false,
         coding_conflict: false,
-        cross_patient: wrong_chart.any(),
         wrong_chart,
         source_charts: vec![],
         holds: vec![],
@@ -266,7 +265,6 @@ fn a_signoff_report_words_each_reason_with_its_own_remedy() {
 fn conflict_row(group: u128) -> MedicationRow {
     let mut row = list_row(group, false, false);
     row.wrong_chart.patient_conflict = true;
-    row.cross_patient = true;
     row
 }
 

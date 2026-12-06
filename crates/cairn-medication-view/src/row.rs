@@ -113,11 +113,12 @@ impl WrongChartReasons {
         self.outside_set || self.doubted_link || self.patient_conflict
     }
 
-    /// The reasons a renderer words for a line it knows is a hazard: these, or, when none is
-    /// set, the outside-the-set reason (the only meaning the hazard flag had before #697).
-    /// Renderers print one block per reason, so a hazard with an empty set would otherwise
-    /// print nothing and vanish from the report. One fallback, used by `hazard_reasons` and by
-    /// every renderer of a `WithheldLine`.
+    /// The reasons a renderer words for a line it knows is withheld: these, or, when none is
+    /// set, the outside-the-set reason (the hazard's only meaning before #697). Renderers print
+    /// one block per reason, so a `WithheldLine` with an empty set would otherwise print nothing
+    /// and vanish from the report. `withheld_rows` never builds one (a line is withheld only
+    /// when a reason holds), but `WithheldLine`'s fields are public, so every renderer of one
+    /// still goes through this.
     pub fn worded(self) -> Self {
         if self.any() {
             self
@@ -186,13 +187,15 @@ pub struct MedicationRow {
     /// Two different drug anchors inside one reconciled group
     /// (`medication_group_coding_conflict`) — a possible mis-reconciliation.
     pub coding_conflict: bool,
-    /// This line is a wrong-chart hazard, never a sign-off target; `wrong_chart` says why
-    /// (#697). Kept, rather than replaced by `wrong_chart`, because the `--json` output's
-    /// readers check this key. The rule is `cairn-node`'s `medication::hazard::wrong_chart_reasons`.
-    pub cross_patient: bool,
-    /// Why `cross_patient` is set (#697): the reasons a renderer words, each with its own
-    /// remedy. Read through `is_wrong_chart_hazard` or `hazard_reasons`, never directly: that is
-    /// where a row whose flag and reasons disagree is resolved in the fail-safe direction.
+    /// Why this line is a wrong-chart hazard, never a sign-off target (#697): the reasons a
+    /// renderer words, each with its own remedy; none set means not a hazard. The rule is
+    /// `cairn-node`'s `medication::hazard::wrong_chart_reasons`.
+    ///
+    /// The ONLY source of truth for the hazard (#720). The `--json` output also carries a
+    /// `cross_patient` key its readers check, but it is computed here at serialization
+    /// (`serialize_hazard`), never stored, so no builder can set a flag that disagrees with the
+    /// reasons — a flag without a reason would be worded with the wrong remedy.
+    #[serde(flatten, serialize_with = "serialize_hazard")]
     pub wrong_chart: WrongChartReasons,
     /// The charts owning at least one member thread of this group, sorted. The row names
     /// where the drug was recorded so a clinician reading a combined list — one read over
@@ -231,6 +234,25 @@ pub struct MedicationRow {
     /// reaction. A field of its own, not `cessation_reason`, so no renderer can word it
     /// "Stopped": the drug is not. Always empty unless `status` is Active.
     pub stopped_member_reasons: Vec<String>,
+}
+
+/// The `--json` shape of a row's hazard: the `cross_patient` flag the CLI's readers check,
+/// computed from the reasons (#720), then the reasons themselves as `wrong_chart`. The row
+/// field is `flatten`ed, so both keys land at the row's own level, as when both were fields.
+fn serialize_hazard<S: serde::Serializer>(
+    reasons: &WrongChartReasons,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    struct Hazard<'a> {
+        cross_patient: bool,
+        wrong_chart: &'a WrongChartReasons,
+    }
+    Hazard {
+        cross_patient: reasons.any(),
+        wrong_chart: reasons,
+    }
+    .serialize(serializer)
 }
 
 /// One hold on a medication line (ADR-0081, #803): the paper drug chart's "W".
@@ -327,16 +349,12 @@ impl MedicationRow {
         self.holds.iter().any(|h| !h.pending)
     }
 
-    /// Whether this line must be withheld from sign-off as a wrong-chart hazard. Either signal
-    /// is enough, so a builder that sets only one of the two fields still withholds the line
-    /// (fail-safe; the read sets both from one rule).
+    /// Whether this line must be withheld from sign-off as a wrong-chart hazard: any reason holds.
     pub fn is_wrong_chart_hazard(&self) -> bool {
-        self.cross_patient || self.wrong_chart.any()
+        self.wrong_chart.any()
     }
 
-    /// Why this line is a wrong-chart hazard, or `None` when it is not one. A hazard with no
-    /// recorded reason (a builder that predates #697) is worded as reaching outside the set
-    /// (`WrongChartReasons::worded`).
+    /// Why this line is a wrong-chart hazard, or `None` when it is not one.
     ///
     /// BLIND TO STATUS AND VOUCH. A ceased or already-signed hazard line returns `Some`, but
     /// sign-off withholds nothing from it: nothing on it needs a signature. Whether THIS
@@ -345,8 +363,7 @@ impl MedicationRow {
     /// (Named `withheld_because` until the PR #717 review found the CLI pointing every hazard
     /// row at a note printed only for withheld ones.)
     pub fn hazard_reasons(&self) -> Option<WrongChartReasons> {
-        self.is_wrong_chart_hazard()
-            .then(|| self.wrong_chart.worded())
+        self.is_wrong_chart_hazard().then_some(self.wrong_chart)
     }
 
     /// The name the clinician actually sees: the coded display name when the drug has been
@@ -384,7 +401,6 @@ mod tests {
             members: vec![],
             reconciliation_flagged: false,
             coding_conflict: false,
-            cross_patient: false,
             wrong_chart: WrongChartReasons::default(),
             source_charts: vec![],
             holds: vec![],
@@ -595,26 +611,9 @@ mod tests {
         );
     }
 
-    /// A row the read marked a hazard but gave no reason (an older builder, a test fixture) is
-    /// still a hazard, and is worded as the pre-#697 case: reaching outside the set.
+    /// Any one reason makes the line a hazard, worded as exactly that reason.
     #[test]
-    fn a_hazard_with_no_recorded_reason_is_worded_as_reaching_outside() {
-        let mut r = row("warfarin", None);
-        r.cross_patient = true;
-        assert!(r.is_wrong_chart_hazard());
-        assert_eq!(
-            r.hazard_reasons(),
-            Some(WrongChartReasons {
-                outside_set: true,
-                doubted_link: false,
-                patient_conflict: false,
-            })
-        );
-    }
-
-    /// The converse disagreement — a reason with the flag down — fails safe: it is a hazard.
-    #[test]
-    fn a_reason_without_the_flag_is_still_a_hazard() {
+    fn a_reason_makes_a_hazard() {
         let mut r = row("warfarin", None);
         r.wrong_chart.doubted_link = true;
         assert!(r.is_wrong_chart_hazard());
@@ -652,6 +651,20 @@ mod tests {
                 patient_conflict: false,
             })
         );
+    }
+
+    /// The `--json` key `cross_patient` is COMPUTED from `wrong_chart` (#720), so the CLI's
+    /// readers see the flag up for every reason, a doubted link included, and the two can never
+    /// disagree on the wire.
+    #[test]
+    fn the_json_flag_is_computed_from_the_reasons() {
+        let mut r = row("warfarin", None);
+        let plain = serde_json::to_value(&r).unwrap();
+        assert_eq!(plain["cross_patient"], false);
+        r.wrong_chart.doubted_link = true;
+        let flagged = serde_json::to_value(&r).unwrap();
+        assert_eq!(flagged["cross_patient"], true);
+        assert_eq!(flagged["wrong_chart"]["doubted_link"], true);
     }
 
     /// A line reported as withheld must carry a reason a renderer can word: the renderers

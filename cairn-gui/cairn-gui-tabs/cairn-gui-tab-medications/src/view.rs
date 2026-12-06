@@ -332,7 +332,7 @@ mod tests {
             MedicationStatus::Active,
             vec![member(1, VouchState::Absent)],
         );
-        hazard.cross_patient = true;
+        hazard.wrong_chart.outside_set = true;
         let good = row(
             2,
             MedicationStatus::Active,
@@ -352,7 +352,7 @@ mod tests {
             MedicationStatus::Active,
             vec![member(1, VouchState::Absent)],
         );
-        hazard.cross_patient = true;
+        hazard.wrong_chart.outside_set = true;
         let list = PatientMedicationList {
             rows: vec![hazard],
             groups_missing_from_chart: vec![],
@@ -378,7 +378,6 @@ mod tests {
             MedicationStatus::Active,
             vec![member(1, VouchState::Absent)],
         );
-        hazard.cross_patient = true;
         hazard.wrong_chart.doubted_link = true;
         let message = build_view(&chart(vec![hazard]))
             .withheld_message
@@ -407,7 +406,6 @@ mod tests {
             MedicationStatus::Active,
             vec![member(1, VouchState::Absent)],
         );
-        hazard.cross_patient = true;
         hazard.wrong_chart.patient_conflict = true;
         let message = build_view(&chart(vec![hazard]))
             .withheld_message
@@ -440,7 +438,6 @@ mod tests {
             MedicationStatus::Active,
             vec![member(1, VouchState::Absent)],
         );
-        hazard.cross_patient = true;
         hazard.wrong_chart = cairn_medication_view::WrongChartReasons {
             outside_set: true,
             doubted_link: true,

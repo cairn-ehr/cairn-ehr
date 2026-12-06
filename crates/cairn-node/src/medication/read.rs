@@ -104,9 +104,8 @@ pub async fn list_patient_medications(
 ///    own members, never through the list views' single display-winner `patient_id`.
 /// 3. the rows of the two list views for exactly those groups.
 /// 4. per group: the charts its threads sit on (`source_charts`) and why it is a wrong-chart
-///    hazard, if it is (`cross_patient` and `wrong_chart`, both from
-///    `medication::hazard::wrong_chart_reasons` over the set, the `opened` chart, and every
-///    chart the group touches, `touched_charts`) —
+///    hazard, if it is (`wrong_chart`, from `medication::hazard::wrong_chart_reasons` over
+///    the set, the `opened` chart, and every chart the group touches, `touched_charts`) —
 ///    reaching another chart of the same person is not a hazard, reaching someone else's is,
 ///    and so is any line not recorded only on the opened chart while the set holds a link the
 ///    node doubts (#697 (b)), and any line a synced event naming another person's chart landed
@@ -187,9 +186,8 @@ async fn list_chart_set_medications(
                 members: members.get(&group_id).cloned().unwrap_or_default(),
                 reconciliation_flagged: reconciliation_flagged.contains(&group_id),
                 coding_conflict: coding_conflict.contains(&group_id),
-                // ONE rule sets both: `cross_patient` is kept for the `--json` readers, and
-                // `wrong_chart` says why (#697).
-                cross_patient: row_reasons(&reasons, group_id).any(),
+                // The only hazard field (#720): the `--json` `cross_patient` key is computed
+                // from it at serialization.
                 wrong_chart: row_reasons(&reasons, group_id),
                 // Every group here came from `members`, which reads the same
                 // `medication_thread_group` view as `read_group_charts`, so an entry exists

@@ -258,7 +258,6 @@ mod tests {
             members: vec![],
             reconciliation_flagged: false,
             coding_conflict: false,
-            cross_patient: false,
             wrong_chart: Default::default(),
             source_charts: vec![],
             holds: vec![],

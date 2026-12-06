@@ -354,7 +354,7 @@ async fn a_linked_pair_reads_as_one_list_with_source_labels() {
         );
         assert_eq!(row(aml).members[0].patient_id, b);
         assert!(
-            list.rows.iter().all(|r| !r.cross_patient),
+            list.rows.iter().all(|r| !r.is_wrong_chart_hazard()),
             "nothing reaches outside the set"
         );
     }
@@ -395,7 +395,7 @@ async fn a_group_inside_the_set_shows_once_and_is_signable() {
         v
     });
     assert!(
-        !row.cross_patient,
+        !row.is_wrong_chart_hazard(),
         "both charts are this person: not a wrong-chart hazard"
     );
     assert!(
@@ -451,7 +451,7 @@ async fn a_group_reaching_outside_the_set_is_still_a_hazard() {
     let list = list_patient_medications(&c, a).await.unwrap();
     assert_eq!(list.rows.len(), 1);
     assert!(
-        list.rows[0].cross_patient,
+        list.rows[0].is_wrong_chart_hazard(),
         "the group reaches a chart that is not this person"
     );
     assert_eq!(
@@ -476,7 +476,7 @@ async fn a_group_reaching_outside_the_set_is_still_a_hazard() {
     // #334's other half: the outsider's own chart SHOWS the group too (it used to vanish).
     let theirs = list_patient_medications(&c, outsider).await.unwrap();
     assert_eq!(theirs.rows.len(), 1);
-    assert!(theirs.rows[0].cross_patient);
+    assert!(theirs.rows[0].is_wrong_chart_hazard());
     assert!(theirs.groups_missing_from_chart.is_empty());
 }
 
@@ -533,7 +533,7 @@ async fn a_group_reaching_outside_only_through_an_orphan_cessation_is_a_hazard()
         "the orphan's chart is invisible to the statement-derived source list"
     );
     assert!(
-        row.cross_patient,
+        row.is_wrong_chart_hazard(),
         "yet the group reaches another chart, through the cessation alone"
     );
     assert_eq!(withheld_group_ids(&withheld_rows(&list.rows)), vec![ta]);
@@ -542,7 +542,7 @@ async fn a_group_reaching_outside_only_through_an_orphan_cessation_is_a_hazard()
     let linked = list_patient_medications(&c, a).await.unwrap();
     let row = linked.rows.iter().find(|r| r.group_id == ta).unwrap();
     assert!(
-        !row.cross_patient,
+        !row.is_wrong_chart_hazard(),
         "once linked, the other chart is this person: no hazard on this path either"
     );
 }

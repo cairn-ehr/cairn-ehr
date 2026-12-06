@@ -47,7 +47,7 @@ async fn line_of(c: &Client, p: Uuid, med: Uuid) -> MedicationRow {
 fn assert_conflict_hazard(row: &MedicationRow) {
     assert!(row.wrong_chart.patient_conflict, "{:?}", row.wrong_chart);
     assert!(!row.wrong_chart.outside_set && !row.wrong_chart.doubted_link);
-    assert!(row.is_wrong_chart_hazard() && row.cross_patient);
+    assert!(row.is_wrong_chart_hazard());
     assert!(
         withheld_reasons(row).is_some(),
         "an unsigned active conflict line is withheld from sign-off"

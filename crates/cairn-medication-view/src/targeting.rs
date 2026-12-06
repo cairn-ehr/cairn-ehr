@@ -147,7 +147,6 @@ mod tests {
             members,
             reconciliation_flagged: false,
             coding_conflict: false,
-            cross_patient: false,
             wrong_chart: WrongChartReasons::default(),
             source_charts: vec![uid(999)],
             holds: vec![],
@@ -279,7 +278,7 @@ mod tests {
             MedicationStatus::Active,
             vec![member(1, VouchState::Absent)],
         )];
-        rows[0].cross_patient = true;
+        rows[0].wrong_chart.outside_set = true;
         assert!(sign_off_targets(&rows).is_empty());
     }
 
@@ -300,7 +299,7 @@ mod tests {
                 vec![member(2, VouchState::Absent)],
             ),
         ];
-        rows[0].cross_patient = true;
+        rows[0].wrong_chart.outside_set = true;
         assert_eq!(sign_off_targets(&rows), vec![uid(2)]);
         assert_eq!(withheld_group_ids(&withheld_rows(&rows)), vec![uid(1)]);
     }
@@ -316,7 +315,7 @@ mod tests {
             MedicationStatus::Active,
             vec![member(1, VouchState::Fresh { by: "dr_b".into() })],
         )];
-        rows[0].cross_patient = true;
+        rows[0].wrong_chart.outside_set = true;
         assert!(withheld_rows(&rows).is_empty());
     }
 
@@ -329,7 +328,7 @@ mod tests {
             MedicationStatus::Ceased,
             vec![member(1, VouchState::Absent)],
         )];
-        rows[0].cross_patient = true;
+        rows[0].wrong_chart.outside_set = true;
         assert!(withheld_rows(&rows).is_empty());
     }
 
@@ -351,7 +350,6 @@ mod tests {
             MedicationStatus::Active,
             vec![member(1, VouchState::Absent)],
         )];
-        rows[0].cross_patient = true;
         rows[0].wrong_chart.doubted_link = true;
         assert!(sign_off_targets(&rows).is_empty());
         assert_eq!(
@@ -378,37 +376,19 @@ mod tests {
             MedicationStatus::Ceased,
             vec![member(1, VouchState::Absent)],
         )];
-        rows[0].cross_patient = true;
         rows[0].wrong_chart.doubted_link = true;
         assert!(withheld_rows(&rows).is_empty());
     }
 
-    /// The SIGNING path withholds on the reason alone (PR #717 review). Every other test here
-    /// sets `cross_patient` beside the reason, so a revert of `is_signable_line` to reading the
-    /// flag alone would pass them all; this one would not. `cease_plan` has the same guard.
+    /// #836: a patient-conflict reason withholds the line too.
     #[test]
-    fn a_doubted_link_reason_without_the_flag_is_never_a_target() {
-        let mut rows = vec![row(
-            1,
-            MedicationStatus::Active,
-            vec![member(1, VouchState::Absent)],
-        )];
-        rows[0].wrong_chart.doubted_link = true;
-        assert!(!rows[0].cross_patient, "precondition: the flag is down");
-        assert!(sign_off_targets(&rows).is_empty());
-        assert_eq!(withheld_group_ids(&withheld_rows(&rows)), vec![uid(1)]);
-    }
-
-    /// The same guard for #836: a patient-conflict reason alone withholds the line.
-    #[test]
-    fn a_patient_conflict_reason_without_the_flag_is_never_a_target() {
+    fn a_patient_conflict_line_is_never_a_target() {
         let mut rows = vec![row(
             1,
             MedicationStatus::Active,
             vec![member(1, VouchState::Absent)],
         )];
         rows[0].wrong_chart.patient_conflict = true;
-        assert!(!rows[0].cross_patient, "precondition: the flag is down");
         assert!(sign_off_targets(&rows).is_empty());
         assert_eq!(withheld_group_ids(&withheld_rows(&rows)), vec![uid(1)]);
     }
@@ -421,7 +401,6 @@ mod tests {
         let doubted = |status, vouch| {
             let mut r = row(1, status, vec![member(1, vouch)]);
             r.wrong_chart.doubted_link = true;
-            r.cross_patient = true;
             r
         };
         let reasons = WrongChartReasons {
