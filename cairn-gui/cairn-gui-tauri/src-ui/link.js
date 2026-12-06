@@ -1,6 +1,8 @@
 // "Same person as…" (repair path R2b-1). Decides nothing about the record: every check comes
 // from the backend (`link/same_person.rs`, `link/search.rs`, `duplicates/mod.rs`), and every
-// sentence from Rust (`link/view.rs`, `link/judgement_view.rs`; R5a's "Different people" from
+// sentence from Rust (`link::view` — never spelled as its file name here: the drift guard in
+// `link/view_tests.rs` would read it as a field `rs` of the payload bound to `view` —
+// `link/judgement_view.rs`; R5a's "Different people" from
 // `duplicates/verdict.rs`) — except duplicates.js's `NO_LIST_TO_COMPARE`, said when no list is on
 // screen to compare with. What it does decide is the window's own: which buttons are live, and
 // what to re-read after an answer (the chart, or after a decided refusal only the banner).

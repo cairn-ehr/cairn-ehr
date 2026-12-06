@@ -461,3 +461,75 @@ fn a_columns_heading_leads_with_the_charts_kind() {
         format!("Tess Training · chart {id}")
     );
 }
+
+/// THE COMPARISON PANEL'S DRIFT GUARD (#715) — the guard `unlink_view_tests.rs` keeps for
+/// `unlink.js`; `search.rs` already guards `link.js`'s search answer (`found`). `link.js` is
+/// untyped, so a Rust rename renders `undefined` instead of breaking the build, and three of
+/// these are not cosmetic: `report.reload` undefined sends every link down the Outranked path
+/// (panel left open, chart never re-read), `failure.retry` undefined leaves Link live on a
+/// verdict, and `view.can_link` undefined hides the Link button (fails safe, but still wrong).
+#[test]
+fn link_js_comparison_reads_no_field_the_backend_does_not_send() {
+    use crate::commands::tests::fields_read_in;
+    use crate::funnel::view::{ErrorView, Retry};
+    use crate::link::judgement_view::LinkReportView;
+    use std::collections::BTreeSet;
+    let js = include_str!("../../src-ui/link.js");
+    let view = comparison_view(parts(), &ChartSet::single(id(1)), &ChartSet::single(id(2)));
+    let keys = |v: serde_json::Value| -> BTreeSet<String> {
+        v.as_object()
+            .expect("payload must serialize to an object")
+            .keys()
+            .cloned()
+            .collect()
+    };
+    let payloads = [
+        ("view", serde_json::to_value(&view).unwrap()),
+        ("col", serde_json::to_value(&view.columns[0]).unwrap()),
+        ("row", serde_json::to_value(&view.rows[0]).unwrap()),
+        (
+            "report",
+            serde_json::to_value(LinkReportView {
+                sentence: String::new(),
+                reload: true,
+                charts_after: None,
+                behind_the_record: None,
+            })
+            .unwrap(),
+        ),
+        (
+            "failure",
+            serde_json::to_value(ErrorView {
+                text: String::new(),
+                retry: Retry::Never,
+            })
+            .unwrap(),
+        ),
+    ];
+    for (binding, payload) in payloads {
+        let available = keys(payload);
+        let read = fields_read_in(js, binding);
+        assert!(
+            !read.is_empty(),
+            "link.js no longer reads `{binding}` at all — rename the binding in this guard, \
+             don't delete it"
+        );
+        for field in read {
+            assert!(
+                available.contains(&field),
+                "link.js reads `{binding}.{field}`, which the backend does not send. \
+                 Available: {available:?}"
+            );
+        }
+    }
+    // The other direction, for the fields whose SILENCE is the dangerous failure.
+    assert!(fields_read_in(js, "report").contains("reload"));
+    assert!(fields_read_in(js, "failure").contains("retry"));
+    let view_reads = fields_read_in(js, "view");
+    for field in ["can_link", "left_charts", "other_charts", "problems"] {
+        assert!(
+            view_reads.contains(field),
+            "link.js no longer reads `view.{field}`"
+        );
+    }
+}
