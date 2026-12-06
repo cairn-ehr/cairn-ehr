@@ -4,8 +4,9 @@
 //! A link needs BOTH of its charts — the one open and the one picked — held on this node
 //! (`cairn_node::chart_link::admit_judgement`). A comparison over a chart whose registration has
 //! not arrived used to offer Link anyway, which was then certain to be refused. Now the panel
-//! says why up front and offers no Link, while staying `complete` (every read succeeded), so a
-//! verdict that has no both-held rule — R5a's "Different people" — is still armed.
+//! says why up front and offers no Link, while staying `complete` (every read succeeded), so R5a's
+//! "Different people" is still armed: it judges every open proposal pair between the two records
+//! on its own, and an unheld chart refuses only the pairs that touch it (`record_different_people`).
 use super::*;
 
 fn id(n: u128) -> Uuid {

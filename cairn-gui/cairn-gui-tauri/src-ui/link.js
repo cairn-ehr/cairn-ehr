@@ -185,8 +185,9 @@ async function compare(otherId) {
     renderComparison(view);
     // Both sets as the BACKEND read them for this comparison — Link sends these back. Only a
     // WHOLE comparison arms a verdict: the hidden button is not the only guard (PR #707 review).
-    // `canLink` is false over a chart not held here (#710): Link is withheld, "Different people"
-    // (duplicates.js) is not — it has no both-held rule.
+    // `canLink` is false over a chart not held here (#710): Link is withheld. "Different people"
+    // (duplicates.js) is not: it judges EVERY open proposal pair between the two records, each on
+    // its own — a pair touching an unheld chart is refused and reported, the others still stand.
     compared = view.complete
       ? {
           patientId,

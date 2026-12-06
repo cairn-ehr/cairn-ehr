@@ -75,7 +75,8 @@ pub struct ComparisonView {
     /// charts not held on this node. Non-empty → `can_link` is false.
     pub problems: Vec<String>,
     /// Every read succeeded. Only a complete comparison may arm a verdict at all (link.js's
-    /// `compared`); R5a's "Different people", which has no both-held rule, needs only this.
+    /// `compared`). R5a's "Different people" needs only this: it judges every open proposal
+    /// pair between the records on its own, so an unheld chart refuses just its own pairs.
     pub complete: bool,
     /// `complete`, and both charts the link would join are held here — Link is offered.
     pub can_link: bool,
