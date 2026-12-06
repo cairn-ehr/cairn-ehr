@@ -7,7 +7,9 @@
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 use cairn_event::{generate_key, SigningKey};
-use cairn_node::chart_link::{link_charts, unlink_charts, LinkEffect, LinkVerb, Reviewer};
+use cairn_node::chart_link::{
+    link_charts, unlink_charts, FiledUnder, LinkEffect, LinkVerb, Reviewer,
+};
 use cairn_node::db;
 use tokio_postgres::Client;
 use uuid::Uuid;
@@ -263,7 +265,11 @@ async fn a_displayed_member_not_held_here_can_still_be_unlinked() {
             Some(("unlink".into(), true)),
             "unheld_sorts_low={unheld_sorts_low}"
         );
-        assert_eq!(out.filed_under, held, "unheld_sorts_low={unheld_sorts_low}");
+        assert_eq!(
+            out.filed_under,
+            FiledUnder::Subject(held),
+            "unheld_sorts_low={unheld_sorts_low}"
+        );
         assert_eq!(
             out.charts.members(),
             &[held],

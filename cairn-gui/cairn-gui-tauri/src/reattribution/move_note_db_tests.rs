@@ -383,9 +383,16 @@ async fn a_note_on_a_chart_joined_by_a_doubted_link_is_not_on_this_chart() {
             .unwrap();
     }
     // An attested unlink of A and C while D still joins them: a doubted link in the set.
-    cairn_node::chart_link::unlink_charts(&mut owner, a, c, Some(a), &sue, &origin)
-        .await
-        .unwrap();
+    cairn_node::chart_link::unlink_charts(
+        &mut owner,
+        a,
+        c,
+        Some(cairn_node::chart_link::JudgedFrom(a)),
+        &sue,
+        &origin,
+    )
+    .await
+    .unwrap();
     let refusal = move_note_impl(
         &state,
         &a.to_string(),

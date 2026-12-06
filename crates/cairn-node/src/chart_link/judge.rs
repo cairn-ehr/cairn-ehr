@@ -10,8 +10,8 @@
 //! filing under the link lock (CARNLK)) and reads back what the judgement did, before committing.
 
 use super::{
-    admit_judgement, assert_link_in_tx, canonical_pair, compose_review_provenance,
-    record_holds_both, AdmitRefusal, LinkVerb, OpenedChart, RecordsShown, Reviewer,
+    admit_judgement, assert_link_in_tx, compose_review_provenance, record_holds_both, AdmitRefusal,
+    CanonicalPair, FiledUnder, JudgedFrom, LinkVerb, OpenedChart, RecordsShown, Reviewer,
 };
 use crate::db_diagnosis::{
     deliberate_refusal, node_state_refusal, stale_picture_refusal, LocalDbFault, RefusalScope,
@@ -77,11 +77,13 @@ pub struct LinkOutcome {
     pub proposal_resolved: bool,
     /// The chart the event is filed under — always one this node HOLDS (see
     /// [`admit_judgement`]): a subject, or for an unlink judged from an open record, that
-    /// chart (#699 (a)) — whichever order the caller named the two charts in.
-    pub filed_under: Uuid,
+    /// chart (#699 (a)) — whichever order the caller named the two charts in. Carries WHY that
+    /// chart may hold it ([`FiledUnder::Subject`] or [`FiledUnder::RecordOf`]), so a surface
+    /// can say where the event lives and why (#714).
+    pub filed_under: FiledUnder,
     /// The chart whose record [`LinkOutcome::charts`] is: the chart the judgement was made
     /// from when the caller named one (`unlink_charts`'s `opened`), else
-    /// [`LinkOutcome::filed_under`].
+    /// [`LinkOutcome::filed_under`]'s chart.
     pub record_of: Uuid,
     /// The chart set of [`LinkOutcome::record_of`], read inside the judgement's own
     /// transaction, after its event applied and under the link lock (CARNLK): what that chart
@@ -224,7 +226,7 @@ pub async fn unlink_charts_as_shown_from(
     client: &mut tokio_postgres::Client,
     a: Uuid,
     b: Uuid,
-    opened: Uuid,
+    opened: JudgedFrom,
     record: &ChartSet,
     standing: &[u8],
     reviewer: &Reviewer<'_>,
@@ -270,7 +272,7 @@ pub async fn unlink_charts(
     client: &mut tokio_postgres::Client,
     a: Uuid,
     b: Uuid,
-    opened: Option<Uuid>,
+    opened: Option<JudgedFrom>,
     reviewer: &Reviewer<'_>,
     node_origin: &str,
 ) -> anyhow::Result<LinkOutcome> {
@@ -322,17 +324,19 @@ async fn judge(
     verb: LinkVerb,
     a: Uuid,
     b: Uuid,
-    opened: Option<Uuid>,
+    opened: Option<JudgedFrom>,
     shown: Option<RecordsShown<'_>>,
     reviewer: &Reviewer<'_>,
     node_origin: &str,
 ) -> anyhow::Result<LinkOutcome> {
-    if a == b {
+    // Unwrapped once, here: below, `opened` is just the chart id the type made the caller name.
+    let opened = opened.map(|JudgedFrom(o)| o);
+    let Some(pair) = CanonicalPair::new(a, b) else {
         // A verdict about the INPUT: no retry, by anyone, ever changes it.
         return Err(deliberate_refusal(format!(
             "{a} and {b} are the same chart — a chart cannot be linked to itself"
         )));
-    }
+    };
     if shown.and_then(|s| s.pair).is_some_and(<[u8]>::is_empty) {
         // Also about the INPUT: a panel that read no standing judgement has nothing to sign
         // over. Without this the pair check would refuse it anyway (no real address is empty),
@@ -391,7 +395,6 @@ async fn judge(
         )));
     }
 
-    let (low, high) = canonical_pair(a, b);
     let provenance = compose_review_provenance(verb, reviewer.human_kid);
     // The tick self-commits before the transaction; a rolled-back judgement leaves only a
     // clock gap, which the HLC allows (the identify_patient shape).
@@ -405,8 +408,7 @@ async fn judge(
     let asserted = assert_link_in_tx(
         &tx,
         verb,
-        low,
-        high,
+        pair,
         filed,
         shown,
         &provenance,
@@ -435,10 +437,10 @@ async fn judge(
     // record" is true after a successful split whenever the subject asked about is the near one
     // (the far link of A–B–C, judged from A, leaves B in A's record), so the answer would turn
     // on argument order. Read in this transaction, like `charts`.
-    let joined = crate::patient::person::person_charts(&tx, low)
+    let joined = crate::patient::person::person_charts(&tx, pair.low())
         .await
         .context("reading whether the two charts still read as one record")?
-        .contains(&high);
+        .contains(&pair.high());
     let effect = link_effect(verb, asserted.agrees, joined);
 
     // The one failure that may have written: a connection lost DURING the commit leaves
@@ -454,7 +456,7 @@ async fn judge(
     Ok(LinkOutcome {
         event_id: asserted.event_id,
         proposal_resolved: asserted.proposal_resolved,
-        filed_under: about,
+        filed_under: filed,
         record_of,
         charts,
         effect,

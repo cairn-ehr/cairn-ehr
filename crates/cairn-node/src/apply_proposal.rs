@@ -15,6 +15,7 @@
 //! (`chart_link::link_charts`/`unlink_charts`) cannot drift apart. The accepted-proposal
 //! path does NOT call `build_attested_link_body`; the core builds its own body.
 
+use crate::chart_link::CanonicalPair;
 use cairn_event::{EventBody, Hlc, SigningKey};
 use uuid::Uuid;
 
@@ -28,8 +29,8 @@ pub fn compose_provenance(matcher_version: &str, human_kid: &str) -> String {
 /// Assemble an attested `identity.link.asserted` EventBody. Pure: `event_id` is supplied
 /// by the caller, so this stays deterministic and testable. Its production caller is
 /// `identify::identify_patient`'s `--link` (which has no proposal); the accepted-proposal
-/// path builds through `chart_link::assert_link_in_tx` instead. `low`/`high`
-/// are the canonical pair (low < high); subject_a := low, subject_b := high. The
+/// path builds through `chart_link::assert_link_in_tx` instead. `pair` is canonical by its
+/// type (#714); subject_a := low, subject_b := high, filed under low. The
 /// accepting human is the sole contributor and carries a `responsibility` marker — this
 /// is what makes submit_event demand a valid human attestation token.
 ///
@@ -38,8 +39,7 @@ pub fn compose_provenance(matcher_version: &str, human_kid: &str) -> String {
 /// chart-review path share the exact same wire shape.
 pub fn build_attested_link_body(
     event_id: Uuid,
-    low: Uuid,
-    high: Uuid,
+    pair: CanonicalPair,
     provenance: &str,
     confidence: Option<&str>,
     human_kid: &str,
@@ -48,9 +48,8 @@ pub fn build_attested_link_body(
     crate::chart_link::build_attested_assertion_body(
         crate::chart_link::LinkVerb::Link,
         event_id,
-        low,
-        high,
-        low, // the C1 convention: filed under subject_a = low
+        pair,
+        pair.low(), // the C1 convention: filed under subject_a = low
         provenance,
         confidence,
         human_kid,
@@ -101,7 +100,10 @@ pub async fn apply_accepted_proposal(
     // `CHECK (patient_low < patient_high)` storage regardless of the order the caller
     // supplied. `chart_link::assert_link_in_tx` then also receives the canonical pair
     // (subject_a := low), matching the C1 edge overlay's canonical (low, high) key.
-    let (low, high) = crate::chart_link::canonical_pair(low, high);
+    // A pair of one chart has no proposal (match_proposal's CHECK is strict) — say so plainly.
+    let pair = CanonicalPair::new(low, high)
+        .ok_or_else(|| anyhow::anyhow!("{low} and {high} are the same chart — no proposal"))?;
+    let (low, high) = (pair.low(), pair.high());
 
     // Text-cast the UUIDs at the binding boundary: this crate's `uuid` dependency has no
     // `postgres`/`with-uuid-1` feature enabled, so `Uuid` does not implement `ToSql` here.
@@ -144,8 +146,7 @@ pub async fn apply_accepted_proposal(
     let asserted = crate::chart_link::assert_link_in_tx(
         &tx,
         crate::chart_link::LinkVerb::Link,
-        low,
-        high,
+        pair,
         crate::chart_link::FiledUnder::Subject(low), // subject_a = low: the C1 convention, unchanged by R2a
         None, // an accepted proposal's charts were not compared on a screen here
         &provenance,
@@ -196,8 +197,7 @@ mod tests {
         let (eid, a, b) = ids();
         let body = build_attested_link_body(
             eid,
-            a,
-            b,
+            CanonicalPair::new(a, b).unwrap(),
             "matcher:x accepted-by:h",
             None,
             "h",
@@ -221,8 +221,7 @@ mod tests {
         let (eid, a, b) = ids();
         let body = build_attested_link_body(
             eid,
-            a,
-            b,
+            CanonicalPair::new(a, b).unwrap(),
             "matcher:x accepted-by:h",
             Some("0.910"),
             "h",

@@ -34,6 +34,8 @@ pub mod admit;
 pub use admit::*;
 pub mod judge;
 pub use judge::*;
+pub mod pair;
+pub use pair::*;
 pub mod shown;
 pub use shown::*;
 pub mod standing;
@@ -74,16 +76,6 @@ impl LinkVerb {
     }
 }
 
-/// `(least, greatest)` — the order `patient_link` and `match_proposal` store a pair in, so
-/// a caller naming the charts either way round finds the same rows.
-pub fn canonical_pair(a: Uuid, b: Uuid) -> (Uuid, Uuid) {
-    if a <= b {
-        (a, b)
-    } else {
-        (b, a)
-    }
-}
-
 /// The §4.1 provenance of a judgement made while reviewing a chart. Non-empty by
 /// construction (the db/018 floor requires it); names the act and the human.
 pub fn compose_review_provenance(verb: LinkVerb, human_kid: &str) -> String {
@@ -105,20 +97,23 @@ pub fn compose_review_provenance(verb: LinkVerb, human_kid: &str) -> String {
 /// instead, because db/005 step 8b refuses a local event about a chart with no history on
 /// this node. The payload's subjects stay canonical either way — db/018 reads the pair from
 /// them, never from the envelope.
+///
+/// `pub(crate)` (#714): `about` is a raw chart id that only [`filing_for`] vets, so no caller
+/// outside this crate may build a body around that check. In-crate, `assert_link_in_tx` and
+/// `apply_proposal::build_attested_link_body` (filed under `low`, the C1 convention) call it.
 #[allow(clippy::too_many_arguments)]
-pub fn build_attested_assertion_body(
+pub(crate) fn build_attested_assertion_body(
     verb: LinkVerb,
     event_id: Uuid,
-    low: Uuid,
-    high: Uuid,
+    pair: CanonicalPair,
     about: Uuid,
     provenance: &str,
     confidence: Option<&str>,
     human_kid: &str,
     hlc: Hlc,
 ) -> EventBody {
-    let low_s = low.to_string();
-    let high_s = high.to_string();
+    let low_s = pair.low().to_string();
+    let high_s = pair.high().to_string();
     let la = LinkAssertion {
         subject_a: &low_s,
         subject_b: &high_s,
@@ -230,11 +225,12 @@ async fn refuse_unless_record_holds_both(
 /// OPEN proposal for the pair and read back whether the event stands. See [`Asserted`].
 ///
 /// Shared with `apply_proposal::apply_accepted_proposal`, so the matcher-proposal path
-/// and the chart-review path cannot drift. `low`/`high` must be canonical (`low < high`)
-/// and `filed` naming `low` or `high` — or, for an UNLINK only, the held chart whose record
-/// contains both ([`FiledUnder::RecordOf`], #699 (a)); both are checked here, before anything
-/// is locked or signed, because a reversed pair would lock and move no proposal row and a
-/// wrong filing would misfile the event — and neither is visible to the database floor.
+/// and the chart-review path cannot drift. `pair` is canonical by its type (a reversed pair
+/// would lock and move no proposal row; [`CanonicalPair`] cannot be reversed, #714), and
+/// `filed` must name `low` or `high` — or, for an UNLINK only, the held chart whose record
+/// contains both ([`FiledUnder::RecordOf`], #699 (a)); that is checked here, before anything
+/// is locked or signed, because a wrong filing would misfile the event and is not visible to
+/// the database floor.
 ///
 /// Locks the pair's `match_proposal` row (if any) FIRST, before signing or submitting
 /// anything — see the inline comment at the top of the body for why: it keeps this
@@ -254,14 +250,13 @@ async fn refuse_unless_record_holds_both(
 /// accepted proposal).
 ///
 /// Errors roll the caller's transaction back when it drops: nothing is written and the
-/// proposal does not move (the db/005 gate refuses a non-human attester, db/018 a
-/// self-link or empty provenance).
+/// proposal does not move (the db/005 gate refuses a non-human attester, db/018 an empty
+/// provenance; a self-link cannot reach here — a [`CanonicalPair`] never holds one chart twice).
 #[allow(clippy::too_many_arguments)]
 pub async fn assert_link_in_tx(
     tx: &tokio_postgres::Transaction<'_>,
     verb: LinkVerb,
-    low: Uuid,
-    high: Uuid,
+    pair: CanonicalPair,
     filed: FiledUnder,
     shown: Option<RecordsShown<'_>>,
     provenance: &str,
@@ -269,10 +264,7 @@ pub async fn assert_link_in_tx(
     reviewer: &Reviewer<'_>,
     hlc: Hlc,
 ) -> anyhow::Result<Asserted> {
-    anyhow::ensure!(
-        low < high,
-        "a judgement's pair must be canonical and distinct: ({low}, {high})"
-    );
+    let (low, high) = (pair.low(), pair.high());
     // Checked before anything is locked or signed: a wrong envelope chart is invisible to the
     // database floor (db/018 reads the pair from the payload). See `admit::filing_for`.
     let about = filing_for(verb, low, high, filed).map_err(anyhow::Error::msg)?;
@@ -314,8 +306,7 @@ pub async fn assert_link_in_tx(
     let body = build_attested_assertion_body(
         verb,
         event_id,
-        low,
-        high,
+        pair,
         about,
         provenance,
         confidence,
@@ -379,13 +370,6 @@ mod tests {
     }
 
     #[test]
-    fn canonical_pair_orders_either_way_round() {
-        let (lo, hi) = pair();
-        assert_eq!(canonical_pair(hi, lo), (lo, hi));
-        assert_eq!(canonical_pair(lo, hi), (lo, hi));
-    }
-
-    #[test]
     fn each_verb_names_its_type_schema_and_resolution() {
         assert_eq!(LinkVerb::Link.event_type(), "identity.link.asserted");
         assert_eq!(LinkVerb::Unlink.event_type(), "identity.unlink.asserted");
@@ -406,10 +390,10 @@ mod tests {
     #[test]
     fn the_body_carries_the_responsibility_that_demands_a_human_token() {
         let (lo, hi) = pair();
+        let p = CanonicalPair::new(hi, lo).unwrap();
         for verb in [LinkVerb::Link, LinkVerb::Unlink] {
             let eid = Uuid::now_v7();
-            let b =
-                build_attested_assertion_body(verb, eid, lo, hi, lo, "prov", None, "kidH", hlc());
+            let b = build_attested_assertion_body(verb, eid, p, lo, "prov", None, "kidH", hlc());
             assert_eq!(b.event_type, verb.event_type());
             assert_eq!(b.schema_version, verb.schema_version());
             assert_eq!(b.event_id, eid.to_string());
@@ -428,8 +412,7 @@ mod tests {
             assert_eq!(b.contributors[0]["responsibility"]["held_by"], "kidH");
             assert!(!b.plaintext_twin.as_deref().unwrap().trim().is_empty());
             // Filed under the HIGH chart: only the envelope moves; the pair stays canonical.
-            let h =
-                build_attested_assertion_body(verb, eid, lo, hi, hi, "prov", None, "kidH", hlc());
+            let h = build_attested_assertion_body(verb, eid, p, hi, "prov", None, "kidH", hlc());
             assert_eq!(h.patient_id, hi.to_string());
             assert_eq!(h.payload["subject_a"], lo.to_string());
         }

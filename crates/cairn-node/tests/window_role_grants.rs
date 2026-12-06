@@ -31,7 +31,7 @@ mod common;
 use cairn_medication_view::ChartSet;
 use cairn_node::chart_link::{
     canonical_pair, confirm_link_as_shown, link_charts_as_shown, standing_link,
-    unlink_charts_as_shown_from, LinkVerb, RecordsShown, Reviewer,
+    unlink_charts_as_shown_from, JudgedFrom, LinkVerb, RecordsShown, Reviewer,
 };
 use cairn_node::db;
 use cairn_node::medication::read::list_patient_medications;
@@ -301,7 +301,8 @@ async fn the_windows_link_judgements_run_under_its_own_login() {
         .unwrap()
         .expect("the confirmed link stands")
         .content_address;
-    let r = unlink_charts_as_shown_from(&mut window, a, x, a, &record, &ca, &who, ORIGIN).await;
+    let from = JudgedFrom(a);
+    let r = unlink_charts_as_shown_from(&mut window, a, x, from, &record, &ca, &who, ORIGIN).await;
     assert_not_denied("chart_link::unlink_charts_as_shown_from", &r);
     r.expect("the unlink is recorded");
 

@@ -41,7 +41,7 @@ mod reattribution_kit;
 mod uncounted_kit;
 
 use cairn_event::reattribution_followup::FollowUp;
-use cairn_node::chart_link::{link_charts, unlink_charts, LinkEffect};
+use cairn_node::chart_link::{link_charts, unlink_charts, JudgedFrom, LinkEffect};
 use cairn_node::reattribution::reattribution_body;
 use cairn_node::reattribution_exception_marks::ExceptionKind::{Declined, Returned, TakenBack};
 use cairn_node::reattribution_exception_marks::{ExceptionKind, ExceptionMark};
@@ -485,7 +485,7 @@ db_test!(
             &mut owner,
             a,
             c,
-            Some(c),
+            Some(JudgedFrom(c)),
             &k.w.mover(),
             note_vouch_kit::ORIGIN,
         )

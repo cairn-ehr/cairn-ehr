@@ -24,8 +24,8 @@
 use cairn_event::{event_address, generate_key, sign, sign_attestation, SigningKey};
 use cairn_medication_view::ChartSet;
 use cairn_node::chart_link::{
-    canonical_pair, standing_link, unlink_charts_as_shown_from, LinkEffect, LinkOutcome, LinkVerb,
-    Reviewer,
+    canonical_pair, standing_link, unlink_charts_as_shown_from, FiledUnder, JudgedFrom, LinkEffect,
+    LinkOutcome, LinkVerb, Reviewer,
 };
 use cairn_node::db;
 use cairn_node::db_diagnosis::{refusal_scope, RefusalScope};
@@ -259,7 +259,17 @@ async fn an_unlink_never_overrules_a_colleagues_confirm_that_landed_mid_judgemen
                     human_sk: &sk_h,
                     human_kid: &kid_h,
                 };
-                unlink_charts_as_shown_from(&mut jc, a, b, a, &set_j, &shown, &who, ORIGIN).await
+                unlink_charts_as_shown_from(
+                    &mut jc,
+                    a,
+                    b,
+                    JudgedFrom(a),
+                    &set_j,
+                    &shown,
+                    &who,
+                    ORIGIN,
+                )
+                .await
             })
         },
         colleague_link(&sk_col, &kid_col, a, b, 43),
@@ -307,7 +317,7 @@ async fn an_unlink_is_refused_when_the_pair_changed_since_the_panel_read_it() {
         human_sk: &sk_h,
         human_kid: &kid_h,
     };
-    let err = unlink_charts_as_shown_from(&mut c, a, b, a, &set, &shown, &who, ORIGIN)
+    let err = unlink_charts_as_shown_from(&mut c, a, b, JudgedFrom(a), &set, &shown, &who, ORIGIN)
         .await
         .unwrap_err();
     assert_review_again(&err);
@@ -332,7 +342,7 @@ async fn an_unlink_over_the_pair_as_shown_records_and_reports_still_joined() {
         human_sk: &sk_h,
         human_kid: &kid_h,
     };
-    let out = unlink_charts_as_shown_from(&mut c, a, b, cc, &set, &shown, &who, ORIGIN)
+    let out = unlink_charts_as_shown_from(&mut c, a, b, JudgedFrom(cc), &set, &shown, &who, ORIGIN)
         .await
         .unwrap();
     assert_eq!(out.effect, LinkEffect::StillJoined);
@@ -361,7 +371,7 @@ async fn an_unlink_over_the_pair_as_shown_splits_a_two_chart_record() {
         human_sk: &sk_h,
         human_kid: &kid_h,
     };
-    let out = unlink_charts_as_shown_from(&mut c, a, b, a, &set, &shown, &who, ORIGIN)
+    let out = unlink_charts_as_shown_from(&mut c, a, b, JudgedFrom(a), &set, &shown, &who, ORIGIN)
         .await
         .unwrap();
     assert_eq!(out.effect, LinkEffect::TookEffect);
@@ -385,7 +395,7 @@ async fn an_unlink_without_the_address_the_panel_read_is_refused_for_that_reason
         human_sk: &sk_h,
         human_kid: &kid_h,
     };
-    let err = unlink_charts_as_shown_from(&mut c, a, b, a, &set, &[], &who, ORIGIN)
+    let err = unlink_charts_as_shown_from(&mut c, a, b, JudgedFrom(a), &set, &[], &who, ORIGIN)
         .await
         .unwrap_err();
     assert_eq!(refusal_scope(&err), Some(RefusalScope::Input), "{err:#}");
@@ -425,11 +435,15 @@ async fn the_far_link_of_a_record_holding_only_the_opened_chart_unlinks_as_shown
         human_sk: &sk_h,
         human_kid: &kid_h,
     };
-    let out = unlink_charts_as_shown_from(&mut c, b, cc, a, &set, &shown, &who, ORIGIN)
+    let out = unlink_charts_as_shown_from(&mut c, b, cc, JudgedFrom(a), &set, &shown, &who, ORIGIN)
         .await
         .expect("the far link of A–B–C unlinks as shown when judged from A");
     assert_eq!(out.effect, LinkEffect::TookEffect);
-    assert_eq!(out.filed_under, a, "filed under the chart judged from");
+    assert_eq!(
+        out.filed_under,
+        FiledUnder::RecordOf(a),
+        "filed under the chart judged from"
+    );
     assert_eq!(out.record_of, a);
     assert_eq!(
         out.charts,

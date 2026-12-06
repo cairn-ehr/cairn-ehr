@@ -241,7 +241,7 @@ async fn link_with_non_human_attester_rolls_back_the_whole_op() {
 }
 
 #[tokio::test]
-async fn link_to_self_is_rejected_and_rolls_back() {
+async fn link_to_self_is_refused_before_anything_is_written() {
     let Some(base) = cs() else { return };
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
@@ -252,8 +252,9 @@ async fn link_to_self_is_rejected_and_rolls_back() {
 
     let doe = register_pending(&mut c, &sk, &kid, node_origin).await;
 
-    // prior == doe itself: the db/018 floor's cairn_check_link_assertion rejects
-    // subject_a == subject_b, so the whole txn (identify + link) must roll back.
+    // prior == doe itself: `CanonicalPair::new` refuses the pair before the link is signed or
+    // the transaction opens (#714), so the identify is never submitted either. (The db/018 floor's
+    // own self-link refusal is pinned by `identity_linkage.rs`'s `self_link_is_rejected`.)
     let r = identify_patient(
         &mut c,
         &sk,
@@ -269,13 +270,14 @@ async fn link_to_self_is_rejected_and_rolls_back() {
     )
     .await;
 
-    assert!(r.is_err(), "a self-link must be refused by the floor");
-    // Atomicity: the identify must NOT have committed — the chart stays *pending*.
+    let err = r.err().expect("a self-link must be refused");
+    assert!(err.to_string().contains("to itself"), "says why: {err:#}");
+    // Nothing was written: the identify did not commit — the chart stays *pending*.
     assert_eq!(identity_state(&c, doe).await.as_deref(), Some("pending"));
     assert_eq!(
         identify_count(&c, doe).await,
         0,
-        "no identify event may survive the rollback"
+        "no identify event is written for a refused link"
     );
 }
 

@@ -33,7 +33,7 @@ mod note_vouch_kit;
 #[path = "common/reattribution_kit.rs"]
 mod reattribution_kit;
 
-use cairn_node::chart_link::{link_charts, unlink_charts, LinkEffect};
+use cairn_node::chart_link::{link_charts, unlink_charts, JudgedFrom, LinkEffect};
 use cairn_node::db;
 use cairn_node::reattribution::reattribution_body;
 use cairn_node::reattribution_marks::{marks, notes_pane_charts, Mark, MarkKind};
@@ -437,7 +437,7 @@ db_test!(
             &mut owner,
             a,
             c,
-            Some(a),
+            Some(JudgedFrom(a)),
             &w.mover(),
             note_vouch_kit::ORIGIN,
         )
