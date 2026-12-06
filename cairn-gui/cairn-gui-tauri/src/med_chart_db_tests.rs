@@ -1,7 +1,7 @@
-//! DB-gated walks for `med_chart.rs`'s check and pick (on `CAIRN_TEST_PG`, run locally — #905: CI
-//! never runs these), on `supervised_note`'s fixture: the window's own login, a John Doe chart,
-//! and Dr Bea in the vault. There is no drug list on the test database, so every allergy mark here
-//! is by code or by name (no drugref needed). What the list's Sign signs is walked in
+//! DB-gated walks for `med_chart.rs`'s check and pick (on `CAIRN_TEST_PG`, CI's `test` job runs
+//! these, #905), on `supervised_note`'s fixture: the window's own login, a John Doe chart, and Dr
+//! Bea in the vault. There is no drug list on the test database, so every allergy mark here is by
+//! code or by name (no drugref needed). What the list's Sign signs is walked in
 //! `med_list_signed_db_tests.rs` (moved there when the lone-line Sign was deleted, #1139).
 use super::*;
 use crate::allergies::{allergy_record_impl, EntryInput};

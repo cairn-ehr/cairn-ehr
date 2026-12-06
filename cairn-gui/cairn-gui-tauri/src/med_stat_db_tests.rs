@@ -2,7 +2,7 @@
 //! signs `stat: true` from the list's Sign; Given signs and the line leaves the current list;
 //! Entered in error returns it; a stale press is refused BEFORE the key, writing nothing. Nested
 //! under `med_list.rs` to share `med_list_db_tests.rs`'s fixture (Dr Bea named, a John Doe
-//! chart). Run locally on `CAIRN_TEST_PG` (#905: CI never runs these).
+//! chart). On `CAIRN_TEST_PG`; CI's `test` job runs these (#905).
 use super::db_tests::{bea_list, done, pick, save, sign};
 use super::*;
 use crate::chart_stat::STAT_NOT_READ;

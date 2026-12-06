@@ -3,7 +3,7 @@
 //! the second refused before the key in words; a restore replacing a charted restore, or one
 //! whose line was stopped since the press, never default-ticked. Nested under
 //! `med_list_restore_db_tests.rs`, whose fixture and helpers these share (moved verbatim out of
-//! it for its 500-line cap). Run locally on `CAIRN_TEST_PG` (#905).
+//! it for its 500-line cap). On `CAIRN_TEST_PG`; CI's `test` job runs these (#905).
 use super::*;
 use crate::med_list_sign::MedListSigned;
 

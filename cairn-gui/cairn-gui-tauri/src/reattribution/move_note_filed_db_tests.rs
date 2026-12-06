@@ -1,8 +1,8 @@
 //! DB-gated walks of `move_note.rs` where a move is FILED: it takes effect, waits for a second
 //! signature (and is withdrawn), moves a note that grew, or its commit is lost. Split from
-//! `move_note_db_tests.rs` (the refusals), whose fixture and helpers it shares. Same rule (#905:
-//! CI never runs these; run them locally with `--nocapture` and read that no `skipped:` line
-//! shows).
+//! `move_note_db_tests.rs` (the refusals), whose fixture and helpers it shares. Same rule (CI's
+//! `test` job runs these, #905; locally, run them with `--nocapture` and read that no `skipped:`
+//! line shows).
 use super::db_tests::{count, moves, open, uuids_in, world, REASON};
 use super::*;
 use crate::funnel::view::Retry;

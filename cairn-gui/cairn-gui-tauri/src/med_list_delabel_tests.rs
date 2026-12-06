@@ -124,7 +124,7 @@ fn a_record_on_a_doubted_chart_offers_nothing() {
     assert!(got.is_empty(), "{got:?}");
 }
 
-/// `judge` (reached only by DB-gated walks, which CI does not run, #905) offers only for a
+/// `judge` (reached only by DB-gated walks, which ran in no CI job until #905) offers only for a
 /// signable line, only when the allergies were read over the set on screen, and passes the
 /// doubted charts through: a CI source guard on the one arm (PR #1086 review).
 #[test]

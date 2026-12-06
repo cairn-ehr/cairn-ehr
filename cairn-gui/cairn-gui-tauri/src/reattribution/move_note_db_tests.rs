@@ -1,5 +1,6 @@
-//! DB-gated walks of `move_note.rs` on `CAIRN_TEST_PG`, under the window's own login (#905: CI
-//! never runs these; run them locally with `--nocapture` and read that no `skipped:` line shows).
+//! DB-gated walks of `move_note.rs` on `CAIRN_TEST_PG`, under the window's own login (CI's `test`
+//! job runs these, #905; locally, run them with `--nocapture` and read that no `skipped:` line
+//! shows).
 //!
 //! The fixture is `notes_review`'s: Dr Bea has signed a one-part note on chart A, who's here names
 //! Dr Sue, and both are vault members whose keys the strip releases. Each walk adds chart B, a

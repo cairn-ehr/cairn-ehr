@@ -1,6 +1,6 @@
 //! DB-gated walks of the exception marks through the notes pane's own read (`note_list_impl`) on
-//! `CAIRN_TEST_PG`, under the window's own login (#905: CI never runs these; run them locally with
-//! `--nocapture` and read that no `skipped:` line shows).
+//! `CAIRN_TEST_PG`, under the window's own login (CI's `test` job runs these, #905; locally, run
+//! them with `--nocapture` and read that no `skipped:` line shows).
 //!
 //! The fixture is `move_note_db_tests.rs`'s `world`: Dr Bea's signed note on chart A, who's here
 //! naming Dr Sue, and chart B admitted as the move's destination. A declined move is made with the

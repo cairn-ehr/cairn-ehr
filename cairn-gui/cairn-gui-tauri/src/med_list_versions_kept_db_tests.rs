@@ -1,8 +1,9 @@
 //! DB-gated walks for the words a kept version says (ruling R13), beside
-//! `med_list_versions_db_tests.rs` (whose helpers these share) to keep each file under 500 lines:
-//! a version beside a charted line stopped since says its line is no longer current, never that
-//! it is another drug; and a line held by another terminal is never offered as a companion here,
-//! since this terminal's Sign could never sign beside it. Run locally on `CAIRN_TEST_PG` (#905).
+//! `med_list_versions_db_tests.rs` (whose helpers these share) to keep each file under 500 lines: a
+//! version beside a charted line stopped since says its line is no longer current, never that it is
+//! another drug; and a line held by another terminal is never offered as a companion here, since
+//! this terminal's Sign could never sign beside it. On `CAIRN_TEST_PG`; CI's `test` job runs these
+//! (#905).
 use super::db_tests::{arg, bea_list, done, left, pick, read, save, save_as, sign};
 use super::versions_db_tests::{shown, statements, METOPROLOL};
 use super::*;

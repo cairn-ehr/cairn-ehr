@@ -2,7 +2,7 @@
 //! "From:" stamps the lines saved after it, a line may name its own source, and both keys are
 //! signed into the line's event; a save that sends the line back as drawn keeps them and its
 //! tick. Beside `med_list_versions_db_tests.rs` (whose helpers these share) to keep each file
-//! under 500 lines. Run locally on `CAIRN_TEST_PG` (#905: CI never runs these).
+//! under 500 lines. On `CAIRN_TEST_PG`; CI's `test` job runs these (#905).
 use super::db_tests::{arg, bea_list, done, here, read, save, save_as, sign};
 use super::versions_db_tests::{shown, statements};
 use super::*;

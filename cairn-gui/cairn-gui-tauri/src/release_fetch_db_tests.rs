@@ -1,5 +1,5 @@
 //! DB-gated walks for the window as courier (`release_fetch.rs`, #909 slice C2) on
-//! `CAIRN_TEST_PG`, as the window's own login. Run locally (#905: CI never runs these).
+//! `CAIRN_TEST_PG`, as the window's own login. CI's `test` job runs these (#905).
 //!
 //! A one-signer channel is minted at runtime (house rule 6) and a release is taken in through the
 //! node's own intake, so the doors serve exactly what a node would.

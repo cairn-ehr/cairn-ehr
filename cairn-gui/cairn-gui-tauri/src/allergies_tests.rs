@@ -1,7 +1,7 @@
 //! Tests for `allergies.rs`: the onset parser and the refusals a write says before the key (pure),
 //! the chart-on-screen rule (against `AppState::mock`, no Tauri runtime, as `commands_tests.rs`
 //! does), and one DB-gated walk — record, then list — under the window's own login (on
-//! `CAIRN_TEST_PG`, run locally: #905, CI never runs it).
+//! `CAIRN_TEST_PG`, CI's `test` job runs it, #905).
 use super::*;
 use crate::funnel::view::{Recorded, Retry};
 use crate::notes::review::db_tests::{credential, here_as, supervised_note};

@@ -143,7 +143,7 @@ fn a_moved_list_is_not_a_node_failure() {
 
 /// R1 (the core of the "a tick covers what was SEEN" fix): a hand tick vouches only for the
 /// warnings found NOW that were also DRAWN on the line. Kept here, DB-free, because the GUI's DB
-/// walks do not run in CI (#905).
+/// walks ran in no CI job until #905.
 #[test]
 fn a_tick_vouches_only_for_warnings_both_found_and_drawn() {
     let (a, b, c) = (

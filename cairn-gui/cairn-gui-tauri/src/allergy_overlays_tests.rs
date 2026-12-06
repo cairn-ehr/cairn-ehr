@@ -1,5 +1,5 @@
 //! DB-gated walks for `allergy_overlays.rs` and the Correct path of `allergies.rs`, under the
-//! window's own login (on `CAIRN_TEST_PG`, run locally: #905, CI never runs them) — a correction
+//! window's own login (on `CAIRN_TEST_PG`, CI's `test` job runs them, #905) — a correction
 //! filed under its target's chart, a de-label and two withdrawals read back, a de-labelled line
 //! struck in one act, a stale target and a doubted chart's target refused before the key, the
 //! de-label's own refusals, and each act timed with its own kind. The pure tests are in

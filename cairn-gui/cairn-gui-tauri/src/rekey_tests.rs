@@ -284,7 +284,7 @@ async fn rekeyed_world() -> Option<(impl Sized, AppState, String, String)> {
     Some((guard, state, old_p, said))
 }
 
-/// DB-gated (run locally, #905): the OLD passphrase is told `Replaced` by the vault.
+/// DB-gated (CI's `test` job runs it, #905): the OLD passphrase is told `Replaced` by the vault.
 #[tokio::test]
 async fn an_enroller_rekeys_from_the_window() {
     let Some((_guard, state, old_p, said)) = rekeyed_world().await else {
@@ -335,12 +335,12 @@ async fn a_replaced_sign_names_the_approver() {
     );
 }
 
-/// DB-gated (run locally, #905): the restore path, design §5.8. The vault is emptied and the
-/// registry kept, the console re-keys the superuser, and the superuser then re-keys a clinician
-/// from the window. Without a name and a contact the window refuses before any key is released;
-/// with them the member row is re-created on the SAME actor, the line is the superuser-approved
-/// wording (confirmed at once), and the new passphrase releases the key. Self-skips without
-/// `CAIRN_TEST_PG`.
+/// DB-gated (CI's `test` job runs it, #905): the restore path, design §5.8. The vault is emptied
+/// and the registry kept, the console re-keys the superuser, and the superuser then re-keys a
+/// clinician from the window. Without a name and a contact the window refuses before any key is
+/// released; with them the member row is re-created on the SAME actor, the line is the
+/// superuser-approved wording (confirmed at once), and the new passphrase releases the key.
+/// Self-skips without `CAIRN_TEST_PG`.
 #[tokio::test]
 async fn a_superuser_rekeys_a_restored_member_from_the_window() {
     use cairn_node::vault::{bootstrap_superuser, NewMember, Purpose, Release};

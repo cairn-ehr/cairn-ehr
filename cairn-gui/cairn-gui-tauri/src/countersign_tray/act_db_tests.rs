@@ -1,5 +1,5 @@
-//! Countersign and Decline from the tray, DB-gated on `CAIRN_TEST_PG` under the window's own
-//! login (#905: CI never runs these; run them locally with `--nocapture` and read that no
+//! Countersign and Decline from the tray, DB-gated on `CAIRN_TEST_PG` under the window's own login
+//! (CI's `test` job runs these, #905; locally, run them with `--nocapture` and read that no
 //! `skipped:` line shows).
 //!
 //! The fixture is 5a's (`move_note_db_tests.rs`'s `world`): Dr Bea's signed note on chart A, a

@@ -1,7 +1,7 @@
 //! Tests for `destinations.rs`: against `AppState::mock` (fixture charts, no database) the list's
 //! rules — the open record's own charts left out, every row admitted to `shown`, the sentence for
 //! an empty sitting, a registered chart joining it, the clock words — and one DB-gated walk on
-//! `CAIRN_TEST_PG` (#905: CI never runs it) where a LINKED chart is the open record's own.
+//! `CAIRN_TEST_PG` (CI's `test` job runs it, #905) where a LINKED chart is the open record's own.
 use super::*;
 use crate::funnel::commands::{open_chart_impl, prompt_search_impl, register_impl};
 use crate::funnel::view::tests::sample_candidate;

@@ -144,20 +144,17 @@ jobs:
   # warning that a chart is INCOMPLETE — the exact ADR-0060 failure the slice exists to
   # prevent, arriving through a typo.
   #
-  # Postgres: none here, and since the funnel's slice 2b ONE crate in this tree needs it.
-  # `cairn-gui-live` implements the funnel's ports over a real node connection, so its suites
-  # run in the `test` job below, which already has PostgreSQL 18 and the cairn_pgx extension
-  # installed. Standing a second cluster up in this job would mean building that extension
-  # twice per CI run for no coverage that is not already obtained there.
+  # Postgres: none here. Two crates in this tree have DB-gated tests: `cairn-gui-live` (the
+  # funnel's ports over a real node connection) and `cairn-gui-tauri` (about thirty files of
+  # the window's commands against a real node: enrolment, re-key, allergy check, stat dose,
+  # discard, the countersign tray, ...). Both run in the `test` job below, which already has
+  # PostgreSQL 18 and the cairn_pgx extension installed. Standing a second cluster up in this
+  # job would mean building that extension twice per CI run for no extra coverage.
   #
-  # Everything else in this tree is pure (the view model, the session-key lock, the JS/Rust
-  # drift guard, the funnel's rules) EXCEPT cairn-gui-tauri's DB-gated tests: about 27 files
-  # that read CAIRN_TEST_PG (enrolment, re-key, allergy check, stat dose, discard, superuser
-  # panel, ...), which skip here and run in no job yet (#905, widened by the 2026-11-28
-  # review). CAIRN_ALLOW_DB_SKIP — declared on the `cargo test` STEP below, not on this
-  # job — is the DECLARATION that the skip is intended:
-  # `cairn-gui-live`'s `db_gate_ran` fails closed without it, so a developer who simply forgot
-  # to export CAIRN_TEST_PG is told, while this job is not (#442, #450).
+  # So those tests skip HERE, and CAIRN_ALLOW_DB_SKIP — declared on the `cargo test` STEP
+  # below, not on this job — is the DECLARATION that the skip is intended: each crate's
+  # `db_gate_ran` guard fails closed without it, so a developer who simply forgot to export
+  # CAIRN_TEST_PG is told, while this job is not (#442, #450, #905).
   gui:
     name: clippy + cargo test (cairn-gui)
     runs-on: ubuntu-24.04
@@ -434,28 +431,41 @@ jobs:
       - name: cargo test (cairn-medication-view, fixtures feature)
         run: cargo test --locked -p cairn-medication-view --features fixtures
 
-      # ---- the cairn-gui tree's ONE database-backed crate ------------------------------
+      # ---- the cairn-gui tree's database-backed crates ---------------------------------
       # `cairn-gui-live` implements the funnel's §5.3/§5.8 ports over a real node connection,
-      # so its suites need PostgreSQL + cairn_pgx — which this job has and the `gui` job
-      # deliberately does not. It does not depend on `tauri`, so `-p` builds it here without
-      # the WebKitGTK stack this job has no other reason to install.
+      # and `cairn-gui-tauri` carries about thirty files of the window's commands walked
+      # against a real node (enrolment, re-key, allergy check, stat dose, discard, the
+      # countersign tray, ...). Both need PostgreSQL + cairn_pgx — which this job has and the
+      # `gui` job deliberately does not. Until #905 the window's tests ran in NO job: they
+      # skipped green in `gui` and this step named only `cairn-gui-live`.
       #
       # It is a SEPARATE cargo workspace (the root one `exclude`s it), so `cargo test
-      # --workspace` above does not reach it: without this step the whole suite would
-      # self-skip and still print `ok`, which is the #442 failure.
+      # --workspace` above does not reach it: without this step both suites would self-skip
+      # and still print `ok`, which is the #442 failure.
       #
       # WHAT `db_gate_ran` DOES AND DOES NOT CATCH — an earlier version of this comment
-      # overstated it, so the limit is written down. It catches a CAIRN_TEST_PG that is set here
-      # but resolves EMPTY (a mistyped `env.PGPORT`, a renamed secret): the suite then self-skips
-      # and `db_gate_ran` fails, because this run did not declare the skip. It does NOT catch
-      # this step being DELETED — the `gui` job also builds `cairn-gui-live` as a workspace
-      # member and runs it under CAIRN_ALLOW_DB_SKIP=1, so the suites would skip green there and
-      # never execute here to complain. A guard only fires when it is invoked. Closing that is
-      # #656.
-      - name: cargo test (cairn-gui-live — the funnel's ports against a real node)
+      # overstated it, so the limit is written down. Each crate has one. It catches CAIRN_TEST_PG
+      # going missing from this step (a dropped `env:` line): the suites then self-skip and
+      # `db_gate_ran` fails, because this run did not declare the skip. It does NOT catch this
+      # step being DELETED or a crate dropped from its `-p` list —
+      # the `gui` job also builds both crates as workspace members and runs them under
+      # CAIRN_ALLOW_DB_SKIP=1, so the suites would skip green there and never execute here to
+      # complain. A guard only fires when it is invoked. Closing that is #656.
+      - name: Install the WebKitGTK build dependencies (cairn-gui-tauri)
+        run: |
+          set -euxo pipefail
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libsoup-3.0-dev \
+            libjavascriptcoregtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: cargo test (cairn-gui-live + cairn-gui-tauri — against a real node)
         env:
           CAIRN_TEST_PG: host=127.0.0.1 port=${{ env.PGPORT }} user=postgres dbname=cairn_test
-        run: cargo test --locked --manifest-path cairn-gui/Cargo.toml -p cairn-gui-live
+        run: cargo test --locked --manifest-path cairn-gui/Cargo.toml -p cairn-gui-live -p cairn-gui-tauri
 
       # ---- SQL mirrors: db/tests/*.sql (#212) ----------------------------------------
       # These previously ran NOWHERE (the mechanism that manufactured the #182 twin-

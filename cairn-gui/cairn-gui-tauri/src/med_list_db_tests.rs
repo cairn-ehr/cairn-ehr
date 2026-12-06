@@ -1,7 +1,7 @@
-//! DB-gated walks for the medication list (on `CAIRN_TEST_PG`, run locally — #905: CI never runs
-//! these), on `supervised_note`'s fixture: the window's own login, a John Doe chart, and Drs Bea,
-//! Sue and Zed in the vault. Who's here names Bea, whose list it is. There is no drug list on the
-//! test database, so an allergy mark here is by code, and an uncoded line reads "not checked".
+//! DB-gated walks for the medication list (on `CAIRN_TEST_PG`, CI's `test` job runs these, #905),
+//! on `supervised_note`'s fixture: the window's own login, a John Doe chart, and Drs Bea, Sue and
+//! Zed in the vault. Who's here names Bea, whose list it is. There is no drug list on the test
+//! database, so an allergy mark here is by code, and an uncoded line reads "not checked".
 use super::*;
 use crate::allergies::{allergy_none_impl, allergy_record_impl, EntryInput};
 use crate::allergy_check::CodingArg;

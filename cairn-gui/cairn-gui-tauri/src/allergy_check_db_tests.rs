@@ -1,6 +1,5 @@
-//! DB-gated walks for `allergy_check.rs` (on `CAIRN_TEST_PG`, run locally — #905: CI never runs
-//! these), on `supervised_note`'s fixture: the window's own login, a John Doe chart, and Dr Bea
-//! in the vault.
+//! DB-gated walks for `allergy_check.rs` (on `CAIRN_TEST_PG`, CI's `test` job runs these, #905), on
+//! `supervised_note`'s fixture: the window's own login, a John Doe chart, and Dr Bea in the vault.
 //!
 //! Two seams, both leaving nothing behind on the shared database:
 //!   * **The drug list.** `drug_stub.sql` may only ever live inside a transaction that rolls back

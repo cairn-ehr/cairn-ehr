@@ -1,8 +1,8 @@
 //! DB-gated walks for batch charting slice 2b's "Use this version instead" (`med_list_restore.rs`):
 //! the press adds a pre-filled line carrying `restores`, and the list's one Sign stops what stands
 //! for the companion and charts the line in one transaction. On `med_list_db_tests.rs`'s fixture
-//! (Dr Bea named, a John Doe chart), whose helpers these share. Run locally on `CAIRN_TEST_PG`
-//! (#905: CI never runs these). The check's walks are `med_version_check_db_tests.rs`.
+//! (Dr Bea named, a John Doe chart), whose helpers these share. On `CAIRN_TEST_PG`; CI's `test` job
+//! runs these (#905). The check's walks are `med_version_check_db_tests.rs`.
 use super::db_tests::{arg, bea_list, done, left, pick, read, save, save_as, sign, ticked};
 use super::versions_db_tests::{shown, statements, METOPROLOL};
 use super::*;

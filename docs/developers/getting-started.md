@@ -97,8 +97,8 @@ scripts/run-db-gated-tests.sh
 
 It discovers a running PostgreSQL ≥ 18 cluster (`scripts/pg-target.sh` — set `PGPORT` to name one,
 and it refuses to guess if several qualify), exports all three strings, runs the `db/tests/*.sql`
-mirrors, then the full root-workspace `cargo test`, then the one `cairn-gui` crate that talks to a
-real node (`cairn-gui-live`). It takes no arguments by design.
+mirrors, then the full root-workspace `cargo test`, then the two `cairn-gui` crates whose tests talk
+to a real node (`cairn-gui-live`, `cairn-gui-tauri`). It takes no arguments by design.
 
 Three things that will otherwise surprise you:
 
@@ -174,7 +174,8 @@ accessibility). It is a separate cargo workspace so that the webview stack never
 ```bash
 cd cairn-gui
 
-# Tests (view models, session lock, the JS/Rust drift guard). cairn-gui-live is DB-gated.
+# Tests (view models, session lock, the JS/Rust drift guard). cairn-gui-live and
+# cairn-gui-tauri also have DB-gated tests.
 CAIRN_ALLOW_DB_SKIP=1 cargo test --workspace
 cargo clippy --workspace --tests -- -D warnings
 

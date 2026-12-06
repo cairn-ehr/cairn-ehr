@@ -1,5 +1,5 @@
-//! DB-gated tests for `notes_sign_off.rs` (on `CAIRN_TEST_PG`, run locally — #905: CI never runs
-//! these): a sign-off under the window's own login, the pane's "also covers" line read through
+//! DB-gated tests for `notes_sign_off.rs` (on `CAIRN_TEST_PG`, CI's `test` job runs these, #905): a
+//! sign-off under the window's own login, the pane's "also covers" line read through
 //! `cairn_note_staff_actor` under `cairn_window`.
 use super::*;
 use crate::notes::note_list_impl;
