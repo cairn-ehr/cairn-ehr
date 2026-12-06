@@ -318,3 +318,38 @@ fn unread_member_names_are_said_only_where_a_check_line_needs_them() {
     let quiet = view::note_unread_names(DuplicateSection::checked_none_open(), "connection reset");
     assert!(quiet.is_silent());
 }
+
+/// #757 / #893: an entry whose other record could not be read names the window's cut when the
+/// node's words end in a cut connection; one refused for its own reason, a read record, and any
+/// entry with no cut keep what they had.
+#[test]
+fn an_unread_other_record_the_window_cut_off_names_the_cut() {
+    let entry = |record: Result<ChartSet, String>| duplicate_review::PossibleDuplicate {
+        other_record: record,
+        review_chart: Uuid::from_u128(9),
+        pairs: vec![],
+        vetoed: false,
+        newest_ms: 1,
+        accepted: false,
+        disputed: false,
+    };
+    let cut_text = "reading the record of chart X: connection closed";
+    let own = "reading the record of chart X: permission denied [42501]";
+    let cut = cairn_gui_live::CutOff::for_tests(std::time::Duration::from_secs(15));
+
+    let mut cut_off = entry(Err(cut_text.into()));
+    name_cut_in_record(&mut cut_off, Some(cut));
+    assert_eq!(cut_off.other_record, Err(format!("{cut}: {cut_text}")));
+
+    for kept in [
+        Err(own.to_string()),
+        Ok(ChartSet::single(Uuid::from_u128(9))),
+    ] {
+        let mut e = entry(kept.clone());
+        name_cut_in_record(&mut e, Some(cut));
+        assert_eq!(e.other_record, kept);
+    }
+    let mut no_cut = entry(Err(cut_text.into()));
+    name_cut_in_record(&mut no_cut, None);
+    assert_eq!(no_cut.other_record, Err(cut_text.to_string()));
+}

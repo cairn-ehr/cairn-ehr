@@ -83,11 +83,8 @@ pub async fn duplicate_section(
                     let total = entries.len();
                     let mut shown = vec![];
                     for mut entry in entries.into_iter().take(MAX_SHOWN) {
-                        // An unread other record is this entry's failure alone (#757): it is
-                        // worded as text by the node, so only its words can name a cut (#893).
-                        if let Err(text) = &mut entry.other_record {
-                            *text = cairn_gui_live::name_cut_in(text, db.cut_off());
-                        }
+                        // Under the lock: the cut flag is the CLIENT's (`CutWatch`).
+                        name_cut_in_record(&mut entry, db.cut_off());
                         let ids = match &entry.other_record {
                             Err(e) => Err(e.clone()),
                             Ok(record) => {
@@ -138,6 +135,19 @@ pub async fn duplicate_section(
         }
     };
     section_view(entries, check_lines(opened, &checks, members, status))
+}
+
+/// An entry whose other record could not be read (#757 — that entry's failure alone, never the
+/// banner's), with the cut named if the window cut the read off (#893). `cairn-node` words the
+/// failure as text, so only its words can say so; a read refused for its own reason keeps them
+/// (`name_cut_in`). The tray's twin is `worklist::name_cut_in_sides`. **Pure.**
+fn name_cut_in_record(
+    entry: &mut duplicate_review::PossibleDuplicate,
+    cut: Option<cairn_gui_live::CutOff>,
+) {
+    if let Err(text) = &mut entry.other_record {
+        *text = cairn_gui_live::name_cut_in(text, cut);
+    }
 }
 
 /// The banner ALONE, read without the medication list (the webview's `redrawBannerAlone`). Three

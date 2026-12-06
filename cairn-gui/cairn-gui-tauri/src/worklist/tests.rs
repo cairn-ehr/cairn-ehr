@@ -125,7 +125,10 @@ fn unread_flags_are_a_note_on_an_entry_that_still_stands() {
         disputed: false,
     });
     let (view, _) = entry_of_item(&item, &found, &Doubted::new());
-    assert_eq!(view.notes, vec![crate::duplicates::view::VETO_NOTE.to_string()]);
+    assert_eq!(
+        view.notes,
+        vec![crate::duplicates::view::VETO_NOTE.to_string()]
+    );
 }
 
 /// ONE candidate read serves every side — each side takes its own record's charts from
