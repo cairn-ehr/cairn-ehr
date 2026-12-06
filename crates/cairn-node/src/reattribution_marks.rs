@@ -430,7 +430,8 @@ mod tests {
     }
 
     /// A countersigner without the time the move took effect is an error, never a mark drawn
-    /// with a guessed time; all three keys absent is no countersigner.
+    /// with a guessed time; all three keys absent is no countersigner. The name is text or JSON
+    /// null (this node cannot name the key), never missing; a lone `in_effect_at` is an error.
     #[test]
     fn a_key_without_its_time_is_an_error() {
         let signed = |mut v: serde_json::Value| {
@@ -444,10 +445,24 @@ mod tests {
             let cs = super::parse_mark(&signed(whole(kind)))
                 .unwrap()
                 .countersigned;
-            assert_eq!(cs.unwrap().name.as_deref(), Some("Dr Cid"), "{kind}");
-            let mut no_time = signed(whole(kind));
-            no_time.as_object_mut().unwrap().remove("in_effect_at");
-            assert!(super::parse_mark(&no_time).is_err(), "{kind}");
+            let cs = cs.unwrap();
+            assert_eq!(cs.name.as_deref(), Some("Dr Cid"), "{kind}");
+            assert_eq!(cs.in_effect_at.to_rfc3339(), "2026-12-02T20:50:00+00:00");
+            let mut null = signed(whole(kind));
+            null["countersigner_name"] = serde_json::Value::Null;
+            let cs = super::parse_mark(&null).unwrap().countersigned.unwrap();
+            assert_eq!(cs.name, None, "{kind}: a key this node cannot name");
+            for key in ["in_effect_at", "countersigner_name"] {
+                let mut v = signed(whole(kind));
+                v.as_object_mut().unwrap().remove(key);
+                assert!(super::parse_mark(&v).is_err(), "{kind} without {key}");
+            }
+            let mut lone = whole(kind);
+            lone["in_effect_at"] = "2026-12-03T04:50:00+08:00".into();
+            assert!(
+                super::parse_mark(&lone).is_err(),
+                "{kind}: a lone in_effect_at"
+            );
         }
     }
 

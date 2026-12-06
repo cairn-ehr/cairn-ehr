@@ -380,7 +380,7 @@ async fn reattribution_pending_flags_an_uncounted_move() {
     let _g = db::test_serial_guard(&base).await.unwrap();
     let mut c = db::connect_and_load_schema(&base).await.unwrap();
     const FLAG: &str = "  IN EFFECT ON THIS NODE with no countersignature that counts";
-    const WHY: &str = " (countersigned with another key of the mover's)";
+    const WHY: &str = " (countersigned with a key of the mover's own)";
 
     // The ordinary waiting move first: the old build's rows, newer, then hold the note.
     let k = case(&mut c).await;

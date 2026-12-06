@@ -257,3 +257,21 @@ db_test!(an_uncounted_move_is_not_waiting, |owner, window| {
     let got = marks_of(&window, [k.w.a, k.w.b], &late_link).await;
     assert_eq!(got, vec![], "the late-linked move");
 });
+
+// db/097 names only a countersign that COUNTS: a late-link move (its one countersign no longer
+// counts, #1267) then countersigned by another person names that person, not the first
+// countersign this node recorded. No time or order is asserted on the late-link fixture.
+db_test!(only_a_counting_countersign_is_named, |owner, window| {
+    let k = case(&mut owner).await;
+    let cid = named(&owner, "cid", CID).await;
+    let (m, _) = uncounted_by_late_link(&owner, &k).await;
+    countersign_by(&owner, &m, k.w.a, &cid).await;
+    for (chart, kind) in [(k.w.a, MarkKind::Left), (k.w.b, MarkKind::Arrived)] {
+        let cs = countersigned(&window, chart, kind, &m).await;
+        assert_eq!(
+            cs.expect("countersigned").name.as_deref(),
+            Some(CID),
+            "{kind:?}"
+        );
+    }
+});

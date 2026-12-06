@@ -44,7 +44,8 @@ use cairn_node::reattribution_exception_marks::ExceptionKind::{ArrivedUncounted,
 use cairn_node::reattribution_exception_marks::{ExceptionKind, ExceptionMark};
 use cairn_node::reattribution_marks::{marks, MarkKind};
 use common::{expect_as_window, submit_link_event};
-use countersign_kit::{admit, case, countersign, followup_as, listed, overlay_rows, reproject};
+use countersign_kit::reproject;
+use countersign_kit::{admit, case, countersign, followup_as, listed, overlay_rows, peer_move};
 use countersign_kit::{withdraw, Case, Wire};
 use exception_marks_kit::{raw, read, recorded_at, xkinds};
 use tokio_postgres::Client;
@@ -68,6 +69,15 @@ async fn only(window: &Client, chart: Uuid, kind: ExceptionKind, m: &Wire) -> Ex
     let all = read(window, chart).await;
     assert_eq!(xkinds(&all), vec![(kind, m.id)], "{kind:?}");
     all.into_iter().next().unwrap()
+}
+
+/// The kinds db/097's ordinary marks give move `m` on `chart`.
+async fn ordinary(window: &Client, chart: Uuid, m: &Wire) -> Vec<MarkKind> {
+    let all = expect_as_window("marks", marks(window, chart).await);
+    all.iter()
+        .filter(|x| x.move_id == m.id)
+        .map(|x| x.kind)
+        .collect()
 }
 
 /// The `…-uncounted` marks `chart` shows (the other kinds filtered out).
@@ -198,7 +208,8 @@ db_test!(a_withdraw_ends_it, |owner, window| {
 });
 
 // A rebuild replays the move under the rule, which writes nothing for it: the statement lists on
-// A again, and nothing says it ever took effect (the design's "Not guaranteed", #1309).
+// A again, the move reads as waiting on both charts (db/097), and nothing says it ever took effect
+// (the design's "Not guaranteed", #1309).
 db_test!(a_rebuild_ends_it, |owner, window| {
     let k = case(&mut owner).await;
     let m = uncounted_by_old_build(&owner, &k).await;
@@ -206,8 +217,34 @@ db_test!(a_rebuild_ends_it, |owner, window| {
     reproject(&owner, "", true).await;
     assert_eq!(overlay_rows(&owner, m.id).await, 0);
     assert_eq!(listed(&owner, k.w.a).await, k.parts, "on A again");
-    for chart in [k.w.a, k.w.b] {
+    for (chart, kind) in [
+        (k.w.a, MarkKind::WaitingHere),
+        (k.w.b, MarkKind::WaitingToArrive),
+    ] {
         assert_eq!(uncounted_marks(&window, chart).await, vec![], "{chart}");
+        assert_eq!(ordinary(&window, chart, &m).await, vec![kind], "{chart}");
+    }
+});
+
+// A newer move of every event (here a peer's, B back to A, needing no countersign) takes over the
+// overlay rows: the uncounted marks end, and the old move, holding no rows now, reads as waiting on
+// both charts. It must be a peer's: this node's own door refuses a move naming an event a pending
+// move names (db/091 check (e)), and the rule calls an uncounted move pending.
+db_test!(a_newer_peer_move_of_every_event_ends_it, |owner, window| {
+    for shape in SHAPES {
+        let k = case(&mut owner).await;
+        let m = uncounted_move(&owner, &k, shape).await;
+        only(&window, k.w.b, ArrivedUncounted, &m).await;
+        admit(&owner, &peer_move(&owner, &k, k.w.b, k.w.a, 0).await).await;
+        assert_eq!(overlay_rows(&owner, m.id).await, 0, "{shape}");
+        assert_eq!(listed(&owner, k.w.a).await, k.parts, "{shape}: on A again");
+        for (chart, kind) in [
+            (k.w.a, MarkKind::WaitingHere),
+            (k.w.b, MarkKind::WaitingToArrive),
+        ] {
+            assert_eq!(uncounted_marks(&window, chart).await, vec![], "{shape}");
+            assert_eq!(ordinary(&window, chart, &m).await, vec![kind], "{shape}");
+        }
     }
 });
 

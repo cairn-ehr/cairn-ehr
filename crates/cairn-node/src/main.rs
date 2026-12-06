@@ -5637,7 +5637,7 @@ async fn run() -> anyhow::Result<()> {
                     println!(
                         "  IN EFFECT ON THIS NODE with no countersignature that counts{}",
                         if named {
-                            " (countersigned with another key of the mover's)"
+                            " (countersigned with a key of the mover's own)"
                         } else {
                             ""
                         }

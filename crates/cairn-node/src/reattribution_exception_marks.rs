@@ -87,7 +87,9 @@ pub struct NamingCountersign {
     pub name: Option<String>,
     /// When this node recorded the countersign.
     pub recorded_at: DateTime<Utc>,
-    /// False when it was signed with another key of the mover's own actor: it does not count.
+    /// False when it was signed with a key of the mover's own (the mover's key itself, which a
+    /// peer that skipped its door can send, or another key of the mover's actor): it does not
+    /// count.
     pub counts: bool,
 }
 
