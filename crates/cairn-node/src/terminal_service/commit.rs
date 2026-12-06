@@ -58,9 +58,8 @@ fn newly_stuck(said: &mut HashSet<Uuid>, stuck: Vec<Uuid>) -> Vec<Uuid> {
 
 /// One stderr line for a draft whose commit failed: its id, the SQLSTATE if the database gave
 /// one, and the error's PRIMARY message only. Never DETAIL, HINT or context (Postgres puts row
-/// values there), never note text, never a patient name. A non-database error says its outermost
-/// sentence only (an HLC tick error is one, and `db::next_hlc` has already flattened its DETAIL
-/// and HINT into that sentence until #1154 is fixed). Pure.
+/// values there), never note text, never a patient name. An HLC tick error is a database error
+/// too: `db::next_hlc` keeps it on the chain (#1154). Pure.
 pub fn failure_line(draft: Uuid, e: &anyhow::Error) -> String {
     format!(
         "draft {draft} is overdue but could not go into the record: {}",
@@ -72,8 +71,7 @@ pub fn failure_line(draft: Uuid, e: &anyhow::Error) -> String {
 /// never DETAIL, HINT or context, which Postgres fills with row values. The one renderer every
 /// log line of the terminal service uses; never `{e:#}` or `{e:?}`. An error that is not from the
 /// database gives its outermost sentence and its first I/O or connection-level cause (final
-/// review I2: "listening on …: Address already in use", "…: connection closed"); see
-/// [`failure_line`] for the HLC case. Pure.
+/// review I2: "listening on …: Address already in use", "…: connection closed"). Pure.
 pub fn primary_message(e: &anyhow::Error) -> String {
     let db = e
         .chain()

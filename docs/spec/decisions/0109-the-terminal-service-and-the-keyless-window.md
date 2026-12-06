@@ -23,6 +23,10 @@
   patient/register_tx.rs, patient/register_request.rs, window_access.rs, conn_posture.rs, note/commit.rs}`;
   `crates/cairn-patient-search/src/prompt_bound.rs`; `cairn-gui/cairn-gui-live/src/funnel.rs`;
   `cairn-gui/cairn-gui-tauri/src/{main,notes_commit,node_key_guard_tests}.rs`
+- **Errata:** **E1**–**E2**, appended 2026-12-06 when #1154 was fixed: two passages describe `db::next_hlc` dropping
+  the SQLSTATE, which is no longer true of the code. Each is a marked blockquote immediately below the passage it
+  corrects, the original wording is preserved above it, and **no decision content changes** — see the errata rule in
+  [README](README.md#rules).
 
 ## Context
 
@@ -59,6 +63,12 @@ drops the key, the one on the database's machine included (design D8).
    flattened to text by `db::next_hlc`, DETAIL and HINT included. A job's repeated identical failure (serving requests,
    the commit tick's listing, the purge) is said once, until it changes or the job succeeds. A draft whose commit fails
    is said each time the commit tick tries it, a stuck draft once per process, and a failed reconnect once a second.
+
+   > **Erratum E1 (2026-12-06) — factual; the decision is unchanged.** *"One exception, until #1154 is fixed: an HLC
+   > tick error reaches the service already flattened to text"* is no longer true. Since #1154, `db::next_hlc` wraps
+   > the tick's error in a `LocalDbFault`, which keeps the `tokio_postgres::Error` on the chain, so the service logs it
+   > like any other database error: its SQLSTATE and primary message, never DETAIL or HINT. There is no exception.
+   > Pin: `terminal_service_registration.rs::a_dropped_transaction_leaves_the_request_pending`.
 
 3. **It has its own login, provisioned like the window's.** db/083 creates `cairn_terminal_service`, a `NOLOGIN` group
    granted `cairn_window` (never `cairn_node`), plus the queue's service doors below.
@@ -200,6 +210,11 @@ machine, measured in RUNBOOK §38. The timed commit asks no act of anyone, as be
 - **Head-of-line blocking (#1153).** A request that fails every time with an error that is not a refusal is retried on
   every pass and holds the queue behind it until its deadline. A refusal raised by the HLC tick would be such an error,
   because `db::next_hlc` drops the SQLSTATE (#1154); the tick raises none today.
+
+  > **Erratum E2 (2026-12-06) — factual; the decision is unchanged.** *"A refusal raised by the HLC tick would be such
+  > an error, because `db::next_hlc` drops the SQLSTATE"* is no longer true. Since #1154 the tick's database error
+  > stays on the chain, so a floor refusal (P0001) raised by the tick is read as a refusal and settles the request
+  > `refused`. Head-of-line blocking (#1153) is unchanged for every other error that is not a refusal.
 - **Backups.** Neither `registration_request` nor `note_draft_commit_failure` is in a backup or a local-state export:
   a backup carries signed events only (ADR-0026), and the local-state export reads only its own named tables, neither
   of these. An operator's own `pg_dump` copies them, typed names included. While the service runs, its hourly purge

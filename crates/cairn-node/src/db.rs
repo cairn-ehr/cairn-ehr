@@ -1371,6 +1371,10 @@ pub async fn reset_node_federation_tables(client: &Client) -> anyhow::Result<()>
 /// `node_origin`. Authoring is single-threaded on a node, so a tick->sign->submit per event
 /// is safe. The single home for every in-node authoring path — auto_apply's C2b link and
 /// john_doe's §5.4 registration both call this, rather than each re-writing the round-trip.
+///
+/// The error is a `LocalDbFault`, never text: it keeps the `tokio_postgres::Error` on the chain,
+/// so a caller can still read its SQLSTATE (a floor refusal reads as a verdict, not an accident)
+/// and a log line can print its primary message without DETAIL or HINT (#1154).
 pub async fn next_hlc(
     client: &(impl tokio_postgres::GenericClient + Sync),
     node_origin: &str,
@@ -1378,7 +1382,7 @@ pub async fn next_hlc(
     let row = client
         .query_one("SELECT wall, counter FROM node_hlc_tick()", &[])
         .await
-        .map_err(|e| anyhow::anyhow!("ticking the node HLC: {}", legible_db_error(&e)))?;
+        .map_err(|e| crate::db_diagnosis::LocalDbFault::new("ticking the node HLC", e))?;
     Ok(cairn_event::Hlc {
         wall: row.get(0),
         counter: row.get(1),
