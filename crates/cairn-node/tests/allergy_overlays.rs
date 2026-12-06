@@ -103,6 +103,50 @@ impl Ward {
         .unwrap()
     }
 
+    /// Shred `id` on this node (the body becomes unreadable; its projected row is scrubbed).
+    async fn shred(&mut self, id: Uuid) {
+        shred_event(
+            &mut self.c,
+            &self.node_sk,
+            &self.node_kid,
+            &self.node_kid,
+            id,
+            "retention ceiling",
+            None,
+        )
+        .await
+        .expect("the shred is admitted");
+    }
+
+    /// As note_repudiated_signer.rs does: rotate the human actor onto a fresh key, then repudiate
+    /// the old one, so everything it signed reads as signed by a repudiated key.
+    async fn repudiate_human_key(&mut self) {
+        let aid: Vec<u8> = self
+            .c
+            .query_one(
+                "SELECT actor_id FROM actor_event WHERE signing_key_id = $1 AND op = 'enroll'",
+                &[&self.human_kid],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        let (_sk, kid) = cairn_event::generate_key().unwrap();
+        self.c
+            .execute(
+                "SELECT cairn_actor_append($1, 'rotate-key', $2, NULL, NULL)",
+                &[&aid, &kid],
+            )
+            .await
+            .unwrap();
+        self.c
+            .execute(
+                "SELECT cairn_actor_append($1, 'repudiate', $2, 'console', NULL)",
+                &[&aid, &self.human_kid],
+            )
+            .await
+            .unwrap();
+    }
+
     async fn retract(&mut self, patient: Uuid, target: Uuid) -> Uuid {
         let author = AuthorParams {
             human_sk: &self.human_sk,
@@ -271,28 +315,7 @@ async fn a_repudiated_signer_reads_as_repudiated() {
     assert_eq!(before.entries[0].key, KeyState::Standing);
     assert_eq!(before.none[0].key, KeyState::Standing);
 
-    // As note_repudiated_signer.rs does: rotate the actor onto a fresh key, then repudiate the old.
-    let aid: Vec<u8> =
-        w.c.query_one(
-            "SELECT actor_id FROM actor_event WHERE signing_key_id = $1 AND op = 'enroll'",
-            &[&w.human_kid],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let (_sk, kid) = cairn_event::generate_key().unwrap();
-    w.c.execute(
-        "SELECT cairn_actor_append($1, 'rotate-key', $2, NULL, NULL)",
-        &[&aid, &kid],
-    )
-    .await
-    .unwrap();
-    w.c.execute(
-        "SELECT cairn_actor_append($1, 'repudiate', $2, 'console', NULL)",
-        &[&aid, &w.human_kid],
-    )
-    .await
-    .unwrap();
+    w.repudiate_human_key().await;
 
     let got = list_patient_allergies(&w.c, a).await.unwrap();
     assert_eq!(got.entries[0].key, KeyState::Repudiated);
@@ -318,17 +341,7 @@ async fn an_unreadable_overlay_is_counted_and_its_target_stays_live() {
     let re = w.retract(a, e).await;
     assert_eq!(list_patient_allergies(&w.c, a).await.unwrap().unreadable, 0);
     for id in [ch, re] {
-        shred_event(
-            &mut w.c,
-            &w.node_sk,
-            &w.node_kid,
-            &w.node_kid,
-            id,
-            "retention ceiling",
-            None,
-        )
-        .await
-        .expect("the shred is admitted");
+        w.shred(id).await;
     }
     let got = list_patient_allergies(&w.c, a).await.unwrap();
     assert_eq!(got.unreadable, 2, "the shredded challenge and withdrawal");
@@ -336,4 +349,97 @@ async fn an_unreadable_overlay_is_counted_and_its_target_stays_live() {
     assert_eq!(entries, vec![e], "the target still reads back");
     assert!(got.challenges.is_empty());
     assert!(got.retractions.is_empty());
+}
+
+/// #1045: an entry struck as entered in error and LATER shredded is not "cannot be read" for good.
+/// The withdrawal still reads and says the entry was struck, so counting the shredded entry would
+/// lead the strip with a warning nothing on it explains. A shredded entry nobody withdrew is still
+/// counted: only a withdrawal that would count (`thread::overlay_counts`) explains one away.
+#[tokio::test]
+async fn a_withdrawn_then_shredded_entry_is_not_counted_unreadable() {
+    let Some(base) = common::cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut w = Ward::new(&base).await;
+    let a = w.chart;
+    let struck = w.sign_entry(a, &entry("penicillin", None)).await;
+    let kept = w.sign_entry(a, &entry("sulfa", None)).await;
+    let re = w.retract(a, struck).await;
+    w.shred(struck).await;
+    w.shred(kept).await;
+    let got = list_patient_allergies(&w.c, a).await.unwrap();
+    assert_eq!(
+        got.unreadable, 1,
+        "only the shredded entry nobody withdrew; the withdrawn one is explained"
+    );
+    let withdrawals: Vec<(Uuid, Uuid)> = got
+        .retractions
+        .iter()
+        .map(|r| (r.event_id, r.target))
+        .collect();
+    assert_eq!(
+        withdrawals,
+        vec![(re, struck)],
+        "the withdrawal still reads"
+    );
+}
+
+/// #1045, the other side of the rule: a withdrawal by a repudiated key does not count against an
+/// entry (it would take a warning away on the word of a key nobody can vouch for), so it does not
+/// explain the shredded entry away either: the entry is counted unreadable again.
+#[tokio::test]
+async fn a_repudiated_withdrawal_leaves_its_shredded_entry_counted() {
+    let Some(base) = common::cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut w = Ward::new(&base).await;
+    let a = w.chart;
+    let e = w.sign_entry(a, &entry("penicillin", None)).await;
+    w.retract(a, e).await;
+    w.shred(e).await;
+    assert_eq!(list_patient_allergies(&w.c, a).await.unwrap().unreadable, 0);
+    w.repudiate_human_key().await;
+    assert_eq!(
+        list_patient_allergies(&w.c, a).await.unwrap().unreadable,
+        1,
+        "a suspect withdrawal explains nothing away"
+    );
+}
+
+/// #1045 review: a withdrawal never explains away an unreadable WITHDRAWAL. The fold honours no
+/// withdrawal of a withdrawal, so the unreadable one may still strike a de-label or "none known"
+/// shown as standing once custody arrives; its count is the only clue, and must stay.
+#[tokio::test]
+async fn a_withdrawal_naming_an_unreadable_withdrawal_leaves_it_counted() {
+    let Some(base) = common::cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut w = Ward::new(&base).await;
+    let a = w.chart;
+    let e = w.sign_entry(a, &entry("penicillin", None)).await;
+    let first = w.retract(a, e).await;
+    w.shred(first).await;
+    assert_eq!(list_patient_allergies(&w.c, a).await.unwrap().unreadable, 1);
+    // The authoring door refuses a withdrawal of a withdrawal (db/075); a peer's can arrive. Stand
+    // in for one as the remote door would project it: a second withdrawal re-aimed at the first.
+    let other = w.sign_entry(a, &entry("sulfa", None)).await;
+    let second = w.retract(a, other).await;
+    w.c.execute(
+        "UPDATE clinical_allergy_retraction SET target = $1::text::uuid \
+         WHERE event_id = $2::text::uuid",
+        &[&first.to_string(), &second.to_string()],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        list_patient_allergies(&w.c, a).await.unwrap().unreadable,
+        1,
+        "the unreadable withdrawal is still counted"
+    );
 }
