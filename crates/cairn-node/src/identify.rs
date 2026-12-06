@@ -122,7 +122,7 @@ pub async fn identify_patient(
     let link_prepared = match &link {
         Some(lp) => {
             let h2 = crate::db::next_hlc(client, node_origin).await?;
-            // db/018 refuses a self-link anyway; refusing here says why before anything is signed.
+            // db/018 refuses a self-link anyway; refusing here says why before anything is submitted.
             let pair =
                 crate::chart_link::CanonicalPair::new(patient, lp.prior).ok_or_else(|| {
                     anyhow::anyhow!(
