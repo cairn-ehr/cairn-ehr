@@ -9,6 +9,8 @@
 --   move that was declined, or countersigned and then withdrawn; a move in effect here with no
 --   countersignature that counts), callable by the window's role.
 --   crates/cairn-node/src/reattribution_exception_marks.rs reads it for the notes pane.
+--   An index on the overlay's `by_event`, which db/093's predicate and its withdraw applier
+--   look rows up by (at the end of the file).
 --
 -- Why a new file: it is a door the window calls, and a door the window calls lands in a new file
 -- (CONTRIBUTING's migration checklist; the reason is ADR-0111 decision 2), so the window floor
@@ -33,8 +35,11 @@ BEGIN;
 --
 -- THE WITHDRAWN GROUP: a candidate db/093's rule calls 'withdrawn' (so it states `needs` other
 -- than 0) that is NOT in effect here uncounted (cairn_reattribution_in_effect_uncounted): a
--- withdrawn move whose overlay rows still stand, because a deferred withdraw has not removed
--- them yet, is still in effect here, and is in the uncounted group instead. `kind` is one of:
+-- withdrawn move whose overlay rows still stood would be in effect here, and would be in the
+-- uncounted group instead. No door of this node reaches that state (the withdraw's applier
+-- records its row and deletes the move's rows in one transaction, a deferred withdraw records
+-- no row, and db/091's applier asks the rule before it writes one), so the exclusion is
+-- defensive: only a test fixture builds that state. `kind` is one of:
 --   'declined'   on `from`: no countersign names the move, and a counted withdrawal is signed by
 --                another ACTOR than the mover's (a mover's own withdrawal leaves no mark: 5a's
 --                rule, the mover changed their mind and knows);
@@ -46,25 +51,27 @@ BEGIN;
 -- the two were signed at two nodes that had not met, or by a peer that skipped its own door.)
 --
 -- THE UNCOUNTED GROUP: a candidate cairn_reattribution_in_effect_uncounted is true of: it holds
--- overlay rows, so its events read on its `to`, while the rule calls it 'pending' or 'withdrawn'
--- (an older build applied it at once, #1265; a late actor link made its countersigner the
--- mover's own actor, #1267). `kind` is one of:
+-- overlay rows, so its events read on its `to`, while the rule calls it 'pending' (an older
+-- build applied it at once, #1265; a late actor link made its countersigner the mover's own
+-- actor, #1267), or 'withdrawn' in the state above that no door reaches. `kind` is one of:
 --   'arrived-uncounted' on `to`: the statement is here, with no second signature that counts;
 --   'left-uncounted'    on `from`: the same move, seen from the chart the statement left.
 --
--- KEYS. Every object: `move`, `kind`, `mover_key`, `mover_name` (cairn_note_signer_name: NULL
--- when this node cannot name the key), `recorded_at` (the move's arrival here), `basis`,
--- `reason`, `event_types` (the sorted types of the events concerned held here: the move's named
--- events, or for the uncounted group those its overlay rows hold). The withdrawn group adds
--- `withdrawn_by_key`, `withdrawn_by_name`, `withdrawn_at`; the uncounted group has none of them.
--- When a countersign names the move: `countersigner_key`, `countersigner_name`,
--- `countersigned_at`, `countersign_counts` (on an uncounted kind it is a countersign that does
--- not count, unless a counted one stands beside a withdrawal). 'declined' and 'returned' add
--- `events`, the move's named events in its own order; 'arrived-uncounted' adds `events`, the
--- named events its overlay rows hold that read inside p_charts now, in the move's order.
--- 'taken-back' and 'left-uncounted' have no `events` key, and no object has a chart id anywhere
--- (5a's rule: chart B's reader must not learn which statement moved, nor from which chart; and
--- neither chart's reader learns the other patient's).
+-- KEYS. Every object: `move`, `kind`, `mover_key`, `mover_name` (cairn_note_signer_name: NULL when
+-- this node cannot name the key), `recorded_at` (the move's arrival here), `event_types` (the
+-- sorted types of the events concerned held here: the move's named events, or for the uncounted
+-- group those its overlay rows hold). Every kind but 'taken-back' adds `basis` and `reason`: chart
+-- B's reader does not learn the mover's reason (design section 5: it was written about the other
+-- chart's patient), and a hard rule lives in the floor, so neither is sent there. The withdrawn
+-- group adds `withdrawn_by_key`, `withdrawn_by_name`, `withdrawn_at`; the uncounted group has none
+-- of them. When a countersign names the move: `countersigner_key`, `countersigner_name`,
+-- `countersigned_at`, `countersign_counts` (on an uncounted kind it is a countersign that does not
+-- count; a counted one could stand there only beside a withdrawal in the state no door reaches).
+-- 'declined' and 'returned' add `events`, the move's named events in its own order;
+-- 'arrived-uncounted' adds `events`, the named events its overlay rows hold that read inside
+-- p_charts now, in the move's order. 'taken-back' and 'left-uncounted' have no `events` key, and no
+-- object has a chart id anywhere (5a's rule: chart B's reader must not learn which statement moved,
+-- nor from which chart; and neither chart's reader learns the other patient's).
 --
 -- WHICH ROW NAMES THE PERSON. Every `…_at` is when THIS NODE recorded that row's event
 -- (`event_log.recorded_at`), the only time it can vouch for; never when it was signed.
@@ -74,8 +81,8 @@ BEGIN;
 --   (then the lowest event id).
 -- "Counted" and "counts" are db/093's one definition each (cairn_reattribution_counted_withdrawals,
 -- cairn_reattribution_naming_countersigns), never restated here. "Another actor than the
--- mover's" is the different-actor test those rows' `counts` uses (db/094 check 6, U4): not the
--- mover's key itself, nor another key of the mover's actor (cairn_note_keys_share_actor).
+-- mover's" is db/093's cairn_reattribution_by_other_actor (U4), which those rows' `counts` asks
+-- too: not the mover's key itself, nor another key of the mover's actor.
 --
 -- LIFETIME (the maintainer's choice 2). 'declined' and 'returned' are returned only while no
 -- other held, clear, replay-eligible move naming any of the same events
@@ -88,14 +95,15 @@ BEGIN;
 -- chart does not remove it, since this chart's readers may have read the statement here.
 -- 'arrived-uncounted' and 'left-uncounted' last exactly as long as the predicate holds: a
 -- countersign that counts, a withdraw, a rebuild, or a newer move that takes every event (its
--- overlay rows then name the newer move) ends them.
+-- overlay rows then name the newer move) ends them. On this node that newer move can only be a
+-- peer's: db/091's door refuses a local move of a statement a pending move names.
 --
 -- CANDIDATES FIRST. The withdrawn group starts from reattribution_withdrawal's rows (one per
 -- withdraw ever signed; no chart index, and none is added), the uncounted group from
--- event_reattribution's rows grouped by `by_event` (one per moved event; no index on `by_event`,
--- and none is added); each reaches its moves by event_log's key, never from every move. Each
--- group's candidates are gathered in a MATERIALIZED CTE (the fence), and only their named events
--- are asked cairn_chart_of. No overlay sub-select sits inside an OR.
+-- event_reattribution's rows grouped by `by_event` (one per moved event; the index below); each
+-- reaches its moves by event_log's key, never from every move. Each group's candidates are gathered
+-- in a MATERIALIZED CTE (the fence), and only their named events are asked cairn_chart_of. No
+-- overlay sub-select sits inside an OR.
 --
 -- A READER OF PEERS' ROWS. It skips a sealed move (the remote door admits one of any type unread,
 -- db/020, so its body may hold anything) and a deferred one (not acted on), and casts nothing
@@ -141,8 +149,7 @@ AS $$
                  FROM cairn_reattribution_counted_withdrawals(m) w
                  JOIN event_log e ON e.event_id = w.event_id
                 WHERE cs.countersigner_key IS NOT NULL
-                   OR (w.signer_key_id IS DISTINCT FROM m.signer_key_id
-                       AND NOT cairn_note_keys_share_actor(w.signer_key_id, m.signer_key_id))
+                   OR cairn_reattribution_by_other_actor(w.signer_key_id, m.signer_key_id)
                 ORDER BY e.recorded_at, w.event_id
                 LIMIT 1) wd(withdrawn_by_key, withdrawn_at) ON true
          WHERE m.event_type = 'identity.reattribute.asserted'
@@ -184,14 +191,15 @@ AS $$
                jsonb_build_object(
                    'move', c.move, 'kind', c.kind, 'mover_key', c.signer_key_id,
                    'mover_name', cairn_note_signer_name(c.signer_key_id),
-                   'recorded_at', c.recorded_at, 'basis', c.basis, 'reason', c.reason,
-                   'event_types', to_jsonb(p.event_types),
+                   'recorded_at', c.recorded_at, 'event_types', to_jsonb(p.event_types),
                    'withdrawn_by_key', c.withdrawn_by_key,
                    'withdrawn_by_name', cairn_note_signer_name(c.withdrawn_by_key),
                    'withdrawn_at', c.withdrawn_at)
+               -- The chart a statement was taken back from gets no events, basis or reason.
                || CASE WHEN c.kind IN ('declined', 'returned')
-                       THEN jsonb_build_object('events', to_jsonb(p.events))
-                       ELSE '{}'::jsonb END  -- the chart a statement was taken back from names none
+                       THEN jsonb_build_object('events', to_jsonb(p.events), 'basis', c.basis,
+                                               'reason', c.reason)
+                       ELSE '{}'::jsonb END
                || CASE WHEN c.countersigner_key IS NOT NULL
                        THEN jsonb_build_object(
                                 'countersigner_key', c.countersigner_key,
@@ -288,5 +296,14 @@ $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_exception_marks(uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cairn_reattribution_exception_marks(uuid[]) TO cairn_window;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_exception_marks(uuid[]) FROM cairn_agent; -- #1129
+
+-- The overlay's rows by the move that wrote them. Three readers look rows up by `by_event`:
+-- db/093's cairn_reattribution_in_effect_uncounted (its EXISTS, asked of the crossing moves
+-- db/097 reads and of this file's candidates), this file's uncounted group (its DISTINCT `by_event`, which the
+-- planner may read from the index alone), and db/093's withdraw applier (which finds and deletes
+-- the rows of the move it undoes). Without it each EXISTS and each lookup is a pass over the
+-- whole overlay (one row per moved event on the node). Here, not in db/005 with the table:
+-- db/005 is also cairn-sync's, and these readers are cairn-node's.
+CREATE INDEX IF NOT EXISTS event_reattribution_by_event_idx ON event_reattribution (by_event);
 
 COMMIT;

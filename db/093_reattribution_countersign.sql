@@ -171,9 +171,7 @@ REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 --        countersign, a withdraw always wins;
 --      * a countersign row names it (id AND address), was filed under the move's own chart (its
 --        `from`, which the move's floor makes its patient_id), and is signed by a different
---        ACTOR from the mover: not the mover's key itself (which holds even for a key the actor
---        registry does not hold), nor another key of the mover's actor
---        (cairn_note_keys_share_actor, db/071).
+--        ACTOR from the mover (cairn_reattribution_by_other_actor, below).
 --    A `needs` 0 move never waited, so there is nothing to withdraw: it is reversed by another
 --    move (ADR-0118), and a withdrawal naming it counts for nothing at every door. This node's
 --    door refuses to sign one (db/094); a peer's is recorded and changes nothing. `needs` is in
@@ -197,9 +195,23 @@ REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 --
 --    "Counts" has ONE home per follow-up (#1305): the rule asks the two functions below, and
 --    db/097, db/098 and the CLI read which row counted. Both return the rows naming `m` by id and
---    address, filed under its chart; a countersign `counts` when its signer is also a different
---    actor from the mover (the marks show the rows that do not). Neither, nor 4b's predicate, is
---    window-facing: the definers that read them run as the owner.
+--    address, filed under its chart; a countersign `counts` when its signer key is neither the
+--    mover's key nor another key of the mover's actor (U4; the marks show the rows that do not).
+--    None of these, nor 4b's predicate, is window-facing: the definers that read them run as the
+--    owner.
+--
+--    The different-actor test (U4), in one place: `p_signer` is not the mover's key `p_mover`
+--    itself (which holds even for a key the actor registry does not hold), nor another key of
+--    the mover's actor (cairn_note_keys_share_actor, db/071). The countersign's `counts` and
+--    db/098's decline ask it. (db/094's doors still write it out; they are released.)
+CREATE OR REPLACE FUNCTION cairn_reattribution_by_other_actor(p_signer text, p_mover text)
+RETURNS boolean LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT p_signer IS DISTINCT FROM p_mover AND NOT cairn_note_keys_share_actor(p_signer, p_mover)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_by_other_actor(text, text) FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION cairn_reattribution_counted_withdrawals(m event_log)
 RETURNS SETOF reattribution_withdrawal LANGUAGE sql STABLE
 SET search_path = public, pg_temp
@@ -216,8 +228,7 @@ RETURNS TABLE (event_id uuid, signer_key_id text, counts boolean) LANGUAGE sql S
 SET search_path = public, pg_temp
 AS $$
     SELECT s.event_id, s.signer_key_id,
-           s.signer_key_id IS DISTINCT FROM m.signer_key_id
-           AND NOT cairn_note_keys_share_actor(s.signer_key_id, m.signer_key_id)
+           cairn_reattribution_by_other_actor(s.signer_key_id, m.signer_key_id)
       FROM reattribution_countersign s
      WHERE s.reattribution = m.event_id
        AND s.reattribution_address = m.content_address

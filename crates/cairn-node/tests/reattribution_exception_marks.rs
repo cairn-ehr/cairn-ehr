@@ -194,13 +194,14 @@ db_test!(
             assert!(on_b.events.is_empty(), "{what}");
             assert_eq!(on_b.countersign.unwrap().name.as_deref(), Some(CID));
 
-            // What the function hands B's reader: no `events` key, and no id of either chart or
-            // of the statement's events anywhere (5a's rule).
+            // What the function hands B's reader: no `events`, `reason` or `basis` key (M6), and
+            // no id of either chart or of the statement's events anywhere (5a's rule).
             let objects = raw(&window, &[k.w.b]).await;
             assert_eq!(objects.len(), 1, "{what}: {objects:?}");
             let v: serde_json::Value = serde_json::from_str(&objects[0]).unwrap();
             assert_eq!(v["kind"], "taken-back");
-            assert!(v.get("events").is_none(), "{what}: {v}");
+            let keys = ["events", "reason", "basis"].map(|key| v.get(key).is_some());
+            assert_eq!(keys, [false; 3], "{what}: {v}");
             for id in [k.w.a, k.w.b].iter().chain(&k.set) {
                 assert!(!objects[0].contains(&id.to_string()), "{what}: {id} in {v}");
             }
@@ -237,10 +238,9 @@ db_test!(
     }
 );
 
-// "Withdrawn" is the rule's word AND no overlay row of the move still standing: a withdrawn move
-// whose rows are still here (a withdraw not yet acted on) is in effect here uncounted, which is
-// not one of the withdrawn kinds (db/098 marks it so from slice 5b-2's Task 4). The rows are put
-// back after the decline's undo, as the older build wrote them.
+// A withdrawn move whose overlay rows stand is in effect here uncounted, not a withdrawn kind. No
+// door of this node reaches that state (the withdraw's applier deletes the rows as it records its
+// row); db/098's handling is defensive, so the rows are put back by hand after the decline.
 db_test!(
     a_withdrawn_move_whose_rows_stand_is_not_marked_withdrawn,
     |owner, window| {

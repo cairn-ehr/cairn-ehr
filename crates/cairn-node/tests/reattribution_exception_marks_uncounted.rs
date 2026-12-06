@@ -13,10 +13,12 @@
 //!     events; the chart it left (`from`) is marked `LeftUncounted`, naming no event and no chart;
 //!     neither carries a withdrawal, and the countersign that names the move (late link only) is
 //!     shown as one that does not count;
-//!   - a withdrawn move whose overlay rows still stand is `…-uncounted`, not a withdrawn kind
+//!   - a withdrawn move whose overlay rows still stand (a state no door of this node reaches; the
+//!     fixture builds it by hand) is `…-uncounted`, not a withdrawn kind
 //!     (`reattribution_exception_marks.rs` asserts the other half: no withdrawn kind);
 //!   - the marks last exactly as long as db/093's predicate: a countersign that counts, a
-//!     withdraw and a rebuild each end them;
+//!     withdraw, a rebuild and a newer peer's move that takes every event each end them, and
+//!     after the last two the move reads as waiting again (db/097's waiting kinds);
 //!   - a move between two charts of one person's record marks nothing.
 //!
 //! The late-link fixture records its countersign AFTER the overlay rows, where a real node records
@@ -133,7 +135,9 @@ db_test!(an_uncounted_move_marks_both_charts, |owner, window| {
 
 // The other half of `reattribution_exception_marks.rs`'s
 // `a_withdrawn_move_whose_rows_stand_is_not_marked_withdrawn`: the rule says 'withdrawn', yet the
-// move's overlay rows stand (put back as the older build wrote them), so its statement reads on B.
+// move's overlay rows stand, so its statement reads on B. No door of this node reaches that state:
+// the withdraw's applier deletes the rows in the transaction that records its row, so the fixture
+// puts them back by hand. db/098's handling of it is defensive, and pinned here.
 db_test!(
     a_withdrawn_move_whose_rows_stand_is_uncounted,
     |owner, window| {

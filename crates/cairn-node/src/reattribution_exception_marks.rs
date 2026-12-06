@@ -14,8 +14,9 @@
 //! database decides every rule; this module only reads, and strictly: an unknown kind, or a key a
 //! kind needs that is missing, is an error, never a mark dropped or drawn with a guess.
 //!
-//! A `taken-back` line and a `left-uncounted` line carry no event id and no chart id (5a's rule:
-//! the destination chart's reader must not learn which statement moved, nor from which chart).
+//! A `taken-back` line and a `left-uncounted` line carry no id of the statement's events and no
+//! chart id (5a's rule: the destination chart's reader must not learn which statement moved, nor
+//! from which chart); a `taken-back` line carries no reason either (db/098 does not send one).
 
 use crate::db_diagnosis::LocalDbFault;
 use crate::reattribution_marks::notes_pane_charts;
@@ -101,7 +102,8 @@ pub struct ExceptionMark {
     /// When the move was recorded here.
     pub recorded_at: DateTime<Utc>,
     /// The mover's reason, as signed. A peer's text: draw it on its own, never join it into a
-    /// sentence.
+    /// sentence. Empty on `TakenBack`: the floor does not send it (chart B's reader does not
+    /// learn the reason, which was written about the other chart's patient).
     pub reason: String,
     /// The move's events; empty for `TakenBack` and `LeftUncounted`, which never name one.
     pub events: Vec<Uuid>,
@@ -180,10 +182,12 @@ fn strings<'a>(v: &'a serde_json::Value, key: &str) -> anyhow::Result<Vec<&'a st
 }
 
 /// One object of `cairn_reattribution_exception_marks` as an [`ExceptionMark`]. Required on every
-/// kind: `move`, `kind`, `mover_name` (null or text), `recorded_at`, `reason`, `event_types`.
-/// `events` is required on the kinds that name events and never read on the two that do not. The
-/// withdrawn group's `withdrawn_by_key`, `withdrawn_by_name` and `withdrawn_at` are required on
-/// it and never read on the uncounted kinds.
+/// kind: `move`, `kind`, `mover_name` (null or text), `recorded_at`, `event_types`. `basis` and
+/// `reason` are required on every kind but `taken-back`, which carries neither. `events` is
+/// required on the kinds that name events and never read on the two that do not. The withdrawn
+/// group's `withdrawn_by_key`, `withdrawn_by_name` and `withdrawn_at` are required on it and
+/// never read on the uncounted kinds. `returned` and `taken-back` say a countersign names the
+/// move (db/098 makes them those kinds BECAUSE one does), so on them the countersign is required.
 fn parse_exception_mark(v: &serde_json::Value) -> anyhow::Result<ExceptionMark> {
     let word = text(v, "kind")?;
     let kind =
@@ -206,6 +210,16 @@ fn parse_exception_mark(v: &serde_json::Value) -> anyhow::Result<ExceptionMark> 
     } else {
         None
     };
+    let reason = if kind == ExceptionKind::TakenBack {
+        String::new()
+    } else {
+        text(v, "basis")?;
+        text(v, "reason")?.to_string()
+    };
+    let countersign = parse_countersign(v)?;
+    if matches!(kind, ExceptionKind::Returned | ExceptionKind::TakenBack) && countersign.is_none() {
+        return Err(bad(v, "no countersign on a kind that says one"));
+    }
     Ok(ExceptionMark {
         move_id: text(v, "move")?
             .parse()
@@ -213,14 +227,14 @@ fn parse_exception_mark(v: &serde_json::Value) -> anyhow::Result<ExceptionMark> 
         kind,
         mover_name: name(v, "mover_name")?,
         recorded_at: time(v, "recorded_at")?,
-        reason: text(v, "reason")?.to_string(),
+        reason,
         events,
         event_types: strings(v, "event_types")?
             .into_iter()
             .map(str::to_string)
             .collect(),
         withdrawn,
-        countersign: parse_countersign(v)?,
+        countersign,
     })
 }
 
@@ -260,10 +274,11 @@ mod tests {
         ("left-uncounted", ExceptionKind::LeftUncounted),
     ];
 
-    /// A whole object of `kind` with every key any kind carries, `events` and the withdrawal's
-    /// included whatever the kind, and no countersign.
+    /// A whole object of `kind`, `events` and the withdrawal's keys included whatever the kind;
+    /// as db/098 sends one, `returned` and `taken-back` carry a countersign (one that does not
+    /// count) and `taken-back` no `basis` or `reason`.
     fn whole(kind: &str) -> Value {
-        json!({
+        let v = json!({
             "move": "01938a6e-0000-7000-8000-000000000001", "kind": kind,
             "mover_key": "k", "mover_name": "Dr Bea",
             "recorded_at": "2026-12-03T04:43:47.089322+08:00",
@@ -272,7 +287,12 @@ mod tests {
             "event_types": ["clinical.note.asserted"],
             "withdrawn_by_key": "k3", "withdrawn_by_name": "Dr Eve",
             "withdrawn_at": "2026-12-03T05:00:00+08:00"
-        })
+        });
+        match kind {
+            "returned" => countersigned(v),
+            "taken-back" => without(without(countersigned(v), "basis"), "reason"),
+            _ => v,
+        }
     }
 
     fn without(v: Value, key: &str) -> Value {
@@ -370,11 +390,11 @@ mod tests {
         }
     }
 
-    /// Every kind must say its event types, its mover (null or text) and its reason.
+    /// Every kind must say its event types and its mover (null or text).
     #[test]
     fn every_kind_needs_its_common_keys() {
         for (word, _) in WORDS {
-            for key in ["move", "mover_name", "recorded_at", "reason", "event_types"] {
+            for key in ["move", "mover_name", "recorded_at", "event_types"] {
                 let v = without(whole(word), key);
                 assert!(parse_exception_mark(&v).is_err(), "{word} without {key}");
             }
@@ -389,15 +409,36 @@ mod tests {
         }
     }
 
-    /// No countersign keys is no countersign; all four is one; any one missing is an error.
+    /// Every kind but `taken-back` must carry its `basis` and `reason`; `taken-back` carries
+    /// neither (db/098 does not send them: chart B's reader does not learn the reason), and its
+    /// `reason` reads as empty.
+    #[test]
+    fn every_kind_but_taken_back_needs_its_basis_and_reason() {
+        for (word, kind) in WORDS {
+            let taken_back = kind == ExceptionKind::TakenBack;
+            for key in ["basis", "reason"] {
+                let missing = parse_exception_mark(&without(whole(word), key));
+                assert_eq!(missing.is_err(), !taken_back, "{word} without {key}");
+            }
+            let reason = parse_exception_mark(&whole(word)).unwrap().reason;
+            assert_eq!(reason, if taken_back { "" } else { "r" }, "{word}");
+        }
+    }
+
+    /// No countersign keys is no countersign, and an error on `returned` and `taken-back`, which
+    /// say one names the move; all four is one; any one missing is an error.
     #[test]
     fn a_countersign_is_all_four_keys_or_none() {
-        for (word, _) in WORDS {
-            assert_eq!(
-                parse_exception_mark(&whole(word)).unwrap().countersign,
-                None,
-                "{word}"
-            );
+        for (word, kind) in WORDS {
+            let bare = ["countersigner_key", "countersigner_name"]
+                .into_iter()
+                .chain(["countersigned_at", "countersign_counts"])
+                .fold(whole(word), without);
+            let says_one = matches!(kind, ExceptionKind::Returned | ExceptionKind::TakenBack);
+            match parse_exception_mark(&bare) {
+                Ok(mark) => assert!(!says_one && mark.countersign.is_none(), "{word}"),
+                Err(_) => assert!(says_one, "{word}: no countersign is an error"),
+            }
             let cs = parse_exception_mark(&countersigned(whole(word)))
                 .unwrap()
                 .countersign
