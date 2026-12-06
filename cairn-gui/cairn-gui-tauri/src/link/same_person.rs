@@ -317,3 +317,7 @@ pub async fn link_records(
 #[cfg(test)]
 #[path = "same_person_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "same_person_db_tests.rs"]
+mod db_tests;
