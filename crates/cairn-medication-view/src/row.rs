@@ -113,11 +113,12 @@ impl WrongChartReasons {
         self.outside_set || self.doubted_link || self.patient_conflict
     }
 
-    /// The reasons a renderer words for a line it knows is a hazard: these, or, when none is
-    /// set, the outside-the-set reason (the only meaning the hazard flag had before #697).
-    /// Renderers print one block per reason, so a hazard with an empty set would otherwise
-    /// print nothing and vanish from the report. One fallback, used by `hazard_reasons` and by
-    /// every renderer of a `WithheldLine`.
+    /// The reasons a renderer words for a line it knows is withheld: these, or, when none is
+    /// set, the outside-the-set reason (the hazard's only meaning before #697). Renderers print
+    /// one block per reason, so a `WithheldLine` with an empty set would otherwise print nothing
+    /// and vanish from the report. `withheld_rows` never builds one (a line is withheld only
+    /// when a reason holds), but `WithheldLine`'s fields are public, so every renderer of one
+    /// still goes through this.
     pub fn worded(self) -> Self {
         if self.any() {
             self
@@ -348,8 +349,7 @@ impl MedicationRow {
         self.holds.iter().any(|h| !h.pending)
     }
 
-    /// Whether this line must be withheld from sign-off as a wrong-chart hazard: any reason
-    /// holds.
+    /// Whether this line must be withheld from sign-off as a wrong-chart hazard: any reason holds.
     pub fn is_wrong_chart_hazard(&self) -> bool {
         self.wrong_chart.any()
     }

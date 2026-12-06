@@ -3442,8 +3442,8 @@ unlink_view_tests.rs,unlink_offer_tests.rs}`, the `unlink.js` field-name drift g
   chart, is the only one proving `opened` is used).
 - **`wrong_chart` is the row's ONLY hazard field** (#720). The `--json` key `cross_patient` is computed from it at
   serialization (`row.rs` `serialize_hazard`), never stored, so a builder cannot raise a flag with no reason. Readers
-  go through `is_wrong_chart_hazard()` or `hazard_reasons()`. **`hazard_reasons()` is
-  STATUS-BLIND; `withheld_reasons()` / `withheld_rows()` say what THIS gesture withholds** — anything saying a line
+  go through `is_wrong_chart_hazard()` or `hazard_reasons()`. **`hazard_reasons()` is STATUS-BLIND;
+  `withheld_reasons()` / `withheld_rows()` say what THIS gesture withholds** — anything saying a line
   "cannot be signed until …" asks them.
 - **The rule judges every chart a group touches, INCLUDING each member thread's own chart** (`read.rs`
   `touched_charts`); a row missing from the reasons map is a hazard (`row_reasons`).

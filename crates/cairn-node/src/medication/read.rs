@@ -104,9 +104,8 @@ pub async fn list_patient_medications(
 ///    own members, never through the list views' single display-winner `patient_id`.
 /// 3. the rows of the two list views for exactly those groups.
 /// 4. per group: the charts its threads sit on (`source_charts`) and why it is a wrong-chart
-///    hazard, if it is (`wrong_chart`, from
-///    `medication::hazard::wrong_chart_reasons` over the set, the `opened` chart, and every
-///    chart the group touches, `touched_charts`) —
+///    hazard, if it is (`wrong_chart`, from `medication::hazard::wrong_chart_reasons` over
+///    the set, the `opened` chart, and every chart the group touches, `touched_charts`) —
 ///    reaching another chart of the same person is not a hazard, reaching someone else's is,
 ///    and so is any line not recorded only on the opened chart while the set holds a link the
 ///    node doubts (#697 (b)), and any line a synced event naming another person's chart landed
