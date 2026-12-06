@@ -170,6 +170,16 @@ BEGIN
     END IF;
 END $$;
 
+-- #747 — the duplicate banner's read (duplicate_review::open_proposals_touching) runs on every
+-- chart open and asks "which proposals have one side among these charts". The primary key
+-- serves the patient_low side; this serves patient_high. Without it that read is a full scan,
+-- which on a hub running the background sweep grows with every proposal ever made.
+-- NOT PARTIAL on the open statuses, deliberately: a partial predicate would be one more copy of
+-- db/057's open-status list (the `status` note above already names four places a new status
+-- must reach), and letting it drift would silently bring the full scan back. A chart has few
+-- proposals in any status, so the closed rows an index lookup also visits cost nothing.
+CREATE INDEX IF NOT EXISTS match_proposal_high_idx ON match_proposal (patient_high);
+
 -- Readers. cairn_agent (db/004) reads the worklist; it WRITES nothing here since #1227: every
 -- window login inherits cairn_agent, so the matcher's INSERT/UPDATE belong to cairn_matcher
 -- (db/089, which also revokes them from a database loaded before it), and the window moves a

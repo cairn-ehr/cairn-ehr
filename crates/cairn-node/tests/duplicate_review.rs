@@ -7,8 +7,8 @@ use cairn_medication_view::ChartSet;
 use cairn_node::chart_link::{LinkEffect, LinkVerb, Reviewer};
 use cairn_node::db;
 use cairn_node::duplicate_review::{
-    open_pairs_between, open_proposals_touching, possible_duplicates, record_different_people,
-    DifferentPeople,
+    open_pairs_between, open_proposals_touching, open_proposals_touching_sql, possible_duplicates,
+    record_different_people, DifferentPeople,
 };
 use common::{
     apply_remote_attested, apply_remote_raw, cs, enroll_human, link_assertion_event, register_pair,
@@ -149,6 +149,81 @@ async fn a_chart_with_no_open_proposal_has_no_entry() {
         .await
         .unwrap()
         .is_empty());
+}
+
+/// "Exactly one side in the displayed charts": a proposal with BOTH sides in the set is not a
+/// banner entry. (Ordinarily the view already hides such a pair, because both sides being on
+/// screen means they are linked; here they are deliberately NOT linked, so only the read's own
+/// predicate can exclude it.) Pins the `NOT (… AND …)` half of #747's rewrite — dropping it
+/// would return the pair, and `orient` would then fail the whole banner read.
+#[tokio::test]
+async fn a_proposal_with_both_sides_on_screen_is_not_touching() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let c = db::connect_and_load_schema(&base).await.unwrap();
+    let (sk, kid) = setup(&c, &TABLES).await;
+    let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+    register_pair(&c, &sk, &kid, a, b).await;
+    seed_proposal(&c, a, b, "pending").await;
+    let both = ChartSet::new([a, b]).unwrap();
+    assert!(open_proposals_touching(&c, &both).await.unwrap().is_empty());
+}
+
+/// #747: the banner's read must be ABLE to use an index on both sides of the pair. Every chart
+/// open runs it while holding the window's DB mutex, so on a hub with many proposals a full
+/// scan of `match_proposal` would break R5a's budget (banner open ≤ single-chart open).
+///
+/// This asserts a query plan, which `thread_resolution_cost.rs` deliberately does not, and the
+/// difference is the point. Its reason — that forcing `enable_seqscan = off` "proves only that
+/// the index is usable" — is exactly the property at stake here: the old predicate
+/// `(low = ANY($1)) <> (high = ANY($1))` could never use an index, so no amount of data would
+/// have made Postgres choose one. Whether it is CHOSEN at hub scale is a volume measurement
+/// (RUNBOOK §11, #728), not a unit gate.
+///
+/// Both sides are asserted separately: the primary key serves `patient_low` alone, so a plan
+/// with an index condition on only one column would still scan for the other.
+#[tokio::test]
+async fn the_banner_read_can_use_an_index_on_both_sides() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let c = db::connect_and_load_schema(&base).await.unwrap();
+    let (sk, kid) = setup(&c, &TABLES).await;
+    let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+    register_pair(&c, &sk, &kid, a, b).await;
+    seed_proposal(&c, a, b, "pending").await;
+
+    // A plain SET on this test's own connection, never inside a batch with BEGIN (see the
+    // `SET; BEGIN` trap): nothing here rolls back, and the connection dies with the test.
+    c.batch_execute("SET enable_seqscan = off").await.unwrap();
+    let ids = vec![a.to_string()];
+    let plan: Vec<String> = c
+        .query(
+            &format!("EXPLAIN {}", open_proposals_touching_sql()),
+            &[&ids],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get::<_, String>(0))
+        .collect();
+    let text = plan.join("\n");
+
+    // `Index Cond`, not merely "no Seq Scan": with seqscan off, the old predicate's plan was an
+    // `Index Scan using match_proposal_pkey` carrying the whole predicate as a `Filter` — every
+    // row of the index, read in key order. Only an index CONDITION narrows the read.
+    for side in ["patient_low", "patient_high"] {
+        assert!(
+            plan.iter()
+                .any(|l| l.contains("Index Cond") && l.contains(&format!("{side} = ANY"))),
+            "no index condition on {side}:\n{text}"
+        );
+    }
 }
 
 async fn status_of(c: &tokio_postgres::Client, a: Uuid, b: Uuid) -> String {
