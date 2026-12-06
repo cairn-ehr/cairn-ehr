@@ -1,5 +1,5 @@
-//! DB-gated tests for the person menu's commands (on `CAIRN_TEST_PG`, run locally: CI never runs
-//! these). They reuse "Co-sign as reviewed"'s fixture: Dr Sue supervises Dr Bea, Bea has signed a
+//! DB-gated tests for the person menu's commands (on `CAIRN_TEST_PG`; CI's `test` job runs these,
+//! #905). They reuse "Co-sign as reviewed"'s fixture: Dr Sue supervises Dr Bea, Bea has signed a
 //! note, and who's here names Sue, so Bea's note sits in Sue's review group.
 use super::*;
 use crate::notes::review::db_tests::{credential, supervised_note};

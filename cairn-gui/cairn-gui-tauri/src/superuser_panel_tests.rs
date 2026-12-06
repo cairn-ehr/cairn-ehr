@@ -289,8 +289,8 @@ async fn nurse_rekeyed_by_an_enroller(state: &AppState, su_p: &str, en_p: &str) 
         .expect("an enroller re-keys a clinician");
 }
 
-/// DB-gated (run locally): a non-superuser is refused, a grant is listed, the enroller's re-key
-/// lands on the worklist naming the enroller, and Confirm takes it off.
+/// DB-gated (CI's `test` job runs it, #905): a non-superuser is refused, a grant is listed, the
+/// enroller's re-key lands on the worklist naming the enroller, and Confirm takes it off.
 #[tokio::test]
 async fn a_superuser_grants_and_an_enroller_then_rekeys() {
     let Some((_g, state, su_p, en_p)) = world().await else {
