@@ -98,9 +98,10 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   rotate-key/`supersede`, actor-event sync apply — must mirror BOTH enroll collision checks; ADR-0054
   makes this live work). #79 (B2 Minors) is matcher-side.
 - **Identity C5+.** `reattribute` (§5.5) — **slices 2, 3, 4a, 4b, 5a, 5b-1 and 5b-2 BUILT (5b-2 on PR
-  #1308, whole-branch and final reviews and their fixes in, residuals #1310 and #1311; the PR body lists
-  the gates run); next 5c (allergy and medication lines at the window, #1302) → 6 (the wrong-mark
-  repair).** Slice 2
+  #1308, whole-branch and final reviews and their fixes in; residuals #1310 and #1311, of which PR #1312
+  takes those needing no ruling); next 5c (allergy and medication lines at the window, #1302) → 6 (the
+  wrong-mark repair). Ruled 2026-12-06 and not built: the move sentences' wording (#1311), and a slice
+  that ends the uncounted state instead of marking it (#1265, #1267, #1309; needs an ADR).** Slice 2
   (2026-11-30, PR #1261, `db/091`, generation 91, [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md),
   spec v0.120; design and spikes PRs #1257/#1260): a note moves whole by its author within 24 h, by overlay and
   re-fold. Slice 3 (2026-12-01, PR #1264, `db/092`–`db/094`, generation 94,
