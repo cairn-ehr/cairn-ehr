@@ -1238,9 +1238,11 @@ none / how it was built ___
 | Two nodes: taken-back on *B*, no *Why:*, no *Move:*, nothing naming *A* | | |
 | Two nodes: moved to *B* again, both marks go | | |
 | Uncounted (hand-written rows): arrived-uncounted on *B*, no waiting line | | |
+| Uncounted: no *Move to the correct patient* on that note on *B* | | |
 | Uncounted: left-uncounted on *A* with *Why:* and *Move:*, no waiting mark | | |
 | Uncounted: `reattribution-pending` flags it | | |
 | Uncounted: the tray says CHANGED, Decline only; declining returns the note and marks *A* declined | | |
+| Uncounted: after Decline the tray says *Declined. The move was withdrawn.* (no "moved nothing") | | |
 | #1267's shape | not run (no door makes it) | |
 | VoiceOver on a note: each mark one sentence, *Why:* separate; Tab passes no new mark | | |
 | VoiceOver beside the notes: the list's label and count; each line, *Why:*, *Move:* where present | | |

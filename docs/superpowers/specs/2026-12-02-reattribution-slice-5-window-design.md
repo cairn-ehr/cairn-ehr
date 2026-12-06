@@ -575,12 +575,15 @@ and db/098's handling of it is defensive (ADR-0125, Not guaranteed).
 - **The withdrawn group starts from the withdrawal rows**, never from every move: it reads every row of
   `reattribution_withdrawal` on the node (one per withdraw ever signed; no chart index, and none is added),
   and each row leads to its move by `event_log`'s key. **The uncounted group starts from the overlay rows**
-  (`event_reattribution`, one per moved event on the node; no index on `by_event`, U11), grouped by move.
+  (`event_reattribution`, one per moved event on the node), grouped by move. *Corrected at the build:* this
+  said no index on `by_event` is added (U11); one is added in db/098, because the uncounted predicate, this
+  group and the withdraw applier all look rows up by it.
 - A withdrawal by the mover, with no countersign naming the move, leaves **no mark** (5a's rule stands: the
   mover changed their mind and knows).
 - A countersign takes precedence: a move both countersigned and withdrawn is `returned` / `taken-back`,
-  whoever withdrew it. **A countersign that names the move but does not count** (another key of the mover's
-  actor) is included: it is the trace #1267 leaves after its undo, and the words say it does not count.
+  whoever withdrew it. **A countersign that names the move but does not count** (a key of the mover's own:
+  another key of the mover's actor, or, from a peer that skipped its door, the mover's key itself) is
+  included: it is the trace #1267 leaves after its undo, and the words say it does not count.
 - **Lifetime.** `declined` and `returned` are returned only while **no other held, clear, replay-eligible
   move naming any of the same events is newer** than this one, in the overlay's own order (`hlc_wall`,
   `hlc_counter`, `node_origin` in byte order, `content_address`), whatever that newer move's state.
@@ -592,13 +595,15 @@ and db/098's handling of it is defensive (ADR-0125, Not guaranteed).
   readers of this chart may have read the statement there. The two `…-uncounted` kinds last exactly as long
   as the predicate holds: a countersign that counts, a withdraw, a rebuild or a newer move that takes every
   event ends them.
-- **Keys.** Every object: `move`, `kind`, `mover_key`, `mover_name`, `recorded_at` (the move's), `basis`,
-  `reason`, `event_types` (of the events concerned that are held here). The withdrawn group adds
-  `withdrawn_by_key`, `withdrawn_by_name`, `withdrawn_at`. Every kind adds, **when a countersign names the
-  move**, `countersigner_key`, `countersigner_name`, `countersigned_at` and `countersign_counts` (false on an
-  `…-uncounted` kind in every state this node's doors reach; *corrected at the build:* this said "always false",
-  but in the fixture-only state above, a withdrawn move whose rows still stand, a counted countersign gives
-  true). `declined`, `returned` and `arrived-uncounted` add `events`. No chart id anywhere.
+- **Keys.** Every object: `move`, `kind`, `mover_key`, `mover_name`, `recorded_at` (the move's), `event_types`
+  (of the events concerned that are held here); every kind but `taken-back` adds `basis` and `reason`
+  (*corrected at the build:* this said every object; chart B's reader does not learn the reason, section 5, so
+  the floor does not send it there). The withdrawn group adds `withdrawn_by_key`, `withdrawn_by_name`,
+  `withdrawn_at`. Every kind adds, **when a countersign names the move**, `countersigner_key`,
+  `countersigner_name`, `countersigned_at` and `countersign_counts` (false on an `…-uncounted` kind in every
+  state this node's doors reach; *corrected at the build:* this said "always false", but in the fixture-only
+  state above, a withdrawn move whose rows still stand, a counted countersign gives true). `declined`,
+  `returned` and `arrived-uncounted` add `events`. No chart id anywhere.
 - **Which row names the person.** The withdrawal: for `declined`, the counted withdrawal **by another actor**
   that this node recorded first; for the other two, the counted withdrawal recorded first. The countersign:
   the naming row this node recorded first, a counted one before one that is not. `…_at` is that row's
@@ -607,12 +612,13 @@ and db/098's handling of it is defensive (ADR-0125, Not guaranteed).
 - It casts nothing unchecked and skips sealed and deferred moves, as db/097's read does.
 
 **(d) The CLI finds them.** `cairn-node reattribution-pending` marks each row
-`cairn_reattribution_in_effect_uncounted` is true of: *IN EFFECT ON THIS NODE with no countersignature that
-counts*, and why when a countersign names it (*countersigned with another key of the mover's*). It asks the
-predicate in a query of its own, as the database's owner: `pending()` is shared with the tray (U11) and keeps
-its shape. Whether the output also names the remedy (withdraw it, which returns the statement, then file
-again) is the builder's call, **only if a test shows the withdraw does that** (a remedy naming a command is a
-claim).
+ `cairn_reattribution_in_effect_uncounted` is true of: *IN EFFECT ON THIS NODE with no countersignature that
+ counts*, and why when a countersign names it (*countersigned with a key of the mover's own*; *corrected at the
+ build:* this said *another key of the mover's*, false for the mover's own key, which a peer that skipped its
+ door can send). It asks the predicate in a query of its own, as the database's owner: `pending()` is shared
+ with the tray (U11) and keeps its shape. Whether the output also names the remedy (withdraw it, which returns
+ the statement, then file again) is the builder's call, **only if a test shows the withdraw does that** (a
+ remedy naming a command is a claim).
 
 **The window floor.** `SCHEMA_GENERATION` 98, `WINDOW_FLOOR_GENERATION` 98, with a ledger entry whose
 `old_window_misses` is *who countersigned a move and since when it has been in effect, that a move was
@@ -644,7 +650,9 @@ declined or taken back, and that a move is in effect with no countersignature th
   rule). Names are joined into sentences, as a byline is; a key this node cannot name reads *someone not
   enrolled at this node*.
 - **`can_move` is unchanged.** A declined or returned note can be moved again; filing again replaces the mark.
-  A note that arrived uncounted can be moved too: a move back by its author is the ordinary reversal.
+  *Corrected at the build:* this said a note that arrived uncounted can be moved too. It cannot: the rule calls
+  its move pending, and db/091 check (e) refuses any local move of a statement a pending move names, so
+  `can_move` is false on such a note (ADR-0125).
 - **Webview** (`notes_move.js`, 401 lines; a new file if it would pass 500): the three on-note marks beside
   `moved_here`, the lines beside the slips. Cleared with the slips when the chart changes.
 
@@ -669,11 +677,12 @@ allergy line*, …).
 | Left uncounted (the slip's place) | *KIND was moved to another patient's chart by A, filed WHEN. This node holds no second signature that counts for this move, so it may be returned to this chart.* *Why:* reason. *Move* id |
 
 **When the countersign that names a move does not count** (`countersign_counts` false), the clause
-*countersigned by B (recorded here WHEN)* reads *countersigned with another key of the mover's (recorded here
+*countersigned by B (recorded here WHEN)* reads *countersigned with a key of the mover's own (recorded here
 WHEN), which does not count,* (with its closing comma, added at the build: without it *which does not count
 and withdrawn by C* read as the countersign being withdrawn), and the two uncounted sentences add *It was
-countersigned with another key of the mover's (recorded here WHEN), which does not count.* No name is joined:
-it is the mover's.
+countersigned with a key of the mover's own (recorded here WHEN), which does not count.* No name is joined:
+it is the mover's. *Corrected at the build:* both said *another key of the mover's*, false for the mover's own
+key, which a peer that skipped its door can send.
 
 `WHEN₂` is `in_effect_at`. The taken-back line shows no reason and no move id: the mover's reason was
 written about the other chart's patient, and nothing on this chart can act on the move.
@@ -733,7 +742,9 @@ the time is when this node recorded the countersign, which for a peer's can be l
   mover then withdrew: the chart can then show nothing.
 - **#1293 stands for the old kinds**, and a declined medication, allergy or demographic move shows under the
   notes pane until 5c.
-- **A window older than generation 98 is refused by an upgraded node.**
+- **A window older than generation 98 works against an upgraded node only as ADR-0111 allows below the floor:**
+  it finishes the chart in hand and opens no other. *Corrected at the build:* this said it "is refused by an
+  upgraded node", which is true only when it launches.
 
 ### Tests (what must be shown, not how)
 
@@ -785,7 +796,9 @@ the time is when this node recorded the countersign, which for a peer's can be l
     landing with generation 98.
 13. **The uncounted sentences name no remedy.** A countersign is refused as stale and a withdraw returns the
     statement; which is right is the reader's judgement, and the CLI is where an operator acts.
-14. **The tray is unchanged**, and the undo record for #1265's case is left to its own slice (#1309).
+14. **The tray is unchanged**, and the undo record for #1265's case is left to its own slice (#1309). *Corrected
+    at the build:* its decline sentence lost *and moved nothing*, false after declining a move that was in
+    effect here uncounted (ADR-0125).
 
 ## Outline — 5b and 5c (each gets its own design section and plan before it is built)
 

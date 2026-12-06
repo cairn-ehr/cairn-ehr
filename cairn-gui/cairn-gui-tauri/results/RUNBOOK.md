@@ -5141,7 +5141,7 @@ window has no waiting moves, so the tray stays hidden. **Not yet run by a human;
 | Gesture | Start | Stop | Budget |
 |---|---|---|---|
 | Countersign a waiting note move, the strip already holding the countersigner's ID, nothing to type | the click that opens the tray | the outcome *Countersigned. It now reads on the "To" chart.* | **≤ 15 s** |
-| Decline a waiting move | the same click | *Declined. The move was withdrawn and moved nothing.* | stated (a finding if it is far over 15 s) |
+| Decline a waiting move | the same click | *Declined. The move was withdrawn.* (slice 5b-2 shortened it, §45) | stated (a finding if it is far over 15 s) |
 | Grant the countersigner right from the superuser panel | the press on *Countersigner: Grant* | the outcome *{staff id} may now countersign moves to another patient's chart.* | stated |
 
 The window writes no timing row for these gestures (db/044's `gesture_kind` admits none, #1297): the stopwatch is the
@@ -5179,7 +5179,8 @@ and say so in the notes.
 **Measurement 3 — decline, and the refusals.**
 
 - [ ] File a waiting move as in Measurement 2. As `cs-d`, open its row and press *Decline*: *Declined. The move was
-      withdrawn and moved nothing.*; the note is still on *A* and offers *Move to the correct patient*.
+      withdrawn.* (slice 5b-2 shortened it, §45); the note is still on *A* and offers *Move to the correct
+      patient*.
 - [ ] File another. Put `dr-b` (the mover) in the strip and press *Countersign*: refused in the floor's words (*…the
       mover cannot countersign their own move; a second person must agree*); *Decline* as `dr-b` works.
 - [ ] File another. Open its row, then at a second terminal, as `dr-b`, withdraw it from the note on *A* (*Withdraw
@@ -5335,6 +5336,8 @@ SQL
 - [ ] Open *B*. The note reads there, marked *Moved here from another patient's chart by {dr-b's name}, filed
       {time}. This node holds no second signature that counts for this move, so it may be returned to the other
       chart.*, then *Why:*. No line says a note is waiting to be moved here.
+- [ ] On that note on *B*, *Move to the correct patient* is **not** offered: the rule calls its move waiting, so
+      the floor would refuse any new move of the note (ADR-0125). A Move button here is the finding.
 - [ ] Open *A*. Beside the notes: *A note was moved to another patient's chart by {dr-b's name}, filed {time}.
       This node holds no second signature that counts for this move, so it may be returned to this chart.*, then
       *Why:*, then *Move:* and the id. No waiting mark.
@@ -5342,7 +5345,8 @@ SQL
       EFFECT ON THIS NODE with no countersignature that counts*.
 - [ ] The tray still lists it. Opened, the row says *This has changed since the move was filed, so it cannot be
       countersigned: Decline withdraws it, and the mover can file it again.*, with only *Decline*. As `cs-d`,
-      *Decline* it: the note is back on *A*, marked declined as in Measurement 2; *B* shows nothing.
+      *Decline* it: the tray says *Declined. The move was withdrawn.* (never *…and moved nothing*: this decline
+      moved the note back); the note is back on *A*, marked declined as in Measurement 2; *B* shows nothing.
 - [ ] #1267's shape (*…, which does not count.*) cannot be made here; its words are pinned only by the window's
       tests (`exception_view_tests.rs`). Mark it *not run*.
 

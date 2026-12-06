@@ -93,13 +93,14 @@ Registrations created during a partition are tagged and go to the **head of the 
 > there, and only a note or an allergy line it could draw whole and unchanged can be countersigned there; other
 > kinds are countersigned at the node's command line ([ADR-0124](decisions/0124-the-countersigners-tray.md)).
 > Both charts then say who countersigned a move and since when it has been in effect on this node (a time this
-> node recorded, never when anyone signed); a move that was declined, or countersigned and then withdrawn, is
-> marked on the chart it stayed on and, without saying which statement, on the chart it may have been read on;
-> and a move in effect on this node with no countersignature that counts is marked on both charts and flagged at
-> the command line ([ADR-0125](decisions/0125-the-marks-say-who-countersigned-and-what-was-undone.md)). The
-> "everyone who viewed or acted on it" notification and the disclosure-scope query below are **not delivered**
-> (nothing records viewing, and no inbox exists); Tier 1's care-context condition is dropped until an encounter
-> record exists; a move across the synthetic line (ADR-0115) is always Tier 3.
+> node recorded, never when anyone signed); a declined move is marked on the chart its statement stayed on; a
+> move countersigned and then withdrawn is marked there and, without saying which statement, on the chart it may
+> have been read on; and a move in effect on this node with no countersignature that counts is marked on both
+> charts and flagged at the command line
+> ([ADR-0125](decisions/0125-the-marks-say-who-countersigned-and-what-was-undone.md)). The "everyone who viewed
+> or acted on it" notification and the disclosure-scope query below are **not delivered** (nothing records
+> viewing, and no inbox exists); Tier 1's care-context condition is dropped until an encounter record exists; a
+> move across the synthetic line (ADR-0115) is always Tier 3.
 
 The **reattribution event** — "event set E belongs to UUID-B, not UUID-A" — is an immutable overlay all projections respect (digital strike-through: originals stay in place, excluded from the source chart's projection, visible in its chart-history view). It is **event-granular** (a single note, observation set, or order can move). Granularity lives in the primitive; *risk control lives in the workflow tier*:
 

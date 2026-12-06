@@ -20,16 +20,16 @@ db/093, db/097 in place; ADR-0125) — do not undo.**
   `needs` 0, the rule says it is not in effect, and it holds overlay rows (`event_reattribution.by_event`).
   **Tempting wrong fix:** ask `cairn_reattribution_in_effect` and look for overlay rows inline, or test a
   countersign's key inline, in a new reader "because it is one line". That is a second definition, and the next
-  change to the rule (#1267's late link was one) moves one copy and not the other. One comparison is still
-  written out: db/098's `declined` asks whether a withdrawal's signer is another actor than the mover's, which
-  no db/093 function answers; it is the same test as the `counts` column, and a change to one is a change to
-  both. **Second tempting fix:** grant the predicate to `cairn_window` so `reattribution-pending` runs on the
-  window's login again; none of the three is window-facing, and the command line now needs the owner's login.
-  Pins: `reattribution_uncounted.rs::the_rule_answers_as_before`, `uncounted_is_overlay_rows_without_effect`,
-  `none_of_the_three_is_window_facing`;
+  change to the rule (#1267's late link was one) moves one copy and not the other. The different-actor test has
+  one home too, `cairn_reattribution_by_other_actor(signer, mover)`: the `counts` column and db/098's `declined`
+  (is a withdrawal's signer another actor than the mover's?) ask it; only db/094's released doors still write it
+  out. **Second tempting fix:** grant the predicate to `cairn_window` so `reattribution-pending` runs on the
+  window's login again; none of these db/093 functions is window-facing, and the command line now needs the
+  owner's login. Pins: `reattribution_uncounted.rs::the_rule_answers_as_before`,
+  `uncounted_is_overlay_rows_without_effect`, `none_of_the_three_is_window_facing`;
   `reattribution_marks_countersigner.rs::an_uncounted_move_is_not_waiting`;
   `reattribution_cli.rs::reattribution_pending_flags_an_uncounted_move`.
-- **Every time a new mark shows says *recorded here* or *since*, never when someone signed.**
+- **Every time of a follow-up a new mark shows says *recorded here* or *since*, never when someone signed.**
   `event_log.recorded_at` is this node's arrival time; a move and its follow-ups carry no `t_effective`, and a
   peer's countersign can arrive days after it was signed. So a countersigned move reads *countersigned by B. On
   this chart since WHEN₂* (or *Gone from this chart since*), `WHEN₂` being `in_effect_at`, the LATER of the
@@ -50,23 +50,33 @@ db/093, db/097 in place; ADR-0125) — do not undo.**
   a move to a third chart, and goes when the statement reads on B again),
   `a_newer_move_replaces_declined_and_returned`.
 - **A countersign that does NOT count still marks the undo.** db/098 reads
-  `cairn_reattribution_naming_countersigns` without `WHERE counts`: a countersign signed with another key of the
-  mover's actor names the move, so a withdrawn move it names is `returned` / `taken-back`, worded *countersigned
-  with another key of the mover's (recorded here WHEN), which does not count,* (the comma keeps the countersign
-  from reading as what was withdrawn). **Tempting wrong fix:** add `WHERE counts` "since only a counting
-  countersign matters". #1267's undo (a late actor link took the countersign's weight away, then a withdraw
-  returned the statement) would then leave no trace on chart B, and chart A would read *declined* or nothing.
-  The uncounted marks' *It was countersigned with another key of the mover's …, which does not count.* is added
-  only when the countersign does not count; on a counting one it would be false. Pins:
+  `cairn_reattribution_naming_countersigns` without `WHERE counts`: a countersign signed with a key of the
+  mover's own (another key of the mover's actor, or, from a peer that skipped its door, the mover's key itself)
+  names the move, so a withdrawn move it names is `returned` / `taken-back`, worded *countersigned with a key of
+  the mover's own (recorded here WHEN), which does not count,* (the comma keeps the countersign from reading as
+  what was withdrawn; *own*, not *another*, is true of both keys). **Tempting wrong fix:** add `WHERE counts`
+  "since only a counting countersign matters". #1267's undo (a late actor link took the countersign's weight
+  away, then a withdraw returned the statement) would then leave no trace on chart B, and chart A would read
+  *declined* or nothing. The uncounted marks' *It was countersigned with a key of the mover's own …, which does
+  not count.* is added only when the countersign does not count; on a counting one it would be false. Pins:
   `reattribution_exception_marks.rs::a_countersign_that_does_not_count_still_marks_the_undo`; `cairn-gui-tauri`
   `exception_view_tests.rs::returned_beside_the_notes_with_a_countersign_that_does_not_count`,
   `a_counting_countersign_on_an_uncounted_mark_adds_no_clause`.
 - **The exception marks are read inside the notes' snapshot, after the marks** (`note_list_impl`), and a failed
-  read fails the pane, never notes drawn without their marks. No exception mark carries a chart id, and
-  `taken-back` and `left-uncounted` carry no event id. Pins: `cairn-gui-tauri`
+  read fails the pane, never notes drawn without their marks. No exception mark carries a chart id; `taken-back`
+  and `left-uncounted` carry no id of an event of the statement (each carries `move`, the move's own id); and
+  db/098 sends `taken-back` no `reason` and no `basis`, so no window on the door can show chart B's reader the
+  mover's reason. Pins: `cairn-gui-tauri`
   `reattribution/exception_db_tests.rs::the_pane_reads_notes_marks_and_exceptions_in_one_snapshot`,
   `an_exception_read_that_fails_fails_the_pane`;
   `reattribution_exception_marks.rs::countersigned_then_withdrawn_marks_both_charts`.
+- **A note that arrived uncounted offers no Move, and the tray's decline says only *Declined. The move was
+  withdrawn.*** The rule calls an uncounted move pending, so db/091 check (e) refuses any new move of its
+  statement; and declining it undoes it, moving the statement back. **Tempting wrong fixes:** give Move back
+  "since an exception mark never takes it away" (the door would refuse it every time), or restore 5b-1's *…and
+  moved nothing* (false after such a decline). Pins: `cairn-gui-tauri`
+  `notes_compound_tests.rs::the_pane_places_each_exception_mark`,
+  `countersign_tray/act_tests.rs::the_sentences_are_fixed`.
 
 **⇒ #1219 / #1226 / #1301 — REATTRIBUTION SLICE 5b-1: THE COUNTERSIGNER'S TRAY (db/070, db/092, db/094 in place;
 ADR-0124) — do not undo.**

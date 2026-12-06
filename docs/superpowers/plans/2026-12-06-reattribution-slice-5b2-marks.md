@@ -326,7 +326,9 @@ section *Design — 5b-2* (approved 2026-12-06). Decisions: ADR-0118 to ADR-0124
     true of, each mapped to whether a countersign names it. Owner-only (the predicate is not window-facing).
   - The CLI prints, under such a row, exactly:
     `  IN EFFECT ON THIS NODE with no countersignature that counts` and, when a countersign names it,
-    ` (countersigned with another key of the mover's)` on the same line.
+    ` (countersigned with a key of the mover's own)` on the same line (*corrected at the build:* this said
+    "another key of the mover's", false for the mover's own key, which a peer that skipped its door can
+    send).
 
 - [ ] **Step 1: the failing tests.**
   - `an_uncounted_move_marks_both_charts`, for each `uncounted_kit` shape: B: `[(ArrivedUncounted, move)]`
@@ -395,12 +397,13 @@ section *Design — 5b-2* (approved 2026-12-06). Decisions: ADR-0118 to ADR-0124
 `WHEN` through `instant`; `KIND` is `statement_kind(..).words()`):
 
 - `C1` (the countersign clause): counted, `countersigned by B (recorded here WHEN)`; not counted,
-  `countersigned with another key of the mover's (recorded here WHEN), which does not count,` (the closing
+  `countersigned with a key of the mover's own (recorded here WHEN), which does not count,` (the closing
   comma added at the build: without it "which does not count and withdrawn by C" read as the countersign
-  being withdrawn).
+  being withdrawn; *corrected at the build:* "another key of the mover's" became "a key of the mover's own",
+  true of the mover's own key too).
 - `U1` (appended to both uncounted sentences when a countersign that does **not** count names the move; no
-  clause when it counts, a ruling at the build): ` It was countersigned with another key of the mover's
-  (recorded here WHEN), which does not count.`
+  clause when it counts, a ruling at the build): ` It was countersigned with a key of the mover's own
+  (recorded here WHEN), which does not count.` (*corrected at the build*, as `C1`).
 
 | Mark | Sentence |
 |---|---|

@@ -111,19 +111,19 @@
 > shows a synthetic chart as real; charts loaded before the mark are unmarked; only slice 6 repairs a wrong mark.
 >
 > **Reattribution (§5.5) — slices 2, 3, 4a, 4b, 5a, 5b-1 and 5b-2 BUILT; 5b-2 is on draft PR #1308 (branch
-> `reattribution/slice-5b2-marks`); at the time of writing its whole-branch review and long gates are still to
-> run, then it is marked ready. ⇒ NEXT on this thread after it: 5c, the allergy and medication lines (#1302),
-> then 6 (the wrong-mark repair, with #1282).** Design:
+> `reattribution/slice-5b2-marks`); its whole-branch review's fixes are in; a scoped re-review and the long
+> gates are still to run, then it is marked ready. ⇒ NEXT on this thread after it: 5c, the allergy and
+> medication lines (#1302), then 6 (the wrong-mark repair, with #1282).** Design:
 > [`superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md`](superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md).
 > **Slice 5b-2** (2026-12-06, #1305, `db/098` with db/093 and db/097 in place, **generation and window floor
 > 98**, [ADR-0125](spec/decisions/0125-the-marks-say-who-countersigned-and-what-was-undone.md), spec v0.127): a
 > countersigned move's marks name the countersigner and *since when* it has been in effect here (#1295); a
-> declined move, and a countersigned move withdrawn again (#1270), are marked on the chart the statement stayed
-> on and on the chart it may have been read on; a move in effect with no countersignature that counts (#1265,
-> #1267) is marked on both charts and flagged by `reattribution-pending`, which now needs the owner's login;
-> "counts" has one home in db/093. **The maintainer should read ADR-0125's "Calls made"** (its corrections to
-> the design included) and its Not guaranteed: the undo record for #1265's case is #1309; a withdrawn move whose
-> overlay rows stand is reached by no door and handled defensively.
+> declined move is marked on the chart its statement stayed on, and a countersigned move withdrawn again (#1270)
+> there and on the chart it may have been read on; a move in effect with no countersignature that counts (#1265,
+> #1267) is marked on both charts, offers no Move, and is flagged by `reattribution-pending` (owner's login).
+> "Counts" has one home in db/093. **The maintainer should read ADR-0125's "Calls made"** (with the review's
+> rulings: the tray's decline no longer says "moved nothing"; `taken-back` carries no reason) and its Not
+> guaranteed: #1309 is the undo record for #1265's case; no door leaves a withdrawn move's rows standing.
 > **Slice 5b-1** (2026-12-05, **PR #1304**, db/070, db/092, db/094 in place, generation and window floor 97,
 > [ADR-0124](spec/decisions/0124-the-countersigners-tray.md), spec v0.126): the countersigner's tray at the
 > front door, drawing what moves from bodies, never twins (#1233), in one snapshot; Countersign only for a note
