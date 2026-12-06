@@ -181,7 +181,8 @@ REVOKE EXECUTE ON FUNCTION cairn_statement_of(uuid) FROM PUBLIC;
 --    their projection. An applier projects every body it can read (db/074 step 7, db/075 step 8),
 --    so a missing row is a body this node cannot read: no custody yet, or shredded (the shred
 --    scrubs the row, db/037). The strip says "cannot be read", never "not yet asked"
---    (cairn_node::allergy::read).
+--    (cairn_node::allergy::read). One exception: an event a counted withdrawal names is not
+--    counted, because the withdrawal already says what became of it (#1045, at the test).
 --
 --    The chart an event is on now is not `event_log.patient_id` once it has been moved, so the
 --    count asks cairn_chart_of. It first gathers the candidates: the allergy events signed under
@@ -221,6 +222,22 @@ AS $$
              AND NOT EXISTS (SELECT 1 FROM clinical_allergy_challenge a WHERE a.event_id = e.event_id))
          OR (e.event_type = 'clinical.allergy-retraction.asserted'
              AND NOT EXISTS (SELECT 1 FROM clinical_allergy_retraction a WHERE a.event_id = e.event_id)))
+       -- #1045: not when a readable withdrawal explains it. An entry struck as entered in error
+       -- and then shredded has no row, but its withdrawal still reads and says it was struck;
+       -- counting it would lead the strip with "cannot be read" for good, a warning nothing on
+       -- it explains. Only a withdrawal that would COUNT against a target this node cannot read
+       -- (cairn_node::allergy::thread::overlay_counts) explains one away: its key is not suspect
+       -- (repudiated or doubtful: KeyState::is_suspect), and it reads under the same chart now
+       -- as the event it names. Anything else leaves the event counted: over-warning is the
+       -- safe error. Only events that already lack a row reach this test (shortcut: no index
+       -- on a withdrawal's target, so each scans the withdrawals; #1278 tracks it).
+       AND NOT EXISTS (
+           SELECT 1 FROM clinical_allergy_retraction w JOIN event_log we ON we.event_id = w.event_id
+            WHERE w.target = e.event_id
+              AND COALESCE(cairn_key_confirmation(we.signer_key_id), '')
+                  NOT IN ('repudiated', 'doubtful')
+              AND cairn_chart_of(we.event_id, we.patient_id)
+                  = cairn_chart_of(e.event_id, e.patient_id))
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_allergy_unreadable_count(uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cairn_allergy_unreadable_count(uuid[]) TO cairn_window;
