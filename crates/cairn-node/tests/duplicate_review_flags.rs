@@ -42,8 +42,8 @@ async fn the_banner_carries_accepted_and_disputed() {
             .find(|e| e.other_record.as_ref().unwrap().contains(&chart))
             .unwrap()
     };
-    assert!(to(b).accepted && !to(b).disputed);
-    assert!(to(d).disputed && !to(d).accepted);
+    assert!(to(b).accepted && !to(b).flags.disputed);
+    assert!(to(d).flags.disputed && !to(d).accepted);
 }
 
 /// Even if the webview sent it, "Different people" never overrules an accepted

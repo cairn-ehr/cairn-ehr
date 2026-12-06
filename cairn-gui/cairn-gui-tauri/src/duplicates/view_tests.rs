@@ -108,7 +108,10 @@ fn a_vetoed_entry_says_facts_disagree_and_points_at_review() {
     let e = entry_view(
         id(9),
         EntryFlags {
-            vetoed: true,
+            pair: PairFlag {
+                vetoed: true,
+                ..Default::default()
+            },
             ..Default::default()
         },
         Ok(vec![member(9, "X")]),
@@ -311,7 +314,10 @@ fn an_accepted_entry_is_worded_by_its_status_and_offers_no_different_people() {
 #[test]
 fn a_disputed_entry_says_so_and_still_offers_both_judgements() {
     let flags = EntryFlags {
-        disputed: true,
+        pair: PairFlag {
+            disputed: true,
+            ..Default::default()
+        },
         ..Default::default()
     };
     let v = entry_view(Uuid::from_u128(9), flags, Ok(vec![]), Err("x".into()));

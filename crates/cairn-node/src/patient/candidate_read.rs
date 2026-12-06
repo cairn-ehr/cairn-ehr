@@ -17,6 +17,9 @@ use uuid::Uuid;
 /// Every display read for a set of charts, done once. `dobs` is exposed because the search's
 /// ranking reads it too, so one query serves both display and ranking.
 pub struct DisplayFacts {
+    /// The charts these facts were read FOR. A chart outside it is not "found nowhere" but
+    /// never looked for, so [`DisplayFacts::candidate`] must not be asked about it (#756).
+    read: HashSet<Uuid>,
     names: HashMap<Uuid, String>,
     ever_named: HashSet<Uuid>,
     held: HashSet<Uuid>,
@@ -51,6 +54,7 @@ pub async fn read_display_facts<C: GenericClient + Sync>(
         read_names_ever_asserted(client, &missing).await?
     };
     Ok(DisplayFacts {
+        read: ids.iter().copied().collect(),
         names,
         ever_named,
         // Whether this node holds each chart's registration: "no trust row" means `confirmed`
@@ -76,7 +80,15 @@ impl DisplayFacts {
     /// the search counts those into `incomplete`. Every other field is `Option`-typed in the
     /// shared model, so a missing dob/trust-row/activity/locale/photo is an honest "unknown",
     /// not a read failure.
+    ///
+    /// `id` must be one of the charts the facts were read for: any other would come back as
+    /// "registration not yet received here" even if this node holds it — a wrong answer, not an
+    /// unknown one. A debug build stops on that caller's bug (#756).
     pub fn candidate(&self, id: Uuid, today: &str) -> (Candidate, bool) {
+        debug_assert!(
+            self.read.contains(&id),
+            "chart {id} was not in the display read"
+        );
         let name = display_name_for(id, &self.names, &self.ever_named, &self.held);
         let age = self.dobs.get(&id).and_then(|(dob, basis)| {
             age_years(dob, today).map(|years| Age {
@@ -367,4 +379,44 @@ async fn read_photo_refs<C: GenericClient + Sync>(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Facts read for `read` and found empty: no name, dob or trust row for any of them.
+    fn nothing_found_for(read: &[Uuid]) -> DisplayFacts {
+        DisplayFacts {
+            read: read.iter().copied().collect(),
+            names: HashMap::new(),
+            ever_named: HashSet::new(),
+            held: HashSet::new(),
+            dobs: HashMap::new(),
+            trust_states: HashMap::new(),
+            last_activity: HashMap::new(),
+            locales: HashMap::new(),
+            photo_refs: HashMap::new(),
+            kinds: HashMap::new(),
+        }
+    }
+
+    /// A chart that WAS read and found nowhere is "not yet received here" — the honest answer.
+    #[test]
+    fn a_read_chart_with_no_facts_is_still_a_candidate() {
+        let id = Uuid::from_u128(1);
+        let (c, _) = nothing_found_for(&[id]).candidate(id, "2026-12-06");
+        assert_eq!(c.patient_id, id);
+    }
+
+    /// #756: asking for a chart the read never covered would answer "registration not yet
+    /// received here" for a chart that may well be held — a wrong answer, not an unknown one.
+    /// It is a caller's bug, so a debug build stops on it.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "was not in the display read")]
+    fn a_chart_the_read_never_covered_is_a_callers_bug() {
+        let facts = nothing_found_for(&[Uuid::from_u128(1)]);
+        facts.candidate(Uuid::from_u128(2), "2026-12-06");
+    }
 }

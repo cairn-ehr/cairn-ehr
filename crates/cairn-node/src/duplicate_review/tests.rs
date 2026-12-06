@@ -12,10 +12,12 @@ fn prop(here: u128, other: u128, vetoed: bool, created_ms: i64) -> OpenProposal 
     OpenProposal {
         here: id(here),
         other: id(other),
-        vetoed,
+        flags: PairFlag {
+            vetoed,
+            disputed: false,
+        },
         created_ms,
         accepted: false,
-        disputed: false,
     }
 }
 
@@ -44,7 +46,7 @@ fn proposals_against_one_other_record_are_one_entry() {
     assert_eq!(e.other_record, Ok(other));
     assert_eq!(e.review_chart, id(9), "the newest proposal's other chart");
     assert_eq!(e.pairs, vec![(id(1), id(8)), (id(2), id(9))]);
-    assert!(e.vetoed, "any vetoed pair marks the entry");
+    assert!(e.flags.vetoed, "any vetoed pair marks the entry");
     assert_eq!(e.newest_ms, 200);
 }
 
@@ -103,14 +105,14 @@ fn accepted_and_disputed_are_ored_across_one_records_proposals() {
     let mut first = prop(1, 8, false, 100);
     first.accepted = true;
     let mut second = prop(2, 9, false, 200);
-    second.disputed = true;
+    second.flags.disputed = true;
     let got = group_by_other_record(vec![(first, Ok(other.clone())), (second, Ok(other))]);
     assert_eq!(got.len(), 1);
     assert!(
         got[0].accepted,
         "the first proposal's acceptance survives the second"
     );
-    assert!(got[0].disputed);
+    assert!(got[0].flags.disputed);
 }
 
 /// #757: an other record that could not be read is that entry's failure alone — the entry stands
@@ -129,7 +131,7 @@ fn an_unread_other_record_is_its_own_entry_carrying_its_error() {
     assert_eq!(of(7).other_record, failed(7));
     assert_eq!(of(7).pairs, vec![(id(1), id(7))]);
     assert_eq!(of(8).other_record, Ok(set(&[8])));
-    assert!(of(8).vetoed && !of(7).vetoed);
+    assert!(of(8).flags.vetoed && !of(7).flags.vetoed);
     assert_eq!(of(9).other_record, failed(9));
 }
 

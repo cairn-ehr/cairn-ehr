@@ -1,6 +1,7 @@
 use super::*;
 use crate::funnel::rows::PersonRowView;
 use crate::funnel::view::CandidateView;
+use crate::duplicates::view::PairFlag;
 use cairn_node::duplicate_check::CheckState;
 use uuid::Uuid;
 
@@ -97,11 +98,20 @@ fn more_counts_the_entries_not_shown() {
 #[test]
 fn an_entry_names_both_sides_and_its_notes() {
     let flags = crate::duplicates::view::EntryFlags {
-        vetoed: true,
+        pair: PairFlag {
+            vetoed: true,
+            disputed: true,
+        },
         accepted: false,
-        disputed: true,
     };
-    let v = entry_view(flags, "auto_candidate", Ok(None), Ok(None), charts(), None);
+    let v = entry_view(
+        flags,
+        &Band::AutoCandidate,
+        Ok(None),
+        Ok(None),
+        charts(),
+        None,
+    );
     assert_eq!(v.status, "Possible duplicate — not yet reviewed");
     assert_eq!(v.newer_label, "Registered more recently");
     assert_eq!(v.older_label, "Already on file");
@@ -122,7 +132,7 @@ fn an_accepted_entry_uses_the_banners_accepted_wording() {
         accepted: true,
         ..Default::default()
     };
-    let v = entry_view(flags, "review", Ok(None), Ok(None), charts(), None);
+    let v = entry_view(flags, &Band::Review, Ok(None), Ok(None), charts(), None);
     assert_eq!(v.status, crate::duplicates::view::ACCEPTED_NOT_LINKED);
 }
 
@@ -132,11 +142,13 @@ fn an_accepted_entry_uses_the_banners_accepted_wording() {
 #[test]
 fn an_accepted_and_disputed_entry_shows_both() {
     let flags = crate::duplicates::view::EntryFlags {
+        pair: PairFlag {
+            disputed: true,
+            ..Default::default()
+        },
         accepted: true,
-        disputed: true,
-        ..Default::default()
     };
-    let v = entry_view(flags, "review", Ok(None), Ok(None), charts(), None);
+    let v = entry_view(flags, &Band::Review, Ok(None), Ok(None), charts(), None);
     assert_eq!(v.status, crate::duplicates::view::ACCEPTED_NOT_LINKED);
     assert_eq!(
         v.notes,
@@ -148,7 +160,7 @@ fn an_accepted_and_disputed_entry_shows_both() {
 fn an_unreadable_side_is_worded_and_never_dropped() {
     let v = entry_view(
         Default::default(),
-        "review",
+        &Band::Review,
         Err("nope".into()),
         Ok(None),
         charts(),
@@ -176,7 +188,7 @@ fn a_failed_list_is_an_error_line() {
 fn a_side_with_no_chart_is_worded_never_blank() {
     let v = entry_view(
         Default::default(),
-        "review",
+        &Band::Review,
         Ok(None),
         Ok(None),
         charts(),
@@ -198,7 +210,7 @@ fn each_tray_entry_is_headed_by_both_of_its_records() {
     let heading = |older: u128| {
         entry_view(
             Default::default(),
-            "review",
+            &Band::Review,
             Ok(Some(row(&[(1, "Mary SMYTHE", "74 y")]))),
             Ok(Some(row(&[(older, "Mary SMYTHE", "74 y")]))),
             (id(1), id(older)),
@@ -223,7 +235,7 @@ fn each_tray_entry_is_headed_by_both_of_its_records() {
 fn a_tray_heading_counts_linked_charts_and_names_an_unread_side_by_its_chart() {
     let v = entry_view(
         Default::default(),
-        "review",
+        &Band::Review,
         Ok(Some(row(&[(1, "A", "age not recorded"), (4, "B", "3 y")]))),
         Err("nope".into()),
         charts(),
@@ -239,7 +251,7 @@ fn a_tray_heading_counts_linked_charts_and_names_an_unread_side_by_its_chart() {
     );
     let unread_both = entry_view(
         Default::default(),
-        "review",
+        &Band::Review,
         Ok(None),
         Ok(None),
         charts(),

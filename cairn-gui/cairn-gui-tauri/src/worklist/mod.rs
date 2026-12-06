@@ -25,6 +25,7 @@ use cairn_medication_view::ChartSet;
 use cairn_node::db_diagnosis::operator_chain;
 use cairn_node::duplicate_check::{classify, read_snapshot, CheckState, STALLED_AFTER_SECS};
 use cairn_node::duplicate_review::worklist::{worklist, worklist_count, WorklistItem};
+use cairn_node::duplicate_review::Band;
 use cairn_node::patient::candidate_read::candidates_by_id;
 use cairn_patient_search::{Candidate, PersonRow};
 use std::collections::HashMap;
@@ -78,7 +79,7 @@ pub async fn worklist_impl(state: &AppState) -> WorklistView {
         admit(state, newer.iter().chain(older.iter())).await;
         let entry = entry_view(
             EntryFlags::default(),
-            "review",
+            &Band::Review,
             Ok(PersonRow::new(newer.clone()).map(|r| person_row_view(&r))),
             Ok(PersonRow::new(older.clone()).map(|r| person_row_view(&r))),
             (newer[0].patient_id, older[0].patient_id),
@@ -239,11 +240,9 @@ fn entry_of_item(
         .cloned()
         .collect();
     // Unread flags draw neither note; `flags_unread_note` below says they are unknown (#757).
-    let read = item.entry.flags.as_ref().copied().unwrap_or_default();
     let flags = EntryFlags {
-        vetoed: read.vetoed,
+        pair: item.entry.flags.as_ref().copied().unwrap_or_default(),
         accepted: item.entry.accepted,
-        disputed: read.disputed,
     };
     let row = |(c, in_doubt): (Vec<Candidate>, bool)| {
         PersonRow::new(c).map(|r| person_row_view(&r.with_doubt(in_doubt)))

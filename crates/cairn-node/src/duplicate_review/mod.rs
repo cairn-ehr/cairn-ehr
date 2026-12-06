@@ -26,6 +26,39 @@ use uuid::Uuid;
 
 pub mod worklist;
 
+pub use worklist::PairFlag;
+
+/// A proposal's matcher band (db/017's `band`), parsed ONCE where the row is read so no
+/// reader compares strings: a typo in a string comparison fails silently (the "strong match"
+/// note just vanishes), a typo in a variant does not compile.
+///
+/// Declared weakest first, so the derived `Ord` ranks by strength and "the strongest band over
+/// several pairs" is `max()`. `Other` keeps a spelling db/017's CHECK does not allow today, so
+/// an additive band never fails a read — and it ranks below both known bands.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Band {
+    Other(String),
+    Review,
+    AutoCandidate,
+}
+
+impl Band {
+    /// The band a `match_proposal.band` value names. **Pure.**
+    pub fn parse(band: &str) -> Band {
+        match band {
+            "review" => Band::Review,
+            "auto_candidate" => Band::AutoCandidate,
+            other => Band::Other(other.to_string()),
+        }
+    }
+
+    /// The matcher rates the pair a strong match: the band auto-apply acts on, and the one the
+    /// tray notes as strong.
+    pub fn is_strong(&self) -> bool {
+        *self == Band::AutoCandidate
+    }
+}
+
 /// "Another writer recorded these two as different people, without a clinician's confirmation"
 /// (ADR-0078): an UN-attested unlink stands for the pair. The ONE spelling, used by three
 /// readers: the banner (`open_proposals_touching`), the worklist (`read_pair_flags`), and
@@ -44,20 +77,20 @@ pub const DISPUTED_SQL: &str = "EXISTS (SELECT 1 FROM patient_link pl \
 pub struct OpenProposal {
     pub here: Uuid,
     pub other: Uuid,
-    /// The db/016 veto floor finds a disagreement between the two charts NOW
+    /// `vetoed`: the db/016 veto floor finds a disagreement between the two charts NOW
     /// (`cairn_match_veto`, read in the same query — the predicate `auto_apply.rs` re-checks).
     /// Never the proposal's stored `veto_findings`: those are propose-time, so a pair that
     /// became vetoed after it was proposed (which `auto_apply.rs` moves to `review`, leaving the
     /// findings untouched) would show no note, and a corrected fact would leave a false one.
     /// Shown as a note only; Review shows WHICH facts, read fresh by the compare panel.
-    pub vetoed: bool,
+    /// `disputed`: another writer's un-attested unlink stands for the pair ([`DISPUTED_SQL`],
+    /// ADR-0078).
+    pub flags: PairFlag,
     /// When the proposal was written, epoch milliseconds — ordering only.
     pub created_ms: i64,
     /// A human already said "same person" through C2 (status `accepted`);
     /// `apply_accepted_proposal` has not yet run (#736). "Different people" must not overrule it.
     pub accepted: bool,
-    /// Another writer's un-attested unlink stands for the pair ([`DISPUTED_SQL`], ADR-0078).
-    pub disputed: bool,
 }
 
 /// One banner entry: every open proposal between the displayed set and ONE other record.
@@ -74,14 +107,13 @@ pub struct PossibleDuplicate {
     /// for grouping and inspection. "Different people" NEVER uses these: they are as stale as
     /// the banner, so [`record_different_people`] re-reads the open pairs itself.
     pub pairs: Vec<(Uuid, Uuid)>,
-    /// Any of `pairs` is vetoed by the db/016 floor now ([`OpenProposal::vetoed`]).
-    pub vetoed: bool,
+    /// `pairs`' flags ORed ([`PairFlag::or`]): vetoed / disputed if ANY pair is
+    /// ([`OpenProposal::flags`]).
+    pub flags: PairFlag,
     /// The newest of `pairs`' `created_ms` — orders the banner's entries, newest first.
     pub newest_ms: i64,
     /// Any of `pairs` is already accepted as the same person ([`OpenProposal::accepted`]).
     pub accepted: bool,
-    /// Any of `pairs` is disputed by another writer's unlink ([`OpenProposal::disputed`]).
-    pub disputed: bool,
 }
 
 /// `(here, other)` for a pair crossing `charts`'s boundary, or `None` when both or neither
@@ -120,9 +152,8 @@ pub fn group_by_other_record(
         match groups.get_mut(&key) {
             Some(g) => {
                 g.pairs.push(pair);
-                g.vetoed |= p.vetoed;
+                g.flags = g.flags.or(p.flags);
                 g.accepted |= p.accepted;
-                g.disputed |= p.disputed;
                 if p.created_ms > g.newest_ms {
                     g.newest_ms = p.created_ms;
                     g.review_chart = p.other;
@@ -137,10 +168,9 @@ pub fn group_by_other_record(
                         other_record: record,
                         review_chart: p.other,
                         pairs: vec![pair],
-                        vetoed: p.vetoed,
+                        flags: p.flags,
                         newest_ms: p.created_ms,
                         accepted: p.accepted,
-                        disputed: p.disputed,
                     },
                 );
             }
@@ -183,8 +213,8 @@ fn ids(charts: &ChartSet) -> Vec<String> {
     charts.members().iter().map(Uuid::to_string).collect()
 }
 
-/// Every open proposal with exactly one side in `charts`, newest first. `vetoed` is the db/016
-/// floor evaluated in this same query (see [`OpenProposal::vetoed`]).
+/// Every open proposal with exactly one side in `charts`, newest first. `flags.vetoed` is the
+/// db/016 floor evaluated in this same query (see [`OpenProposal::flags`]).
 pub async fn open_proposals_touching(
     client: &(impl GenericClient + Sync),
     charts: &ChartSet,
@@ -214,10 +244,12 @@ pub async fn open_proposals_touching(
             Ok(OpenProposal {
                 here,
                 other,
-                vetoed: r.get("vetoed"),
+                flags: PairFlag {
+                    vetoed: r.get("vetoed"),
+                    disputed: r.get("disputed"),
+                },
                 created_ms: r.get("created_ms"),
                 accepted: r.get("accepted"),
-                disputed: r.get("disputed"),
             })
         })
         .collect()

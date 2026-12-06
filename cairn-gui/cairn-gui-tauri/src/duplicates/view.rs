@@ -10,6 +10,7 @@ use crate::link::view::medication_lines;
 use cairn_gui_tab_medications::view::MedListView;
 use cairn_medication_view::{ChartSet, PatientMedicationList};
 use cairn_node::duplicate_check::{chart_line, status_line, CheckState};
+pub use cairn_node::duplicate_review::PairFlag;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -41,11 +42,15 @@ pub const ACCEPTED_NOT_OVERRULED: &str = "a clinician has already accepted these
 
 /// What the node read says about one entry's pairs. `Default` (all false) is the plain
 /// "possible duplicate, not yet reviewed" entry.
+///
+/// `pair` is the node's own [`PairFlag`] (vetoed / disputed, ORed over the pairs there), so a
+/// new pair flag reaches this view without being re-declared here (#756). `accepted` stays
+/// apart, as on the node: it is read with the proposal rows, while the tray reads its pair
+/// flags separately, and that read can fail (unknown flags, #757).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EntryFlags {
-    pub vetoed: bool,
+    pub pair: PairFlag,
     pub accepted: bool,
-    pub disputed: bool,
 }
 
 /// "Different people" after every pair between the two records was already judged or resolved
@@ -183,10 +188,10 @@ pub fn entry_view(
             vec![format!("chart {review_chart}")]
         }
     };
-    if flags.vetoed {
+    if flags.pair.vetoed {
         notes.push(VETO_NOTE.into());
     }
-    if flags.disputed {
+    if flags.pair.disputed {
         notes.push(DISPUTED_NOTE.into());
     }
     let (medications, medication_notes) = match meds {
