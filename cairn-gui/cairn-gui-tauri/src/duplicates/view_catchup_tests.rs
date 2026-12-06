@@ -1,6 +1,7 @@
 //! R7 (#742): the node's "running" line on a record that is itself already checked. Split from
 //! `view_tests.rs` (R5a's goldens), which was already over 500 lines (#789).
 use super::*;
+use crate::chart_set::MemberLine;
 use cairn_node::duplicate_check::CheckState;
 use uuid::Uuid;
 
@@ -80,6 +81,48 @@ fn a_pending_record_with_a_change_waiting_says_the_node_line_once() {
             "This chart: duplicate check not yet run since its identity details last changed."
                 .to_string(),
             "Duplicate check running — 3 charts waiting.".to_string(),
+        ]
+    );
+}
+
+fn member(n: u128, held: bool) -> MemberLine {
+    MemberLine {
+        patient_id: id(n).to_string(),
+        name: format!("Fixture {n}"),
+        born: "date of birth unknown".into(),
+        held,
+        text: String::new(),
+    }
+}
+
+/// #739: only a PENDING chart not held here gets the "cannot tell" line; a held pending member
+/// keeps "not yet run", a failed read of an unheld one keeps "status unknown", and the node's
+/// running line still follows (it never contradicts "cannot tell").
+#[test]
+fn an_unheld_member_says_the_node_cannot_tell_beside_the_other_lines() {
+    let pending = |n, pending| ChartCheck {
+        chart: id(n),
+        pending,
+    };
+    let checks = [
+        pending(1, Ok(false)),
+        pending(2, Ok(true)),
+        pending(3, Ok(true)),
+        pending(4, Err("boom".into())),
+    ];
+    let members = [member(2, false), member(3, true), member(4, false)];
+    let running = CheckState::CatchingUp {
+        waiting: 4,
+        config_recheck: false,
+        change_waiting: false,
+    };
+    assert_eq!(
+        check_lines(id(1), &checks, &members, Ok(running)),
+        vec![
+            format!("Linked chart Fixture 2 (chart {}): this node cannot tell whether its duplicate check is up to date — its registration has not been received here.", id(2)),
+            format!("Linked chart Fixture 3 (chart {}): duplicate check not yet run since its identity details last changed.", id(3)),
+            format!("Linked chart Fixture 4 (chart {}): duplicate check status unknown — boom", id(4)),
+            "Duplicate check running — 4 charts waiting.".to_string(),
         ]
     );
 }

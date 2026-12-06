@@ -340,10 +340,13 @@ pub fn note_unread_names(mut section: DuplicateSection, error: &str) -> Duplicat
 /// R4's `chart_line` says "This chart: …" — ambiguous on a linked record — so only the OPENED
 /// chart uses it; every other member is named. The node's status line follows a member line
 /// (it says why "not yet run" is not moving) when the node is `NeverRun` or `CatchingUp`, and
-/// always when it is `Stalled`. It is NEVER added for `Current`: a linked member not held on this
-/// node reads pending forever (`cairn_chart_check_pending` is TRUE for a chart not held here), and
-/// "not yet run" followed by "up to date" would contradict itself on every healthy node. An
-/// unreadable status is always shown.
+/// always when it is `Stalled`. It is NEVER added for `Current`: "not yet run" followed by "up to
+/// date" would contradict itself on every healthy node. An unreadable status is always shown.
+///
+/// A chart whose registration this node does not hold reads pending forever
+/// (`cairn_chart_check_pending` is TRUE without a `patient_chart` row, even once its names were
+/// checked here), so its line says the node cannot tell, never "not yet run" (#739). The status
+/// line follows it as it follows any other line: it never contradicts "cannot tell".
 ///
 /// `CatchingUp` also shows it on a fully checked record while a CHANGE notice waits (#742, R7):
 /// a pair is proposed only by a check that runs once both charts' evidence is in place, so a
@@ -370,10 +373,21 @@ pub fn check_lines(
             None => format!("Linked chart {chart}"),
         }
     };
+    // A chart whose registration has not arrived reads pending forever, even once its names were
+    // checked here (db/056), so "not yet run" would be a guess (#739): say what the node knows.
+    let not_held = |chart: Uuid| {
+        let id = chart.to_string();
+        members.iter().any(|m| m.patient_id == id && !m.held)
+    };
     let mut lines = vec![];
     for c in checks {
         match &c.pending {
             Ok(false) => {}
+            Ok(true) if not_held(c.chart) => lines.push(format!(
+                "{}: this node cannot tell whether its duplicate check is up to date — its \
+                 registration has not been received here.",
+                label(c.chart)
+            )),
             Ok(true) if c.chart == opened => lines.push(chart_line(true).to_string()),
             Ok(true) => lines.push(format!(
                 "{}: duplicate check not yet run since its identity details last changed.",
