@@ -14,6 +14,8 @@ mod note_vouch_kit;
 mod reattribution_cli_kit;
 #[path = "common/reattribution_kit.rs"]
 mod reattribution_kit;
+#[path = "common/uncounted_kit.rs"]
+mod uncounted_kit;
 
 use cairn_node::db;
 use common::cs;
@@ -357,4 +359,52 @@ async fn a_refusal_is_the_doors_own_words() {
         .unwrap()
         .get(0);
     assert_eq!(left, 1, "still waiting");
+}
+
+/// `reattribution-pending`'s stdout, run as the database's owner.
+fn pending_stdout(base: &str) -> String {
+    let o = Command::new(env!("CARGO_BIN_EXE_cairn-node"))
+        .args(["--conn", base, "reattribution-pending"])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o).1);
+    text(&o).0
+}
+
+// Slice 5b-2 (#1305, the maintainer's choice 3): a move the rule calls waiting, that is in effect
+// on this node all the same (#1265's old build, #1267's late link), is flagged under its row; an
+// ordinary waiting move is not. The late link's move also says why its countersign does not count.
+#[tokio::test]
+async fn reattribution_pending_flags_an_uncounted_move() {
+    let Some(base) = cs() else { return };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    const FLAG: &str = "  IN EFFECT ON THIS NODE with no countersignature that counts";
+    const WHY: &str = " (countersigned with another key of the mover's)";
+
+    // The ordinary waiting move first: the old build's rows, newer, then hold the note.
+    let k = case(&mut c).await;
+    let waiting = countersign_kit::peer_move(&c, &k, k.w.a, k.w.b, 1).await;
+    countersign_kit::admit(&c, &waiting).await;
+    let old = uncounted_kit::uncounted_by_old_build(&c, &k).await;
+    let out = pending_stdout(&base);
+    let lines: Vec<&str> = out.lines().collect();
+    let below = |id: Uuid| {
+        let at = lines.iter().position(|l| l.starts_with(&id.to_string()));
+        lines
+            .get(at.unwrap_or_else(|| panic!("{id} not listed: {out}")) + 1)
+            .copied()
+    };
+    assert_eq!(below(old.id), Some(FLAG), "{out}");
+    assert!(
+        !below(waiting.id).is_some_and(|l| l.starts_with(FLAG)),
+        "{out}"
+    );
+    assert_eq!(out.matches(FLAG).count(), 1, "{out}");
+
+    let k = case(&mut c).await;
+    let (late, _) = uncounted_kit::uncounted_by_late_link(&c, &k).await;
+    let out = pending_stdout(&base);
+    assert!(out.contains(&format!("{FLAG}{WHY}\n")), "{out}");
+    assert!(out.starts_with(&late.id.to_string()), "{out}");
 }

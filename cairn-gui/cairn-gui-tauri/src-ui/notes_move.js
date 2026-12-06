@@ -78,12 +78,27 @@ function moveControls(compound) {
     const mark = compound.moved_here;
     nodes.push(cell("p", mark.words), whyLine(mark.reason));
   }
+  nodes.push(...noteMoveMarks(compound));
   if (compound.move_waiting) {
     const waiting = compound.move_waiting;
     nodes.push(cell("p", waiting.words), whyLine(waiting.reason));
     if (noteDraft === null) nodes.push(withdrawButton(compound));
   } else if (compound.can_move && noteDraft === null) {
     nodes.push(moveButton(compound));
+  }
+  return nodes;
+}
+
+/**
+ * The three marks a move can leave on a note without being an act (Rust words each, with the
+ * mover's reason): declined, countersigned then withdrawn ("returned"), and arrived with no
+ * countersignature that counts. Same shape as `moved_here`: the sentence, then "Why: " and the
+ * reason in its own element. No button: there is nothing to press.
+ */
+function noteMoveMarks(compound) {
+  const nodes = [];
+  for (const mark of [compound.move_declined, compound.move_returned, compound.moved_here_uncounted]) {
+    if (mark) nodes.push(cell("p", mark.words), whyLine(mark.reason));
   }
   return nodes;
 }
@@ -385,6 +400,20 @@ function renderMoveMarks(pane) {
   if (moveOutcomeRead !== null && notesRevision > moveOutcomeRead) clearMoveOutcome();
   el("note-slips").replaceChildren(...pane.moves.slips.map(slipItem));
   el("note-arriving").replaceChildren(...pane.moves.arriving.map((line) => cell("p", line)));
+  el("note-move-exceptions").replaceChildren(...pane.moves.exceptions.map(exceptionItem));
+}
+
+/**
+ * One line of what a move left that is neither a slip nor an arrival (Rust's `exceptions`): the
+ * sentence, then "Why: " and the reason and "Move: " and the id, each only when there is one (a
+ * taken-back line has neither). Text only; no button.
+ */
+function exceptionItem(line) {
+  const li = document.createElement("li");
+  li.append(cell("p", line.words));
+  if (line.reason !== null) li.append(whyLine(line.reason));
+  if (line.move_id !== null) li.append(moveIdLine(line.move_id));
+  return li;
 }
 
 function slipItem(slip) {
@@ -397,5 +426,6 @@ function slipItem(slip) {
 function clearMoveMarks() {
   el("note-slips").replaceChildren();
   el("note-arriving").replaceChildren();
+  el("note-move-exceptions").replaceChildren();
   clearMoveOutcome();
 }

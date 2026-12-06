@@ -2,6 +2,7 @@
 //! sits on, the statement's kind in a slip, and that what reaches the webview for a slip or a
 //! waiting line holds no uuid but the move's own.
 use super::*;
+use cairn_node::reattribution_marks::Countersigned;
 use chrono::{DateTime, FixedOffset, Utc};
 
 fn id(n: u128) -> Uuid {
@@ -36,6 +37,7 @@ fn mark(kind: MarkKind, move_id: u128, events: &[u128]) -> Mark {
             "clinical.note.asserted".into(),
             "clinical.note-attestation.asserted".into(),
         ],
+        countersigned: None,
     }
 }
 
@@ -184,4 +186,37 @@ fn the_marks_on_a_note_are_not_repeated_beside_the_notes() {
     );
     assert!(view.slips.is_empty());
     assert!(view.arriving.is_empty());
+}
+
+/// A countersigned move (slice 5b-2, #1295): the arrived mark and the slip name the countersigner,
+/// and say since when the statement has been on, or gone from, this chart (`in_effect_at`: the
+/// time this node can vouch for), never when anyone signed. A countersigner this node cannot name
+/// reads as one not enrolled here. `countersigned == None` is unchanged
+/// (`each_sentence_is_the_windows`).
+#[test]
+fn a_countersigned_move_names_its_countersigner_and_since_when() {
+    let countersigned = |kind, name: Option<&str>| Mark {
+        countersigned: Some(Countersigned {
+            name: name.map(str::to_string),
+            in_effect_at: "2026-11-02T17:50:00Z".parse().unwrap(),
+        }),
+        ..mark(kind, 90, &[1])
+    };
+    let here = compound_marks(
+        &[id(1)],
+        &[countersigned(MarkKind::Arrived, Some("Dr Cid"))],
+        &bne(),
+        nov(3),
+    );
+    assert_eq!(
+        here.moved_here.expect("arrived").words,
+        "Moved here from another patient's chart by Dr Bea, filed 03:40; countersigned by Dr Cid. \
+         On this chart since 03:50."
+    );
+    let slips = move_marks_view(&[countersigned(MarkKind::Left, None)], &bne(), nov(3)).slips;
+    assert_eq!(
+        slips[0].words,
+        "A note was moved to another patient's chart by Dr Bea, filed 03:40; countersigned by \
+         someone not enrolled at this node. Gone from this chart since 03:50."
+    );
 }

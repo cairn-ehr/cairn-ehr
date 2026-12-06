@@ -1,0 +1,72 @@
+//! Reattribution slice 5b-2, Task 6 (#1305): the webview draws the new move marks
+//! (`notes_move.js`): three on a note (`move_declined`, `move_returned`, `moved_here_uncounted`)
+//! and one list beside the notes (`pane.moves.exceptions`, container `note-move-exceptions`).
+//!
+//! Source-text pins, as `notes_move_webview_tests.rs` (which is at its 500-line cap). Nothing here
+//! is an act: no mark draws a button. The behaviour was walked headlessly with a stub `invoke`:
+//! see the slice's PR.
+use crate::source_guard::js_fn;
+
+const MOVE_JS: &str = include_str!("../src-ui/notes_move.js");
+const INDEX_HTML: &str = include_str!("../src-ui/index.html");
+
+/// The three note-level marks and the list are each read from the Rust view.
+#[test]
+fn every_new_mark_is_read() {
+    for field in [
+        "compound.move_declined",
+        "compound.move_returned",
+        "compound.moved_here_uncounted",
+        "pane.moves.exceptions",
+    ] {
+        assert!(MOVE_JS.contains(field), "notes_move.js reads {field}");
+    }
+}
+
+/// A peer's reason is only ever set through `whyLine` (textContent, own element), never joined
+/// into a string; the new drawing code builds no template string at all.
+#[test]
+fn a_reason_is_set_as_text_in_an_element_of_its_own() {
+    for name in ["noteMoveMarks", "exceptionItem"] {
+        let body = js_fn(MOVE_JS, name);
+        assert!(!body.contains('`'), "{name} builds no template string");
+        assert!(!body.contains("innerHTML"), "{name} parses no markup");
+    }
+    let item = js_fn(MOVE_JS, "exceptionItem");
+    assert!(
+        item.contains("whyLine(line.reason)"),
+        "the reason goes through whyLine"
+    );
+    assert!(
+        item.contains("moveIdLine(line.move_id)"),
+        "the id goes through moveIdLine"
+    );
+    assert!(!item.contains("+ line.reason") && !item.contains("line.reason +"));
+}
+
+/// Absent parts are not drawn: a taken-back line has neither a reason nor a move id.
+#[test]
+fn an_absent_reason_or_id_draws_nothing() {
+    let item = js_fn(MOVE_JS, "exceptionItem");
+    assert!(item.contains("line.reason !== null"));
+    assert!(item.contains("line.move_id !== null"));
+}
+
+/// The list sits beside the slips, is drawn from the pane, and goes with the chart.
+#[test]
+fn the_list_is_drawn_and_cleared() {
+    assert!(INDEX_HTML.contains("id=\"note-move-exceptions\""));
+    assert!(js_fn(MOVE_JS, "renderMoveMarks").contains("note-move-exceptions"));
+    assert!(js_fn(MOVE_JS, "clearMoveMarks").contains("note-move-exceptions"));
+}
+
+/// Nothing here is an act: the on-note marks and the list draw no button.
+#[test]
+fn no_new_mark_draws_a_button() {
+    for name in ["noteMoveMarks", "exceptionItem"] {
+        assert!(
+            !js_fn(MOVE_JS, name).contains("button"),
+            "{name} draws no button"
+        );
+    }
+}

@@ -194,6 +194,37 @@ REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 --
 --    Reads only events held and their tables, and the actor registry through the
 --    different-actor test (#1267) (DETERMINISM, above).
+--
+--    "Counts" has ONE home per follow-up (#1305): the rule asks the two functions below, and
+--    db/097, db/098 and the CLI read which row counted. Both return the rows naming `m` by id and
+--    address, filed under its chart; a countersign `counts` when its signer is also a different
+--    actor from the mover (the marks show the rows that do not). Neither, nor 4b's predicate, is
+--    window-facing: the definers that read them run as the owner.
+CREATE OR REPLACE FUNCTION cairn_reattribution_counted_withdrawals(m event_log)
+RETURNS SETOF reattribution_withdrawal LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT w.* FROM reattribution_withdrawal w
+     WHERE w.reattribution = m.event_id
+       AND w.reattribution_address = m.content_address
+       AND w.filed_under = m.patient_id
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_counted_withdrawals(event_log) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION cairn_reattribution_naming_countersigns(m event_log)
+RETURNS TABLE (event_id uuid, signer_key_id text, counts boolean) LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT s.event_id, s.signer_key_id,
+           s.signer_key_id IS DISTINCT FROM m.signer_key_id
+           AND NOT cairn_note_keys_share_actor(s.signer_key_id, m.signer_key_id)
+      FROM reattribution_countersign s
+     WHERE s.reattribution = m.event_id
+       AND s.reattribution_address = m.content_address
+       AND s.filed_under = m.patient_id
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_naming_countersigns(event_log) FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION cairn_reattribution_pending_state(m event_log)
 RETURNS text LANGUAGE sql STABLE
 SET search_path = public, pg_temp
@@ -201,17 +232,9 @@ AS $$
     SELECT CASE
         WHEN (m.body ->> 'needs') IS NOT DISTINCT FROM '0'
             THEN 'needs none'  -- checked first: a move that never waited cannot be withdrawn
-        WHEN EXISTS (SELECT 1 FROM reattribution_withdrawal w
-                      WHERE w.reattribution = m.event_id
-                        AND w.reattribution_address = m.content_address
-                        AND w.filed_under = m.patient_id)
+        WHEN EXISTS (SELECT 1 FROM cairn_reattribution_counted_withdrawals(m))
             THEN 'withdrawn'  -- checked before the countersign: a withdraw always wins
-        WHEN EXISTS (SELECT 1 FROM reattribution_countersign s
-                      WHERE s.reattribution = m.event_id
-                        AND s.reattribution_address = m.content_address
-                        AND s.filed_under = m.patient_id
-                        AND s.signer_key_id IS DISTINCT FROM m.signer_key_id
-                        AND NOT cairn_note_keys_share_actor(s.signer_key_id, m.signer_key_id))
+        WHEN EXISTS (SELECT 1 FROM cairn_reattribution_naming_countersigns(m) s WHERE s.counts)
             THEN 'countersigned'
         ELSE 'pending'
     END
@@ -225,6 +248,21 @@ AS $$
     SELECT cairn_reattribution_pending_state(m) IN ('needs none', 'countersigned')
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect(event_log) FROM PUBLIC;
+
+-- 4b. In effect here with no countersignature that counts: `m` states `needs` other than 0, the
+--     rule says it is not in effect, and it holds overlay rows (`by_event`), so its events read
+--     on its `to`: an older build applied it at once (#1265), or a late actor link made its
+--     countersigner the mover's own actor (#1267). The one definition, for db/097, db/098 and
+--     the CLI. A withdraw undoes such a move (section 6b).
+CREATE OR REPLACE FUNCTION cairn_reattribution_in_effect_uncounted(m event_log)
+RETURNS boolean LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT (m.body ->> 'needs') IS DISTINCT FROM '0'
+       AND NOT cairn_reattribution_in_effect(m)
+       AND EXISTS (SELECT 1 FROM event_reattribution r WHERE r.by_event = m.event_id)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect_uncounted(event_log) FROM PUBLIC;
 
 -- 5. The countersign's applier: record the row, then give the named move its turn. Either
 --    arrival order converges:

@@ -5616,6 +5616,9 @@ async fn run() -> anyhow::Result<()> {
             if rows.is_empty() {
                 println!("no move is waiting for a countersignature");
             }
+            // The rows that are in effect here already, though the rule lists them as waiting.
+            let ids: Vec<Uuid> = rows.iter().map(|p| p.move_id).collect();
+            let uncounted = cairn_node::reattribution_followup::uncounted(&db, &ids).await?;
             for p in rows {
                 println!(
                     "{} chart {} to chart {} by key {} at {} {}{}: {} ({} event{})",
@@ -5630,6 +5633,16 @@ async fn run() -> anyhow::Result<()> {
                     p.events.len(),
                     if p.events.len() == 1 { "" } else { "s" }
                 );
+                if let Some(&named) = uncounted.get(&p.move_id) {
+                    println!(
+                        "  IN EFFECT ON THIS NODE with no countersignature that counts{}",
+                        if named {
+                            " (countersigned with another key of the mover's)"
+                        } else {
+                            ""
+                        }
+                    );
+                }
                 if let Some(word) = &p.dose_received_by {
                     println!("  {}", dose_statement(word));
                 }

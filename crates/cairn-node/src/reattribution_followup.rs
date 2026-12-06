@@ -245,6 +245,36 @@ pub async fn pending(
         .collect()
 }
 
+/// Of `moves`, those IN EFFECT on this node with no countersignature that counts (db/093's
+/// `cairn_reattribution_in_effect_uncounted`: an older build applied it at once, #1265, or a late
+/// actor link made its countersigner the mover's own actor, #1267), each mapped to whether a
+/// countersign names it. `reattribution-pending` flags these rows: the rule lists them as
+/// waiting, yet their statements already read on the destination chart.
+///
+/// A query of its own, not a column of [`pending`]: that read is shared with the window's tray,
+/// and the predicate is not window-facing. So this runs on the database owner's connection only.
+pub async fn uncounted(
+    client: &(impl tokio_postgres::GenericClient + Sync),
+    moves: &[Uuid],
+) -> anyhow::Result<std::collections::HashMap<Uuid, bool>> {
+    let ids: Vec<String> = moves.iter().map(Uuid::to_string).collect();
+    let rows = client
+        .query(
+            "SELECT m.event_id::text, \
+                    EXISTS (SELECT 1 FROM cairn_reattribution_naming_countersigns(m)) \
+               FROM event_log m \
+              WHERE m.event_id = ANY ($1::text[]::uuid[]) \
+                AND m.event_type = 'identity.reattribute.asserted' AND NOT m.sealed \
+                AND cairn_reattribution_in_effect_uncounted(m)",
+            &[&ids],
+        )
+        .await
+        .map_err(|e| LocalDbFault::new("reading which moves are in effect uncounted", e))?;
+    rows.iter()
+        .map(|r| Ok((r.get::<_, String>(0).parse()?, r.get(1))))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

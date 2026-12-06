@@ -11,12 +11,14 @@
 use super::commit::due_words;
 use super::compound::{compound_view, CompoundView};
 use super::time::datetime_local;
+use crate::reattribution::exception_view::exception_lines;
 use crate::reattribution::marks_view::{move_marks_view, MoveMarksView};
 use crate::whos_here::{claim_view, claimed_name, Claim, ClaimView};
 use cairn_node::note::compound::compounds;
 use cairn_node::note::draft::{DraftPart, NoteDraft};
 use cairn_node::note::read::{DiscardMarker, NoteRow, PatientNoteList};
 use cairn_node::note::view::{instant, part_byline, time_words};
+use cairn_node::reattribution_exception_marks::ExceptionMark;
 use cairn_node::reattribution_marks::Mark;
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use std::collections::{HashMap, HashSet};
@@ -51,7 +53,8 @@ pub struct NotePane {
     /// The claim the `editable` flags were chosen for: the window's editor captures ITS staff id
     /// as the writer, so the part it opens on and the writer it saves as cannot diverge.
     pub claim: ClaimView,
-    /// The marks of moves that sit beside the notes: slips, and statements waiting to arrive.
+    /// The marks of moves that sit beside the notes: slips, statements waiting to arrive, and the
+    /// exception marks no shown note holds (slice 5b-2).
     pub moves: MoveMarksView,
 }
 
@@ -60,7 +63,9 @@ pub struct NotePane {
 /// or one this node cannot place), for the "also covers" line (`compound::covers_of`); `opened`:
 /// the chart on screen (only its notes can be added to); `failed`: the drafts whose last commit
 /// by the node's terminal service failed; `marks`: the moves' marks on the charts read
-/// (`reattribution::marks_view`); and `now` the database's clock (`commit::due_words`). Pure.
+/// (`reattribution::marks_view`); `exceptions`: their exception marks, each placed on the note
+/// holding any of its events or beside the notes (`reattribution::exception_view`); and `now` the
+/// database's clock (`commit::due_words`). Pure.
 #[allow(clippy::too_many_arguments)] // each is one independent input of the pane's words
 pub(crate) fn note_pane<Tz: TimeZone>(
     list: PatientNoteList,
@@ -70,6 +75,7 @@ pub(crate) fn note_pane<Tz: TimeZone>(
     claim_actor: Option<&str>,
     failed: &HashSet<Uuid>,
     marks: &[Mark],
+    exceptions: &[ExceptionMark],
     now: DateTime<Utc>,
     tz: &Tz,
 ) -> NotePane
@@ -82,7 +88,7 @@ where
     let grouped = compounds(list.notes);
     let notes: Vec<CompoundView> = grouped
         .iter()
-        .map(|c| compound_view(c, opened, claim_actor, marks, tz, today))
+        .map(|c| compound_view(c, opened, claim_actor, marks, exceptions, tz, today))
         .collect();
     // Every shown part's id → its compound's view, whose "Adding to…" and "also covers" lines a
     // draft adding to it repeats (any part, not only the root: a link judgement can show the
@@ -100,6 +106,8 @@ where
             draft_view(d, terminal, claim, failed, now, tz, today, &shown)
         })
         .collect();
+    // An exception mark a shown note holds is drawn on it (`compound_view`), never repeated here.
+    let beside = exception_lines(exceptions, &shown.keys().copied().collect(), tz, today);
     NotePane {
         notes,
         withheld_sentence,
@@ -110,7 +118,10 @@ where
             .map(|m| discard_view(m, tz, today))
             .collect(),
         claim: claim_view(claim),
-        moves: move_marks_view(marks, tz, today),
+        moves: MoveMarksView {
+            exceptions: beside,
+            ..move_marks_view(marks, tz, today)
+        },
     }
 }
 

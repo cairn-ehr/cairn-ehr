@@ -1216,3 +1216,33 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | A Tier-3 row: *needs particular care* and the floor's reason | | |
 | Keyboard order; each act button read with its row; the outcome read once | | |
 | Where focus lands after the last row's act (the button goes with the tray) | | |
+
+## What the charts' readers see (reattribution slice 5b-2, runbook §45)
+
+Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other ___ · second node (Measurement 3):
+none / how it was built ___
+
+| Figure | Budget | Seen? |
+|---|---|---|
+| Acts to learn what happened to a move | 0 (read with the notes) | |
+| Sentences per mark | 1, plus the reason on its own line | |
+
+| Behaviour | Verdict | Notes |
+|---|---|---|
+| Countersigned: *countersigned by …* and *On this chart since …* on *B*; *Gone from this chart since …* on *A*'s slip | | |
+| A move needing no second signature: marks unchanged, no *since* | | |
+| Declined, on the note: the sentence, *Why:*, Move still offered; nothing on *B* | | |
+| Filing again replaces the declined mark; the mover's own withdrawal leaves none | | |
+| Declined medication line: a line beside the notes, worded by its kind, no *Move:* id | | |
+| Two nodes: returned on *A* on each node; both nodes' times noted | | |
+| Two nodes: taken-back on *B*, no *Why:*, no *Move:*, nothing naming *A* | | |
+| Two nodes: moved to *B* again, both marks go | | |
+| Uncounted (hand-written rows): arrived-uncounted on *B*, no waiting line | | |
+| Uncounted: left-uncounted on *A* with *Why:* and *Move:*, no waiting mark | | |
+| Uncounted: `reattribution-pending` flags it | | |
+| Uncounted: the tray says CHANGED, Decline only; declining returns the note and marks *A* declined | | |
+| #1267's shape | not run (no door makes it) | |
+| VoiceOver on a note: each mark one sentence, *Why:* separate; Tab passes no new mark | | |
+| VoiceOver beside the notes: the list's label and count; each line, *Why:*, *Move:* where present | | |
+| A reason with a newline or markup is read as plain text | | |
+| Opening another chart empties the list | | |
