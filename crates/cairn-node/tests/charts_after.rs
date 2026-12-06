@@ -7,7 +7,7 @@
 //! property of the source, pinned in `src/chart_link/judge_tests.rs`; these tests pin what the
 //! read returns.
 use cairn_event::{generate_key, SigningKey};
-use cairn_node::chart_link::{link_charts, unlink_charts, Reviewer};
+use cairn_node::chart_link::{link_charts, unlink_charts, JudgedFrom, Reviewer};
 use cairn_node::db;
 use tokio_postgres::Client;
 use uuid::Uuid;
@@ -109,7 +109,7 @@ async fn an_unlink_reports_the_set_it_left() {
         human_kid: &kid_h,
     };
     link_charts(&mut c, a, b, &who, ORIGIN).await.expect("link");
-    let out = unlink_charts(&mut c, b, a, Some(a), &who, ORIGIN)
+    let out = unlink_charts(&mut c, b, a, Some(JudgedFrom(a)), &who, ORIGIN)
         .await
         .expect("unlink");
     assert_eq!(out.record_of, a, "judged from the open chart");

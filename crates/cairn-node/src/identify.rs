@@ -122,23 +122,18 @@ pub async fn identify_patient(
     let link_prepared = match &link {
         Some(lp) => {
             let h2 = crate::db::next_hlc(client, node_origin).await?;
-            let (low, high) = if patient <= lp.prior {
-                (patient, lp.prior)
-            } else {
-                (lp.prior, patient)
-            };
+            // db/018 refuses a self-link anyway; refusing here says why before anything is signed.
+            let pair =
+                crate::chart_link::CanonicalPair::new(patient, lp.prior).ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "cannot link chart {patient} to itself (--link names the same chart)"
+                    )
+                })?;
             let provenance = compose_identify_link_provenance(lp.human_kid);
             let link_event_id = Uuid::now_v7();
             // confidence: None — a human's direct assertion, not a matcher score.
-            let link_body = build_attested_link_body(
-                link_event_id,
-                low,
-                high,
-                &provenance,
-                None,
-                lp.human_kid,
-                h2,
-            );
+            let link_body =
+                build_attested_link_body(link_event_id, pair, &provenance, None, lp.human_kid, h2);
             let link_signed = sign(&link_body, lp.human_sk)?;
             let ca = event_address(&link_signed.signed_bytes);
             let token = sign_attestation(&ca, lp.human_kid, "attested", lp.human_sk)?;

@@ -308,7 +308,7 @@ pub async fn unlink_impl(
         &mut db,
         edge.low,
         edge.high,
-        edge.opened,
+        cairn_node::chart_link::JudgedFrom(edge.opened),
         &edge.set,
         &standing,
         &reviewer,

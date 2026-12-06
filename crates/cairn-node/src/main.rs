@@ -301,7 +301,7 @@ async fn run_chart_judgement(
     attester_key: &std::path::Path,
     attester_passphrase: Option<String>,
 ) -> anyhow::Result<()> {
-    use cairn_node::chart_link::{link_charts, unlink_charts, LinkVerb, Reviewer};
+    use cairn_node::chart_link::{link_charts, unlink_charts, JudgedFrom, LinkVerb, Reviewer};
     let sk = load_attester_key(attester_key, attester_passphrase)?;
     let kid = hex::encode(sk.verifying_key().to_bytes());
     let mut db = cairn_node::db::connect(conn).await?;
@@ -312,7 +312,10 @@ async fn run_chart_judgement(
     };
     let out = match verb {
         LinkVerb::Link => link_charts(&mut db, a, b, &reviewer, &origin).await?,
-        LinkVerb::Unlink => unlink_charts(&mut db, a, b, opened, &reviewer, &origin).await?,
+        LinkVerb::Unlink => {
+            let from = opened.map(JudgedFrom);
+            unlink_charts(&mut db, a, b, from, &reviewer, &origin).await?
+        }
     };
     for line in chart_judgement_report(verb, a, b, &out) {
         println!("{line}");
@@ -373,10 +376,10 @@ fn chart_judgement_report(
     // `--from` naming the other subject): say where the event lives, so an operator looking for
     // it in a chart's stream looks in the right one. (A #699 (a) filing under the open chart
     // never prints this: there the two are the same chart.)
-    if out.record_of != out.filed_under {
+    if out.record_of != out.filed_under.chart() {
         lines.push(format!(
             "the judgement is filed under chart {}",
-            out.filed_under
+            out.filed_under.chart()
         ));
     }
     lines
@@ -8544,7 +8547,7 @@ mod tests {
         let judged_from = |record_of: Uuid, members: Vec<Uuid>, effect, resolved| LinkOutcome {
             event_id: id(9),
             proposal_resolved: resolved,
-            filed_under: b,
+            filed_under: cairn_node::chart_link::FiledUnder::Subject(b),
             record_of,
             charts: cairn_medication_view::ChartSet::new(members).unwrap(),
             effect,

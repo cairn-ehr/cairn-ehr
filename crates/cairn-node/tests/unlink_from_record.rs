@@ -13,7 +13,9 @@
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
 use cairn_event::{generate_key, sign, SigningKey};
-use cairn_node::chart_link::{canonical_pair, unlink_charts, LinkEffect, LinkVerb, Reviewer};
+use cairn_node::chart_link::{
+    canonical_pair, unlink_charts, FiledUnder, JudgedFrom, LinkEffect, LinkVerb, Reviewer,
+};
 use cairn_node::db;
 use cairn_node::db_diagnosis::{refusal_scope, RefusalScope};
 use std::time::Duration;
@@ -135,10 +137,14 @@ async fn a_chain_split_from_the_opened_chart_took_effect() {
         human_kid: &kid_h,
     };
 
-    let out = unlink_charts(&mut c, b, cc, Some(a), &who, ORIGIN)
+    let out = unlink_charts(&mut c, b, cc, Some(JudgedFrom(a)), &who, ORIGIN)
         .await
         .expect("the far link of A–B–C unlinks when judged from A");
-    assert_eq!(out.filed_under, a, "filed under the chart judged from");
+    assert_eq!(
+        out.filed_under,
+        FiledUnder::RecordOf(a),
+        "filed under the chart judged from"
+    );
     assert_eq!(out.record_of, a, "the record shown is the opened chart's");
     assert_eq!(out.effect, LinkEffect::TookEffect);
     let mut expected = [a, b];
@@ -197,7 +203,7 @@ async fn an_unlink_on_a_cycle_is_recorded_and_says_still_joined() {
         human_kid: &kid_h,
     };
 
-    let out = unlink_charts(&mut c, b, cc, Some(a), &who, ORIGIN)
+    let out = unlink_charts(&mut c, b, cc, Some(JudgedFrom(a)), &who, ORIGIN)
         .await
         .expect("recorded, though the cycle keeps the record whole");
     assert_eq!(out.effect, LinkEffect::StillJoined);
@@ -259,7 +265,7 @@ async fn a_reprojection_reproduces_the_third_chart_unlink() {
         human_sk: &sk_h,
         human_kid: &kid_h,
     };
-    unlink_charts(&mut c, b, cc, Some(a), &who, ORIGIN)
+    unlink_charts(&mut c, b, cc, Some(JudgedFrom(a)), &who, ORIGIN)
         .await
         .expect("the far link unlinks");
 
@@ -341,11 +347,15 @@ async fn the_record_shown_is_the_open_charts_even_when_a_subject_carries_the_fil
             human_sk: &sk_h,
             human_kid: &kid_h,
         };
-        let out = unlink_charts(&mut c, near, far, Some(a), &who, ORIGIN)
+        let out = unlink_charts(&mut c, near, far, Some(JudgedFrom(a)), &who, ORIGIN)
             .await
             .expect("the far link unlinks when judged from A");
         let (lo, _) = canonical_pair(near, far);
-        assert_eq!(out.filed_under, lo, "both held: filed under low (C1)");
+        assert_eq!(
+            out.filed_under,
+            FiledUnder::Subject(lo),
+            "both held: filed under low (C1)"
+        );
         assert_eq!(out.record_of, a, "the record shown is the open chart's");
         assert_eq!(
             out.effect,
@@ -393,7 +403,7 @@ async fn a_split_reads_took_effect_whichever_way_round_the_pair_is_named() {
                 human_kid: &kid_h,
             };
             let (x, y) = if near_first { (near, far) } else { (far, near) };
-            let out = unlink_charts(&mut c, x, y, Some(a), &who, ORIGIN)
+            let out = unlink_charts(&mut c, x, y, Some(JudgedFrom(a)), &who, ORIGIN)
                 .await
                 .expect("the far link unlinks");
             assert_eq!(
@@ -450,7 +460,7 @@ async fn a_peer_unlink_landing_mid_judgement_is_seen_before_anything_is_signed()
             human_sk: &sk_h_owned,
             human_kid: &kid_h_owned,
         };
-        let out = unlink_charts(&mut c, b, cc, Some(a), &who, ORIGIN).await;
+        let out = unlink_charts(&mut c, b, cc, Some(JudgedFrom(a)), &who, ORIGIN).await;
         (c, out)
     });
 

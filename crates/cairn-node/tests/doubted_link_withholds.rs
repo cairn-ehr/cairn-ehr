@@ -21,7 +21,7 @@ use cairn_medication_view::{
     sign_off_targets, withheld_group_ids, withheld_rows, MedicationRow, PatientMedicationList,
     WrongChartReasons,
 };
-use cairn_node::chart_link::{link_charts, unlink_charts, LinkEffect, Reviewer};
+use cairn_node::chart_link::{link_charts, unlink_charts, JudgedFrom, LinkEffect, Reviewer};
 use cairn_node::db;
 use cairn_node::medication::read::list_patient_medications;
 use cairn_node::medication::{assert_medication, AssertMedicationInput};
@@ -427,7 +427,7 @@ async fn an_attested_unlink_inside_the_set_is_a_doubted_link() {
         human_sk: &hsk,
         human_kid: &hkid,
     };
-    let out = unlink_charts(&mut c, a, x, Some(a), &who, ORIGIN)
+    let out = unlink_charts(&mut c, a, x, Some(JudgedFrom(a)), &who, ORIGIN)
         .await
         .unwrap();
     assert_eq!(
@@ -455,7 +455,7 @@ async fn an_attested_unlink_inside_the_set_is_a_doubted_link() {
 
     // The lift: unlink the bridge from X, so X leaves A's record and nothing is in doubt.
     // The A–X unlink still stands, with X now OUTSIDE the set: it must no longer count.
-    let out = unlink_charts(&mut c, bridge, x, Some(a), &who, ORIGIN)
+    let out = unlink_charts(&mut c, bridge, x, Some(JudgedFrom(a)), &who, ORIGIN)
         .await
         .unwrap();
     assert_eq!(out.effect, LinkEffect::TookEffect);
@@ -498,7 +498,7 @@ async fn a_human_relink_lifts_the_bridge_doubt() {
         human_sk: &hsk,
         human_kid: &hkid,
     };
-    let out = unlink_charts(&mut c, a, x, Some(a), &who, ORIGIN)
+    let out = unlink_charts(&mut c, a, x, Some(JudgedFrom(a)), &who, ORIGIN)
         .await
         .unwrap();
     assert_eq!(out.effect, LinkEffect::StillJoined, "precondition");
@@ -604,7 +604,7 @@ async fn a_doubt_in_another_record_leaves_this_record_alone() {
         human_sk: &hsk,
         human_kid: &hkid,
     };
-    let out = unlink_charts(&mut c, f, h, Some(f), &who, ORIGIN)
+    let out = unlink_charts(&mut c, f, h, Some(JudgedFrom(f)), &who, ORIGIN)
         .await
         .unwrap();
     assert_eq!(out.effect, LinkEffect::StillJoined, "precondition");

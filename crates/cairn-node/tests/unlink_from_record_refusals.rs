@@ -8,7 +8,8 @@
 //! `db::test_serial_guard`.
 use cairn_event::{generate_key, SigningKey};
 use cairn_node::chart_link::{
-    assert_link_in_tx, canonical_pair, unlink_charts, FiledUnder, LinkVerb, Reviewer,
+    assert_link_in_tx, canonical_pair, unlink_charts, CanonicalPair, FiledUnder, JudgedFrom,
+    LinkVerb, Reviewer,
 };
 use cairn_node::db;
 use cairn_node::db_diagnosis::{refusal_scope, RefusalScope};
@@ -131,7 +132,7 @@ async fn the_open_chart_must_hold_both_in_its_record() {
         human_kid: &kid_h,
     };
 
-    let err = unlink_charts(&mut c, b, cc, Some(d), &who, ORIGIN)
+    let err = unlink_charts(&mut c, b, cc, Some(JudgedFrom(d)), &who, ORIGIN)
         .await
         .expect_err("D is held, but its record does not hold B and C");
     // A held chart whose record lacks the pair is a stale picture (`RefusalScope::Stale`), not a
@@ -215,7 +216,7 @@ async fn an_open_chart_unrelated_to_the_pair_is_refused_even_when_a_subject_is_h
         (typo, RefusalScope::NodeState, "is not held here"),
         (d, RefusalScope::Stale, "does not read both"),
     ] {
-        let err = unlink_charts(&mut c, a, b, Some(opened), &who, ORIGIN)
+        let err = unlink_charts(&mut c, a, b, Some(JudgedFrom(opened)), &who, ORIGIN)
             .await
             .expect_err("a judgement cannot be made from a chart unrelated to the pair");
         assert_eq!(refusal_scope(&err), Some(scope), "{opened}");
@@ -252,14 +253,13 @@ async fn a_third_chart_filing_is_refused_at_the_signing_core_when_its_record_lac
         human_sk: &sk_h,
         human_kid: &kid_h,
     };
-    let (lo, hi) = canonical_pair(b, cc);
+    let pair = CanonicalPair::new(b, cc).unwrap();
     let hlc = db::next_hlc(&c, ORIGIN).await.unwrap();
     let tx = c.transaction().await.unwrap();
     let err = assert_link_in_tx(
         &tx,
         LinkVerb::Unlink,
-        lo,
-        hi,
+        pair,
         FiledUnder::RecordOf(d),
         None,
         "chart-review unlinked-by:test",
