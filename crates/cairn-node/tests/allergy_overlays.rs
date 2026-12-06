@@ -409,3 +409,37 @@ async fn a_repudiated_withdrawal_leaves_its_shredded_entry_counted() {
         "a suspect withdrawal explains nothing away"
     );
 }
+
+/// #1045 review: a withdrawal never explains away an unreadable WITHDRAWAL. The fold honours no
+/// withdrawal of a withdrawal, so the unreadable one may still strike a de-label or "none known"
+/// shown as standing once custody arrives; its count is the only clue, and must stay.
+#[tokio::test]
+async fn a_withdrawal_naming_an_unreadable_withdrawal_leaves_it_counted() {
+    let Some(base) = common::cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut w = Ward::new(&base).await;
+    let a = w.chart;
+    let e = w.sign_entry(a, &entry("penicillin", None)).await;
+    let first = w.retract(a, e).await;
+    w.shred(first).await;
+    assert_eq!(list_patient_allergies(&w.c, a).await.unwrap().unreadable, 1);
+    // The authoring door refuses a withdrawal of a withdrawal (db/075); a peer's can arrive. Stand
+    // in for one as the remote door would project it: a second withdrawal re-aimed at the first.
+    let other = w.sign_entry(a, &entry("sulfa", None)).await;
+    let second = w.retract(a, other).await;
+    w.c.execute(
+        "UPDATE clinical_allergy_retraction SET target = $1::text::uuid \
+         WHERE event_id = $2::text::uuid",
+        &[&first.to_string(), &second.to_string()],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        list_patient_allergies(&w.c, a).await.unwrap().unreadable,
+        1,
+        "the unreadable withdrawal is still counted"
+    );
+}

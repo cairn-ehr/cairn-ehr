@@ -181,8 +181,8 @@ pub struct PatientAllergies {
     /// Allergy-stream events (all four types) on the member charts that have NO projected row: this
     /// node holds the event but cannot read its sealed body (no custody yet), or it was shredded.
     /// Either way the honest statement is "cannot be read" — never "not yet asked"
-    /// (UNREADABLE_SQL). Not counted: one a counted withdrawal names, which already says what
-    /// became of it (#1045).
+    /// (UNREADABLE_SQL). Not counted: an entry, "none known" statement or de-label a counted
+    /// withdrawal names, which already says what became of it (#1045).
     pub unreadable: usize,
 }
 
@@ -218,8 +218,9 @@ const RETRACTIONS_SQL: &str =
 /// body this node cannot read (no custody, or shredded). Counted on the chart each event is on
 /// NOW (a moved line is said where it was moved to) by db/095's `cairn_allergy_unreadable_count`,
 /// a SECURITY DEFINER because the window's role has no grant on the reattribution overlay. An
-/// event a readable withdrawal names is left out when that withdrawal would count against it
-/// (`thread::overlay_counts`: its key not suspect, on the same chart now), #1045.
+/// event (not itself a withdrawal) that a readable withdrawal names is left out when that
+/// withdrawal would count against it (`thread::overlay_counts`: its key not suspect) and, a
+/// stricter test of the count's own, reads under the same chart now (#1045).
 const UNREADABLE_SQL: &str = "SELECT cairn_allergy_unreadable_count($1::text[]::uuid[])";
 
 fn wall_time(ms: i64) -> anyhow::Result<DateTime<Utc>> {
