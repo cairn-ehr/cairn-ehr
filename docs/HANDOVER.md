@@ -110,10 +110,11 @@
 > withdrawn; read `an_unadmitted_puller_replicates_events_but_gains_no_custody` first). Not guaranteed: an older build
 > shows a synthetic chart as real; charts loaded before the mark are unmarked; only slice 6 repairs a wrong mark.
 >
-> **Reattribution (§5.5) — slices 2, 3, 4a, 4b, 5a, 5b-1 and 5b-2 BUILT; 5b-2 is on draft PR #1308 (branch
-> `reattribution/slice-5b2-marks`); its whole-branch review's fixes are in; a scoped re-review and the long
-> gates are still to run, then it is marked ready. ⇒ NEXT on this thread after it: 5c, the allergy and
-> medication lines (#1302), then 6 (the wrong-mark repair, with #1282).** Design:
+> **Reattribution (§5.5) — slices 2, 3, 4a, 4b, 5a, 5b-1 and 5b-2 BUILT; 5b-2 is on PR #1308 (branch
+> `reattribution/slice-5b2-marks`), with its whole-branch review and that review's fixes in; the PR's body
+> says which gates have run and which calls made at the build are the maintainer's to reverse before it
+> merges. ⇒ NEXT on this thread after it: 5c, the allergy and medication lines (#1302), then 6 (the wrong-mark
+> repair, with #1282).** Design:
 > [`superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md`](superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md).
 > **Slice 5b-2** (2026-12-06, #1305, `db/098` with db/093 and db/097 in place, **generation and window floor
 > 98**, [ADR-0125](spec/decisions/0125-the-marks-say-who-countersigned-and-what-was-undone.md), spec v0.127): a
