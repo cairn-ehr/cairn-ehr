@@ -76,6 +76,8 @@ def test_year_0000_is_no_year_at_all(value, precision):
     # a year it grades DISAGREE (-4) against the same person's real DOB, an unknown scored as a
     # contradiction (principle 4). The blocking SQL gives such a DOB no year or monthday key.
     assert parse_dob(value, precision) is None
+    # Only year 0 is "unknown": year 1 is still a year (the boundary the rule must not cross).
+    assert parse_dob("0001", "year") == DateValue(year=1, month=None, day=None)
 
 
 def test_non_four_digit_year_degrades_to_none():
