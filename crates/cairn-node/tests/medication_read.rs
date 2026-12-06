@@ -559,7 +559,7 @@ async fn a_cross_patient_group_shows_on_both_charts_flagged() {
         let row = &list.rows[0];
         assert_eq!(row.group_id, thread_a);
         assert!(
-            row.cross_patient,
+            row.is_wrong_chart_hazard(),
             "{patient}'s row must carry the cross-patient warning"
         );
         assert_eq!(row.source_charts, sorted(vec![patient_a, patient_b]));
@@ -686,10 +686,13 @@ async fn a_hazardous_line_never_blocks_a_sound_one() {
         "B's own drug and the cross-patient line"
     );
     assert!(
-        !row(unrelated).cross_patient,
+        !row(unrelated).is_wrong_chart_hazard(),
         "the unrelated drug carries no hazard of its own"
     );
-    assert!(row(thread_a).cross_patient, "the shared group is flagged");
+    assert!(
+        row(thread_a).is_wrong_chart_hazard(),
+        "the shared group is flagged"
+    );
 
     let params = AttestParams {
         human_sk: &hsk,

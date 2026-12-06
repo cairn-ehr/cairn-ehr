@@ -46,7 +46,6 @@ fn base(group: u128, term: &str, amount: &str, unit: &str) -> MedicationRow {
         members: vec![],
         reconciliation_flagged: false,
         coding_conflict: false,
-        cross_patient: false,
         wrong_chart: WrongChartReasons::default(),
         // The ordinary fixture rows all live on the one fixture chart; the cross-patient
         // row overrides this below to name BOTH charts its group spans.
@@ -134,7 +133,6 @@ pub fn sample_rows() -> Vec<MedicationRow> {
     // worse — but it is never a sign-off target, and the window has to say why.
     let mut cross_patient = base(60, "warfarin", "5", "mg");
     cross_patient.members = vec![member(60, VouchState::Absent)];
-    cross_patient.cross_patient = true;
     cross_patient.wrong_chart.outside_set = true;
     // The group's member threads span TWO charts (this one and the other patient's) — the
     // whole reason the row is flagged. `source_charts` names both, not just the one this
@@ -222,7 +220,7 @@ mod tests {
             .rows
             .iter()
             .any(|r| r.status == MedicationStatus::Active && !r.stopped_member_reasons.is_empty()));
-        assert!(chart.rows.iter().any(|r| r.cross_patient));
+        assert!(chart.rows.iter().any(|r| r.is_wrong_chart_hazard()));
         assert!(!chart.groups_missing_from_chart.is_empty());
         assert!(!chart.elsewhere.is_empty());
     }
@@ -236,7 +234,7 @@ mod tests {
         for group in chart
             .rows
             .iter()
-            .filter(|r| r.cross_patient)
+            .filter(|r| r.is_wrong_chart_hazard())
             .map(|r| r.group_id)
             .chain(chart.groups_missing_from_chart.iter().copied())
         {

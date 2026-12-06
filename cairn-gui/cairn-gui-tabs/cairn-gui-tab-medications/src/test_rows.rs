@@ -37,7 +37,6 @@ pub(crate) fn row(
         members,
         reconciliation_flagged: false,
         coding_conflict: false,
-        cross_patient: false,
         wrong_chart: WrongChartReasons::default(),
         source_charts: vec![uid(999)],
         holds: vec![],

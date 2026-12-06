@@ -32,7 +32,6 @@ fn row(group: u128, display_chart: u128, members: &[(u128, u128)]) -> Medication
             .collect(),
         reconciliation_flagged: false,
         coding_conflict: false,
-        cross_patient: false,
         wrong_chart: Default::default(),
         source_charts: vec![],
         holds: vec![],

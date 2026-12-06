@@ -210,7 +210,7 @@ fn a_conflicted_hazard_or_non_moiety_line_is_never_a_companion() {
     let mut conflict = row(1, 0xA, opened);
     conflict.coding_conflict = true;
     let mut hazard = row(2, 0xA, opened);
-    hazard.cross_patient = true;
+    hazard.wrong_chart.outside_set = true;
     let mut other_system = row(3, 0xA, opened);
     other_system.coding_system = Some("drugref-class".into());
     let mut not_a_uuid = row(4, 0xA, opened);

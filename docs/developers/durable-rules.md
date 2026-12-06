@@ -3440,8 +3440,9 @@ unlink_view_tests.rs,unlink_offer_tests.rs}`, the `unlink.js` field-name drift g
   pure; an EMPTY chart list is not "only on the opened chart"); the opened chart's own lines stay signable and every
   line stays on screen. Pins: `hazard.rs`, `tests/doubted_link_withholds.rs` (its mirror test, opened from the OTHER
   chart, is the only one proving `opened` is used).
-- **`cross_patient` is KEPT, set from the same reasons map as `wrong_chart`**; readers go through
-  `is_wrong_chart_hazard()` or `hazard_reasons()`, never either field alone (#720). **`hazard_reasons()` is
+- **`wrong_chart` is the row's ONLY hazard field** (#720). The `--json` key `cross_patient` is computed from it at
+  serialization (`row.rs` `serialize_hazard`), never stored, so a builder cannot raise a flag with no reason. Readers
+  go through `is_wrong_chart_hazard()` or `hazard_reasons()`. **`hazard_reasons()` is
   STATUS-BLIND; `withheld_reasons()` / `withheld_rows()` say what THIS gesture withholds** — anything saying a line
   "cannot be signed until …" asks them.
 - **The rule judges every chart a group touches, INCLUDING each member thread's own chart** (`read.rs`

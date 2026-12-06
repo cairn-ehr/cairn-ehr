@@ -15,7 +15,7 @@ fn row(
     holds: &[(u128, u128)],
 ) -> MedicationRow {
     let mut row = cairn_medication_view::fixtures::sample_chart().rows[0].clone();
-    row.cross_patient = hazard;
+    row.wrong_chart.outside_set = hazard;
     row.group_id = u(group);
     row.members = members
         .iter()

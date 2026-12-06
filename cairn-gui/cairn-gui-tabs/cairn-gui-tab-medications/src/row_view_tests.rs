@@ -173,7 +173,6 @@ fn a_doubted_link_line_names_the_doubted_link_not_another_patient() {
         MedicationStatus::Active,
         vec![member(1, VouchState::Absent)],
     );
-    r.cross_patient = true;
     r.wrong_chart.doubted_link = true;
     let flags = &build_view(&chart(vec![r])).rows[0].flags;
     assert!(flags.iter().any(|f| f.contains("in doubt")), "{flags:?}");
@@ -204,7 +203,6 @@ fn a_doubted_line_nothing_withholds_promises_no_later_signature() {
         vec![member(2, VouchState::Fresh { by: "dr_b".into() })],
     );
     for r in [&mut ceased, &mut signed] {
-        r.cross_patient = true;
         r.wrong_chart.doubted_link = true;
     }
     let view = build_view(&chart(vec![ceased, signed]));
@@ -229,7 +227,6 @@ fn a_line_with_both_reasons_says_both() {
         MedicationStatus::Active,
         vec![member(1, VouchState::Absent)],
     );
-    r.cross_patient = true;
     r.wrong_chart = cairn_medication_view::WrongChartReasons {
         outside_set: true,
         doubted_link: true,
@@ -252,7 +249,7 @@ fn a_cross_patient_line_is_shown_flagged_and_not_signed() {
         MedicationStatus::Active,
         vec![member(1, VouchState::Absent)],
     );
-    r.cross_patient = true;
+    r.wrong_chart.outside_set = true;
     let view = build_view(&chart(vec![r]));
     assert_eq!(view.rows.len(), 1, "the drug must still be visible");
     assert!(!view.rows[0].will_be_signed);
@@ -366,7 +363,6 @@ fn a_conflict_line_says_another_patients_event_landed_on_it() {
         MedicationStatus::Active,
         vec![member(1, VouchState::Absent)],
     );
-    r.cross_patient = true;
     r.wrong_chart.patient_conflict = true;
     let flags = &build_view(&chart(vec![r.clone()])).rows[0].flags;
     let said = |flags: &[String], text: &str| flags.iter().any(|f| f.contains(text));
@@ -404,7 +400,6 @@ fn a_signed_hazard_line_carries_its_remedy_on_the_row() {
             MedicationStatus::Active,
             vec![member(1, VouchState::Fresh { by: "dr_b".into() })],
         );
-        r.cross_patient = true;
         pick(&mut r.wrong_chart);
         build_view(&chart(vec![r])).rows[0].flags.clone()
     };

@@ -253,9 +253,9 @@ fn a_failed_link_read_keeps_the_list_and_says_so() {
     assert!(warning.contains("could not be read"), "{warning}");
 }
 
-fn plan_row(cross_patient: bool, members: &[(u128, u128)]) -> MedicationRow {
+fn plan_row(outside_set: bool, members: &[(u128, u128)]) -> MedicationRow {
     let mut row = cairn_medication_view::fixtures::sample_chart().rows[0].clone();
-    row.cross_patient = cross_patient;
+    row.wrong_chart.outside_set = outside_set;
     row.members = members
         .iter()
         .map(|(thread, chart)| cairn_medication_view::MemberVouch {
@@ -277,8 +277,8 @@ fn a_hazard_line_only_on_another_member_ceases_nothing_from_here() {
     assert!(plan.held_back[0].contains(&Uuid::from_u128(11).to_string()));
 }
 
-/// The reason alone withholds: `cross_patient` unset, `wrong_chart.doubted_link` set. Guards
-/// `cease_plan` against reverting to reading `row.cross_patient` only.
+/// A doubted-link reason withholds as the outside-the-set one does: `cease_plan` must read
+/// every reason, not only `outside_set`.
 #[test]
 fn a_doubted_link_reason_alone_holds_back_another_members_thread() {
     let mut row = plan_row(false, &[(11, 2)]);

@@ -102,13 +102,6 @@ fn row_of(list: &PatientMedicationList, group: Uuid) -> &MedicationRow {
         .expect("the line is shown")
 }
 
-/// The read builds `cross_patient` and `wrong_chart` from one rule; pin that on every row.
-fn assert_flag_agrees(list: &PatientMedicationList) {
-    for r in &list.rows {
-        assert_eq!(r.cross_patient, r.wrong_chart.any(), "row {}", r.group_id);
-    }
-}
-
 /// db/054's answer for one record's charts, asked directly.
 async fn set_doubted(c: &Client, charts: &[Uuid]) -> bool {
     let ids: Vec<String> = charts.iter().map(Uuid::to_string).collect();
@@ -151,12 +144,10 @@ async fn a_doubted_set_withholds_every_line_not_on_the_opened_chart() {
 
     // Positive control: the link is NOT doubted yet, so every line is one person's.
     let before = list_patient_medications(&c, a).await.unwrap();
-    assert_flag_agrees(&before);
-    assert!(before.rows.iter().all(|r| !r.cross_patient));
+    assert!(before.rows.iter().all(|r| !r.is_wrong_chart_hazard()));
 
     flag_link(&c, a, x).await;
     let list = list_patient_medications(&c, a).await.unwrap();
-    assert_flag_agrees(&list);
     assert!(
         list.charts.is_linked(),
         "the doubted link still combines the read"
@@ -172,7 +163,7 @@ async fn a_doubted_set_withholds_every_line_not_on_the_opened_chart() {
         "X's one-chart line is withheld: signing it would vouch for a possible stranger's drug"
     );
     assert!(
-        !row_of(&list, only_a).cross_patient,
+        !row_of(&list, only_a).is_wrong_chart_hazard(),
         "A's own line is A's own"
     );
     assert!(
@@ -215,9 +206,8 @@ async fn seen_from_the_other_chart_the_withholding_mirrors() {
     flag_link(&c, a, x).await;
 
     let list = list_patient_medications(&c, x).await.unwrap();
-    assert_flag_agrees(&list);
     assert_eq!(row_of(&list, only_a).wrong_chart, DOUBTED);
-    assert!(!row_of(&list, only_x).cross_patient);
+    assert!(!row_of(&list, only_x).is_wrong_chart_hazard());
     assert_eq!(sign_off_targets(&list.rows), vec![only_x]);
 }
 
@@ -254,9 +244,8 @@ async fn a_human_link_lifts_the_withholding() {
     };
     link_charts(&mut c, a, x, &who, ORIGIN).await.unwrap();
     let list = list_patient_medications(&c, a).await.unwrap();
-    assert_flag_agrees(&list);
     assert!(
-        list.rows.iter().all(|r| !r.cross_patient),
+        list.rows.iter().all(|r| !r.is_wrong_chart_hazard()),
         "nothing is withheld any more"
     );
     assert_eq!(sign_off_targets(&list.rows), sorted(vec![only_a, only_x]));
@@ -289,7 +278,7 @@ async fn a_group_across_a_link_the_veto_now_refuses_is_withheld() {
     submit_link_event(&c, &sk, &kid, a, x, 10, true).await;
     let before = list_patient_medications(&c, a).await.unwrap();
     assert!(
-        before.rows.iter().all(|r| !r.cross_patient),
+        before.rows.iter().all(|r| !r.is_wrong_chart_hazard()),
         "positive control: no clash yet, so the link is not doubted"
     );
 
@@ -307,9 +296,8 @@ async fn a_group_across_a_link_the_veto_now_refuses_is_withheld() {
 
     let list = list_patient_medications(&c, a).await.unwrap();
     assert!(list.charts.is_linked());
-    assert_flag_agrees(&list);
     assert!(
-        row_of(&list, ta).cross_patient,
+        row_of(&list, ta).is_wrong_chart_hazard(),
         "the veto trips NOW, so the link is doubted and the shared line is a hazard"
     );
     assert_eq!(
@@ -429,12 +417,11 @@ async fn an_attested_unlink_inside_the_set_is_a_doubted_link() {
 
     // Positive control: two machine links, no clash, no human judgement — one person.
     let before = list_patient_medications(&c, a).await.unwrap();
-    assert_flag_agrees(&before);
     assert_eq!(
         before.charts.members(),
         sorted(vec![a, bridge, x]).as_slice()
     );
-    assert!(before.rows.iter().all(|r| !r.cross_patient));
+    assert!(before.rows.iter().all(|r| !r.is_wrong_chart_hazard()));
 
     let who = Reviewer {
         human_sk: &hsk,
@@ -449,7 +436,6 @@ async fn an_attested_unlink_inside_the_set_is_a_doubted_link() {
         "precondition: the bridge keeps A and X in one record"
     );
     let list = list_patient_medications(&c, a).await.unwrap();
-    assert_flag_agrees(&list);
     assert_eq!(
         list.charts.members(),
         sorted(vec![a, bridge, x]).as_slice(),
@@ -474,7 +460,6 @@ async fn an_attested_unlink_inside_the_set_is_a_doubted_link() {
         .unwrap();
     assert_eq!(out.effect, LinkEffect::TookEffect);
     let lifted = list_patient_medications(&c, a).await.unwrap();
-    assert_flag_agrees(&lifted);
     assert_eq!(lifted.charts.members(), sorted(vec![a, bridge]).as_slice());
     assert!(
         lifted.rows.iter().all(|r| !r.is_wrong_chart_hazard()),
@@ -526,7 +511,6 @@ async fn a_human_relink_lifts_the_bridge_doubt() {
 
     link_charts(&mut c, a, x, &who, ORIGIN).await.unwrap();
     let list = list_patient_medications(&c, a).await.unwrap();
-    assert_flag_agrees(&list);
     assert!(
         list.rows.iter().all(|r| !r.is_wrong_chart_hazard()),
         "the relink is the standing judgement: nothing is in doubt"
@@ -560,7 +544,6 @@ async fn an_unattested_unlink_inside_the_set_is_not_a_doubt() {
     submit_link_event(&c, &sk, &kid, a, x, 13, false).await;
 
     let list = list_patient_medications(&c, a).await.unwrap();
-    assert_flag_agrees(&list);
     assert_eq!(
         list.charts.members(),
         sorted(vec![a, bridge, x]).as_slice(),
@@ -633,7 +616,6 @@ async fn a_doubt_in_another_record_leaves_this_record_alone() {
     assert!(set_doubted(&c, &[f, g, h]).await, "precondition: case (c)");
 
     let list = list_patient_medications(&c, a).await.unwrap();
-    assert_flag_agrees(&list);
     assert_eq!(list.charts.members(), sorted(vec![a, x]).as_slice());
     assert!(
         list.rows.iter().all(|r| !r.is_wrong_chart_hazard()),
@@ -672,7 +654,6 @@ async fn a_line_can_be_withheld_for_both_reasons_at_once() {
     flag_link(&c, a, x).await;
 
     let list = list_patient_medications(&c, a).await.unwrap();
-    assert_flag_agrees(&list);
     assert_eq!(list.charts.members(), sorted(vec![a, x]).as_slice());
     let both = WrongChartReasons {
         outside_set: true,
