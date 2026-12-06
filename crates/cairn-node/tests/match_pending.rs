@@ -1,5 +1,5 @@
 //! Repair path R4 (#679, ADR-0076 decision 7): db/056's notice log. A change to any of the
-//! matcher's six input projections leaves an append-only NOTICE that the node's matcher worker
+//! matcher's input projections leaves an append-only NOTICE that the node's matcher worker
 //! drains. The hook that writes it cannot fail the clinical write on its own and never waits on
 //! the worker (it is a plain insert of a fresh key — nothing to conflict with, no RAISE); its
 //! NOTIFY adds only a brief commit-time serialisation.
@@ -96,8 +96,9 @@ async fn a_losing_reassertion_and_a_later_event_on_the_chart_queue_nothing() {
     assert_eq!(notices(&c, p).await, before);
 }
 
-/// The six hooks, read from the catalogue (the thing that runs), not from the SQL text. Two
-/// silent failures this pins:
+/// The hooks (one per input projection; two on `patient_link`, one per chart column), read
+/// from the catalogue (the thing that runs), not from the SQL text. Two silent failures this
+/// pins:
 /// - the argument must name an existing `uuid` column of that table: a renamed column makes the
 ///   hook read NULL, and the null guard then queues NOTHING — no error, just no checks;
 /// - the whole trigger shape (`tgtype`): ROW, AFTER (never BEFORE — the hook `RETURN NULL`s, and
@@ -125,6 +126,8 @@ async fn every_input_projection_carries_the_hook_with_the_right_events_and_colum
         ("patient_chart", "patient_id", false),
         ("patient_demographic", "patient_id", true),
         ("patient_identifier", "patient_id", true),
+        ("patient_link", "high", true),
+        ("patient_link", "low", true),
         ("patient_name", "patient_id", true),
     ];
     // tgargs is NUL-terminated per argument; escape-encoding renders NUL as "\000". The column
@@ -141,7 +144,7 @@ async fn every_input_projection_carries_the_hook_with_the_right_events_and_colum
              FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid \
              JOIN pg_proc p ON p.oid = t.tgfoid \
              CROSS JOIN LATERAL (SELECT replace(encode(t.tgargs, 'escape'), '\\000', '') AS arg) a \
-             WHERE p.proname = 'cairn_match_enqueue' AND NOT t.tgisinternal ORDER BY 1",
+             WHERE p.proname = 'cairn_match_enqueue' AND NOT t.tgisinternal ORDER BY 1, 2",
             &[],
         )
         .await

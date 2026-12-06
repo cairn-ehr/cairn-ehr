@@ -793,13 +793,16 @@ async fn a_matcher_link_that_loses_the_overlay_is_rolled_back_not_marked_applied
     let (low, high) = canonical(Uuid::now_v7(), Uuid::now_v7());
     let (seed_sk, seed_kid) = enroll_seeder(&c).await;
     common::register_pair(&c, &seed_sk, &seed_kid, low, high).await;
-    seed_proposal(&c, low, high, "auto_candidate", "pending", "0.3.0+aaa").await;
 
     let outranking_link =
         common::link_assertion_event(&seed_kid, low, high, LinkVerb::Link, 500, 0, "peer", false);
     common::apply_remote_raw(&c, &seed_sk, outranking_link)
         .await
         .expect("the peer's un-attested link lands");
+    // Seeded AFTER the peer's link: that link queues a re-check of both charts (db/056, #755),
+    // and the seed clears it, as the worker's re-score would. Seeded before, the pair would stop
+    // at step 3b (`AwaitingRecheck`) and never reach the outranked-rollback this test pins.
+    seed_proposal(&c, low, high, "auto_candidate", "pending", "0.3.0+aaa").await;
     let events_before: i64 = c
         .query_one("SELECT count(*) FROM event_log", &[])
         .await
