@@ -248,6 +248,7 @@ db_test!(none_of_the_three_is_window_facing, |owner, window| {
         "SELECT * FROM cairn_reattribution_counted_withdrawals(NULL::event_log)",
         "SELECT * FROM cairn_reattribution_naming_countersigns(NULL::event_log)",
         "SELECT cairn_reattribution_in_effect_uncounted(NULL::event_log)",
+        "SELECT cairn_reattribution_by_other_actor(NULL, NULL)", // the fix wave's helper (U4)
     ] {
         owner
             .query(sql, &[])
