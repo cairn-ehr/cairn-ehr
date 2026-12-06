@@ -72,7 +72,7 @@ fn one(notes: Vec<NoteRow>) -> CompoundNote {
 }
 
 fn view_of(c: &CompoundNote) -> CompoundView {
-    compound_view(c, id(OPENED), None, &[], &bne(), nov(3))
+    compound_view(c, id(OPENED), None, &[], &[], &bne(), nov(3))
 }
 
 /// A one-part note reads exactly as a note did before 3c-1: its own text and heading, no
@@ -260,6 +260,7 @@ fn an_addendum_draft_says_what_it_adds_to() {
         None,
         &Default::default(),
         &[],
+        &[],
         utc("2026-11-03T00:00:00Z"),
         &bne(),
     );
@@ -367,8 +368,86 @@ fn a_waiting_move_takes_move_away() {
         reason: "Filed in the wrong chart".into(),
         events: vec![id(2)],
         event_types: vec!["clinical.note.asserted".into()],
+        countersigned: None,
     };
-    let v = compound_view(&c, id(OPENED), None, &[waiting], &bne(), nov(3));
+    let v = compound_view(&c, id(OPENED), None, &[waiting], &[], &bne(), nov(3));
     assert!(!v.can_move);
     assert_eq!(v.move_waiting.expect("waiting").move_id, id(90).to_string());
+}
+
+/// Slice 5b-2 (#1305): the pane places each exception mark. A declined move naming the shown
+/// note's addendum sits on that compound (and alone leaves Move offered: it can be filed again);
+/// one naming no shown part is a line beside the notes; the uncounted arrival and the
+/// countersigned return sit on the note too, each in its own field. A note that arrived uncounted
+/// offers no Move: its move is pending by the rule, and the floor refuses a move of a statement a
+/// pending move names (db/091 check (e)).
+#[test]
+fn the_pane_places_each_exception_mark() {
+    use cairn_node::reattribution_exception_marks::{ExceptionKind, ExceptionMark, Signed};
+    let mark = |kind, move_id: u128, event: u128| ExceptionMark {
+        move_id: id(move_id),
+        kind,
+        mover_name: Some("Dr Ada".into()),
+        recorded_at: utc("2026-11-02T17:40:00Z"),
+        reason: "Filed in the wrong chart".into(),
+        events: vec![id(event)],
+        event_types: vec!["clinical.note.asserted".into()],
+        withdrawn: Some(Signed {
+            name: Some("Dr Bo".into()),
+            recorded_at: utc("2026-11-02T18:10:00Z"),
+        }),
+        countersign: None,
+    };
+    let pane_of = |exceptions: &[ExceptionMark]| {
+        let list = PatientNoteList {
+            notes: vec![
+                note(1, OPENED, None, 0, signed("Dr Ada")),
+                note(2, OPENED, Some(1), 10, signed("Dr Bo")),
+            ],
+            withheld_on_linked: 0,
+            drafts: vec![],
+            discards: vec![],
+            discards_withheld_on_linked: 0,
+        };
+        note_pane(
+            list,
+            id(OPENED),
+            Some("pc-1"),
+            &Claim::NotAsked,
+            None,
+            &Default::default(),
+            &[],
+            exceptions,
+            utc("2026-11-03T00:00:00Z"),
+            &bne(),
+        )
+    };
+    let declined = pane_of(&[mark(ExceptionKind::Declined, 90, 2)]);
+    assert!(
+        declined.notes[0].can_move,
+        "a declined note can be moved again"
+    );
+    let pane = pane_of(&[
+        mark(ExceptionKind::Declined, 90, 2),
+        mark(ExceptionKind::Declined, 91, 404),
+        mark(ExceptionKind::ArrivedUncounted, 92, 1),
+    ]);
+    let v = &pane.notes[0];
+    let declined = v.move_declined.as_ref().expect("declined on the note");
+    assert!(
+        declined.words.starts_with("Not moved"),
+        "{}",
+        declined.words
+    );
+    assert!(v.moved_here_uncounted.is_some());
+    assert!(v.move_returned.is_none());
+    assert!(!v.can_move, "a note that arrived uncounted offers no Move");
+    let lines: Vec<&str> = pane
+        .moves
+        .exceptions
+        .iter()
+        .map(|l| l.words.as_str())
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].starts_with("A note was not moved"), "{}", lines[0]);
 }

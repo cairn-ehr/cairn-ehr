@@ -25,10 +25,7 @@ fn the_sentences_are_fixed() {
         COUNTERSIGNED_WAITS,
         "Countersigned, but it has not moved on this node:"
     );
-    assert_eq!(
-        DECLINED,
-        "Declined. The move was withdrawn and moved nothing."
-    );
+    assert_eq!(DECLINED, "Declined. The move was withdrawn.");
     assert_eq!(
         NOT_KNOWN_CS,
         "Whether this was countersigned is NOT known: the node did not answer. The list has been read again."

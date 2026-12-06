@@ -21,6 +21,7 @@
 //!   (`cairn_note_signer_name`), as a note's byline is.
 //!
 //! Pure functions, so every sentence is pinned without a database (`marks_view_tests.rs`).
+use super::exception_view::ExceptionLineView;
 use cairn_node::note::view::instant;
 use cairn_node::reattribution_marks::{statement_kind, Mark, MarkKind};
 use chrono::{NaiveDate, TimeZone};
@@ -51,12 +52,14 @@ pub struct SlipView {
     pub move_id: String,
 }
 
-/// The marks that sit beside the notes rather than on one: the slips, and one line for each
-/// statement waiting to be moved here. `Default` is "no marks" (fixture mode reads none).
+/// The marks that sit beside the notes rather than on one: the slips, one line for each
+/// statement waiting to be moved here, and the exception marks no shown note holds (slice 5b-2,
+/// `exception_view::exception_lines`). `Default` is "no marks" (fixture mode reads none).
 #[derive(Debug, Default, serde::Serialize)]
 pub struct MoveMarksView {
     pub slips: Vec<SlipView>,
     pub arriving: Vec<String>,
+    pub exceptions: Vec<ExceptionLineView>,
 }
 
 /// What a compound note's own marks say: arrived from another chart, and/or a move waiting.
@@ -84,6 +87,27 @@ where
     )
 }
 
+/// What follows "…chart by " in an arrived mark or a slip: "A, WHEN." for a move that needed no
+/// second signature, and for one countersigned (slice 5b-2, #1295) "A, filed WHEN; countersigned
+/// by B. {since} since WHEN₂." — WHEN₂ being `in_effect_at`, when this node recorded the later of
+/// the move and its countersign: the time it can vouch for, never when anyone signed. `since` is
+/// "On this chart" or "Gone from this chart". Pure.
+fn moved_by<Tz: TimeZone>(m: &Mark, since: &str, tz: &Tz, today: NaiveDate) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    match &m.countersigned {
+        None => format!("{}.", by_when(m, tz, today)),
+        Some(c) => format!(
+            "{}, filed {}; countersigned by {}. {since} since {}.",
+            mover_words(m.mover_name.as_deref()),
+            instant(m.recorded_at, tz, today),
+            mover_words(c.name.as_deref()),
+            instant(c.in_effect_at, tz, today)
+        ),
+    }
+}
+
 /// The latest mark of `kind` naming any of `parts`. More than one can name a compound (a note
 /// moved here, away and back); the newest is the one that says where it stands now.
 fn mark_on<'a>(marks: &'a [Mark], kind: MarkKind, parts: &[Uuid]) -> Option<&'a Mark> {
@@ -106,8 +130,8 @@ where
 {
     let moved_here = mark_on(marks, MarkKind::Arrived, parts).map(|m| MovedHereView {
         words: format!(
-            "Moved here from another patient's chart by {}.",
-            by_when(m, tz, today)
+            "Moved here from another patient's chart by {}",
+            moved_by(m, "On this chart", tz, today)
         ),
         reason: m.reason.clone(),
     });
@@ -140,9 +164,9 @@ where
         slips: of(MarkKind::Left)
             .map(|m| SlipView {
                 words: format!(
-                    "{} was moved to another patient's chart by {}.",
+                    "{} was moved to another patient's chart by {}",
                     statement_kind(&m.event_types).words(),
-                    by_when(m, tz, today)
+                    moved_by(m, "Gone from this chart", tz, today)
                 ),
                 reason: m.reason.clone(),
                 move_id: m.move_id.to_string(),
@@ -157,6 +181,8 @@ where
                 )
             })
             .collect(),
+        // The pane fills these: placing one needs the notes shown (`notes::parts::note_pane`).
+        exceptions: vec![],
     }
 }
 

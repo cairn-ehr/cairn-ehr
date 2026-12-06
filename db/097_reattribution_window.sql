@@ -14,9 +14,10 @@
 --
 -- Why a new file: these are doors the window calls, and a door the window calls lands in a new
 -- file (CONTRIBUTING's migration checklist; the reason is ADR-0111 decision 2), so the window
--- floor can be raised to the generation that brought it. Their return shapes are final: a
--- window at or above the floor calls them as they are here, so a change is a new function,
--- never an edit of one of these.
+-- floor can be raised to the generation that brought it. A window at or above the floor calls
+-- them as they are here, so their columns, the four kinds of the marks and every released key
+-- are final: a key may be added (the marks are jsonb for that, section 2), and any other change
+-- is a new function, never an edit of one of these.
 --
 -- Every statement is idempotent: the loader replays this file on every schema change.
 
@@ -77,6 +78,21 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_statement(uuid) FROM cairn_agent;
 --    "In effect" and "pending" are db/093's one rule (cairn_reattribution_in_effect,
 --    cairn_reattribution_pending_state), not restated here.
 --
+--    WHO COUNTERSIGNED, AND SINCE WHEN (#1305, slice 5b-2). When the rule says a move is
+--    'countersigned' (it waited, and a countersign put it in effect), its 'arrived' and 'left'
+--    objects add `countersigner_key`, `countersigner_name` (cairn_note_signer_name, NULL when this
+--    node cannot name the key) and `in_effect_at`. The countersign is the counting row of
+--    db/093's cairn_reattribution_naming_countersigns whose event this node recorded first (then
+--    the lowest event id): the one that made the move take effect here. `in_effect_at` is the
+--    later of the move's and that countersign's `recorded_at`: either may arrive first, and the
+--    move took effect when the later one was recorded, the only time this node can vouch for. A
+--    `needs` 0 move's object (and a waiting one's) has none of the three keys.
+--
+--    A MOVE IN EFFECT WITH NO COUNTERSIGNATURE THAT COUNTS (db/093's
+--    cairn_reattribution_in_effect_uncounted: an older build's #1265, a late actor link's #1267)
+--    is not returned as 'waiting-here' or 'waiting-to-arrive', though the rule says 'pending':
+--    its statement is not waiting to move, it has moved. db/098 marks it.
+--
 --    A READER OF EVERY MOVE. It skips a sealed row (the remote door admits one of any type
 --    unread, db/020, so its body may hold anything) and a deferred one (not acted on, so not a
 --    move to show), and casts nothing unchecked: each uuid cast sits inside a CASE, so a peer's
@@ -89,8 +105,8 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_statement(uuid) FROM cairn_agent;
 --    these charts and named by no crossing move has no mark, so it is never a candidate.
 --
 --    STABLE, reads only events held and their tables. SECURITY DEFINER: the rule reads the
---    follow-up tables and event_deferred, which the window cannot. It returns ids of moves and of
---    the events that arrived or wait here, words, a name and a time, never a chart id.
+--    follow-up tables, the overlay and event_deferred, which the window cannot. It returns ids of
+--    moves and of the events that arrived or wait here, words, names and times, never a chart id.
 CREATE OR REPLACE FUNCTION cairn_reattribution_marks(p_charts uuid[])
 RETURNS SETOF jsonb
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -101,14 +117,25 @@ AS $$
         SELECT m.event_id AS move, m.hlc_wall, m.hlc_counter, m.node_origin, m.content_address,
                m.signer_key_id, m.recorded_at, m.body ->> 'basis' AS basis,
                m.body ->> 'reason' AS reason, m.body -> 'events' AS named, s.from_in, s.to_in,
+               cs.countersigner_key, cs.in_effect_at,
                cairn_reattribution_in_effect(m) AS in_effect,
-               cairn_reattribution_pending_state(m) = 'pending' AS pending
+               -- Pending by the rule, and not already in effect here uncounted (U10).
+               cairn_reattribution_pending_state(m) = 'pending'
+                   AND NOT cairn_reattribution_in_effect_uncounted(m) AS waiting
           FROM event_log m
          CROSS JOIN LATERAL (SELECT
                CASE WHEN pg_input_is_valid(m.body ->> 'from', 'uuid')
                     THEN (m.body ->> 'from')::uuid END = ANY (p_charts),
                CASE WHEN pg_input_is_valid(m.body ->> 'to', 'uuid')
                     THEN (m.body ->> 'to')::uuid END = ANY (p_charts)) s(from_in, to_in)
+          LEFT JOIN LATERAL (
+               -- A countersigned move's countersign: the counting row recorded here first.
+               SELECT n.signer_key_id, GREATEST(m.recorded_at, e.recorded_at)
+                 FROM cairn_reattribution_naming_countersigns(m) n
+                 JOIN event_log e ON e.event_id = n.event_id
+                WHERE n.counts AND cairn_reattribution_pending_state(m) = 'countersigned'
+                ORDER BY e.recorded_at, n.event_id
+                LIMIT 1) cs(countersigner_key, in_effect_at) ON true
          WHERE m.event_type = 'identity.reattribute.asserted'
            AND NOT m.sealed  -- no floor read a sealed row (db/020): it is not a move
            AND cairn_replay_eligible(m)
@@ -152,7 +179,7 @@ AS $$
                             FILTER (WHERE el.event_type IS NOT NULL), '{}')
           FROM listed l
           LEFT JOIN event_log el ON el.event_id = l.event_id
-         WHERE l.pending
+         WHERE l.waiting
          GROUP BY l.move, l.from_in
     )
     SELECT jsonb_build_object(
@@ -163,6 +190,14 @@ AS $$
            || CASE WHEN p.kind IN ('arrived', 'waiting-here')
                    THEN jsonb_build_object('events', to_jsonb(p.events))
                    ELSE '{}'::jsonb END  -- a slip and a line waiting to arrive name no event
+           -- Only a countersigned move has a countersigner, and it is in effect, so its kinds
+           -- are 'arrived' and 'left' alone.
+           || CASE WHEN c.countersigner_key IS NOT NULL
+                   THEN jsonb_build_object(
+                            'countersigner_key', c.countersigner_key,
+                            'countersigner_name', cairn_note_signer_name(c.countersigner_key),
+                            'in_effect_at', c.in_effect_at)
+                   ELSE '{}'::jsonb END
       FROM per_move p
       JOIN crossing c ON c.move = p.move
      ORDER BY c.recorded_at, c.move

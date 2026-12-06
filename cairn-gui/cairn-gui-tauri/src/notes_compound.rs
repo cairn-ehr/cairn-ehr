@@ -8,12 +8,14 @@
 //! "{n} parts" disclosure holding each part's own heading when there is more than one. Pure
 //! functions, so every sentence is pinned without a database or a webview.
 use super::parts::{note_row_view, NoteRowView};
+use crate::reattribution::exception_view::{compound_exceptions, ExceptionOnNoteView};
 use crate::reattribution::marks_view::{compound_marks, MovedHereView, WaitingView};
 use cairn_node::note::compound::{compound_state, state_words, CompoundNote};
 use cairn_node::note::read::NoteRow;
 use cairn_node::note::review::can_review;
 use cairn_node::note::view::instant;
 use cairn_node::note::vouch::{addendum_covers, needs_sign_off};
+use cairn_node::reattribution_exception_marks::ExceptionMark;
 use cairn_node::reattribution_marks::Mark;
 use chrono::{NaiveDate, TimeZone};
 use uuid::Uuid;
@@ -81,8 +83,19 @@ pub struct CompoundView {
     /// The move of it waiting for a second signature, which "Withdraw the move" names.
     pub move_waiting: Option<WaitingView>,
     /// Whether "Move to the correct patient" is offered: no move of it waits already (the floor
-    /// allows one waiting move per statement; Withdraw stands there instead).
+    /// allows one waiting move per statement; Withdraw stands there instead), and it did not
+    /// arrive uncounted (slice 5b-2): the rule calls that move pending, so the floor refuses any
+    /// new move of the statement (db/091 check (e)); on this node it ends only by a withdraw (the
+    /// tray's Decline, or `reattribution-withdraw`) or a rebuild. A declined or returned note can
+    /// be filed again, so those marks leave it offered.
     pub can_move: bool,
+    /// "Not moved to another patient's chart: the move was declined…" (slice 5b-2,
+    /// `reattribution::exception_view`).
+    pub move_declined: Option<ExceptionOnNoteView>,
+    /// "Not moved…: the move was countersigned… and withdrawn…".
+    pub move_returned: Option<ExceptionOnNoteView>,
+    /// "Moved here… This node holds no second signature that counts for this move…".
+    pub moved_here_uncounted: Option<ExceptionOnNoteView>,
 }
 
 /// One part's place in a compound's continuous text.
@@ -163,12 +176,14 @@ where
 
 /// Compound `c` worded for the pane, `opened` being the chart on screen, `claim_actor` the
 /// who's-here claim's actor ([`covers_of`]), `marks` the moves' marks on the charts read
-/// (`compound_marks` picks this compound's), dated against `today` in zone `tz`. Pure.
+/// (`compound_marks` picks this compound's) and `exceptions` their exception marks
+/// (`compound_exceptions` picks this compound's), dated against `today` in zone `tz`. Pure.
 pub(crate) fn compound_view<Tz: TimeZone>(
     c: &CompoundNote,
     opened: Uuid,
     claim_actor: Option<&str>,
     marks: &[Mark],
+    exceptions: &[ExceptionMark],
     tz: &Tz,
     today: NaiveDate,
 ) -> CompoundView
@@ -197,6 +212,7 @@ where
     let (covers_line, covers) = covers_of(c, &views, claim_actor, tz, today);
     let ids: Vec<Uuid> = c.parts().iter().map(|p| p.event_id).collect();
     let moves = compound_marks(&ids, marks, tz, today);
+    let exceptions = compound_exceptions(&ids, exceptions, tz, today);
     CompoundView {
         root_event_id: c.root().to_string(),
         text,
@@ -214,9 +230,12 @@ where
         covers_line,
         covers,
         can_review: claim_actor.is_some_and(|a| can_review(c.parts(), a)),
-        can_move: moves.move_waiting.is_none(),
+        can_move: moves.move_waiting.is_none() && exceptions.moved_here_uncounted.is_none(),
         moved_here: moves.moved_here,
         move_waiting: moves.move_waiting,
+        move_declined: exceptions.move_declined,
+        move_returned: exceptions.move_returned,
+        moved_here_uncounted: exceptions.moved_here_uncounted,
     }
 }
 

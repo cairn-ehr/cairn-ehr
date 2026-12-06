@@ -101,10 +101,7 @@ async fn the_mover_cannot_countersign_but_may_decline() {
     let report = decline_waiting_move_impl(&state, &move_id, credential("sue"))
         .await
         .unwrap();
-    assert_eq!(
-        report.text,
-        "Declined. The move was withdrawn and moved nothing."
-    );
+    assert_eq!(report.text, "Declined. The move was withdrawn.");
     assert_eq!(count(&owner, WITHDRAWS).await, 1);
     assert_eq!(
         (notes_on(&owner, a).await, notes_on(&owner, b).await),
@@ -125,10 +122,7 @@ async fn a_countersigner_declines() {
     let report = decline_waiting_move_impl(&state, &move_id, credential("zed"))
         .await
         .unwrap();
-    assert_eq!(
-        report.text,
-        "Declined. The move was withdrawn and moved nothing."
-    );
+    assert_eq!(report.text, "Declined. The move was withdrawn.");
     assert_eq!(count(&owner, WITHDRAWS).await, 1);
     assert_eq!(notes_on(&owner, a).await, 1);
 }

@@ -342,6 +342,8 @@ pub async fn drawn_detail(
         let statement = statement_now(tx, &m).await?;
         let openable = openable(tx, &m.events).await?;
         // The `from` chart's pane read, as its pane reads it: a waiting move has moved nothing.
+        // (A move in effect uncounted is listed here as waiting and HAS moved its statement: the
+        // detail then says the statement has changed, and only Decline is offered. ADR-0125.)
         let read = match kind {
             StatementKind::Note => PaneRead::Notes(list_patient_notes(tx, m.from).await?),
             // The pane's own read (`allergy_pane::read_list_in`), in this snapshot.

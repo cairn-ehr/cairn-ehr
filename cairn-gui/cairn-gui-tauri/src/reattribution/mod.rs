@@ -3,7 +3,10 @@
 //! `destinations.rs` answers "which chart?": the charts opened at this terminal in this sitting
 //! (`crate::whos_here::Here::sitting`), drawn as the front door draws a person row.
 //! `move_note.rs` files the move (or withdraws one waiting for a second signature), and
-//! `marks_view.rs` words the marks a move leaves on both charts for the notes pane.
+//! `marks_view.rs` words the marks a move leaves on both charts for the notes pane, and
+//! `exception_view.rs` the marks of a move declined, countersigned and then withdrawn, or in effect
+//! with no second signature that counts (slice 5b-2, #1305).
 pub mod destinations;
+pub mod exception_view;
 pub mod marks_view;
 pub mod move_note;

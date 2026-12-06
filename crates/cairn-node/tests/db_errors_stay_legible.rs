@@ -726,6 +726,31 @@ fn the_marks_read_names_what_it_was_doing() {
     );
 }
 
+/// `reattribution_exception_marks.rs` (#1305, slice 5b-2) has ONE postgres call of its own, the
+/// exception marks read (the chart-set reads `notes_pane_charts` makes first are
+/// `list_patient_notes`'s own, as the guard above says, and are counted in neither file). It runs
+/// inside the notes pane's snapshot too, so a failure there must say it was the exception marks
+/// that failed, not the notes or db/097's marks.
+const REATTRIBUTION_EXCEPTION_MARKS_LOCAL_DB_FAULT_SITES: usize = 1;
+
+#[test]
+fn the_exception_marks_read_names_what_it_was_doing() {
+    let root = sources::repo_root();
+    let text = flattened_code(
+        &std::fs::read_to_string(
+            root.join("crates/cairn-node/src/reattribution_exception_marks.rs"),
+        )
+        .expect("reattribution_exception_marks.rs is in the tree"),
+    );
+    let found = text.matches(".map_err(|e| LocalDbFault::new(").count();
+    assert_eq!(
+        found, REATTRIBUTION_EXCEPTION_MARKS_LOCAL_DB_FAULT_SITES,
+        "reattribution_exception_marks.rs wraps {found} postgres calls in `LocalDbFault`, \
+         expected {REATTRIBUTION_EXCEPTION_MARKS_LOCAL_DB_FAULT_SITES}. If you ADDED a call, wrap \
+         it and bump the constant; if this DROPPED, a call was reverted to a bare `?`."
+    );
+}
+
 /// The files whose every event-writing commit goes through `db_diagnosis::commit_failure`
 /// (#713, #814): a judgement's commit; each sign-off line's commit; a medication event's
 /// attested COMMIT plus its unattested `submit_event` statement; a reconciliation's attested

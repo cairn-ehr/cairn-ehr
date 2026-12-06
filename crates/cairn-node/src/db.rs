@@ -615,6 +615,13 @@ const SCHEMA: &[(&str, &str)] = &[
         "097_reattribution_window",
         include_str!("../../../db/097_reattribution_window.sql"),
     ),
+    // db/098 (#1305; a new file by CONTRIBUTING's migration checklist): the window's read of the
+    // marks a move leaves when it was declined, or countersigned and then withdrawn, or is in
+    // effect here with no countersignature that counts; and the overlay's `by_event` index.
+    (
+        "098_reattribution_exception_marks",
+        include_str!("../../../db/098_reattribution_exception_marks.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.
