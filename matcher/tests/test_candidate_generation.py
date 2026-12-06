@@ -325,6 +325,7 @@ def _monthday_keys(conn, a_dob, b_dob):
     (("1950-01-07\x1c", 20), ("1951-01-07", 20)),             # \x1c, which str.strip() would remove
     (("1950-13-07", 20), ("1951-13-07", 20)),                  # month out of range
     (("1950-01-32", 20), ("1951-01-32", 20)),                  # day out of range
+    (("0000-01-07", 20), ("1951-01-07", 20)),                  # year 0000: "year unknown" (#766)
 ])
 def test_name_monthday_forms_no_key_from_a_value_the_scorer_cannot_read(pg_conn, a_dob, b_dob):
     assert _monthday_keys(pg_conn, a_dob, b_dob) == []
@@ -347,6 +348,19 @@ def test_name_monthday_does_not_key_another_scripts_digits(pg_conn):
     # still pairs the two charts, and a future fold on the SQL side flips this test on purpose.
     assert parse_dob("١٩٥٠-٠١-٠٧", "day") is not None
     assert _monthday_keys(pg_conn, ("١٩٥٠-٠١-٠٧", 20), ("1951-01-07", 20)) == []
+
+
+def test_a_year_0000_dob_keys_no_dob_pass(pg_conn):
+    # #766: parse_dob reads year 0000 as no DOB, so no DOB-keyed pass may group on it — two
+    # "year unknown" charts would otherwise share a key on mutual ignorance (the 'unknown' sex
+    # sentinel's rule). PC's range window [0, 2] would anchor a point year 0. Cap 1 reports
+    # every block of two or more, with its pass; only the shared surname may group them.
+    seed_patient(pg_conn, PA, dob=("0000-01-07", 20), names=[("Smith", 20)])
+    seed_patient(pg_conn, PB, dob=("0000-01-07", 20), names=[("Smith", 20)])
+    seed_patient(pg_conn, PC, dob=("0000/0002", 20, "year-range"), names=[("Jones", 20)])
+    assert parse_dob("0000-01-07", "day") is None
+    _pairs_found, skipped = _gen(pg_conn, max_block_size=1)
+    assert {pn for pn, _key, _sz in skipped} == {"name"}
 
 
 def test_name_monthday_is_the_pass_that_rescues_the_year_typo(pg_conn):
@@ -380,4 +394,5 @@ def test_the_package_version_moved_with_the_blocking_collation():
 
     import cairn_matcher
     m = re.match(r"(\d+)\.(\d+)\.(\d+)", cairn_matcher.__version__)
-    assert m and (int(m[1]), int(m[2]), int(m[3])) >= (0, 2, 1)
+    # 0.2.1: the #775 collation. 0.2.2: a year-0000 DOB keys no DOB pass (#766).
+    assert m and (int(m[1]), int(m[2]), int(m[3])) >= (0, 2, 2)

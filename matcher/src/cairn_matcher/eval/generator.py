@@ -102,9 +102,18 @@ def _first_year(value: str) -> int | None:
     _birth_window's point branch (the recoverability side) and corrupt_dob_estimate's
     window emission (the corruption side) so the extraction rule can never drift between
     them — the drift canary pins the SQL text, not agreement among Python call sites.
+
+    A run of 0000 is "year unknown", not a year: the SQL keys no year on it (#766), so None.
     """
     m = _FIRST_YEAR_RE.search(value)
-    return None if m is None else int(m.group(0))
+    return None if m is None or m.group(0) == "0000" else int(m.group(0))
+
+
+def _year_is_unknown(value: object) -> bool:
+    """True when a dob value's first 4-digit run is 0000 ("year unknown") — the exact-dob
+    arm's `substring(value FROM '[0-9]{4}') IS DISTINCT FROM '0000'` guard (#766)."""
+    m = _FIRST_YEAR_RE.search(value) if isinstance(value, str) else None
+    return m is not None and m.group(0) == "0000"
 
 
 def _birth_window(record: Mapping) -> tuple[int, int, bool] | None:
@@ -168,6 +177,7 @@ def shares_blocking_key(a: Mapping, b: Mapping) -> bool:
         and db_.get("precision") != _YEAR_RANGE_PRECISION
         and da.get("value") is not None
         and da.get("value") == db_.get("value")
+        and not _year_is_unknown(da["value"])
     ):
         return True
     wa, wb = _birth_window(a), _birth_window(b)

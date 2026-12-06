@@ -66,6 +66,18 @@ def test_two_digit_year_degrades_to_none():
     assert parse_dob("80-07-15", "day") is None
 
 
+@pytest.mark.parametrize("value, precision", [
+    ("0000-07-15", "day"),
+    ("0000-07", "month"),
+    ("0000", "year"),
+])
+def test_year_0000_is_no_year_at_all(value, precision):
+    # #766: no one was born in year 0; a legacy import writes 0000 for "year unknown". Read as
+    # a year it grades DISAGREE (-4) against the same person's real DOB, an unknown scored as a
+    # contradiction (principle 4). The blocking SQL gives such a DOB no year or monthday key.
+    assert parse_dob(value, precision) is None
+
+
 def test_non_four_digit_year_degrades_to_none():
     assert parse_dob("198-07-15", "day") is None
     assert parse_dob("19800-07-15", "day") is None
