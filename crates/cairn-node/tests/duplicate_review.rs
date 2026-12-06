@@ -183,8 +183,10 @@ async fn a_proposal_with_both_sides_on_screen_is_not_touching() {
 /// have made Postgres choose one. Whether it is CHOSEN at hub scale is a volume measurement
 /// (RUNBOOK §11, #728), not a unit gate.
 ///
-/// Both sides are asserted separately: the primary key serves `patient_low` alone, so a plan
-/// with an index condition on only one column would still scan for the other.
+/// Each side is pinned to the index that must serve it. Naming the index matters on PG18: B-tree
+/// skip scan lets the primary key `(patient_low, patient_high)` carry an `Index Cond` on
+/// `patient_high` alone — but it descends once per distinct `patient_low`, i.e. reads the whole
+/// index, so without the name a dropped `match_proposal_high_idx` would still pass.
 #[tokio::test]
 async fn the_banner_read_can_use_an_index_on_both_sides() {
     let Some(base) = cs() else {
@@ -198,9 +200,13 @@ async fn the_banner_read_can_use_an_index_on_both_sides() {
     register_pair(&c, &sk, &kid, a, b).await;
     seed_proposal(&c, a, b, "pending").await;
 
-    // A plain SET on this test's own connection, never inside a batch with BEGIN (see the
-    // `SET; BEGIN` trap): nothing here rolls back, and the connection dies with the test.
-    c.batch_execute("SET enable_seqscan = off").await.unwrap();
+    // Plain SETs on this test's own connection, never in a batch with BEGIN (the `SET; BEGIN`
+    // trap): nothing here rolls back, and the connection dies with the test. Both scan kinds
+    // off leaves the bitmap path as the only undisabled one, so the plan does not hang on
+    // cost estimates at test scale.
+    c.batch_execute("SET enable_seqscan = off; SET enable_indexscan = off")
+        .await
+        .unwrap();
     let ids = vec![a.to_string()];
     let plan: Vec<String> = c
         .query(
@@ -216,12 +222,17 @@ async fn the_banner_read_can_use_an_index_on_both_sides() {
 
     // `Index Cond`, not merely "no Seq Scan": with seqscan off, the old predicate's plan was an
     // `Index Scan using match_proposal_pkey` carrying the whole predicate as a `Filter` — every
-    // row of the index, read in key order. Only an index CONDITION narrows the read.
-    for side in ["patient_low", "patient_high"] {
+    // row of the index, read in key order. Only an index CONDITION narrows the read. EXPLAIN
+    // prints a scan's `Index Cond` on the line right after the line naming its index.
+    for (index, side) in [
+        ("match_proposal_pkey", "patient_low"),
+        ("match_proposal_high_idx", "patient_high"),
+    ] {
         assert!(
-            plan.iter()
-                .any(|l| l.contains("Index Cond") && l.contains(&format!("{side} = ANY"))),
-            "no index condition on {side}:\n{text}"
+            plan.windows(2).any(|w| w[0].contains(index)
+                && w[1].contains("Index Cond")
+                && w[1].contains(&format!("{side} = ANY"))),
+            "{index} does not serve {side}:\n{text}"
         );
     }
 }
