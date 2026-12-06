@@ -14,6 +14,7 @@ fn member(n: u128, name: &str) -> MemberLine {
         patient_id: id(n).to_string(),
         name: name.into(),
         born: "born 1950-01-07".into(),
+        held: true,
         text: format!(
             "{name} · born 1950-01-07 · identity confirmed · chart {}",
             id(n)
@@ -237,8 +238,9 @@ fn fixture_mode_says_no_check_has_run() {
     assert!(s.entries.is_empty() && s.error.is_none());
 }
 
+/// #739: a member checked only where it is held says so, with no contradicting node status line.
 #[test]
-fn a_pending_unheld_member_on_a_current_node_gets_no_contradicting_status() {
+fn a_pending_unheld_member_says_where_its_check_runs() {
     let checks = [
         ChartCheck {
             chart: id(1),
@@ -252,7 +254,10 @@ fn a_pending_unheld_member_on_a_current_node_gets_no_contradicting_status() {
     let lines = check_lines(
         id(1),
         &checks,
-        &[member(2, "Ann LEE")],
+        &[MemberLine {
+            held: false,
+            ..member(2, "Ann LEE")
+        }],
         Ok(CheckState::Current {
             last_ran: Some("09:15".into()),
         }),
@@ -260,7 +265,7 @@ fn a_pending_unheld_member_on_a_current_node_gets_no_contradicting_status() {
     assert_eq!(
         lines,
         vec![format!(
-            "Linked chart Ann LEE (chart {}): duplicate check not yet run since its identity details last changed.",
+            "Linked chart Ann LEE (chart {}) is not held on this node, so its duplicate check runs where it is held.",
             id(2)
         )]
     );

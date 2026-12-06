@@ -340,10 +340,12 @@ pub fn note_unread_names(mut section: DuplicateSection, error: &str) -> Duplicat
 /// R4's `chart_line` says "This chart: …" — ambiguous on a linked record — so only the OPENED
 /// chart uses it; every other member is named. The node's status line follows a member line
 /// (it says why "not yet run" is not moving) when the node is `NeverRun` or `CatchingUp`, and
-/// always when it is `Stalled`. It is NEVER added for `Current`: a linked member not held on this
-/// node reads pending forever (`cairn_chart_check_pending` is TRUE for a chart not held here), and
-/// "not yet run" followed by "up to date" would contradict itself on every healthy node. An
-/// unreadable status is always shown.
+/// always when it is `Stalled`. It is NEVER added for `Current`: "not yet run" followed by "up to
+/// date" would contradict itself on every healthy node. An unreadable status is always shown.
+///
+/// A member NOT held on this node reads pending forever (`cairn_chart_check_pending` is TRUE for a
+/// chart nothing here checked), so its line says its check runs where it is held (#739), and that
+/// line alone never brings the status line: it is not a check waiting on this node.
 ///
 /// `CatchingUp` also shows it on a fully checked record while a CHANGE notice waits (#742, R7):
 /// a pair is proposed only by a check that runs once both charts' evidence is in place, so a
@@ -370,10 +372,24 @@ pub fn check_lines(
             None => format!("Linked chart {chart}"),
         }
     };
+    // A chart this node does not hold is never checked here, so it reads pending forever (#739):
+    // its line says where its check runs instead, and is not a wait the node status explains.
+    let not_held = |chart: Uuid| {
+        let id = chart.to_string();
+        members.iter().any(|m| m.patient_id == id && !m.held)
+    };
     let mut lines = vec![];
+    let mut unheld_lines = 0;
     for c in checks {
         match &c.pending {
             Ok(false) => {}
+            Ok(true) if not_held(c.chart) => {
+                unheld_lines += 1;
+                lines.push(format!(
+                    "{} is not held on this node, so its duplicate check runs where it is held.",
+                    label(c.chart)
+                ));
+            }
             Ok(true) if c.chart == opened => lines.push(chart_line(true).to_string()),
             Ok(true) => lines.push(format!(
                 "{}: duplicate check not yet run since its identity details last changed.",
@@ -385,16 +401,15 @@ pub fn check_lines(
             )),
         }
     }
+    let waits_here = lines.len() > unheld_lines;
     match status {
         Err(e) => lines.push(format!("Duplicate check status unknown: {e}")),
         Ok(state) => {
             let explains = match state {
                 CheckState::Stalled { .. } => true,
                 CheckState::Current { .. } => false,
-                CheckState::CatchingUp { change_waiting, .. } => {
-                    change_waiting || !lines.is_empty()
-                }
-                CheckState::NeverRun { .. } => !lines.is_empty(),
+                CheckState::CatchingUp { change_waiting, .. } => change_waiting || waits_here,
+                CheckState::NeverRun { .. } => waits_here,
             };
             if explains {
                 lines.push(status_line(&state));

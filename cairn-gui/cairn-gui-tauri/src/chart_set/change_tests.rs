@@ -22,6 +22,7 @@ fn line(n: u128) -> MemberLine {
         patient_id: id(n).to_string(),
         name: format!("Fixture {n}"),
         born: "born 2000-01-01".into(),
+        held: true,
         text: format!(
             "Fixture {n} · born 2000-01-01 · identity confirmed · chart {}",
             id(n)

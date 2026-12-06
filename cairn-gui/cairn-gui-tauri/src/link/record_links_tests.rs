@@ -25,6 +25,7 @@ fn member(n: u128, name: &str) -> MemberLine {
         patient_id: Uuid::from_u128(n).to_string(),
         name: name.into(),
         born: String::new(),
+        held: true,
         text: String::new(),
     }
 }

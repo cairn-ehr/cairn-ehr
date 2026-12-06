@@ -1,6 +1,7 @@
 //! R7 (#742): the node's "running" line on a record that is itself already checked. Split from
 //! `view_tests.rs` (R5a's goldens), which was already over 500 lines (#789).
 use super::*;
+use crate::chart_set::MemberLine;
 use cairn_node::duplicate_check::CheckState;
 use uuid::Uuid;
 
@@ -81,5 +82,45 @@ fn a_pending_record_with_a_change_waiting_says_the_node_line_once() {
                 .to_string(),
             "Duplicate check running — 3 charts waiting.".to_string(),
         ]
+    );
+}
+
+/// #739: a member not held here is checked where it is held, so its line is not a check waiting
+/// on THIS node — it alone never brings the node's "running" line, which would explain nothing.
+#[test]
+fn an_unheld_member_alone_brings_no_node_status_line() {
+    let checks = [
+        ChartCheck {
+            chart: id(1),
+            pending: Ok(false),
+        },
+        ChartCheck {
+            chart: id(2),
+            pending: Ok(true),
+        },
+    ];
+    let unheld = MemberLine {
+        patient_id: id(2).to_string(),
+        name: "(name unknown)".into(),
+        born: "date of birth unknown".into(),
+        held: false,
+        text: String::new(),
+    };
+    let lines = check_lines(
+        id(1),
+        &checks,
+        &[unheld],
+        Ok(CheckState::CatchingUp {
+            waiting: 4,
+            config_recheck: false,
+            change_waiting: false,
+        }),
+    );
+    assert_eq!(
+        lines,
+        vec![format!(
+            "Linked chart (name unknown) (chart {}) is not held on this node, so its duplicate check runs where it is held.",
+            id(2)
+        )]
     );
 }
