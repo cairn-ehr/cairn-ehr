@@ -213,26 +213,39 @@ fn ids(charts: &ChartSet) -> Vec<String> {
     charts.members().iter().map(Uuid::to_string).collect()
 }
 
-/// Every open proposal with exactly one side in `charts`, newest first. `flags.vetoed` is the
-/// db/016 floor evaluated in this same query (see [`OpenProposal::flags`]).
-pub async fn open_proposals_touching(
-    client: &(impl GenericClient + Sync),
-    charts: &ChartSet,
-) -> anyhow::Result<Vec<OpenProposal>> {
+/// The statement [`open_proposals_touching`] runs; `$1` is the displayed charts as `text[]`.
+/// Public only so `tests/duplicate_review.rs` can EXPLAIN the very statement the banner runs
+/// (#747) — do not call it to build another read.
+///
+/// The WHERE says "exactly one side in `$1`" as the two sides OR'd, minus the both-sides case.
+/// It used to be `(low = ANY($1)) <> (high = ANY($1))`: the same truth table (both columns are
+/// NOT NULL and the array holds no NULLs, so neither side is ever NULL), but Postgres cannot
+/// drive an index from a `<>` between two booleans, so every chart open read every open
+/// proposal while holding the window's DB mutex. The OR form lets the planner BitmapOr the
+/// primary key (leading `patient_low`) with db/017's `match_proposal_high_idx`.
+pub fn open_proposals_touching_sql() -> String {
     // `DISPUTED_SQL` is inlined, never re-spelled: one spelling of "disputed" for banner and worklist.
-    let sql = format!(
+    format!(
         "SELECT patient_low::text AS low, patient_high::text AS high, \
                 EXISTS (SELECT 1 FROM cairn_match_veto(patient_low, patient_high)) AS vetoed, \
                 (extract(epoch FROM created_at) * 1000)::bigint AS created_ms, \
                 status = 'accepted' AS accepted, \
                 {DISPUTED_SQL} AS disputed \
            FROM match_proposal_open \
-          WHERE (patient_low = ANY($1::text[]::uuid[])) \
-             <> (patient_high = ANY($1::text[]::uuid[])) \
+          WHERE (patient_low = ANY($1::text[]::uuid[]) OR patient_high = ANY($1::text[]::uuid[])) \
+            AND NOT (patient_low = ANY($1::text[]::uuid[]) AND patient_high = ANY($1::text[]::uuid[])) \
           ORDER BY created_at DESC, patient_low, patient_high"
-    );
+    )
+}
+
+/// Every open proposal with exactly one side in `charts`, newest first. `flags.vetoed` is the
+/// db/016 floor evaluated in this same query (see [`OpenProposal::flags`]).
+pub async fn open_proposals_touching(
+    client: &(impl GenericClient + Sync),
+    charts: &ChartSet,
+) -> anyhow::Result<Vec<OpenProposal>> {
     let rows = client
-        .query(&sql, &[&ids(charts)])
+        .query(&open_proposals_touching_sql(), &[&ids(charts)])
         .await
         .context("reading the open duplicate proposals for this record")?;
     rows.iter()
