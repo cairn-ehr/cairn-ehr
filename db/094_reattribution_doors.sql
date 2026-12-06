@@ -333,7 +333,7 @@ BEGIN
     END IF;
 
     -- (6) Who signs (above).
-    v_is_mover := v_signer = m.signer_key_id OR cairn_note_keys_share_actor(v_signer, m.signer_key_id);
+    v_is_mover := NOT cairn_reattribution_by_other_actor(v_signer, m.signer_key_id);  -- db/093: the one test
     v_standing := cairn_countersigner_standing(v_signer);
     IF v_cs AND v_is_mover THEN
         RAISE EXCEPTION '%: the mover cannot countersign their own move; a second person must agree',

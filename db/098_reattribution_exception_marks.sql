@@ -211,13 +211,20 @@ AS $$
                        ELSE '{}'::jsonb END AS mark
           FROM candidate c
           JOIN per_move p ON p.move = c.move
+         -- The other moves of the same events, ONCE per candidate (#1310): the function reads
+         -- every move on the node, and inside the NOT EXISTS a sequential scan of event_log
+         -- would run it once per row. OFFSET 0 is the fence: without it the planner folds this
+         -- sub-select back into the place it is used.
+         CROSS JOIN LATERAL (
+               SELECT CASE WHEN c.kind <> 'taken-back'
+                           THEN cairn_reattribution_moves_naming(c.move, p.events) END
+               OFFSET 0) nm(others)
          WHERE CASE WHEN c.kind = 'taken-back'
                     THEN NOT p.reads_here
                     -- 'declined', 'returned': no newer move of any of the same events.
                     ELSE NOT EXISTS (
                              SELECT 1 FROM event_log o
-                              WHERE o.event_id
-                                    = ANY (cairn_reattribution_moves_naming(c.move, p.events))
+                              WHERE o.event_id = ANY (nm.others)
                                 AND cairn_hlc_overlay_wins(o.hlc_wall, o.hlc_counter, o.node_origin,
                                                            o.content_address, c.hlc_wall,
                                                            c.hlc_counter, c.node_origin,

@@ -10,7 +10,8 @@
 //!
 //! Where each mark is drawn (the maintainer's choice 1):
 //! - `Declined`, `Returned` and `ArrivedUncounted` name the move's events, so each sits on the
-//!   compound note holding ANY of them ([`compound_exceptions`]). One that no shown note holds
+//!   compound note holding ANY of them ([`compound_exceptions`]). One that no shown note draws
+//!   (none holds its events, or the note draws a newer mark of its kind for another part)
 //!   becomes a line beside the notes, led by what kind of statement it was ([`exception_lines`]).
 //! - `TakenBack` and `LeftUncounted` name no event (the node never hands one over), so they are
 //!   always lines beside the notes.
@@ -25,7 +26,6 @@ use cairn_node::note::view::instant;
 use cairn_node::reattribution_exception_marks::{ExceptionKind, ExceptionMark};
 use cairn_node::reattribution_marks::statement_kind;
 use chrono::{NaiveDate, TimeZone};
-use std::collections::HashSet;
 use uuid::Uuid;
 
 /// An exception mark on the note it names: the sentence, and the mover's reason.
@@ -199,9 +199,10 @@ where
     }
 }
 
-/// The newest mark of `kind` naming any of `parts`. More than one can name a compound (a note
-/// declined, filed again and declined again); the newest by when the move was recorded here is
-/// the one that says where it stands now (as `marks_view::mark_on` picks).
+/// The newest mark of `kind` naming any of `parts`: the one a note draws. More than one can name
+/// a compound when two moves each name a different part of it (a peer's move names any subset;
+/// for the same events db/098 keeps only the newer move's mark). The newest by when the move was
+/// recorded here is drawn on the note, and [`exception_lines`] draws the others beside the notes.
 fn newest_on<'a>(
     marks: &'a [ExceptionMark],
     kind: ExceptionKind,
@@ -236,20 +237,29 @@ where
     }
 }
 
-/// The lines beside the notes: every TakenBack and LeftUncounted, and every Declined, Returned or
-/// ArrivedUncounted none of whose events is in `shown`. In the order read. Pure.
+/// The lines beside the notes: every mark that no note draws. `notes` holds each shown compound's
+/// part ids. A TakenBack or LeftUncounted is never on a note; a Declined, Returned or
+/// ArrivedUncounted is left out here only when it is the one some note draws
+/// ([`compound_exceptions`]), so a second mark naming another part of that note is still shown
+/// (#1311: a dropped mark hides a move). In the order read. Pure.
 pub(crate) fn exception_lines<Tz: TimeZone>(
     marks: &[ExceptionMark],
-    shown: &HashSet<Uuid>,
+    notes: &[Vec<Uuid>],
     tz: &Tz,
     today: NaiveDate,
 ) -> Vec<ExceptionLineView>
 where
     Tz::Offset: std::fmt::Display,
 {
+    let drawn = |m: &ExceptionMark| {
+        m.kind.names_events()
+            && notes
+                .iter()
+                .any(|parts| newest_on(marks, m.kind, parts).is_some_and(|n| std::ptr::eq(n, m)))
+    };
     marks
         .iter()
-        .filter(|m| !m.kind.names_events() || !m.events.iter().any(|e| shown.contains(e)))
+        .filter(|m| !drawn(m))
         .map(|m| ExceptionLineView {
             words: words(m, Place::Beside, tz, today),
             reason: (m.kind != ExceptionKind::TakenBack).then(|| m.reason.clone()),

@@ -79,7 +79,7 @@ fn on_note(m: ExceptionMark) -> CompoundExceptions {
 
 /// The words of `m` as the one line beside the notes, with nothing shown.
 fn beside(m: ExceptionMark) -> String {
-    let lines = exception_lines(&[m], &HashSet::new(), &bne(), nov3());
+    let lines = exception_lines(&[m], &[], &bne(), nov3());
     assert_eq!(lines.len(), 1);
     lines.into_iter().next().unwrap().words
 }
@@ -225,8 +225,9 @@ fn left_uncounted() {
 }
 
 /// Controller ruling 1: `U1` says the countersign does not count, so a countersign that DOES
-/// count on an uncounted mark (one rare state: a counted countersign, then a withdrawal, with the
-/// overlay rows still standing) adds no clause at all, rather than a false one.
+/// count on an uncounted mark (a counted countersign, then a withdrawal, with the overlay rows
+/// still standing: a state no door of this node reaches, which db/098 handles defensively) adds
+/// no clause at all, rather than a false one.
 #[test]
 fn a_counting_countersign_on_an_uncounted_mark_adds_no_clause() {
     let mut arrived = mark(ExceptionKind::ArrivedUncounted, 90, &[1]);
@@ -274,12 +275,7 @@ fn a_key_this_node_cannot_name_reads_as_not_enrolled() {
 fn a_mark_no_shown_note_holds_becomes_one_line() {
     let mut allergy = mark(ExceptionKind::Declined, 90, &[1, 2]);
     allergy.event_types = vec!["clinical.allergy.asserted".into()];
-    let lines = exception_lines(
-        std::slice::from_ref(&allergy),
-        &HashSet::new(),
-        &bne(),
-        nov3(),
-    );
+    let lines = exception_lines(std::slice::from_ref(&allergy), &[], &bne(), nov3());
     assert_eq!(lines.len(), 1);
     assert!(
         lines[0].words.starts_with("An allergy line was not moved"),
@@ -287,7 +283,7 @@ fn a_mark_no_shown_note_holds_becomes_one_line() {
         lines[0].words
     );
 
-    let one_shown = HashSet::from([id(2)]);
+    let one_shown = [vec![id(2)]];
     let marks = std::slice::from_ref(&allergy);
     assert!(exception_lines(marks, &one_shown, &bne(), nov3()).is_empty());
     let on = compound_exceptions(&[id(2)], marks, &bne(), nov3());
@@ -296,7 +292,7 @@ fn a_mark_no_shown_note_holds_becomes_one_line() {
         .move_declined
         .is_none());
 
-    let both_shown = HashSet::from([id(1), id(2)]);
+    let both_shown = [vec![id(1), id(2)]];
     assert!(exception_lines(marks, &both_shown, &bne(), nov3()).is_empty());
     for part in [id(1), id(2)] {
         let on = compound_exceptions(&[part], marks, &bne(), nov3());
@@ -304,8 +300,9 @@ fn a_mark_no_shown_note_holds_becomes_one_line() {
     }
 }
 
-/// More than one mark of a kind can name a compound (a note declined, filed again and declined
-/// again): the newest, by when the move was recorded here, is the one drawn.
+/// More than one mark of a kind can name a compound: the newest, by when the move was recorded
+/// here, is the one the note draws. (Two naming the SAME event, as here, is a state db/098 does
+/// not send: its lifetime rule keeps only the newer move's mark.)
 #[test]
 fn the_newest_of_a_kind_wins_on_a_note() {
     let older = mark(ExceptionKind::Declined, 90, &[1]);
@@ -321,13 +318,35 @@ fn the_newest_of_a_kind_wins_on_a_note() {
     }
 }
 
+/// Two moves can each name a different part of one compound note (a peer's move names any
+/// subset of a statement). The note draws the newest of a kind; the other is not dropped, it
+/// becomes a line beside the notes (#1311): a dropped mark hides a move.
+#[test]
+fn a_second_mark_on_another_part_of_a_note_becomes_a_line() {
+    let root = mark(ExceptionKind::Declined, 90, &[1]);
+    let mut addendum = mark(ExceptionKind::Declined, 91, &[2]);
+    addendum.recorded_at = bne_at("03:45");
+    let marks = [root, addendum];
+    let note = vec![id(1), id(2)];
+    let on = compound_exceptions(&note, &marks, &bne(), nov3());
+    let drawn = on.move_declined.expect("the newest is on the note").words;
+    assert!(drawn.ends_with("Filed by Dr Bea, 03:45."), "{drawn}");
+    let lines = exception_lines(&marks, &[note], &bne(), nov3());
+    assert_eq!(lines.len(), 1, "the older mark is beside the notes");
+    assert!(
+        lines[0].words.ends_with("Filed by Dr Bea, 03:40."),
+        "{}",
+        lines[0].words
+    );
+}
+
 /// The taken-back line shows no reason and no move id: the reason was written about the other
 /// chart's patient, and nothing on this chart can act on the move.
 #[test]
 fn a_taken_back_line_has_no_reason_and_no_move_id() {
     let lines = exception_lines(
         &[mark(ExceptionKind::TakenBack, 90, &[])],
-        &HashSet::new(),
+        &[],
         &bne(),
         nov3(),
     );
@@ -336,7 +355,7 @@ fn a_taken_back_line_has_no_reason_and_no_move_id() {
     // Always beside the notes, even holding an event a shown note holds (the node never sends
     // one): a dropped line would hide the move.
     for kind in [ExceptionKind::TakenBack, ExceptionKind::LeftUncounted] {
-        let shown = HashSet::from([id(1)]);
+        let shown = [vec![id(1)]];
         let lines = exception_lines(&[mark(kind, 90, &[1])], &shown, &bne(), nov3());
         assert_eq!(lines.len(), 1, "{kind:?}");
     }
@@ -348,7 +367,7 @@ fn a_taken_back_line_has_no_reason_and_no_move_id() {
 fn a_left_uncounted_line_has_both() {
     let lines = exception_lines(
         &[mark(ExceptionKind::LeftUncounted, 90, &[])],
-        &HashSet::new(),
+        &[],
         &bne(),
         nov3(),
     );
@@ -359,7 +378,7 @@ fn a_left_uncounted_line_has_both() {
         ExceptionKind::Returned,
         ExceptionKind::ArrivedUncounted,
     ] {
-        let lines = exception_lines(&[mark(kind, 91, &[1])], &HashSet::new(), &bne(), nov3());
+        let lines = exception_lines(&[mark(kind, 91, &[1])], &[], &bne(), nov3());
         assert_eq!(lines[0].reason.as_deref(), Some(REASON), "{kind:?}");
         assert_eq!(lines[0].move_id, None, "{kind:?}");
     }
@@ -388,7 +407,7 @@ fn the_reason_is_never_in_the_words() {
         .into_iter()
         .map(|v| v.expect("each on-note kind").words)
         .collect();
-    let lines = exception_lines(&marks, &HashSet::new(), &bne(), nov3());
+    let lines = exception_lines(&marks, &[], &bne(), nov3());
     assert_eq!(lines.len(), 5);
     words.extend(lines.into_iter().map(|l| l.words));
     for w in words {

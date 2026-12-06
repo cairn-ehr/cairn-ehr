@@ -419,9 +419,8 @@ mod tests {
         }
     }
 
-    /// Every kind but `taken-back` must carry its `basis` and `reason`; `taken-back` carries
-    /// neither (db/098 does not send them: the statement is not on that chart), and its `reason`
-    /// reads as empty.
+    /// Every kind but `taken-back` must carry its `basis` and `reason`. `taken-back` has neither
+    /// (db/098 sends none: the statement is not on that chart); a `reason` sent is dropped.
     #[test]
     fn every_kind_but_taken_back_needs_its_basis_and_reason() {
         for (word, kind) in WORDS {
@@ -430,7 +429,8 @@ mod tests {
                 let missing = parse_exception_mark(&without(whole(word), key));
                 assert_eq!(missing.is_err(), !taken_back, "{word} without {key}");
             }
-            let reason = parse_exception_mark(&whole(word)).unwrap().reason;
+            let sent = with(whole(word), "reason", "r".into()); // #1310
+            let reason = parse_exception_mark(&sent).unwrap().reason;
             assert_eq!(reason, if taken_back { "" } else { "r" }, "{word}");
         }
     }

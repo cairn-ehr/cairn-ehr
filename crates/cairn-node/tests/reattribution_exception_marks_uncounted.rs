@@ -218,20 +218,23 @@ db_test!(a_withdraw_ends_it, |owner, window| {
 
 // A rebuild replays the move under the rule, which writes nothing for it: the statement lists on
 // A again, the move reads as waiting on both charts (db/097), and nothing says it ever took effect
-// (the design's "Not guaranteed", #1309).
+// (the design's "Not guaranteed", #1309). Both shapes (#1310): after a late link the rebuild
+// replays the countersign too, and the registry it reads still says the mover's own actor signed.
 db_test!(a_rebuild_ends_it, |owner, window| {
-    let k = case(&mut owner).await;
-    let m = uncounted_by_old_build(&owner, &k).await;
-    only(&window, k.w.b, ArrivedUncounted, &m).await;
-    reproject(&owner, "", true).await;
-    assert_eq!(overlay_rows(&owner, m.id).await, 0);
-    assert_eq!(listed(&owner, k.w.a).await, k.parts, "on A again");
-    for (chart, kind) in [
-        (k.w.a, MarkKind::WaitingHere),
-        (k.w.b, MarkKind::WaitingToArrive),
-    ] {
-        assert_eq!(uncounted_marks(&window, chart).await, vec![], "{chart}");
-        assert_eq!(ordinary(&window, chart, &m).await, vec![kind], "{chart}");
+    for shape in SHAPES {
+        let k = case(&mut owner).await;
+        let m = uncounted_move(&owner, &k, shape).await;
+        only(&window, k.w.b, ArrivedUncounted, &m).await;
+        reproject(&owner, "", true).await;
+        assert_eq!(overlay_rows(&owner, m.id).await, 0, "{shape}");
+        assert_eq!(listed(&owner, k.w.a).await, k.parts, "{shape}: on A again");
+        for (chart, kind) in [
+            (k.w.a, MarkKind::WaitingHere),
+            (k.w.b, MarkKind::WaitingToArrive),
+        ] {
+            assert_eq!(uncounted_marks(&window, chart).await, vec![], "{shape}");
+            assert_eq!(ordinary(&window, chart, &m).await, vec![kind], "{shape}");
+        }
     }
 });
 
