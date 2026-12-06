@@ -31,7 +31,7 @@ pub struct TrayCountView {
 }
 
 /// One side: a row, or why there is none — never both, never neither. Fields are `pub(super)`
-/// (readable by the tray's tests, built only by [`side`]) so nothing outside the tray can build
+/// (readable by the tray's tests, built only by `side`) so nothing outside the tray can build
 /// the blank side the clerk would read as "nothing on file" (#756).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SideView {

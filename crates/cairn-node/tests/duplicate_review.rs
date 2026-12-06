@@ -317,7 +317,10 @@ async fn the_veto_note_is_the_floor_read_now_not_the_stored_findings() {
         .await
         .unwrap();
     assert_eq!(vetoed.len(), 1);
-    assert!(vetoed[0].flags.vetoed, "the DOBs clash now, whatever was stored");
+    assert!(
+        vetoed[0].flags.vetoed,
+        "the DOBs clash now, whatever was stored"
+    );
     let plain = open_proposals_touching(&c, &ChartSet::single(p1))
         .await
         .unwrap();

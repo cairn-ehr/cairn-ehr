@@ -1,7 +1,7 @@
 use super::*;
+use crate::duplicates::view::PairFlag;
 use crate::funnel::rows::PersonRowView;
 use crate::funnel::view::CandidateView;
-use crate::duplicates::view::PairFlag;
 use cairn_node::duplicate_check::CheckState;
 use uuid::Uuid;
 
