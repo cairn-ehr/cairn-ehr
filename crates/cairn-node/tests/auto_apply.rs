@@ -509,6 +509,48 @@ async fn the_batch_counts_pairs_awaiting_a_recheck_apart_from_skips() {
     );
 }
 
+/// #755: a link queues both its charts for a re-check (db/056), and that includes the matcher's
+/// own auto-link. So in one run, two auto-candidates sharing a chart (one patient registered
+/// three times: A–B and A–C) link only the first; the second waits at step 3b for the worker to
+/// re-score the shared chart, and the NEXT run links it. A deliberate, bounded delay — never a
+/// loop: the worker writes no link, and a linked pair is judged (one record) on its re-check.
+#[tokio::test]
+async fn two_candidates_sharing_a_chart_link_one_per_run() {
+    let Some(base) = cs() else { return };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c: Client = db::connect_and_load_schema(&base).await.unwrap();
+    reset(&c).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b, x) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let (seed_sk, seed_kid) = enroll_seeder(&c).await;
+    common::register_pair(&c, &seed_sk, &seed_kid, a, b).await;
+    common::submit_registration(&c, &seed_sk, &seed_kid, x, 1).await;
+    let (l1, h1) = canonical(a, b);
+    let (l2, h2) = canonical(a, x);
+    seed_proposal(&c, l1, h1, "auto_candidate", "pending", "0.3.0+aaa").await;
+    seed_proposal(&c, l2, h2, "auto_candidate", "pending", "0.3.0+aaa").await;
+
+    let s = apply_auto_candidates(&mut c, dir.path(), None, "testnode")
+        .await
+        .unwrap();
+    assert_eq!(
+        (s.applied, s.awaiting_recheck, s.errored),
+        (1, 1, 0),
+        "the first link queues the shared chart, so the second pair waits"
+    );
+
+    // The worker re-scores the queued charts and drains their notices.
+    c.batch_execute("DELETE FROM match_pending").await.unwrap();
+    let s2 = apply_auto_candidates(&mut c, dir.path(), None, "testnode")
+        .await
+        .unwrap();
+    assert_eq!(
+        (s2.applied, s2.awaiting_recheck),
+        (1, 0),
+        "the next run links it"
+    );
+}
+
 #[tokio::test]
 async fn veto_appeared_since_propose_kicks_to_review_no_event() {
     let Some(base) = cs() else { return };

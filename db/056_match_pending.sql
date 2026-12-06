@@ -62,8 +62,8 @@ CREATE TABLE IF NOT EXISTS match_worker_state (
     last_drained_at TIMESTAMPTZ
 );
 
--- The hook. TG_ARGV[0] names the chart-id column (patient_id, or subject on the two identity
--- tables). SECURITY DEFINER so every writer — the submit door, the sync door, a restore, a
+-- The hook. TG_ARGV[0] names the chart-id column (patient_id; subject on the two identity
+-- tables; low or high on patient_link). SECURITY DEFINER so every writer — the submit door, the sync door, a restore, a
 -- rebuild, a test seeding rows directly — can append a notice without its own grant.
 CREATE OR REPLACE FUNCTION cairn_match_enqueue()
 RETURNS trigger
