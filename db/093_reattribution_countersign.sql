@@ -203,7 +203,7 @@ REVOKE EXECUTE ON FUNCTION cairn_lock_reattribution(uuid) FROM PUBLIC;
 --    The different-actor test (U4), in one place: `p_signer` is not the mover's key `p_mover`
 --    itself (which holds even for a key the actor registry does not hold), nor another key of
 --    the mover's actor (cairn_note_keys_share_actor, db/071). The countersign's `counts` and
---    db/098's decline ask it. (db/094's doors still write it out; they are released.)
+--    db/098's decline ask it, and so does db/094's door for "who signs" (#1310).
 CREATE OR REPLACE FUNCTION cairn_reattribution_by_other_actor(p_signer text, p_mover text)
 RETURNS boolean LANGUAGE sql STABLE
 SET search_path = public, pg_temp
@@ -265,13 +265,23 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect(event_log) FROM PUBLIC;
 --     on its `to`: an older build applied it at once (#1265), or a late actor link made its
 --     countersigner the mover's own actor (#1267). The one definition, for db/097, db/098 and
 --     the CLI. A withdraw undoes such a move (section 6b).
+--
+--     A ROW NO READER HONOURS IS NOT A MOVE (#1311). db/091 writes a row for a named event this
+--     node does not hold yet; if the event then arrives as a type that cannot move,
+--     cairn_chart_of (db/005) ignores the row and nothing deletes it. So a row whose event is
+--     held as such a type is skipped. A row for an event not held yet still counts: it decides
+--     where the event reads the moment it arrives.
 CREATE OR REPLACE FUNCTION cairn_reattribution_in_effect_uncounted(m event_log)
 RETURNS boolean LANGUAGE sql STABLE
 SET search_path = public, pg_temp
 AS $$
     SELECT (m.body ->> 'needs') IS DISTINCT FROM '0'
        AND NOT cairn_reattribution_in_effect(m)
-       AND EXISTS (SELECT 1 FROM event_reattribution r WHERE r.by_event = m.event_id)
+       AND EXISTS (SELECT 1 FROM event_reattribution r
+                    WHERE r.by_event = m.event_id
+                      AND NOT EXISTS (SELECT 1 FROM event_log e
+                                       WHERE e.event_id = r.event_id
+                                         AND NOT cairn_event_type_movable(e.event_type)))
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_reattribution_in_effect_uncounted(event_log) FROM PUBLIC;
 

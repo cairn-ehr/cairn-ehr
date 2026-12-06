@@ -17,15 +17,17 @@ db/093, db/097 in place; ADR-0125) — do not undo.**
   column: a signer that is neither the mover's key nor another key of the mover's actor) say which follow-up
   rows count; the rule, `cairn_reattribution_pending_state`, asks them, and db/097, db/098 and the command line
   read them. `cairn_reattribution_in_effect_uncounted(m)` says what an uncounted move is: it does not state
-  `needs` 0, the rule says it is not in effect, and it holds overlay rows (`event_reattribution.by_event`).
+  `needs` 0, the rule says it is not in effect, and it holds overlay rows (`event_reattribution.by_event`) that
+  a reader honours: a row whose event is held as a type that cannot move is skipped, as `cairn_chart_of` skips it
+  (#1311; pin `reattribution_marks_one_move.rs::a_row_for_an_event_that_cannot_move_is_not_a_move_in_effect`).
   **Tempting wrong fix:** ask `cairn_reattribution_in_effect` and look for overlay rows inline, or test a
   countersign's key inline, in a new reader "because it is one line". That is a second definition, and the next
   change to the rule (#1267's late link was one) moves one copy and not the other. The different-actor test has
-  one home too, `cairn_reattribution_by_other_actor(signer, mover)`: the `counts` column and db/098's `declined`
-  (is a withdrawal's signer another actor than the mover's?) ask it; only db/094's released doors still write it
-  out. **Second tempting fix:** grant the predicate to `cairn_window` so `reattribution-pending` runs on the
-  window's login again; none of these db/093 functions is window-facing, and the command line now needs the
-  owner's login. Pins: `reattribution_uncounted.rs::the_rule_answers_as_before`,
+  one home too, `cairn_reattribution_by_other_actor(signer, mover)`: the `counts` column, db/098's `declined`
+  (is a withdrawal's signer another actor than the mover's?) and db/094's "who signs" ask it. **Second tempting
+  fix:** grant the predicate to `cairn_window` so `reattribution-pending` runs on the window's login again; none
+  of these db/093 functions is window-facing, and the command line now needs the owner's login. Pins:
+  `reattribution_uncounted.rs::the_rule_answers_as_before`,
   `uncounted_is_overlay_rows_without_effect`, `none_of_the_three_is_window_facing`;
   `reattribution_marks_countersigner.rs::an_uncounted_move_is_not_waiting`;
   `reattribution_cli.rs::reattribution_pending_flags_an_uncounted_move`.
@@ -131,15 +133,19 @@ ADR-0123) — do not undo.**
   takes a whole row, and a whole-row reference is a grant on every column), or give the window a move path of its
   own. Pins: `reattribution_window_statement.rs::the_window_login_moves_a_note`,
   `the_statement_read_answers_as_the_door_does`, `only_the_window_role_may_call_it`.
-- **A mark comes from the latest move in effect that crossed the record's EDGE the way the event reads now, never
-  from the overlay's winning move,** and "latest" is the overlay's own order (HLC wall, counter, node origin in
-  byte order, content address; ADR-0123 ruling 1), never event id. **Tempting wrong fix:** "read the overlay's
-  winning move, it is already there". The winner can be a later move inside the record (signed under B, moved to
-  A, then to A′ of A's linked record), which never crossed the edge, so the note would read on A with no mark.
+- **A mark comes from the latest move in effect that crossed the record's EDGE, and only if that move took the
+  event the way it reads now; never from the overlay's winning move,** and "latest" is the overlay's own order
+  (HLC wall, counter, node origin in byte order, content address; ADR-0123 ruling 1), never event id. **Tempting
+  wrong fix:** "read the overlay's winning move, it is already there". The winner can be a later move inside the
+  record (signed under B, moved to A, then to A′ of A's linked record), which never crossed the edge, so the note
+  would read on A with no mark. **Second tempting fix:** filter on the direction first and take the latest of what
+  is left. After a round trip (A to B, back to A) an uncounted move to B makes the FIRST move go the way the event
+  reads again, and db/097 then names a move that did not put it there, beside db/098's uncounted mark (#1310).
   Pins: `reattribution_marks.rs::a_later_move_inside_the_record_keeps_the_first_mark`,
   `out_back_and_out_again_leaves_one_slip`, `moved_back_marks_only_the_chart_it_passed_through`,
-  `a_move_inside_one_record_marks_nothing`. The candidates are the events the crossing moves name, in a MATERIALIZED
-  CTE; never an overlay sub-select in an `OR`.
+  `a_move_inside_one_record_marks_nothing`,
+  `reattribution_marks_one_move.rs::a_round_trip_under_an_uncounted_move_shows_no_counted_arrival`. The candidates
+  are the events the crossing moves name, in a MATERIALIZED CTE; never an overlay sub-select in an `OR`.
 - **A slip (`left`) and a `waiting-to-arrive` line carry no event id and no chart id,** in the function's jsonb and
   in every view the window builds (only the move's own id). **Tempting wrong fix:** add `events` to `left` "so the
   window can say which note left". Chart A's readers would then hold the ids of events that read on B, and the

@@ -106,8 +106,12 @@ where
             draft_view(d, terminal, claim, failed, now, tz, today, &shown)
         })
         .collect();
-    // An exception mark a shown note holds is drawn on it (`compound_view`), never repeated here.
-    let beside = exception_lines(exceptions, &shown.keys().copied().collect(), tz, today);
+    // An exception mark a shown note draws (`compound_view`) is never repeated beside the notes.
+    let parts: Vec<Vec<Uuid>> = grouped
+        .iter()
+        .map(|c| c.parts().iter().map(|p| p.event_id).collect())
+        .collect();
+    let beside = exception_lines(exceptions, &parts, tz, today);
     NotePane {
         notes,
         withheld_sentence,

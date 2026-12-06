@@ -153,17 +153,22 @@ AS $$
          WHERE x.event_id IS NOT NULL
     ),
     marked AS (
-        -- Per held event, the latest move in effect that took it the way it reads now.
-        SELECT DISTINCT ON (l.event_id) l.move, l.to_in, l.event_id, l.i, el.event_type
-          FROM listed l
-          JOIN event_log el ON el.event_id = l.event_id
-         WHERE l.in_effect
-           AND CASE WHEN l.to_in
-                    THEN cairn_chart_of(el.event_id, el.patient_id) = ANY (p_charts)
-                         AND NOT el.patient_id = ANY (p_charts)
-                    ELSE NOT cairn_chart_of(el.event_id, el.patient_id) = ANY (p_charts) END
-         ORDER BY l.event_id, l.hlc_wall DESC, l.hlc_counter DESC,
-                  l.node_origin COLLATE "C" DESC, l.content_address DESC
+        -- Per held event, the latest move in effect across these charts, and only if it took the
+        -- event the way it reads now. LATEST FIRST, THEN THE DIRECTION (#1310): after a round
+        -- trip an older move goes the way the event reads when an uncounted move has taken it
+        -- there again, and it is not the move that put it there. db/098 marks that one.
+        SELECT k.move, k.to_in, k.event_id, k.i, k.event_type
+          FROM (SELECT DISTINCT ON (l.event_id)
+                       l.move, l.to_in, l.event_id, l.i, el.event_type, el.patient_id
+                  FROM listed l
+                  JOIN event_log el ON el.event_id = l.event_id
+                 WHERE l.in_effect
+                 ORDER BY l.event_id, l.hlc_wall DESC, l.hlc_counter DESC,
+                          l.node_origin COLLATE "C" DESC, l.content_address DESC) k
+         WHERE CASE WHEN k.to_in
+                    THEN cairn_chart_of(k.event_id, k.patient_id) = ANY (p_charts)
+                         AND NOT k.patient_id = ANY (p_charts)
+                    ELSE NOT cairn_chart_of(k.event_id, k.patient_id) = ANY (p_charts) END
     ),
     per_move AS (
         SELECT k.move, CASE WHEN k.to_in THEN 'arrived' ELSE 'left' END AS kind,
