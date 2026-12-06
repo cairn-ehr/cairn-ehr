@@ -2,7 +2,8 @@
 -- Repair path R4 (#679, ADR-0076 decision 7): the commit-time duplicate check's queue.
 --
 -- WHAT: whenever one of the advisory §5.2 matcher's INPUTS changes for a chart (a name, a DOB or
--- sex, an identifier, the §5.4 identity state, a repudiated name, or a new chart), a NOTICE row
+-- sex, an identifier, the §5.4 identity state, a repudiated name, a new chart, or the standing
+-- link/unlink between two charts), a NOTICE row
 -- is appended here. The node's matcher worker (`cairn-matcher watch`, matcher/) drains the
 -- notices: it checks each chart against the population and writes match_proposal rows (db/017).
 -- It NEVER links — a hit is a proposal a human resolves.
@@ -61,9 +62,10 @@ CREATE TABLE IF NOT EXISTS match_worker_state (
     last_drained_at TIMESTAMPTZ
 );
 
--- The hook. TG_ARGV[0] names the chart-id column (patient_id, or subject on the two identity
--- tables). SECURITY DEFINER so every writer — the submit door, the sync door, a restore, a
--- rebuild, a test seeding rows directly — can append a notice without its own grant.
+-- The hook. TG_ARGV[0] names the chart-id column (patient_id; subject on the two identity
+-- tables; low or high on patient_link). SECURITY DEFINER so every writer — the submit door,
+-- the sync door, a restore, a rebuild, a test seeding rows directly — can append a notice
+-- without its own grant.
 CREATE OR REPLACE FUNCTION cairn_match_enqueue()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -98,6 +100,17 @@ CREATE OR REPLACE TRIGGER match_enqueue AFTER INSERT OR UPDATE ON chart_identity
     FOR EACH ROW EXECUTE FUNCTION cairn_match_enqueue('subject');
 CREATE OR REPLACE TRIGGER match_enqueue AFTER INSERT OR UPDATE ON name_repudiation
     FOR EACH ROW EXECUTE FUNCTION cairn_match_enqueue('subject');
+-- The standing identity edge (#755). Not an input the matcher SCORES, but one it SKIPS on
+-- (judged.py) and reopens on (an `auto_applied` proposal overruled by an un-attested unlink,
+-- ADR-0078). Without these, an agent's unlink — written here or arriving by sync — queued
+-- neither chart, so the pair stayed off the banner and the worklist until an unrelated edit or
+-- a sweep. A pair row names two charts, so two triggers, one per column. db/018's upsert is
+-- conditional on the overlay winner, so an assertion that loses queues nothing. person_member
+-- needs no hook: it moves only when patient_link does. A link is never a moved type (db/091).
+CREATE OR REPLACE TRIGGER match_enqueue_low AFTER INSERT OR UPDATE ON patient_link
+    FOR EACH ROW EXECUTE FUNCTION cairn_match_enqueue('low');
+CREATE OR REPLACE TRIGGER match_enqueue_high AFTER INSERT OR UPDATE ON patient_link
+    FOR EACH ROW EXECUTE FUNCTION cairn_match_enqueue('high');
 
 -- Has THIS chart been checked since its identity evidence last changed? FALSE only when the
 -- worker has run at least once, THIS NODE HOLDS the chart, and no notice for it is waiting.

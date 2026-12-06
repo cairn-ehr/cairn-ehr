@@ -248,9 +248,10 @@ pub async fn apply_auto_candidate(
     }
 
     // 3b. Is the score still current? (#763) Every change to a matcher input on a chart (a
-    //     name, DOB, sex, identifier, identity state) queues a re-check notice in db/056's
-    //     `match_pending`, and the worker deletes it only once it has re-scored the chart —
-    //     which re-bands or retracts this very proposal. So while a notice for EITHER chart
+    //     name, DOB, sex, identifier, identity state, or a link/unlink naming it — #755, which
+    //     includes a link an earlier pair of this same run wrote) queues a re-check notice in
+    //     db/056's `match_pending`, and the worker deletes it only once it has re-scored the
+    //     chart — which re-bands or retracts this very proposal. So while a notice for EITHER chart
     //     is still queued, the band read in step 1 may describe charts that no longer look
     //     that way: a clerk may since have committed a DOB the matcher would now grade NEAR
     //     or DISAGREE, neither of which may auto-link (ADR-0079). The same holds after a
@@ -357,8 +358,10 @@ pub struct AutoSummary {
     /// operator sees how many, rather than having them hidden among benign skips.
     pub human_judged: usize,
     /// Pairs left `pending` because a chart changed after it was scored and the matcher
-    /// worker has not re-scored it yet ([`AutoOutcome::AwaitingRecheck`], #763). A count
-    /// that stays up across runs means the worker is not draining its queue.
+    /// worker has not re-scored it yet ([`AutoOutcome::AwaitingRecheck`], #763). A link
+    /// queues its charts too (#755), so a pair sharing a chart with one this run linked is
+    /// counted here and linked by a later run. A count that stays up across runs means the
+    /// worker is not draining its queue.
     pub awaiting_recheck: usize,
     pub skipped: usize,
     /// Pairs that hit a HARD error (matcher-actor resolve failed, or the apply txn errored).
