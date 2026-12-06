@@ -238,9 +238,9 @@ fn fixture_mode_says_no_check_has_run() {
     assert!(s.entries.is_empty() && s.error.is_none());
 }
 
-/// #739: a member checked only where it is held says so, with no contradicting node status line.
+/// #739: a member not held here reads pending forever; its line says the node cannot tell.
 #[test]
-fn a_pending_unheld_member_says_where_its_check_runs() {
+fn a_pending_unheld_member_says_the_node_cannot_tell() {
     let checks = [
         ChartCheck {
             chart: id(1),
@@ -265,7 +265,7 @@ fn a_pending_unheld_member_says_where_its_check_runs() {
     assert_eq!(
         lines,
         vec![format!(
-            "Linked chart Ann LEE (chart {}) is not held on this node, so its duplicate check runs where it is held.",
+            "Linked chart Ann LEE (chart {}): this node cannot tell whether its duplicate check is up to date — its registration has not been received here.",
             id(2)
         )]
     );

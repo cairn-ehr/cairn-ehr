@@ -85,42 +85,44 @@ fn a_pending_record_with_a_change_waiting_says_the_node_line_once() {
     );
 }
 
-/// #739: a member not held here is checked where it is held, so its line is not a check waiting
-/// on THIS node — it alone never brings the node's "running" line, which would explain nothing.
-#[test]
-fn an_unheld_member_alone_brings_no_node_status_line() {
-    let checks = [
-        ChartCheck {
-            chart: id(1),
-            pending: Ok(false),
-        },
-        ChartCheck {
-            chart: id(2),
-            pending: Ok(true),
-        },
-    ];
-    let unheld = MemberLine {
-        patient_id: id(2).to_string(),
-        name: "(name unknown)".into(),
+fn member(n: u128, held: bool) -> MemberLine {
+    MemberLine {
+        patient_id: id(n).to_string(),
+        name: format!("Fixture {n}"),
         born: "date of birth unknown".into(),
-        held: false,
+        held,
         text: String::new(),
+    }
+}
+
+/// #739: only a PENDING chart not held here gets the "cannot tell" line; a held pending member
+/// keeps "not yet run", a failed read of an unheld one keeps "status unknown", and the node's
+/// running line still follows (it never contradicts "cannot tell").
+#[test]
+fn an_unheld_member_says_the_node_cannot_tell_beside_the_other_lines() {
+    let pending = |n, pending| ChartCheck {
+        chart: id(n),
+        pending,
     };
-    let lines = check_lines(
-        id(1),
-        &checks,
-        &[unheld],
-        Ok(CheckState::CatchingUp {
-            waiting: 4,
-            config_recheck: false,
-            change_waiting: false,
-        }),
-    );
+    let checks = [
+        pending(1, Ok(false)),
+        pending(2, Ok(true)),
+        pending(3, Ok(true)),
+        pending(4, Err("boom".into())),
+    ];
+    let members = [member(2, false), member(3, true), member(4, false)];
+    let running = CheckState::CatchingUp {
+        waiting: 4,
+        config_recheck: false,
+        change_waiting: false,
+    };
     assert_eq!(
-        lines,
-        vec![format!(
-            "Linked chart (name unknown) (chart {}) is not held on this node, so its duplicate check runs where it is held.",
-            id(2)
-        )]
+        check_lines(id(1), &checks, &members, Ok(running)),
+        vec![
+            format!("Linked chart Fixture 2 (chart {}): this node cannot tell whether its duplicate check is up to date — its registration has not been received here.", id(2)),
+            format!("Linked chart Fixture 3 (chart {}): duplicate check not yet run since its identity details last changed.", id(3)),
+            format!("Linked chart Fixture 4 (chart {}): duplicate check status unknown — boom", id(4)),
+            "Duplicate check running — 4 charts waiting.".to_string(),
+        ]
     );
 }

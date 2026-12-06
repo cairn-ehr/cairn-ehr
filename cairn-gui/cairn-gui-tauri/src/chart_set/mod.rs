@@ -191,8 +191,8 @@ pub struct MemberLine {
     /// `born <date>`, or its worded absence — with `name`, what a banner entry's heading
     /// names the record by (#737), again without a second read.
     pub born: String,
-    /// Whether this node holds the chart's registration (`ChartIdentity::held`). A chart not
-    /// held here is never duplicate-checked here, so the banner words its check line apart (#739).
+    /// Whether this node holds the chart's registration (`ChartIdentity::held`). The banner cannot
+    /// tell whether a chart not held here is duplicate-checked, so it words that line apart (#739).
     pub held: bool,
     /// The whole line as the clinician reads it; see [`member_line`].
     pub text: String,
