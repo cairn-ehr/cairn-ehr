@@ -1,5 +1,5 @@
-//! DB-gated walks for the list's de-label offers (on `CAIRN_TEST_PG`, run locally — #905), on
-//! `med_list_db_tests.rs`'s fixture and helpers.
+//! DB-gated walks for the list's de-label offers (on `CAIRN_TEST_PG`, CI's `test` job runs them,
+//! #905), on `med_list_db_tests.rs`'s fixture and helpers.
 use super::db_tests::{amoxicillin_allergy, arg, bea_list, pick, read, save_as};
 use super::*;
 use crate::allergies::{allergy_record_impl, EntryInput};

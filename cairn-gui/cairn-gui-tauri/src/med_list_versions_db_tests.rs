@@ -2,7 +2,7 @@
 //! (`med_list_versions.rs`): signed with its companion in the list's one Sign, alone beside a
 //! charted line, or kept when its companion is not charted. On `med_list_db_tests.rs`'s fixture
 //! (Dr Bea named, a John Doe chart), whose helpers these share; the source and why walks are
-//! `med_list_source_db_tests.rs`. Run locally on `CAIRN_TEST_PG` (#905: CI never runs these).
+//! `med_list_source_db_tests.rs`. On `CAIRN_TEST_PG`; CI's `test` job runs these (#905).
 use super::db_tests::{
     amoxicillin_allergy, arg, bea_list, done, left, pick, read, save, save_as, sign,
 };

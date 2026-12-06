@@ -1,7 +1,7 @@
-//! Tests for `notes_commit.rs`: the due words (pure) and — DB-gated on `CAIRN_TEST_PG`, run locally
-//! (#905: CI never runs these) — that a chart read says what the node's terminal service did: an
-//! overdue draft waits for it, a draft it failed to commit says so, and a failed-set read that
-//! cannot run never blocks the notes. The window itself commits nothing (#909).
+//! Tests for `notes_commit.rs`: the due words (pure) and — DB-gated on `CAIRN_TEST_PG`, CI's `test`
+//! job runs these, #905 — that a chart read says what the node's terminal service did: an overdue
+//! draft waits for it, a draft it failed to commit says so, and a failed-set read that cannot run
+//! never blocks the notes. The window itself commits nothing (#909).
 use super::*;
 use crate::notes::note_list_impl;
 use crate::notes::tests::{bne, utc};

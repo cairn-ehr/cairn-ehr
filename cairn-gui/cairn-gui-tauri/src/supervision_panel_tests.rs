@@ -1,7 +1,7 @@
 //! Tests for `supervision_panel.rs`. The pure ones and the source guards need no database; the
 //! DB-gated ones (`an_assigner_links_and_a_supervisor_lifts_from_the_window`,
 //! `a_superuser_key_is_released_for_enrol_after_a_refused_clinical`) self-skip without
-//! `CAIRN_TEST_PG`. CI does not run the window's DB-gated tests (#905): run them locally.
+//! `CAIRN_TEST_PG`. CI's `test` job runs the window's DB-gated tests (#905).
 use super::*;
 use crate::signer::Credential;
 use crate::whos_here::Claim;
@@ -294,10 +294,10 @@ async fn a_superuser_key_is_released_for_enrol_after_a_refused_clinical() {
     );
 }
 
-/// DB-gated (run locally, #905): the whole flow through the window's `_impl` fns. The superuser
-/// grants the right; the assigner links a supervisor and requires co-signing; the supervisor,
-/// named in who's here, sees their supervisee and lifts it. A member without the right is refused
-/// in `REFUSED`'s sentence.
+/// DB-gated (CI's `test` job runs it, #905): the whole flow through the window's `_impl` fns. The
+/// superuser grants the right; the assigner links a supervisor and requires co-signing; the
+/// supervisor, named in who's here, sees their supervisee and lifts it. A member without the right
+/// is refused in `REFUSED`'s sentence.
 #[tokio::test]
 async fn an_assigner_links_and_a_supervisor_lifts_from_the_window() {
     let Some((_g, state, su_p, cl_p)) = world().await else {

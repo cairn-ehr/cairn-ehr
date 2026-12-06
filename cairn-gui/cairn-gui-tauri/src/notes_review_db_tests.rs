@@ -1,6 +1,6 @@
-//! DB-gated tests for `notes_review.rs` (on `CAIRN_TEST_PG`, run locally — #905: CI never runs
-//! these): "Co-sign as reviewed" under the window's own login, with real vault members whose
-//! keys the strip releases by staff ID and passphrase.
+//! DB-gated tests for `notes_review.rs` (on `CAIRN_TEST_PG`, CI's `test` job runs these, #905):
+//! "Co-sign as reviewed" under the window's own login, with real vault members whose keys the strip
+//! releases by staff ID and passphrase.
 //!
 //! The fixture: Dr Sue supervises Dr Bea (the owner's console door), Dr Zed supervises no one,
 //! and Bea has signed a one-part note that owes no co-sign. Who's here names Sue, so the pane

@@ -16,9 +16,9 @@
 #   2. the FULL workspace `cargo test` with CAIRN_TEST_PG/PG2/PG3 exported so
 #      the DB-gated suites actually run — they self-skip when the env is
 #      unset, so a plain `cargo test` is a strict SUBSET of this run, then
-#   3. `cargo test -p cairn-gui-live` in the cairn-gui tree, which the root
-#      workspace `exclude`s and step 2 therefore never reaches. See the block
-#      above that step for why only that one crate.
+#   3. `cargo test -p cairn-gui-live -p cairn-gui-tauri` in the cairn-gui tree,
+#      which the root workspace `exclude`s and step 2 therefore never reaches.
+#      See the block above that step for why only those two crates.
 #
 # Since #450 that subset is no longer SILENT: a `cargo test` without the three
 # variables fails `db_gate_actually_ran`, naming what is missing, rather than
@@ -68,12 +68,13 @@ cargo test --workspace
 
 # The cairn-gui tree is a SEPARATE cargo workspace (the root one `exclude`s it, so wry/tao
 # never enter cairn-node's dependency tree — ADR-0021 / §9.5), so the run above has never
-# covered a line of it. That was fine while every test there was pure. `cairn-gui-live` is
-# not: it drives the funnel's §5.3/§5.8 ports against this same database. Running it here is
-# what keeps the local sanctioned gate asking the same question CI's `test` job asks.
+# covered a line of it. Two crates there are not pure: `cairn-gui-live` drives the funnel's
+# §5.3/§5.8 ports against this same database, and `cairn-gui-tauri` walks the window's
+# commands against it (#905 — those ran nowhere until this step and CI's `test` job named
+# them). Running them here keeps the local sanctioned gate asking what CI's `test` job asks.
 #
-# `-p cairn-gui-live` rather than the whole GUI workspace on purpose — the rest of that tree
-# needs no database, and building tauri here would cost minutes for no extra answer. Its own
-# `db_gate_ran` fails closed if CAIRN_TEST_PG went missing, so a silent skip is not available.
-echo "== cargo test -p cairn-gui-live against ${CAIRN_TEST_PG}"
-cargo test --manifest-path cairn-gui/Cargo.toml -p cairn-gui-live
+# Those two crates rather than the whole GUI workspace on purpose — the rest of that tree
+# needs no database, and the `gui` CI job covers it. Each crate's `db_gate_ran` fails closed
+# if CAIRN_TEST_PG went missing, so a silent skip is not available.
+echo "== cargo test -p cairn-gui-live -p cairn-gui-tauri against ${CAIRN_TEST_PG}"
+cargo test --manifest-path cairn-gui/Cargo.toml -p cairn-gui-live -p cairn-gui-tauri

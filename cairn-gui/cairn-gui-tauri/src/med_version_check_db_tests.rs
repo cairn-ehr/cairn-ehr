@@ -1,7 +1,8 @@
 //! DB-gated walks for batch charting slice 2b's "Checked: not current" (`med_version_check.rs`):
 //! one immediate signed act on a set-aside version of the opened chart, its "From:" mapped as the
-//! list's is, the pane read again. Nested under `med_list_restore_db_tests.rs` to share its
-//! fixture (a charted line beside a set-aside version). Run locally on `CAIRN_TEST_PG` (#905).
+//! list's is, the pane read again. Nested under `med_list_restore_db_tests.rs` to share its fixture
+//! (a charted line beside a set-aside version). On `CAIRN_TEST_PG`; CI's `test` job runs these
+//! (#905).
 use super::super::db_tests::bea_list;
 use super::charted_with_versions;
 use crate::med_version_check::med_version_check_impl;

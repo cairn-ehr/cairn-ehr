@@ -171,7 +171,7 @@ fn a_warning_that_is_not_an_allergy_is_tagged_warning() {
 /// `warnings_now`) go through the stamping `check_lines`, never `check_lines_unsure`, whose checks
 /// carry the default threshold. Pointing either at the unsure body would silently drop every
 /// adverse-effect warning on a lowered site, and no pure test builds a check through it (the DB
-/// walk is never run by CI, #905), so the choice of call is pinned here.
+/// walk ran in no CI job until #905), so the choice of call is pinned here.
 #[test]
 fn both_draft_paths_stamp_the_threshold() {
     use crate::source_guard::rust_fn;

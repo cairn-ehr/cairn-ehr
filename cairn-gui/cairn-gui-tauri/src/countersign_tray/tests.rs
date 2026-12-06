@@ -1,6 +1,6 @@
 //! The tray's commands: fixture mode (no database), then DB-gated walks on `CAIRN_TEST_PG` under
-//! the window's own login (#905: CI never runs these; run them locally with `--nocapture` and read
-//! that no `skipped:` line shows).
+//! the window's own login (CI's `test` job runs these, #905; locally, run them with `--nocapture`
+//! and read that no `skipped:` line shows).
 //!
 //! The DB fixture is 5a's (`reattribution/move_note_db_tests.rs`'s `world`): Dr Bea's signed note
 //! on chart A, John Doe chart B, who's here naming Dr Sue. A move Sue files of Bea's note waits for

@@ -302,7 +302,7 @@ filed (#919); record the counts against that issue.
 | Re-key success line: enroller's says a superuser must confirm; superuser's does not | | |
 | Expiry: strip warns naming the ID; worklist shows the stop date; an expired key refused, then confirmed | | |
 | Measurement 7, run LAST (empties the vault): a re-key without name/contact refused before any release; with them, re-keyed on the same actor, superuser wording | | |
-| Window DB-gated tests run by hand (#905): no `skipped:`, the five named tests pass | | |
+| Window DB-gated tests run (CI's `test` job since #905, or by hand): no `skipped:`, the five named tests pass | | |
 
 | Accessibility check | Verdict | Notes |
 |---|---|---|

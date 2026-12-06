@@ -81,8 +81,8 @@
 > > stolen terminal disk can be guessed offline, and the attempt counter is per node. Open from slice 1: **#900**
 > > (a superuser key could sign a clinical event) · **#901** (bound stored Argon2 parameters) · **#902** (handle case) ·
 > > **#903** (another's guesses can hold a member at the 300 s cap — a decision) · **#904** (an unreadable blob counts
-> > as a wrong guess; `cairn_pgx` 0.5.0) · **#905** (CI never runs `cairn-gui-tauri`'s DB-gated tests — run them
-> > locally) · **#906** · **#907** · **#908** (a `cairn_pgx` reinstall re-grants `cairn_vault_unseal` to PUBLIC unseen).
+> > as a wrong guess; `cairn_pgx` 0.5.0) · #905 fixed (CI's `test` job now runs `cairn-gui-tauri`'s DB-gated tests,
+> > fail-closed `db_gate_ran`) · **#906** · **#907** · **#908** (a `cairn_pgx` reinstall re-grants `cairn_vault_unseal` to PUBLIC unseen).
 > > Human-key `&SigningKey` parameters slice 5 must move onto the seam: `identify.rs:83`, `apply_proposal.rs:94`.
 > > **Local `cairn_pgx` reinstall on this Mac:** patch the dylib with `scripts/macos-patch-pgx-dylib.py` (CI unaffected).
 > > **Key-hold terminals:** a released key is held only under the claim of nobody or of its own person (#1128 — before
@@ -191,7 +191,7 @@
 >    **#1232** (allergy uncertainty: decisions) · **#1233** (twin never checked against body) · **#1234** (revoke vs a
 >    LAN-listening Postgres) · **#1235**, **#1236** (a terminal cannot reach its own fix) · **#1237**, **#1238**
 >    (decisions) · **#1239** (a peer's human-signed events are penned) · **#1240**; minors **#1241** (item 1 done for
->    `cairn_window` only); #905 widened (~27 files). The decided small or medium fixes (**#1229**, #1228, #1234,
+>    `cairn_window` only); #905 fixed (all ~30 files now run in CI). The decided small or medium fixes (**#1229**, #1228, #1234,
 >    #1240) are the natural build beside reattribution.
 > 2. **The genesis ceremony (#1182, a human act):** no release channel exists until it does, and **#909 slice B
 >    must not ship to a site before it** (#909's slices A, B, C1, C2 are merged: ADR-0109 to ADR-0112, PRs #1152,

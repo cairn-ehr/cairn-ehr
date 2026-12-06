@@ -1,6 +1,6 @@
 //! Tests for `notes_discard.rs`, the window's discard command: the wrong-chart and fixture-mode
 //! refusals (against `AppState::mock`, no Tauri runtime), the pure words and the time check, and
-//! — DB-gated on `CAIRN_TEST_PG`, run locally (#905: CI never runs these) — one discard under the
+//! — DB-gated on `CAIRN_TEST_PG`, CI's `test` job runs these, #905 — one discard under the
 //! window's own login.
 use super::*;
 use crate::funnel::view::Retry;

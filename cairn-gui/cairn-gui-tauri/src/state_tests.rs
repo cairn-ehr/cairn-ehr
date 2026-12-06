@@ -241,8 +241,9 @@ fn signer_for_act_keeps_the_key_with_the_generation_of_its_own_wipe() {
     let wipe = body.find("letseen=held.wipe();").expect(&body);
     let keep = body.find(".keep_for_next_act(seen,").expect(&body);
     assert!(wipe < keep, "{body}");
-    // #1128: the claim is asked before any key is kept, and the key is kept under the name
-    // it answers, never the typed one (a DB-gated test pins the behaviour; CI skips it, #905).
+    // #1128: the claim is asked before any key is kept, and the key is kept under the name it
+    // answers, never the typed one (a DB-gated test pins the behaviour; CI's `test` job runs it,
+    // #905).
     let gate = body.find("self.hold_name_for_claim(&kid,").expect(&body);
     assert!(gate < keep, "{body}");
     assert!(

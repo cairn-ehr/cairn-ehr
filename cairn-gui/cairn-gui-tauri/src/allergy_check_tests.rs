@@ -1,7 +1,7 @@
-//! Pure tests for `allergy_check.rs`: the medication rows as the check reads them, a picked
-//! drug's code re-spelled or refused, the search in fixture mode, and the pane carrying the
-//! check (or its failure line) onto the rows. These run in CI; the DB walks beside them
-//! (`allergy_check_db_tests.rs`) do not (#905).
+//! Pure tests for `allergy_check.rs`: the medication rows as the check reads them, a picked drug's
+//! code re-spelled or refused, the search in fixture mode, and the pane carrying the check (or its
+//! failure line) onto the rows. These need no database; the DB walks beside them
+//! (`allergy_check_db_tests.rs`) run in CI's `test` job (#905).
 use super::*;
 use crate::chart_set::chart_pane;
 use crate::duplicates::view::DuplicateSection;

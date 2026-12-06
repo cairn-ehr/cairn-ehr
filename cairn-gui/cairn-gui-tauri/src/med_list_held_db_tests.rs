@@ -1,5 +1,5 @@
-//! DB-gated walks for the Task 6 review's fix round (on `CAIRN_TEST_PG`, run locally — #905),
-//! beside `med_list_db_tests.rs`, whose helpers these share.
+//! DB-gated walks for the Task 6 review's fix round (on `CAIRN_TEST_PG`, CI's `test` job runs them,
+//! #905), beside `med_list_db_tests.rs`, whose helpers these share.
 //!
 //! - C1: unticking a line the DEFAULT tick gives is the clinician's veto (`held`), stored: a
 //!   re-read never brings the line back ticked; changed words clear it; a held id sent to Sign

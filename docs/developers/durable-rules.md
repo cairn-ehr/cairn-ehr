@@ -638,7 +638,7 @@ list) — do not undo.**
 - **One chunk per lock of the window's one connection.** Each 256 KiB chunk takes and drops the shared connection, so a
   clinical press waits behind at most one chunk. **Tempting wrong fix:** hold the lock for the whole download "to be
   faster", or raise the chunk size; the door caps it at 262144 bytes. Pins:
-  `release_fetch_db_tests.rs::a_press_waits_at_most_one_chunk` (DB-gated: CI does not run it, #905, so run it locally);
+  `release_fetch_db_tests.rs::a_press_waits_at_most_one_chunk` (DB-gated: CI's `test` job runs it, #905);
   `release_store_doors.rs::a_chunk_over_the_cap_is_refused`.
 - **`complete` is written last; the installer writes `status.json` first, then clears `incoming/`, on every outcome.**
   The window removes a stale `complete` first and renames the new one in after the artifact is synced; the installer

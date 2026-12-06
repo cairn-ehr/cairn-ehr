@@ -137,7 +137,7 @@ The matcher **only scores and proposes**. The hard veto that can actually stop a
 
 | Script | Use |
 |---|---|
-| `run-db-gated-tests.sh` | **The** local database gate: SQL mirrors + full workspace `cargo test` + `cairn-gui-live`, env baked in. |
+| `run-db-gated-tests.sh` | **The** local database gate: SQL mirrors + full workspace `cargo test` + `cairn-gui-live` + `cairn-gui-tauri`, env baked in. |
 | `run-db-sql-tests.sh` | The `db/tests/*.sql` mirrors in a throwaway database. |
 | `pg-target.sh` | Finds a running PG ≥ 18 cluster for the two scripts above, and refuses one too old. |
 | `codeql-alerts.sh` | Read the open CodeQL alerts (read-only). |

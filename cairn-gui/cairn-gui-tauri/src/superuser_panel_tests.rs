@@ -420,10 +420,10 @@ fn a_superuser_act_clears_the_strip_both_ways() {
     assert!(body[..clear].matches("clearSigner").count() == 0, "{body}");
 }
 
-/// DB-gated (run locally, #905): the race the floor now closes. The superuser reads the grant
-/// list (nurse1's key K1), then an enroller re-keys nurse1 (K2), then the superuser presses
-/// Repudiate on the stale row. The floor refuses K1, the page says the lists were out of date,
-/// and K2 is still on the worklist, unjudged.
+/// DB-gated (CI's `test` job runs it, #905): the race the floor now closes. The superuser reads the
+/// grant list (nurse1's key K1), then an enroller re-keys nurse1 (K2), then the superuser presses
+/// Repudiate on the stale row. The floor refuses K1, the page says the lists were out of date, and
+/// K2 is still on the worklist, unjudged.
 #[tokio::test]
 async fn repudiate_on_a_stale_row_is_refused_and_says_so() {
     let Some((_g, state, su_p, en_p)) = world().await else {

@@ -1,5 +1,5 @@
-//! DB-gated walks of what the list's Sign SIGNS (on `CAIRN_TEST_PG`, run locally — #905: CI never
-//! runs these), on `med_list_db_tests.rs`'s fixture (Dr Bea named, a John Doe chart, no drug list
+//! DB-gated walks of what the list's Sign SIGNS (on `CAIRN_TEST_PG`, CI's `test` job runs these,
+//! #905), on `med_list_db_tests.rs`'s fixture (Dr Bea named, a John Doe chart, no drug list
 //! installed, so a mark is by code or by name and an uncoded line reads "not checked").
 //!
 //! Moved here from slice 1a's lone-line `med_chart` Sign when that command was deleted (#1139):

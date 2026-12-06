@@ -1,6 +1,6 @@
 //! DB-gated walks for the de-label's optional tolerated-drug coding (#1053; on `CAIRN_TEST_PG`,
-//! run locally — #905): it lands signed with the coding, an uncoded one still writes `null`, and
-//! a de-label of a line already struck is refused before anything is written.
+//! CI's `test` job runs them, #905): it lands signed with the coding, an uncoded one still writes
+//! `null`, and a de-label of a line already struck is refused before anything is written.
 use super::*;
 use crate::allergies::{allergy_record_impl, EntryInput};
 use crate::allergy_check::CodingArg;

@@ -279,11 +279,11 @@ fn a_target_on_a_doubted_chart_is_refused_before_the_key() {
     assert_eq!(err.text, DOUBTED);
 }
 
-/// Final check (review, test gap 1): the DB walks that exercise these commands never run in CI
-/// (#905), so CI pins here that every act on an existing line finds its target — and with it the
-/// doubted-chart refusal (`target_on`) — BEFORE the key, and files the event under the TARGET's
-/// chart, not the chart on screen. Drop the call from one command and a button drawn before a
-/// link came into doubt could strike a possible stranger's allergy.
+/// Final check (review, test gap 1): the DB walks that exercise these commands ran in no CI job
+/// until #905, so CI pins here that every act on an existing line finds its target — and with it
+/// the doubted-chart refusal (`target_on`) — BEFORE the key, and files the event under the TARGET's
+/// chart, not the chart on screen. Drop the call from one command and a button drawn before a link
+/// came into doubt could strike a possible stranger's allergy.
 #[test]
 fn every_act_on_a_line_checks_its_target_before_the_key_and_files_under_its_chart() {
     use crate::source_guard::{position, rust_fn};
