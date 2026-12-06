@@ -7,7 +7,7 @@
 //! What a judgement DID, or why it failed, is worded in `judgement_view.rs` (split out, #781).
 use cairn_gui_tab_medications::view::MedListView;
 use cairn_medication_view::ChartSet;
-use cairn_node::patient::compare::{AddressFact, ChartFacts, NameFact, VetoFinding};
+use cairn_node::patient::compare::{AddressFact, ChartFacts, NameFact, VetoFinding, VetoSeverity};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -71,8 +71,14 @@ pub struct ComparisonView {
     /// Its list's own warnings (withheld / missing), the empty-list sentence, or — when the
     /// list could not be read — a sentence saying so.
     pub other_medication_notes: Vec<String>,
-    /// What could NOT be read. Non-empty → `can_link` is false.
+    /// What stands in the way of a link: a read that failed, or (#710) one of the link's two
+    /// charts not held on this node. Non-empty → `can_link` is false.
     pub problems: Vec<String>,
+    /// Every read succeeded. Only a complete comparison may arm a verdict at all (link.js's
+    /// `compared`). R5a's "Different people" needs only this: it judges every open proposal
+    /// pair between the records on its own, so an unheld chart refuses just its own pairs.
+    pub complete: bool,
+    /// `complete`, and both charts the link would join are held here — Link is offered.
     pub can_link: bool,
 }
 
@@ -95,12 +101,12 @@ pub struct ComparisonParts {
 /// whether both values passed a format profile — two patient-stated numbers can be a hard veto
 /// — so an identifier line never claims verification.
 pub fn finding_line(f: &VetoFinding) -> String {
-    let label = match (f.kind.as_str(), f.severity.as_str()) {
-        ("identifier", "hard_veto") => "Identifiers differ (both in a checked format)",
-        ("identifier", "degrade_hold") => "Identifiers differ (format not checked)",
-        (_, "hard_veto") => "Verified facts differ",
-        (_, "degrade_hold") => "Facts differ, not verified",
-        (_, other) => other,
+    let label = match (f.kind.as_str(), &f.severity) {
+        ("identifier", VetoSeverity::HardVeto) => "Identifiers differ (both in a checked format)",
+        ("identifier", VetoSeverity::DegradeHold) => "Identifiers differ (format not checked)",
+        (_, VetoSeverity::HardVeto) => "Verified facts differ",
+        (_, VetoSeverity::DegradeHold) => "Facts differ, not verified",
+        (_, VetoSeverity::Other(other)) => other.as_str(),
     };
     format!(
         "{label} — {} — between chart {} and chart {}",
@@ -267,15 +273,27 @@ pub fn medication_lines(list: &MedListView) -> (Vec<String>, Vec<String>) {
     (lines, notes)
 }
 
+/// Why Link is not offered over `chart` (#710): the node refuses a link unless both of its charts
+/// are held here (`cairn_node::chart_link::admit_judgement`), so offering it would only invite a
+/// click certain to be refused.
+fn not_held_line(chart: Uuid) -> String {
+    format!(
+        "Link is not offered: chart {chart} is not held on this node yet — a link needs both \
+         charts held here. Compare again once its registration has arrived."
+    )
+}
+
 /// Assemble the panel from whatever was read. Pure: the availability rule (show what was read,
 /// name what was not, offer no link unless everything was read) is tested with no database.
 ///
 /// `left_charts` / `other_charts` are the two sets the comparison was read over; they are
-/// carried in the view so the Link can name exactly them.
+/// carried in the view so the Link can name exactly them. `subjects` are the two charts the
+/// Link would join — the chart open and the chart picked; each must be held here (#710).
 pub fn comparison_view(
     parts: ComparisonParts,
     left_charts: &ChartSet,
     other_charts: &ChartSet,
+    subjects: (Uuid, Uuid),
 ) -> ComparisonView {
     let mut problems = vec![];
     let mut take = |r: Result<Vec<ChartFacts>, String>, what: &str| match r {
@@ -308,6 +326,13 @@ pub fn comparison_view(
         }
     };
     let charts: Vec<ChartFacts> = left.iter().chain(right.iter()).cloned().collect();
+    // Decided before the held check adds its own lines: only a failed READ makes it incomplete.
+    let complete = problems.is_empty();
+    for subject in [subjects.0, subjects.1] {
+        if charts.iter().any(|f| f.patient_id == subject && !f.held) {
+            problems.push(not_held_line(subject));
+        }
+    }
     ComparisonView {
         findings,
         columns: charts
@@ -323,6 +348,7 @@ pub fn comparison_view(
         other_charts: ids(other_charts),
         other_medications,
         other_medication_notes,
+        complete,
         can_link: problems.is_empty(),
         problems,
     }
@@ -333,21 +359,26 @@ fn ids(set: &ChartSet) -> Vec<String> {
     set.members().iter().map(Uuid::to_string).collect()
 }
 
-/// A fixture chart's facts for `--mock`, where there is no database: the name the list showed,
-/// nothing else. Enough to walk and time the panel; fixture mode refuses the link itself.
-pub fn fixture_facts(patient: Uuid, name: &str, trust: &str) -> ChartFacts {
+/// A fixture chart's facts for `--mock`, where there is no database: the name and trust the
+/// window already showed, nothing else. Enough to walk and time the panel; fixture mode refuses
+/// the link itself. No name → no name (the column then says "not recorded"), never `""` (#710).
+pub fn fixture_facts(patient: Uuid, name: Option<&str>, trust: &str) -> ChartFacts {
     ChartFacts {
         patient_id: patient,
         held: true,
         trust: trust.into(),
-        names: vec![NameFact {
-            value: name.into(),
-            use_: None,
-            provenance: "fixture".into(),
-        }],
+        names: name
+            .into_iter()
+            .map(|value| NameFact {
+                value: value.into(),
+                use_: None,
+                provenance: "fixture".into(),
+            })
+            .collect(),
         // Named, not left to the default: `Unknown` would head every fixture column
-        // "[unregistered here]". Fixture mode has no floor to ask, so a training chart
-        // registered in `--mock` is not marked in THIS panel (it is on its row and its band).
+        // "[unregistered here]". Fixture mode has no floor to ask; the caller overwrites it with
+        // the kind a list showed where it has one (`compare_impl`'s other column). The open
+        // chart's column stays `Real` — its own band marks a training chart.
         kind: cairn_patient_search::PatientKind::Real,
         ..ChartFacts::default()
     }
@@ -359,3 +390,7 @@ pub fn fixture_facts(patient: Uuid, name: &str, trust: &str) -> ChartFacts {
 #[cfg(test)]
 #[path = "view_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "view_offer_tests.rs"]
+mod offer_tests;

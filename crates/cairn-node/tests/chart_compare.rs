@@ -17,7 +17,7 @@ use cairn_event::identity::{
 use cairn_event::{ClockGrade, EventBody, Hlc};
 use cairn_medication_view::ChartSet;
 use cairn_node::db;
-use cairn_node::patient::compare::{chart_facts, cross_vetoes};
+use cairn_node::patient::compare::{chart_facts, cross_vetoes, VetoSeverity};
 use common::{
     cs, enroll_human, medication_setup as setup, submit_attested, submit_link_event,
     submit_registration, submit_signed, EventSpec,
@@ -388,7 +388,7 @@ async fn a_clash_with_a_third_chart_already_in_the_record_is_found() {
         (third, b),
         "tagged with the pair it concerns"
     );
-    assert_eq!(f.severity, "hard_veto");
+    assert_eq!(f.severity, VetoSeverity::HardVeto);
     assert_eq!(f.kind, "dob");
 }
 

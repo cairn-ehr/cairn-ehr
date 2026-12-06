@@ -257,11 +257,34 @@ pub struct VetoFinding {
     pub right: Uuid,
     /// `identifier`, `dob` or `sex-at-birth` (db/016's closed vocabulary).
     pub kind: String,
-    /// `hard_veto` or `degrade_hold`.
-    pub severity: String,
+    pub severity: VetoSeverity,
     pub subject: String,
     /// db/016's own human-readable reason — shown verbatim, never reworded.
     pub detail: String,
+}
+
+/// How strongly a finding argues against linking, in db/016's two words. Typed so the code that
+/// orders and words findings matches exhaustively instead of on string literals (#710).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VetoSeverity {
+    /// `hard_veto`: forces a human decision (never an automatic refusal, §5.13).
+    HardVeto,
+    /// `degrade_hold`: holds back an automatic link; the facts disagree but are not verified.
+    DegradeHold,
+    /// Any other word — kept verbatim, because a peer on a newer schema may send one this node
+    /// does not know yet (additive evolution); the window then shows the word as it came.
+    Other(String),
+}
+
+impl VetoSeverity {
+    /// db/016's word as its arm. Pure.
+    pub fn parse(word: &str) -> Self {
+        match word {
+            "hard_veto" => VetoSeverity::HardVeto,
+            "degrade_hold" => VetoSeverity::DegradeHold,
+            other => VetoSeverity::Other(other.to_string()),
+        }
+    }
 }
 
 /// Hard vetoes first, then a stable order (left, right, kind, subject), so the panel always
@@ -270,14 +293,14 @@ pub struct VetoFinding {
 pub fn order_findings(mut findings: Vec<VetoFinding>) -> Vec<VetoFinding> {
     findings.sort_by(|x, y| {
         (
-            x.severity != "hard_veto",
+            x.severity != VetoSeverity::HardVeto,
             x.left,
             x.right,
             &x.kind,
             &x.subject,
         )
             .cmp(&(
-                y.severity != "hard_veto",
+                y.severity != VetoSeverity::HardVeto,
                 y.left,
                 y.right,
                 &y.kind,
@@ -321,7 +344,7 @@ pub async fn cross_vetoes<C: GenericClient + Sync>(
                 left: row.get::<_, String>("l").parse()?,
                 right: row.get::<_, String>("r").parse()?,
                 kind: row.get("veto_kind"),
-                severity: row.get("severity"),
+                severity: VetoSeverity::parse(row.get("severity")),
                 subject: row.get("subject"),
                 detail: row.get("detail"),
             })
@@ -339,7 +362,7 @@ mod tests {
             left: Uuid::from_u128(l),
             right: Uuid::from_u128(r),
             kind: kind.into(),
-            severity: severity.into(),
+            severity: VetoSeverity::parse(severity),
             subject: kind.into(),
             detail: String::new(),
         }
@@ -354,14 +377,38 @@ mod tests {
             finding("hard_veto", 3, 4, "dob"),
             finding("hard_veto", 1, 2, "sex-at-birth"),
         ]);
-        let got: Vec<(&str, u128)> = ordered
+        let got: Vec<(&VetoSeverity, u128)> = ordered
             .iter()
-            .map(|f| (f.severity.as_str(), f.left.as_u128()))
+            .map(|f| (&f.severity, f.left.as_u128()))
             .collect();
         assert_eq!(
             got,
-            vec![("hard_veto", 1), ("hard_veto", 3), ("degrade_hold", 1)]
+            vec![
+                (&VetoSeverity::HardVeto, 1),
+                (&VetoSeverity::HardVeto, 3),
+                (&VetoSeverity::DegradeHold, 1)
+            ]
         );
+    }
+
+    /// #710: db/016's two words parse to their arms; anything else (a peer's newer word) is
+    /// kept verbatim in `Other`, never dropped or coerced, and sorts after the hard vetoes.
+    #[test]
+    fn a_severity_parses_its_two_words_and_keeps_any_other_verbatim() {
+        assert_eq!(VetoSeverity::parse("hard_veto"), VetoSeverity::HardVeto);
+        assert_eq!(
+            VetoSeverity::parse("degrade_hold"),
+            VetoSeverity::DegradeHold
+        );
+        assert_eq!(
+            VetoSeverity::parse("advisory"),
+            VetoSeverity::Other("advisory".into())
+        );
+        let ordered = order_findings(vec![
+            finding("advisory", 1, 2, "dob"),
+            finding("hard_veto", 3, 4, "dob"),
+        ]);
+        assert_eq!(ordered[0].severity, VetoSeverity::HardVeto);
     }
 
     /// PR #707 review: db/016 returns one `identifier` finding per shared system, so ONE pair
