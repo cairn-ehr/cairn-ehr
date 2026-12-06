@@ -1,9 +1,12 @@
 // "Same person as…" (repair path R2b-1). Decides nothing about the record: every check comes
 // from the backend (`link/same_person.rs`, `link/search.rs`, `duplicates/mod.rs`), and every
-// sentence from Rust (`link/view.rs`, `link/judgement_view.rs`; R5a's "Different people" from
-// `duplicates/verdict.rs`) — except duplicates.js's `NO_LIST_TO_COMPARE`, said when no list is on
+// sentence from Rust (`link::view`, `link::judgement_view`; R5a's "Different people" from
+// `duplicates::verdict`) — except duplicates.js's `NO_LIST_TO_COMPARE`, said when no list is on
 // screen to compare with. What it does decide is the window's own: which buttons are live, and
 // what to re-read after an answer (the chart, or after a decided refusal only the banner).
+// The view module is named by its Rust path, not its file name, on purpose: the drift guard in
+// `link/view_tests.rs` also scans comments, and would read that file name as a field `rs` of the
+// payload bound to `view`.
 // Classic script, loaded after main.js and funnel.js, sharing their scope: `el`, `cell`,
 // `setMessage`, `say`, `refresh`, `displayedPatient`, `renderedPatient`, `renderedCharts`
 // (main.js), `behindTheRecord`, `holdOwnAct` (chart_stale.js), `redrawBannerAlone`,
@@ -113,13 +116,16 @@ function clearComparison() {
   setMessage(el("link-status"), "");
 }
 
-/** One member chart as a Compare button — every member of a linked row is its own target. */
-function compareItem(c) {
+/**
+ * One member chart as a Compare button — every member of a linked row is its own target. Named
+ * `cand`, as in funnel.js, so the drift guard can scan exactly this payload (a `CandidateView`).
+ */
+function compareItem(cand) {
   const li = document.createElement("li");
   const b = document.createElement("button");
   b.type = "button";
-  b.textContent = "Compare: " + c.name + " — " + c.age + " — identity " + c.trust;
-  b.addEventListener("click", () => compare(c.patient_id));
+  b.textContent = "Compare: " + cand.name + " — " + cand.age + " — identity " + cand.trust;
+  b.addEventListener("click", () => compare(cand.patient_id));
   li.append(b);
   return li;
 }
