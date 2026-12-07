@@ -112,6 +112,33 @@ async fn an_unlinked_chart_reads_alone_again() {
     );
 }
 
+/// #695 [3]: unlinking one edge of a chain splits the set at `cairn_person_charts` itself,
+/// not only at `person_member` (`chain_unlink_splits_component`). a–b and b–x make one
+/// person of three; unlinking b–x leaves {a, b} together and x alone, from every side.
+#[tokio::test]
+async fn a_chain_unlink_splits_the_set() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let c = db::connect_and_load_schema(&base).await.unwrap();
+    c.batch_execute("TRUNCATE patient_link, person_member")
+        .await
+        .unwrap();
+    let (sk, kid, _, _) = setup(&c).await;
+    let a = fresh(&c, &sk, &kid).await;
+    let b = fresh(&c, &sk, &kid).await;
+    let x = fresh(&c, &sk, &kid).await;
+    submit_link_event(&c, &sk, &kid, a, b, 10, true).await;
+    submit_link_event(&c, &sk, &kid, b, x, 11, true).await;
+    submit_link_event(&c, &sk, &kid, b, x, 12, false).await;
+    let pair = ChartSet::new([a, b]).unwrap();
+    assert_eq!(person_charts(&c, a).await.unwrap(), pair);
+    assert_eq!(person_charts(&c, b).await.unwrap(), pair);
+    assert_eq!(person_charts(&c, x).await.unwrap(), ChartSet::single(x));
+}
+
 /// One `demographic.field.asserted` dob event at wall-clock `wall == 5` (fixed by the task
 /// brief's literal test body, not chosen here) — a thin wrapper so the test body below reads
 /// as the scenario, not the event plumbing.

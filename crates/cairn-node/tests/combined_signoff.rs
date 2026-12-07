@@ -18,7 +18,7 @@
 //! material is minted at runtime by `medication_setup` (house rule 6).
 mod common;
 use cairn_event::SigningKey;
-use cairn_medication_view::ChartSet;
+use cairn_medication_view::{withheld_group_ids, ChartSet};
 use cairn_node::db;
 use cairn_node::medication::read::list_patient_medications;
 use cairn_node::medication::signoff::{sign_off_medication_list, ChartsShown};
@@ -66,6 +66,19 @@ async fn assert_one(c: &mut Client, sk: &SigningKey, kid: &str, patient: Uuid, t
     )
     .await
     .unwrap()
+}
+
+/// Fold two threads on two charts into one group with `first` as the group id: the
+/// peer-arrival shape of a cross-chart group (the local door refuses to reconcile across
+/// charts — #690 — and the sync path never does), as `combined_read.rs` builds it.
+async fn group(c: &Client, first: Uuid, second: Uuid) {
+    c.execute(
+        "INSERT INTO medication_group_member (medication_id, group_id) VALUES \
+         ($1::text::uuid, $1::text::uuid), ($2::text::uuid, $1::text::uuid)",
+        &[&first.to_string(), &second.to_string()],
+    )
+    .await
+    .unwrap();
 }
 
 /// The human vouch every gesture here is made with: no basis, no note.
@@ -179,15 +192,7 @@ async fn a_group_spanning_two_linked_charts_signs_each_thread_on_its_own_chart()
     let b = chart(&c, &sk, &kid).await;
     let ta = assert_one(&mut c, &sk, &kid, a, "metformin").await;
     let tb = assert_one(&mut c, &sk, &kid, b, "metformin").await;
-    // The peer-arrival shape of a cross-chart group (the local door refuses to reconcile
-    // across charts — #690 — and the sync path never does), as `combined_read.rs` builds it.
-    c.execute(
-        "INSERT INTO medication_group_member (medication_id, group_id) VALUES \
-         ($1::text::uuid, $1::text::uuid), ($2::text::uuid, $1::text::uuid)",
-        &[&ta.to_string(), &tb.to_string()],
-    )
-    .await
-    .unwrap();
+    group(&c, ta, tb).await;
     submit_link_event(&c, &sk, &kid, a, b, 10, true).await;
     let list = list_patient_medications(&c, b).await.unwrap();
     assert_eq!(list.rows.len(), 1, "one group, one line");
@@ -287,6 +292,92 @@ async fn a_sign_off_is_refused_when_an_unlink_shrank_the_set() {
         "{err:#}"
     );
     assert_eq!(attestation_count(&c, met).await, 0, "nothing was signed");
+}
+
+/// #695 [4]: the displayed-set compare runs BEFORE the early return for "nothing to sign".
+/// Here nothing on either chart needs a signature, and a link lands after the list was
+/// shown. If the compare ever moved below that early return, the gesture would return `Ok`
+/// for a set the clinician never saw — this pins that it is refused instead.
+#[tokio::test]
+async fn a_changed_set_is_refused_even_with_nothing_to_sign() {
+    let Some((_guard, mut c, (sk, kid, hsk, hkid))) = open().await else {
+        return;
+    };
+    let a = chart(&c, &sk, &kid).await;
+    let b = chart(&c, &sk, &kid).await;
+    let shown = list_patient_medications(&c, a).await.unwrap().charts; // {a}
+    submit_link_event(&c, &sk, &kid, a, b, 10, true).await;
+    assert!(
+        list_patient_medications(&c, a)
+            .await
+            .unwrap()
+            .rows
+            .is_empty(),
+        "precondition: nothing to sign anywhere in the new set"
+    );
+
+    let err = sign_off_medication_list(
+        &mut c,
+        NodeKey::Full(&sk),
+        "origin-a",
+        &params(&hsk, &hkid),
+        a,
+        ChartsShown::Displayed(&shown),
+    )
+    .await
+    .unwrap_err();
+    // The on-screen compare's own wording, so the test proves WHICH compare refused.
+    assert!(
+        format!("{err:#}").contains("linked charts changed while this list was on screen"),
+        "{err:#}"
+    );
+}
+
+/// #695 [5]: a combined sign-off over a set where one group reaches a chart OUTSIDE it
+/// (A–B linked, a group spanning B and an unlinked outsider). Checked by what the record
+/// holds, not only by what the outcome reports: neither of that group's threads gets an
+/// attestation — not B's, which is in the set, nor the outsider's — while A's sound line is
+/// still signed (#339: one bad line never blocks another).
+#[tokio::test]
+async fn a_group_reaching_outside_the_set_is_withheld_while_the_rest_signs() {
+    let Some((_guard, mut c, (sk, kid, hsk, hkid))) = open().await else {
+        return;
+    };
+    let a = chart(&c, &sk, &kid).await;
+    let b = chart(&c, &sk, &kid).await;
+    let outsider = chart(&c, &sk, &kid).await;
+    let met = assert_one(&mut c, &sk, &kid, a, "metformin").await;
+    let tb = assert_one(&mut c, &sk, &kid, b, "warfarin").await;
+    let to = assert_one(&mut c, &sk, &kid, outsider, "warfarin").await;
+    group(&c, tb, to).await;
+    submit_link_event(&c, &sk, &kid, a, b, 10, true).await; // the outsider is NOT linked
+    let shown = list_patient_medications(&c, a).await.unwrap().charts;
+
+    let out = sign_off_medication_list(
+        &mut c,
+        NodeKey::Full(&sk),
+        "origin-a",
+        &params(&hsk, &hkid),
+        a,
+        ChartsShown::Displayed(&shown),
+    )
+    .await
+    .unwrap();
+
+    assert!(out.failed.is_empty(), "{:?}", out.failed);
+    assert_eq!(out.attested, vec![met], "the sound line is signed");
+    assert_eq!(
+        withheld_group_ids(&out.withheld),
+        vec![tb],
+        "and the hazardous one is reported withheld"
+    );
+    assert_eq!(attestation_count(&c, met).await, 1);
+    assert_eq!(
+        attestation_count(&c, tb).await,
+        0,
+        "the linked chart's thread of a hazardous group is not signed"
+    );
+    assert_eq!(attestation_count(&c, to).await, 0, "nor is the outsider's");
 }
 
 /// The common case is untouched: a never-linked chart, signed with the set it was shown

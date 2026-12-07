@@ -59,8 +59,8 @@ async fn assert_one(
     .unwrap()
 }
 
-/// Assert one CODED medication (ADR-0059) and return its thread id. Used only by the
-/// coded-vs-uncoded case (case 5).
+/// Assert one CODED medication (ADR-0059) and return its thread id. Used by the coded
+/// cases (5 and 6).
 async fn assert_coded(
     c: &mut Client,
     sk: &SigningKey,
@@ -325,5 +325,49 @@ async fn case5_coded_and_uncoded_same_substance_is_not_flagged() {
     assert!(
         flagged.is_empty(),
         "coded vs uncoded is db/033's documented gap, not a new regression here: {flagged:?}"
+    );
+}
+
+/// Case 6 (#695): the positive CODED case. The same `drugref-moiety` code recorded under two
+/// different names on two charts (one brand on each) shares the `code:<system>|<code>` key,
+/// so it is a duplicate across the set even though no term matches. Before this case only
+/// term keys were ever shown to collide, and the drift guard pins the key expression's text,
+/// not what it does. With one chart alone, nothing.
+#[tokio::test]
+async fn case6_the_same_code_under_two_names_on_two_charts_is_flagged() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let (sk, kid, _hsk, _hkid) = setup(&c).await;
+    let a = Uuid::now_v7();
+    let b = Uuid::now_v7();
+    submit_registration(&c, &sk, &kid, a, 0).await;
+    submit_registration(&c, &sk, &kid, b, 0).await;
+
+    const MOIETY_METFORMIN: &str = "3c7d9a52-4e18-5f60-8b21-6d4a0e9c7f33";
+    let thread_a = assert_coded(&mut c, &sk, &kid, "origin-a", a, "Diabex", MOIETY_METFORMIN).await;
+    let thread_b = assert_coded(
+        &mut c,
+        &sk,
+        &kid,
+        "origin-a",
+        b,
+        "Glucophage",
+        MOIETY_METFORMIN,
+    )
+    .await;
+
+    assert_eq!(
+        sorted(duplicate_groups(&c, &[a, b]).await),
+        sorted(vec![thread_a, thread_b]),
+        "one code under two names is one drug, twice"
+    );
+    let with_a_alone = duplicate_groups(&c, &[a]).await;
+    assert!(
+        with_a_alone.is_empty(),
+        "the flag is about the set: {with_a_alone:?}"
     );
 }
