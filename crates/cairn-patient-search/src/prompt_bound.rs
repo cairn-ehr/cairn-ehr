@@ -40,7 +40,8 @@
 //! different partialities in play and they must not be collapsed:
 //!
 //! - the *node* could not read every chart the search matched — the SEARCH was partial. This
-//!   is `incomplete` (+ its reason), and it is SIGNED: it is what makes "no match" untrustworthy.
+//!   is the list's `partial` reason, and it is SIGNED (as `incomplete`): it is what makes "no
+//!   match" untrustworthy.
 //! - this prompt did not show every candidate the node returned — the DISPLAY was cut. This is
 //!   [`PromptList::withheld`], shown on screen as a count and never signed.
 //!
@@ -125,7 +126,7 @@ impl PromptList {
             shown: self.list.people.len(),
             shown_charts: self.list.charts().count(),
             withheld: self.withheld,
-            incomplete: self.list.incomplete,
+            incomplete: self.list.is_partial(),
         }
     }
 }
@@ -188,33 +189,11 @@ fn bound_to(list: &CandidateList, cap: usize) -> PromptList {
             // ONLY the node's own partiality (ADR-0075 decision 3, restoring ADR-0061's
             // meaning): the search could not read some candidate. Being cut is `withheld`.
             // Copied, never recomputed, so a list the node called partial can never be
-            // laundered into a complete one here.
-            incomplete: list.incomplete,
-            // `node_reason` rather than `list.incomplete_reason` directly: a node that set the
-            // flag with no prose still reaches the clerk as a sentence. And ONLY when the flag
-            // is set: prose beside a list that says it is complete would contradict it, and
-            // the flag is what gets signed, so the flag wins (review of #678).
-            incomplete_reason: if list.incomplete {
-                node_reason(list).map(str::to_string)
-            } else {
-                None
-            },
+            // laundered into a complete one here. The reason travels with it: since #683 a
+            // partial list cannot lack one, nor a complete list carry one.
+            partial: list.partial.clone(),
         },
         withheld: list.people.len().saturating_sub(cap),
-    }
-}
-
-/// What the node said about its own partiality, never silently nothing.
-///
-/// `CandidateList`'s doc says `incomplete_reason` is `Some` whenever `incomplete` — but that
-/// is a comment on a struct with public fields, not a type, and this is the one function whose
-/// stated job is keeping the node's partiality intact. A bare flag becomes a sentence rather
-/// than being dropped. Public because every list a clerk reads needs it — the unbounded browse
-/// list as much as the prompt (PR #674 review found browse dropping a bare flag).
-pub fn node_reason(list: &CandidateList) -> Option<&str> {
-    match (list.incomplete, list.incomplete_reason.as_deref()) {
-        (true, None) => Some("the node reported this search was not exhaustive but gave no reason"),
-        (_, reason) => reason,
     }
 }
 
@@ -238,22 +217,13 @@ mod tests {
         }
     }
 
-    /// The common case: a node list whose partiality, if any, came with prose.
-    fn list_of(n: u128, incomplete_reason: Option<&str>) -> CandidateList {
-        list_with(n, incomplete_reason.is_some(), incomplete_reason)
-    }
-
-    /// `incomplete` and its reason set INDEPENDENTLY.
-    ///
-    /// `list_of` derives the flag from the prose, which is the shape a well-behaved node
-    /// produces — and that made `incomplete: true` with no reason unreachable in every test,
-    /// hiding whether the bounding preserved a bare flag's attribution. It is a legal shape
-    /// (`CandidateList`'s fields are public), so it needs a builder that can express it.
-    fn list_with(n: u128, incomplete: bool, incomplete_reason: Option<&str>) -> CandidateList {
+    /// `n` single-chart people; `partial` is the node's reason when the search was partial.
+    /// (A bare flag or a flagless reason cannot be built since #683; `list_wire` resolves those
+    /// wire shapes on read, and its tests cover them.)
+    fn list_of(n: u128, partial: Option<&str>) -> CandidateList {
         CandidateList {
             people: PersonRow::each_alone((1..=n).map(candidate).collect()),
-            incomplete,
-            incomplete_reason: incomplete_reason.map(str::to_string),
+            partial: partial.map(str::to_string),
         }
     }
 
@@ -278,8 +248,7 @@ mod tests {
                 row(&[5, 6]),
                 row(&[7]),
             ],
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         };
         let p = bound_for_prompt(&list);
         assert_eq!(p.as_list().people.len(), PROMPT_CAP);
@@ -312,7 +281,7 @@ mod tests {
     /// counts and still compile, so they travel as one named value read off the prompt.
     #[test]
     fn the_counts_are_read_off_the_prompt_and_total_what_the_node_returned() {
-        let counts = bound_to(&list_with(8, true, Some("x")), 5).counts();
+        let counts = bound_to(&list_of(8, Some("x")), 5).counts();
         assert_eq!(
             counts,
             PromptCounts {
@@ -325,22 +294,12 @@ mod tests {
         assert_eq!(counts.total(), 8);
     }
 
-    /// Review of #678: a node list claiming a reason for a partiality it does NOT claim is a
-    /// contradiction the public fields allow. Passing the prose through would put a "why it is
-    /// not complete" sentence beside a list that says it is. The flag wins: no flag, no reason.
-    #[test]
-    fn a_reason_without_the_flag_is_not_passed_through() {
-        let bounded = bound_for_prompt(&list_with(3, false, Some("stray prose")));
-        assert!(!bounded.as_list().incomplete);
-        assert_eq!(bounded.as_list().incomplete_reason, None);
-    }
-
     #[test]
     fn a_list_exactly_the_size_of_the_cap_withholds_nothing() {
         // The off-by-one that would report a full prompt as cut.
         let bounded = bound_for_prompt(&list_of(PROMPT_CAP as u128, None));
         assert_eq!(bounded.withheld(), 0);
-        assert!(!bounded.as_list().incomplete);
+        assert!(!bounded.as_list().is_partial());
         assert_eq!(bounded.as_list().people.len(), PROMPT_CAP);
     }
 
@@ -370,54 +329,32 @@ mod tests {
     #[test]
     fn truncation_is_counted_not_signed_as_incomplete() {
         let bounded = bound_to(&list_of(8, None), 5);
-        assert!(
-            !bounded.as_list().incomplete,
+        assert_eq!(
+            bounded.as_list().partial,
+            None,
             "truncation is the prompt's normal state"
         );
-        assert_eq!(bounded.as_list().incomplete_reason, None);
         assert_eq!(bounded.withheld(), 3);
     }
 
-    /// THE ONE THAT MATTERS, restated for two fields: the node could not READ two charts the
+    /// THE ONE THAT MATTERS, restated for two facts: the node could not READ two charts the
     /// search matched, and this prompt could not SHOW three it returned. The first is the
     /// serious one — it is what makes a zero untrustworthy — so it must survive truncation
-    /// untouched: same flag, same words, nothing appended.
+    /// untouched: same words, nothing appended.
     #[test]
     fn a_partial_search_that_also_truncates_keeps_the_nodes_word() {
         let node_said = "2 charts could not be read";
         let bounded = bound_to(&list_of(8, Some(node_said)), 5);
-        assert!(bounded.as_list().incomplete);
-        assert_eq!(
-            bounded.as_list().incomplete_reason.as_deref(),
-            Some(node_said)
-        );
+        assert_eq!(bounded.as_list().partial.as_deref(), Some(node_said));
         assert_eq!(bounded.withheld(), 3);
     }
 
     #[test]
-    fn a_bare_partiality_flag_from_the_node_keeps_its_own_attribution() {
-        // `incomplete: true` with no prose is a legal shape; it must still reach the clerk as
-        // a sentence attributed to the node, cut or not.
-        let bounded = bound_to(&list_with(8, true, None), 5);
-        assert!(bounded.as_list().incomplete);
-        let reason = bounded
-            .as_list()
-            .incomplete_reason
-            .clone()
-            .expect("a bare flag must still produce a sentence");
-        assert!(
-            reason.contains("not exhaustive"),
-            "the node's partiality must still be attributed: {reason}"
-        );
-    }
-
-    #[test]
     fn a_partial_search_that_fits_inside_the_cap_stays_partial() {
-        // `incomplete` is the node's to set; bounding must never launder it away.
+        // The partiality is the node's to set; bounding must never launder it away.
         let bounded = bound_for_prompt(&list_of(2, Some("1 chart could not be read")));
-        assert!(bounded.as_list().incomplete);
         assert_eq!(
-            bounded.as_list().incomplete_reason.as_deref(),
+            bounded.as_list().partial.as_deref(),
             Some("1 chart could not be read"),
             "nothing to add, so nothing should be added"
         );
@@ -432,7 +369,7 @@ mod tests {
         let bounded = bound_to(&list_of(4, None), 0);
         assert!(bounded.as_list().people.is_empty());
         assert_eq!(bounded.withheld(), 4);
-        assert!(!bounded.as_list().incomplete);
+        assert!(!bounded.as_list().is_partial());
     }
 
     #[test]
@@ -442,8 +379,7 @@ mod tests {
         // to trust before they create a chart.
         let bounded = bound_for_prompt(&list_of(0, None));
         assert!(bounded.as_list().people.is_empty());
-        assert!(!bounded.as_list().incomplete);
-        assert_eq!(bounded.as_list().incomplete_reason, None);
+        assert_eq!(bounded.as_list().partial, None);
         assert_eq!(bounded.withheld(), 0);
     }
 }

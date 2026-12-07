@@ -57,7 +57,7 @@ async fn nobody_matched_is_an_empty_list_not_a_failure() {
 
     assert!(found.people.is_empty(), "got: {:?}", found.people);
     assert!(
-        !found.incomplete,
+        !found.is_partial(),
         "an exhaustive search that found nothing is COMPLETE — marking it partial would tell \
          the clerk to keep looking for a chart that does not exist"
     );
@@ -293,7 +293,7 @@ async fn a_search_that_could_not_read_a_chart_still_signs_incomplete() {
         .await
         .expect("the step-3 search");
     assert!(
-        raw.incomplete,
+        raw.is_partial(),
         "the fixture must make the node's search PARTIAL or this test proves nothing: {raw:?}"
     );
 

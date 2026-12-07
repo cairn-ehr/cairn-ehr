@@ -17,8 +17,7 @@ const EXTRA_TABLES: [&str; 1] = ["patient_registration"];
 fn empty_list() -> CandidateList {
     CandidateList {
         people: vec![],
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
     }
 }
 

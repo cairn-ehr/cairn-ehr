@@ -66,8 +66,7 @@ async fn registered(
     let (node_sk, node_kid) = node_key();
     let nobody = CandidateList {
         people: vec![],
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
     };
     let query = SearchQuery::new(name, Some("1972-03-12"), &[]);
     let origin = &state.node_origin;

@@ -410,14 +410,13 @@ async fn a_request_claiming_a_complete_search_the_node_finds_incomplete_is_refus
     let q = SearchQuery::new("Ann Nguyen", None, &mrn);
     let found = search_patients(&r.owner, &q, TODAY).await.unwrap();
     assert!(
-        found.incomplete,
+        found.is_partial(),
         "the nameless chart cannot be read: {found:?}"
     );
     assert_eq!(found.displayed_charts(), vec![nameless]);
     // Every chart the node would show is named, so nothing is unseen; only the claim is false.
     let shown = CandidateList {
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
         ..bound_for_prompt(&found).as_list().clone()
     };
     let id = submit(&r.window, "Ann Nguyen", &q, &shown).await;

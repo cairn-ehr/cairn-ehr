@@ -20,10 +20,12 @@ pub mod query;
 pub mod rank;
 
 pub use attestation::SearchAttestation;
-pub use candidate::{age_years, Age, Candidate, CandidateList, PatientKind, TrustState};
+pub use candidate::{
+    age_years, Age, Candidate, CandidateList, PatientKind, TrustState, NO_REASON_GIVEN,
+};
 pub use list_wire::DoubtedRowOutOfRange;
 pub use person::{group_by_person, MissingComponent, PersonRow};
-pub use prompt_bound::{bound_for_prompt, node_reason, PromptCounts, PromptList, PROMPT_CAP};
+pub use prompt_bound::{bound_for_prompt, PromptCounts, PromptList, PROMPT_CAP};
 pub use query::{name_tokens, SearchQuery};
 pub use rank::{
     callsign_typed_whole, is_dob_near_miss, rank_candidates, tokens_exactly_matched,

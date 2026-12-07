@@ -207,8 +207,7 @@ async fn a_lost_registration_commit_names_the_registration_and_the_chart() {
         &query,
         &CandidateList {
             people: vec![],
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         },
     )
     .await;

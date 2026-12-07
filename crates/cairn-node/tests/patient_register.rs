@@ -111,8 +111,7 @@ async fn registering_mints_a_chart_and_records_what_was_displayed() {
     let displayed_ids = [Uuid::now_v7(), Uuid::now_v7()];
     let list = CandidateList {
         people: PersonRow::each_alone(displayed_ids.iter().map(|id| candidate(*id)).collect()),
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
     };
     let query = SearchQuery::new("smith", Some("1980-01-01"), &[]);
 
@@ -156,8 +155,7 @@ async fn the_attestation_round_trips_from_the_displayed_list_to_the_stored_body(
     ids.reverse();
     let list = CandidateList {
         people: PersonRow::each_alone(ids.iter().map(|id| candidate(*id)).collect()),
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
     };
     let query = SearchQuery::new("jones", None, &[]);
 
@@ -188,8 +186,7 @@ async fn a_search_the_node_knew_was_partial_is_attested_as_incomplete() {
 
     let list = CandidateList {
         people: PersonRow::each_alone(vec![candidate(Uuid::now_v7())]),
-        incomplete: true,
-        incomplete_reason: Some("one chart unreadable".into()),
+        partial: Some("one chart unreadable".into()),
     };
     let query = SearchQuery::new("baker", None, &[]);
 
@@ -246,8 +243,7 @@ async fn registering_with_no_human_author_succeeds() {
 
     let list = CandidateList {
         people: vec![],
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
     };
     let query = SearchQuery::new("nobody-yet", None, &[]);
 
@@ -325,8 +321,7 @@ async fn returns_the_registration_event_id_a_lost_commit_names() {
     let (sk, kid) = setup(&c, &EXTRA_TABLES).await;
     let list = CandidateList {
         people: vec![],
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
     };
     let query = SearchQuery::new("smith", Some("1980-01-01"), &[]);
 
@@ -363,8 +358,7 @@ async fn a_synthetic_registration_is_marked_and_still_carries_its_search() {
     let shown = [Uuid::now_v7()];
     let list = CandidateList {
         people: PersonRow::each_alone(shown.iter().map(|id| candidate(*id)).collect()),
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
     };
     let query = SearchQuery::new("training patient", Some("1970-01-01"), &[]);
 

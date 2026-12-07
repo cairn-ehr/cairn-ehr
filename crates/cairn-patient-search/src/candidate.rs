@@ -196,27 +196,41 @@ pub struct Candidate {
 )]
 pub struct CandidateList {
     pub people: Vec<PersonRow>,
-    /// True when the SEARCH was partial: the node could not read something it matched.
-    /// ADR-0060 decision 2: partial completion is reported, never implied — a clerk must never
-    /// believe an exhaustive search happened when it did not.
+    /// `Some(reason)` when the SEARCH was partial: the node could not read something it
+    /// matched, and `reason` is the human-readable why, shown beside the list. `None` when the
+    /// search was exhaustive. ADR-0060 decision 2: partial completion is reported, never
+    /// implied — a clerk must never believe an exhaustive search happened when it did not.
+    ///
+    /// One field rather than a flag plus an optional reason (#683): that pair allowed "partial,
+    /// no reason" and "complete, with a reason why not", and each reader had to patch around
+    /// them. The wire still carries the pair (`incomplete` is what a registration signs, via
+    /// [`Self::is_partial`]); [`crate::list_wire`] resolves the two contradictions on read.
     ///
     /// NOT set because a prompt showed fewer rows than matched: that is display truncation,
     /// counted as `cairn_gui_funnel::PromptList::withheld` and never signed. Folding it back
     /// in set this flag on 92% of registrations, so it said nothing (ADR-0075 decision 3,
     /// restoring ADR-0061's meaning).
-    pub incomplete: bool,
-    /// Human-readable reason, shown beside the list. `Some` whenever `incomplete`.
-    pub incomplete_reason: Option<String>,
+    pub partial: Option<String>,
 }
+
+/// The reason a partial list carries when the node sent the partiality flag with no words.
+/// The flag still reaches the clerk as a sentence attributed to the node, never as silence.
+pub const NO_REASON_GIVEN: &str =
+    "the node reported this search was not exhaustive but gave no reason";
 
 impl CandidateList {
     /// A complete search that matched nothing.
     pub fn empty() -> CandidateList {
         CandidateList {
             people: Vec::new(),
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         }
+    }
+
+    /// Whether the search was partial — the boolean a registration's attestation signs
+    /// (ADR-0061's `incomplete`).
+    pub fn is_partial(&self) -> bool {
+        self.partial.is_some()
     }
 
     /// Every chart of every row, in row order (members in their row order). The one flattening
@@ -343,8 +357,7 @@ mod tests {
         // the "why" and leave a bare `incomplete: true` a clerk cannot act on.
         let list = CandidateList {
             people: vec![],
-            incomplete: true,
-            incomplete_reason: Some("2 candidates could not be read".into()),
+            partial: Some("2 candidates could not be read".into()),
         };
         let round: CandidateList =
             serde_json::from_str(&serde_json::to_string(&list).unwrap()).unwrap();
@@ -370,8 +383,7 @@ mod tests {
         };
         let list = CandidateList {
             people: vec![PersonRow::new(vec![member(1, "Ann Lee"), member(2, "Bea Ngo")]).unwrap()],
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         };
         let value = serde_json::to_value(&list).unwrap();
         assert_eq!(value["people"][0].as_array().map(Vec::len), Some(2));

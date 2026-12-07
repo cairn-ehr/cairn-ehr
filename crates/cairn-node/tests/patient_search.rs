@@ -830,7 +830,7 @@ async fn a_candidate_carries_name_age_trust_and_last_activity() {
         cand.last_activity.is_some(),
         "the registration act gave this chart a patient_chart row: {cand:?}"
     );
-    assert!(!list.incomplete, "every field read cleanly: {list:?}");
+    assert!(!list.is_partial(), "every field read cleanly: {list:?}");
 }
 
 #[tokio::test]
@@ -887,12 +887,12 @@ async fn an_identity_pending_chart_comes_back_marked_unconfirmed() {
     // Since #345 the registration act DOES materialise a `patient_chart` row (the chart's
     // birth is activity), so a John Doe registered moments ago reports its registration date
     // rather than an empty column — the honest answer for a chart that exists but has had
-    // nothing written to it yet. Either way this must not flip `incomplete`.
+    // nothing written to it yet. Either way this must not make the list partial.
     assert!(
         cand.last_activity.is_some(),
         "the §5.4 registration act is itself activity: {cand:?}"
     );
-    assert!(!list.incomplete);
+    assert!(!list.is_partial());
 }
 
 #[tokio::test]
@@ -937,17 +937,13 @@ async fn a_chart_with_no_readable_name_is_reported_incomplete_never_dropped() {
     );
     assert_eq!(list.people[0].members()[0].patient_id, p);
     assert!(
-        list.incomplete,
-        "an unreadable display field must mark the list incomplete: {list:?}"
-    );
-    assert!(
-        list.incomplete_reason
+        list.partial
             .as_ref()
             .is_some_and(|r| r.starts_with("1 candidate")),
         // `contains('1')` would also pass for "11 candidate(s)" or "21 candidate(s)" —
         // anchoring on the leading count is what actually pins the number down.
-        "the reason must name how many candidates were affected: {:?}",
-        list.incomplete_reason
+        "an unreadable display field must mark the list partial, naming how many candidates \
+         were affected: {list:?}"
     );
 }
 
@@ -992,10 +988,9 @@ async fn an_empty_query_yields_an_empty_complete_list() {
         "an empty query must yield an empty list, not the whole population: {list:?}"
     );
     assert!(
-        !list.incomplete,
+        !list.is_partial(),
         "found-nothing is a complete answer, not a partial one: {list:?}"
     );
-    assert!(list.incomplete_reason.is_none());
 }
 
 #[tokio::test]
@@ -1389,10 +1384,9 @@ async fn a_repudiated_only_name_reads_as_withheld_not_incomplete() {
     );
     assert_eq!(list.people[0].members()[0].display_name, "(name not shown)");
     assert!(
-        !list.incomplete,
+        !list.is_partial(),
         "a by-design repudiated-name absence must NOT count as a read failure: {list:?}"
     );
-    assert!(list.incomplete_reason.is_none());
 }
 
 #[tokio::test]
@@ -1489,15 +1483,10 @@ async fn a_repudiation_naming_no_asserted_name_still_counts_as_incomplete() {
         "an unrelated repudiation must NOT be read as this chart's own withheld name: {list:?}"
     );
     assert!(
-        list.incomplete,
-        "zero patient_name rows is a genuine read gap and MUST count as incomplete: {list:?}"
-    );
-    assert!(
-        list.incomplete_reason
+        list.partial
             .as_ref()
             .is_some_and(|r| r.starts_with("1 candidate")),
-        "{:?}",
-        list.incomplete_reason
+        "zero patient_name rows is a genuine read gap and MUST count as incomplete: {list:?}"
     );
 }
 

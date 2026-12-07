@@ -561,8 +561,7 @@ mod tests {
     fn list_of(n: u128) -> PromptList {
         bound_for_prompt(&CandidateList {
             people: PersonRow::each_alone((1..=n).map(candidate).collect()),
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         })
     }
 

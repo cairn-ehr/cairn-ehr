@@ -25,7 +25,13 @@
 //! The in-memory [`CandidateList`] keeps ONE source of truth, each row's own flag. This module
 //! only projects it to and from the wire, so the two cannot disagree. Nothing here is signed:
 //! what a registration attests to is [`CandidateList::displayed_charts`], which ignores the mark.
-use crate::candidate::CandidateList;
+//!
+//! # Partiality (#683)
+//!
+//! The wire keeps its `incomplete` flag and `incomplete_reason`, byte for byte. In memory they
+//! are one `partial: Option<String>`, so the two contradictory pairs a writer can still send
+//! are resolved here, once, on read (the flag wins; see `partiality`).
+use crate::candidate::{CandidateList, NO_REASON_GIVEN};
 use crate::person::PersonRow;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -79,9 +85,9 @@ impl From<CandidateList> for CandidateListWire {
             .map(|(i, _)| i)
             .collect();
         CandidateListWire {
+            incomplete: list.is_partial(),
             people: list.people,
-            incomplete: list.incomplete,
-            incomplete_reason: list.incomplete_reason,
+            incomplete_reason: list.partial,
             doubted_rows,
         }
     }
@@ -111,10 +117,18 @@ impl TryFrom<CandidateListWire> for CandidateList {
             .collect();
         Ok(CandidateList {
             people,
-            incomplete: wire.incomplete,
-            incomplete_reason: wire.incomplete_reason,
+            partial: partiality(wire.incomplete, wire.incomplete_reason),
         })
     }
+}
+
+/// The wire's flag + optional reason as the in-memory one partiality (#683).
+///
+/// The flag wins, because it is what a registration signs: a bare flag still reaches the
+/// clerk as a sentence attributed to the node ([`NO_REASON_GIVEN`]), and prose sent without
+/// the flag is dropped rather than shown beside a list that says it is complete.
+fn partiality(incomplete: bool, reason: Option<String>) -> Option<String> {
+    incomplete.then(|| reason.unwrap_or_else(|| NO_REASON_GIVEN.to_string()))
 }
 
 #[cfg(test)]
@@ -148,8 +162,7 @@ mod tests {
                     .with_doubt(true),
                 PersonRow::new(vec![member(4), member(5)]).unwrap(),
             ],
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         }
     }
 
@@ -187,8 +200,7 @@ mod tests {
     fn an_undoubted_list_serialises_to_the_same_bytes_as_before_786() {
         let undoubted = CandidateList {
             people: vec![PersonRow::alone(member(1))],
-            incomplete: true,
-            incomplete_reason: Some("why".into()),
+            partial: Some("why".into()),
         };
         let member_json = serde_json::to_string(&member(1)).unwrap();
         assert_eq!(
@@ -233,6 +245,25 @@ mod tests {
                 .contains("doubted_rows names row 3 of a list with 3 row(s)"),
             "{err}"
         );
+    }
+
+    /// #683: the wire keeps its flag + optional reason, so a writer can still send the two
+    /// shapes the in-memory type cannot hold. A bare flag is partial with words attributed to
+    /// the node; prose without the flag is dropped, because the flag is what gets signed.
+    #[test]
+    fn the_two_contradictory_wire_shapes_read_as_one_partiality() {
+        let read = |incomplete: bool, reason: Option<&str>| {
+            let mut value = serde_json::to_value(list()).unwrap();
+            value["incomplete"] = serde_json::json!(incomplete);
+            value["incomplete_reason"] = serde_json::json!(reason);
+            serde_json::from_value::<CandidateList>(value)
+                .unwrap()
+                .partial
+        };
+        assert_eq!(read(true, None).as_deref(), Some(crate::NO_REASON_GIVEN));
+        assert_eq!(read(false, Some("stray prose")), None);
+        assert_eq!(read(true, Some("why")).as_deref(), Some("why"));
+        assert_eq!(read(false, None), None);
     }
 
     #[test]
