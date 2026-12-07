@@ -428,8 +428,9 @@ impl AppState {
     /// the act asks for the passphrase with [`KeyRefusal::HeldKeyCannotSign`], so the vanishing
     /// "Signed in" line has a reason (#1151; a re-keyed person's new passphrase releases the new
     /// key). A check that cannot be made refuses the act as a fault ("ask IT"), as the passphrase
-    /// path does, and keeps the key (a blip must not cost a passphrase). Never "sign anyway": the floor refuses a re-keyed or
-    /// repudiated key, but never reads the site's expiry, so this check is that rule's only door.
+    /// path does, and keeps the key (a blip must not cost a passphrase). Never "sign anyway": the
+    /// floor refuses a re-keyed or repudiated key, but never reads the site's expiry, so this
+    /// check is that rule's only door.
     async fn held_if_still_current(
         &self,
         (key, kid): (cairn_event::SigningKey, String),

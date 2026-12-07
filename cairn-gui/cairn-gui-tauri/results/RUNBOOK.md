@@ -1113,8 +1113,8 @@ log-in). Then relaunch with `--key-hold-seconds 900` (a personal workstation) an
 - [ ] *Lock*: the line clears; the next act with an empty strip says "Enter your staff ID and passphrase to sign."
 - [ ] Repudiated elsewhere (#1151): sign as nurse-b so the line shows, then from a second window as `boss`
       repudiate her key (*Repudiate key*, §17) and press her next act with no passphrase: "The key you signed in
-      with here can no longer sign. Nothing was signed. Enter your passphrase: it signs with your current key, or
-      says why it cannot."; the "Signed in …" line clears. Her passphrase then gets "Your signing key is no longer
+      with here can no longer sign. Nothing was signed. Enter your staff ID and passphrase to sign with your
+      current key, or to learn why you cannot."; the "Signed in …" line clears. Her passphrase then gets "Your signing key is no longer
       enrolled here. …". Re-key nurse-b from *Forgotten passphrase* (§17) before she signs again.
 - [ ] The hold runs out: sign as nurse-a with `--key-hold-seconds 60`, wait past a minute with no act, and the
       "Signed in …" line goes by itself within about 10 s (the lock poll); the next empty-strip act asks for a

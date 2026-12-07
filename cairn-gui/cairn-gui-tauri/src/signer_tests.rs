@@ -151,7 +151,7 @@ fn refusal_sentences_never_echo_the_passphrase() {
     assert_eq!(
         KeyRefusal::HeldKeyCannotSign.sentence(),
         "The key you signed in with here can no longer sign. Nothing was signed. Enter your \
-         passphrase: it signs with your current key, or says why it cannot."
+         staff ID and passphrase to sign with your current key, or to learn why you cannot."
     );
     // #1138 item 2: the ID tried is named. A prefilled ID belongs to whoever who's here names,
     // so a passer-by's own passphrase is a counted wrong guess against THAT person; the sentence
