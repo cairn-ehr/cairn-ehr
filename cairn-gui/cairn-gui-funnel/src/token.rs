@@ -699,7 +699,10 @@ mod tests {
         // fail-closed but useless.
         let mut store = TokenStore::new();
         let first = store.record(query("Jon Smith"), list_of(1)).unwrap();
-        store.take(first).unwrap();
+        // Bound, so the flight is still ALIVE at `commit`: a dropped temporary would be an
+        // abandoned flight the next `take` releases on its own (#669), and this test would
+        // then pass whatever `commit` did.
+        let _in_flight = store.take(first).unwrap();
         store.commit();
         let second = store.record(query("Amina Hassan"), list_of(0)).unwrap();
         assert!(
