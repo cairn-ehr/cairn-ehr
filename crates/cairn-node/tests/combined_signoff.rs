@@ -326,8 +326,9 @@ async fn a_changed_set_is_refused_even_with_nothing_to_sign() {
     )
     .await
     .unwrap_err();
+    // The on-screen compare's own wording, so the test proves WHICH compare refused.
     assert!(
-        format!("{err:#}").contains("linked charts changed"),
+        format!("{err:#}").contains("linked charts changed while this list was on screen"),
         "{err:#}"
     );
 }

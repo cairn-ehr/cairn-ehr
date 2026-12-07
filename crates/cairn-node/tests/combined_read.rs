@@ -689,8 +689,9 @@ async fn an_unlink_turns_a_group_inside_the_set_into_a_hazard() {
     )
     .await
     .unwrap_err();
+    // The on-screen compare's own wording, so the test proves WHICH compare refused.
     assert!(
-        format!("{err:#}").contains("linked charts changed"),
+        format!("{err:#}").contains("linked charts changed while this list was on screen"),
         "{err:#}"
     );
     assert_eq!(attestation_count(&c, ta).await, 0, "nothing was signed");
@@ -702,10 +703,10 @@ async fn an_unlink_turns_a_group_inside_the_set_into_a_hazard() {
 /// group (ADR-0059 decision 5) — must be flagged when the list is opened from A. The only
 /// other coding-conflict read test is single-chart (`medication_read.rs`).
 ///
-/// Read as `cairn_agent`, the runtime role: every other test here runs as the schema owner,
-/// so a missing grant on `cairn_person_charts` or on any `p_charts`-scoped function would
-/// pass them all. A cross-chart duplicate rides along so the set-wide duplicate function is
-/// called under the role too.
+/// Read as `cairn_agent`, the runtime role: every other test in this file runs as the schema
+/// owner. `window_role_grants.rs` already reads a single chart as the window role (which
+/// inherits `cairn_agent`); this read covers a LINKED set, with a cross-chart duplicate riding
+/// along, so the set-scoped functions are called under the role with more than one chart.
 #[tokio::test]
 async fn a_coding_conflict_on_a_linked_chart_is_flagged_from_the_other() {
     let Some(base) = cs() else {
