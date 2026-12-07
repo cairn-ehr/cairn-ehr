@@ -413,7 +413,7 @@ and plan (`docs/superpowers/plans/2026-09-1*`) carries the argument and the revi
   **2a** the pure core (`cairn-gui-funnel`, `AttestedSearch`); **2b** the live ports (#648; #658); **2c's
   prerequisites** (#661: #659, #660, #651, #654) and **the window** (#674): the search RANKS; every chart command
   names the displayed chart; #675 fixed; #677 decided. Still open: #355 · #645 · #647 · #649 · #650 · #652 · #655 ·
-  #656 · #657 · #658 · #662 · #663 · #664 / #666 · #665 · #667 · #668 · #670 · #672 · #673 · #676. Also cited:
+  #657 · #658 · #662 · #663 · #664 / #666 · #665 · #667 · #668 · #670 · #672 · #673 · #676. Also cited:
   #442, #450, #583, #636, #638. §1.2: register 5 → 4 → 4; find 3 → 2 → 2.
 - **#671 — the step-3 prompt is a nudge, not a completeness claim**
   ([ADR-0075](spec/decisions/0075-the-step-3-prompt-is-a-nudge-not-a-completeness-claim.md), v0.77). The maintainer's
