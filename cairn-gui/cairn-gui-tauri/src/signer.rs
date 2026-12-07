@@ -119,11 +119,12 @@ pub fn decide(
 pub enum KeyRefusal {
     /// No credential was typed and no key is held.
     NeedCredential,
-    /// This terminal held a key, but it was re-keyed, repudiated or expired at another terminal,
-    /// so it was wiped on this use instead of signing (`AppState::held_if_still_current`). Its own
-    /// sentence explains why the "Signed in for the next act" line just vanished (#1151); which
-    /// of the three it was is said by the release door once the passphrase is typed.
-    HeldKeyChanged,
+    /// This terminal held a key that can no longer sign: re-keyed or repudiated at another
+    /// terminal, or past the site's limit for an unconfirmed key. It was wiped on this use instead
+    /// of signing (`AppState::held_if_still_current`). Its own sentence explains why the "Signed
+    /// in for the next act" line just vanished (#1151). It promises nothing about the passphrase:
+    /// a re-keyed person's signs with the new key, and otherwise the release door says which.
+    HeldKeyCannotSign,
     /// The passphrase did not match `staff_id` (as typed); `retry_after` is the back-off before the
     /// next try, if any. The sentence names the ID: a prefilled one is who's here's, so a passer-by's
     /// own passphrase is a counted guess against that person, and must say so (#1138 item 2).
@@ -168,9 +169,9 @@ impl KeyRefusal {
     pub fn sentence(&self) -> String {
         match self {
             KeyRefusal::NeedCredential => "Enter your staff ID and passphrase to sign.".into(),
-            KeyRefusal::HeldKeyChanged => {
-                "Your signing key changed since you signed in here. Nothing was signed. Enter your \
-                 passphrase to sign."
+            KeyRefusal::HeldKeyCannotSign => {
+                "The key you signed in with here can no longer sign. Nothing was signed. Enter \
+                 your passphrase: it signs with your current key, or says why it cannot."
                     .into()
             }
             KeyRefusal::Wrong {

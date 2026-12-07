@@ -123,7 +123,7 @@ fn refusal_sentences_never_echo_the_passphrase() {
         KeyRefusal::Expired,
         KeyRefusal::OverPowered,
         KeyRefusal::Fault,
-        KeyRefusal::HeldKeyChanged,
+        KeyRefusal::HeldKeyCannotSign,
     ];
     for refusal in &every {
         let sentence = refusal.sentence();
@@ -146,11 +146,12 @@ fn refusal_sentences_never_echo_the_passphrase() {
         KeyRefusal::NeedCredential.sentence(),
         "Enter your staff ID and passphrase to sign."
     );
-    // #1151: a held key wiped on use says why the "Signed in for the next act" strip vanished.
+    // #1151: a held key wiped on use says why the "Signed in for the next act" strip vanished,
+    // in words true of a re-key, a repudiation and an expiry alike.
     assert_eq!(
-        KeyRefusal::HeldKeyChanged.sentence(),
-        "Your signing key changed since you signed in here. Nothing was signed. Enter your \
-         passphrase to sign."
+        KeyRefusal::HeldKeyCannotSign.sentence(),
+        "The key you signed in with here can no longer sign. Nothing was signed. Enter your \
+         passphrase: it signs with your current key, or says why it cannot."
     );
     // #1138 item 2: the ID tried is named. A prefilled ID belongs to whoever who's here names,
     // so a passer-by's own passphrase is a counted wrong guess against THAT person; the sentence

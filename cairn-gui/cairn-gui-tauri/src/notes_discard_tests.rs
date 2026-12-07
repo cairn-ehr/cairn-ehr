@@ -185,7 +185,7 @@ fn a_key_refusal_under_discard_never_says_sign() {
         KeyRefusal::Expired,
         KeyRefusal::OverPowered,
         KeyRefusal::Fault,
-        KeyRefusal::HeldKeyChanged,
+        KeyRefusal::HeldKeyCannotSign,
     ];
     for refusal in &every {
         let view = led_failure(discard_key_refused(refusal));

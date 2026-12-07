@@ -318,7 +318,7 @@ async fn a_held_key_repudiated_elsewhere_is_forgotten_on_its_next_use() {
     // #1151: the refusal says why the "Signed in" strip just vanished, not only "enter it".
     assert_eq!(
         state.signer_for_act(None, now()).await.err(),
-        Some(crate::signer::KeyRefusal::HeldKeyChanged)
+        Some(crate::signer::KeyRefusal::HeldKeyCannotSign)
     );
     assert_eq!(
         state.key_status(now()).await,

@@ -265,7 +265,7 @@ acts \_\_. `M > N` is an architecture defect (file it).
 | A superuser's key is never held, and is refused on a clinical write | | |
 | A staff ID with capitals and spaces signs as the enrolled member | | |
 | Hold 900: held key serves; the next nurse's credential replaces it; Lock clears it; a hold runs out | | |
-| Hold 900: a key repudiated elsewhere says "Your signing key changed since you signed in here. …" (#1151) | | |
+| Hold 900: a key repudiated elsewhere says "The key you signed in with here can no longer sign. …" (#1151) | | |
 | Back-off: tries 1–3 free, try 4 "Wait 1 s", a press inside the wait is "Too many tries" and not counted | | |
 | Staff ID retyped after a refusal (count) | | |
 
