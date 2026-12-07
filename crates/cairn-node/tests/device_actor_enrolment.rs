@@ -508,29 +508,11 @@ async fn init_enrols_this_nodes_own_key_as_a_device_actor() {
     };
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
-
-    // Clear exactly what `init` refuses over, and nothing else.
-    c.batch_execute("TRUNCATE event_log, actor_event, patient_chart, node_unwrap_key CASCADE")
-        .await
-        .unwrap();
-    db::reset_node_federation_tables(&c).await.unwrap();
+    clear_what_init_refuses_over(&c).await;
 
     let dir = tempfile::tempdir().unwrap();
     let key = dir.path().join("node.key");
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_cairn-node"))
-        .args(["--conn", &base, "--key"])
-        .arg(&key)
-        .args([
-            "init",
-            "--name",
-            "init-enrolment-probe",
-            "--address",
-            "127.0.0.1:7999",
-            // No passphrase, no recovery code: that branch is taken before either is read.
-            "--insecure-plaintext",
-        ])
-        .output()
-        .expect("the binary Cargo just built must be runnable");
+    let out = run_init(&base, &key);
     assert!(
         out.status.success(),
         "init must succeed: {}",
@@ -539,11 +521,7 @@ async fn init_enrols_this_nodes_own_key_as_a_device_actor() {
 
     // The key `init` enrolled must be THIS node's signing key, not merely "some" actor — the
     // source guard cannot tell those apart and that is half of why this test exists.
-    let seed = std::fs::read(&key).expect("init wrote a plaintext seed");
-    let sk = cairn_event::SigningKey::from_bytes(
-        &<[u8; 32]>::try_from(&seed[..32]).expect("an Ed25519 seed is 32 bytes"),
-    );
-    let kid = hex::encode(sk.verifying_key().to_bytes());
+    let kid = plaintext_key_id(&key);
 
     assert_eq!(
         device_actor_standing(&c, &kid).await.unwrap(),
@@ -568,8 +546,150 @@ async fn init_enrols_this_nodes_own_key_as_a_device_actor() {
     // `local_node` itself. `test_serial_guard` serialises but does not clean up. If a
     // neighbouring suite ever starts failing for a reason that makes no sense, this is the
     // first place to look (PR #661 review).
+    clear_what_init_refuses_over(&c).await;
+}
+
+/// Clear exactly the state `init` refuses over — the registered custody key, the unwrap-key row
+/// and `local_node` — plus the actor and event rows a previous `init` left, and nothing else.
+async fn clear_what_init_refuses_over(c: &tokio_postgres::Client) {
     c.batch_execute("TRUNCATE event_log, actor_event, patient_chart, node_unwrap_key CASCADE")
         .await
         .unwrap();
-    db::reset_node_federation_tables(&c).await.unwrap();
+    db::reset_node_federation_tables(c).await.unwrap();
+}
+
+/// Run `cairn-node init` as the real binary against `conn`, writing its key to `key`.
+///
+/// `--insecure-plaintext` means no passphrase and no recovery code to feed: that branch is taken
+/// before either is read, and it leaves the signing seed readable for [`plaintext_key_id`].
+fn run_init(conn: &str, key: &std::path::Path) -> std::process::Output {
+    std::process::Command::new(env!("CARGO_BIN_EXE_cairn-node"))
+        .args(["--conn", conn, "--key"])
+        .arg(key)
+        .args([
+            "init",
+            "--name",
+            "init-enrolment-probe",
+            "--address",
+            "127.0.0.1:7999",
+            "--insecure-plaintext",
+        ])
+        .output()
+        .expect("the binary Cargo just built must be runnable")
+}
+
+/// The hex key id of the plaintext Ed25519 seed `init --insecure-plaintext` wrote at `key`.
+fn plaintext_key_id(key: &std::path::Path) -> String {
+    let seed = std::fs::read(key).expect("init wrote a plaintext seed");
+    let sk = cairn_event::SigningKey::from_bytes(
+        &<[u8; 32]>::try_from(&seed[..32]).expect("an Ed25519 seed is 32 bytes"),
+    );
+    hex::encode(sk.verifying_key().to_bytes())
+}
+
+/// The `application_name` that arms [`install_enrolment_refusal`]'s trigger. Any other
+/// connection — every other suite on the shared database — passes through it untouched.
+const REFUSE_ENROL_APP: &str = "cairn_test_refuse_enrol";
+
+/// Make every `actor_event` insert from a connection named [`REFUSE_ENROL_APP`] fail with
+/// `42501` (insufficient privilege), the error a missing `EXECUTE` grant would raise.
+///
+/// **Why a trigger and not `SET ROLE`.** The usual seam for one failed statement is a role
+/// lacking one grant, set on the test's own client. `init` is a separate PROCESS with its own
+/// connection, so a `SET ROLE` here never reaches it; and a restricted login role would need
+/// every other grant `init` uses (custody-key registration, identity provisioning, the schema
+/// stamp) spelled out by hand. `enroll_actor` is the only writer of an `enroll` row, so a raise on
+/// `actor_event` lands at exactly `init`'s `enroll_device_actor` call and nowhere earlier.
+///
+/// **Why gated on `application_name`.** A panicking test skips its cleanup. A leftover trigger
+/// that raised for everyone would break every later suite's enrolment on this shared database;
+/// gated, it is inert for any connection not deliberately named for it.
+async fn install_enrolment_refusal(c: &tokio_postgres::Client) {
+    remove_enrolment_refusal(c).await;
+    c.batch_execute(&format!(
+        "CREATE FUNCTION cairn_test_refuse_enrol() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN \
+           IF current_setting('application_name') = '{REFUSE_ENROL_APP}' THEN \
+             RAISE EXCEPTION 'cairn_test probe: enrolment refused' USING ERRCODE = '42501'; \
+           END IF; \
+           RETURN NEW; \
+         END $$; \
+         CREATE TRIGGER cairn_test_refuse_enrol BEFORE INSERT ON actor_event \
+           FOR EACH ROW EXECUTE FUNCTION cairn_test_refuse_enrol();"
+    ))
+    .await
+    .unwrap();
+}
+
+async fn remove_enrolment_refusal(c: &tokio_postgres::Client) {
+    c.batch_execute(
+        "DROP TRIGGER IF EXISTS cairn_test_refuse_enrol ON actor_event; \
+         DROP FUNCTION IF EXISTS cairn_test_refuse_enrol();",
+    )
+    .await
+    .unwrap();
+}
+
+/// ⇒ THE BRANCH `init` TAKES WHEN ENROLMENT FAILS — the one `?` would silently replace (#667).
+///
+/// `Cmd::Init` deliberately does NOT `?` its `enroll_device_actor` call: by then the keys are on
+/// disk and the custody key registered, so a non-zero exit would send the operator to a re-`init`
+/// that refuses with a message naming neither the state nor the one-command remedy. Changing
+/// `if let Err(e) = …await { … }` to `…await?;` is the error-propagation reflex the comment there
+/// says was found independently twice, and before this test it kept the whole workspace green.
+///
+/// Pinned here: exit 0, the WARNING on stderr, the machine-greppable `NOT ENROLLED` line on
+/// STDOUT (so `init > provision.log` keeps it), the `provisioned node` line still printed, and
+/// the key really left un-enrolled — the remedy the warning names is the one that applies.
+#[tokio::test]
+async fn init_survives_a_failed_enrolment_and_says_so_on_both_streams() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let c = db::connect_and_load_schema(&base).await.unwrap();
+    clear_what_init_refuses_over(&c).await;
+    install_enrolment_refusal(&c).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let key = dir.path().join("node.key");
+    // Keyword-form conn string (what `run-db-gated-tests.sh` and CI export), so one more
+    // `key=value` pair appends cleanly.
+    let out = run_init(&format!("{base} application_name={REFUSE_ENROL_APP}"), &key);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+
+    // Remove the probe BEFORE asserting, so a failed assertion cannot leave it behind.
+    remove_enrolment_refusal(&c).await;
+
+    assert!(
+        out.status.success(),
+        "a failed enrolment must NOT fail `init` — everything before it is irreversible, and a \
+         re-run is refused with a message describing neither state. stderr:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("this node IS provisioned, but enrolling its device actor failed")
+            && stderr.contains("cairn_test probe: enrolment refused")
+            && stderr.contains("enroll-device-actor"),
+        "stderr must carry the WARNING, the underlying cause and the remedy — got:\n{stderr}"
+    );
+    assert!(
+        stdout.contains("device actor: NOT ENROLLED — run `cairn-node enroll-device-actor`"),
+        "stdout must carry the NOT ENROLLED line, or `init > provision.log` records an \
+         unqualified success — got:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("provisioned node "),
+        "the node IS provisioned, and stdout must still say so — got:\n{stdout}"
+    );
+    assert_eq!(
+        device_actor_standing(&c, &plaintext_key_id(&key))
+            .await
+            .unwrap(),
+        ActorStanding::NeverEnrolled,
+        "the probe must have refused the enrolment itself, so the warning's remedy applies"
+    );
+
+    clear_what_init_refuses_over(&c).await;
 }
