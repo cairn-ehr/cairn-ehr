@@ -33,7 +33,9 @@
 //! pending, and `serve_one` returns `Err` for its caller to log and retry. Nothing here logs; a
 //! caller that does must log ids and causes only, never a name or a query (they are clinical).
 
-use crate::db_diagnosis::{commit_failure, floor_refusal_message, Committed, DeliberateRefusal};
+use crate::db_diagnosis::{
+    carries_refusal_marker, clerk_text, commit_failure, floor_refusal_message, Committed,
+};
 use crate::node_key::NodeKey;
 use crate::patient::register_tx::register_patient_in_tx;
 use crate::patient::search::search_patients;
@@ -143,12 +145,12 @@ fn decode_request(
 /// Two kinds of verdict: the floor's bare `RAISE` (P0001, nothing was written) and a refusal this
 /// crate decided in Rust before any SQL (a date of birth no precision fits). Both decide the
 /// same way on every retry, so the request is settled rather than served again and again.
+///
+/// The words are [`clerk_text`]'s, the one clerk rendering the window's own reads use too
+/// (#676), so the same refusal reads the same through either route — DETAIL included.
 fn verdict_text(e: &anyhow::Error) -> Option<String> {
-    floor_refusal_message(e).map(str::to_string).or_else(|| {
-        e.chain()
-            .find_map(|cause| cause.downcast_ref::<DeliberateRefusal>())
-            .map(ToString::to_string)
-    })
+    let decided = floor_refusal_message(e).is_some() || carries_refusal_marker(e);
+    decided.then(|| clerk_text(e))
 }
 
 /// A request's outcome before it is settled: the chart made (and its registration event, which a

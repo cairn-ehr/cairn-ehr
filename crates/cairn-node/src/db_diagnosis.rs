@@ -242,6 +242,45 @@ pub fn operator_chain(e: &anyhow::Error) -> String {
     parts.join(": ")
 }
 
+/// Render a refusal for the CLERK who must act on it: the sentence that decided, and nothing
+/// an operator reads it for. **Pure.** (#676)
+///
+/// [`operator_chain`] is for a one-line-per-event log: it keeps every context layer and the
+/// bracketed SQLSTATE, which a clerk's form would then show as `… [P0001]. Change what was
+/// typed.` This is the same chain read while it is still structured, so nothing has to strip
+/// a flattened string afterwards:
+///
+/// * a **Rust-side refusal** ([`DeliberateRefusal`]) renders as its own sentence, which was
+///   written for a human and is the verdict, whatever else the chain carries;
+/// * otherwise a **server error** on the chain renders as its message plus its DETAIL — where
+///   this project's doors put the reason (#109) — with no SQLSTATE and no HINT (by this
+///   project's convention a HINT is an operator's remedy, e.g. db/004's `rotate-key`; a door
+///   that ever puts a CLERK's remedy there must change this);
+/// * with neither, the **innermost** layer, and none of the context above it.
+///
+/// Meant for a VERDICT, whose own words are the remedy. For an outage the context and the
+/// SQLSTATE are the whole diagnosis, so an outage keeps [`operator_chain`].
+pub fn clerk_text(e: &anyhow::Error) -> String {
+    if let Some(refusal) = e
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<DeliberateRefusal>())
+    {
+        return one_line(&refusal.to_string());
+    }
+    let server = e.chain().find_map(|cause| {
+        cause
+            .downcast_ref::<tokio_postgres::Error>()
+            .and_then(|pg| pg.as_db_error())
+    });
+    match server {
+        Some(db) => match db.detail() {
+            Some(detail) => format!("{} \u{2014} {}", one_line(db.message()), one_line(detail)),
+            None => one_line(db.message()),
+        },
+        None => one_line(&e.root_cause().to_string()),
+    }
+}
+
 /// A database failure from **this node's own database**, rendered for a human without
 /// throwing away the error underneath it.
 ///
