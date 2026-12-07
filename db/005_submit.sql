@@ -1002,10 +1002,16 @@ REVOKE EXECUTE ON FUNCTION cairn_check_suppression_overlay(text, jsonb) FROM PUB
 -- twin_required_msg stays NULL: a suppression overlay keeps the honest mechanical
 -- skeleton fallback (ADR-0039) — the structural requirement here is the target, not
 -- an authored twin.
-INSERT INTO cairn_event_twin_check (event_type, check_fn, twin_required_msg) VALUES
+INSERT INTO cairn_event_twin_check AS r (event_type, check_fn, twin_required_msg) VALUES
     ('salience.downgrade',   'cairn_check_suppression_overlay', NULL),
     ('visibility.suppress',  'cairn_check_suppression_overlay', NULL)
-ON CONFLICT (event_type) DO NOTHING;
+-- #214/#254 DO UPDATE arm: replay converges a stale or tampered row to this text (NULL
+-- included); the IS DISTINCT FROM guard keeps a converged replay write-free.
+ON CONFLICT (event_type) DO UPDATE SET
+    check_fn          = EXCLUDED.check_fn,
+    twin_required_msg = EXCLUDED.twin_required_msg
+WHERE (r.check_fn, r.twin_required_msg)
+      IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
 
 -- Responsibility↔attester binding (issue #195, finding A7). The attestation token
 -- proves SOME enrolled human vouched for these bytes; without this check the signed,

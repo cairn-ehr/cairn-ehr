@@ -70,10 +70,16 @@ REVOKE EXECUTE ON FUNCTION cairn_check_identifier_assertion(text, jsonb) FROM PU
 -- (replaces the copied cairn_event_twin dispatch chain; the single db/005 dispatcher reads
 -- this row). Placed after the floor fn above so the fail-closed registry trigger (db/005)
 -- sees cairn_check_identifier_assertion(text, jsonb) already declared at load time.
-INSERT INTO cairn_event_twin_check (event_type, check_fn, twin_required_msg) VALUES
+INSERT INTO cairn_event_twin_check AS r (event_type, check_fn, twin_required_msg) VALUES
     ('demographic.identifier.asserted', 'cairn_check_identifier_assertion',
      'demographic assertion requires a non-empty authored twin (§4.5)')
-ON CONFLICT (event_type) DO NOTHING;
+-- #214/#254 DO UPDATE arm: replay converges a stale or tampered row to this text; the
+-- IS DISTINCT FROM guard keeps a converged replay write-free.
+ON CONFLICT (event_type) DO UPDATE SET
+    check_fn          = EXCLUDED.check_fn,
+    twin_required_msg = EXCLUDED.twin_required_msg
+WHERE (r.check_fn, r.twin_required_msg)
+      IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
 
 -- The §4.2 set-union projection: one row per (patient, system, match_key). Identifiers
 -- are set-union: same-system / different-normalized keeps BOTH rows (the veto SIGNAL

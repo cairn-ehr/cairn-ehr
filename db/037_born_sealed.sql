@@ -121,10 +121,16 @@ $$;
 -- convention stated in db/005 above cairn_check_twin_registry_fn).
 REVOKE EXECUTE ON FUNCTION cairn_check_erasure_shred(text, jsonb) FROM PUBLIC;
 
-INSERT INTO cairn_event_twin_check (event_type, check_fn, twin_required_msg) VALUES
+INSERT INTO cairn_event_twin_check AS r (event_type, check_fn, twin_required_msg) VALUES
     ('erasure.shred.asserted', 'cairn_check_erasure_shred',
      'erasure.shred requires a non-empty authored twin (the tombstone must be legible — ADR-0052)')
-ON CONFLICT (event_type) DO NOTHING;
+-- #214/#254 DO UPDATE arm: replay converges a stale or tampered row to this text; the
+-- IS DISTINCT FROM guard keeps a converged replay write-free.
+ON CONFLICT (event_type) DO UPDATE SET
+    check_fn          = EXCLUDED.check_fn,
+    twin_required_msg = EXCLUDED.twin_required_msg
+WHERE (r.check_fn, r.twin_required_msg)
+      IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
 
 -- ---------------------------------------------------------------------------
 -- 7. Shred execution, shared by both doors (never drifts): record, scrub

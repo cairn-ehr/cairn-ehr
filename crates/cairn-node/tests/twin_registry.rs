@@ -455,29 +455,59 @@ async fn registered_type_absent_twin_raises_required_msg() {
     );
 }
 
+/// One registry row: `(event_type, check_fn, twin_required_msg)`.
+type RegistryRow = (String, Option<String>, Option<String>);
+
+/// Every registry row, ordered by event type, so a before/after pair compares with one
+/// `assert_eq!`.
+async fn registry_snapshot(c: &tokio_postgres::Client) -> Vec<RegistryRow> {
+    c.query(
+        "SELECT event_type, check_fn, twin_required_msg FROM cairn_event_twin_check \
+         ORDER BY event_type COLLATE \"C\"",
+        &[],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .map(|r| (r.get(0), r.get(1), r.get(2)))
+    .collect()
+}
+
 #[tokio::test]
-async fn medication_registry_rows_heal_to_migration_text_on_replay() {
-    // #214 — the medication registry rows' error strings carried a spec mislabel
-    // (§3.15/§3.16; medication prose lives at data-model §3.3). Because every loader
-    // replays db/*.sql on connect, fixing the string in the migration is only real if
-    // the replay CONVERGES an existing row to the migration text: the medication
-    // registrations use ON CONFLICT DO UPDATE (not DO NOTHING), so a stale or tampered
-    // twin_required_msg/check_fn is healed on the next connect. Pin that here by
-    // tampering one row as the (privileged) test connection, replaying via a fresh
-    // connect_and_load_schema, and asserting the migration text is back.
+async fn every_registry_row_heals_to_migration_text_on_replay() {
+    // #214 / #254. Every loader replays db/*.sql on connect, so fixing a registry string
+    // in a migration only counts if the replay CONVERGES an existing row to the
+    // migration text. Under ON CONFLICT DO NOTHING a fixed string reaches fresh CI
+    // databases and never reaches a standing rig: the split-brain #214 hit for the
+    // medication rows. Every registration now uses the guarded DO UPDATE arm. This test
+    // pins that for EVERY row, so a future registration that brings back DO NOTHING
+    // fails here: tamper all rows, force a replay, and require the table to be back.
     let Some(base) = cs() else { return };
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
+    // A killed earlier run of the sibling tests can leave a `test.%` row. No migration
+    // owns it, so replay would never heal it; clear it first, as those siblings do.
+    c.execute(
+        "DELETE FROM cairn_event_twin_check WHERE event_type LIKE 'test.%'",
+        &[],
+    )
+    .await
+    .unwrap();
+    let converged = registry_snapshot(&c).await;
+    assert!(
+        converged.len() > 1,
+        "registry unexpectedly empty, so the heal check below would be vacuous"
+    );
 
-    // Tamper BOTH converged columns. check_fn must be tampered to an EXISTING
-    // (text, jsonb) function — the db/005 validate trigger fail-closes on a
-    // nonexistent one — which is also the realistic drift shape (a wrong-but-real
-    // check wired to the wrong type).
+    // Tamper BOTH converged columns on every row. check_fn must be tampered to an
+    // EXISTING (text, jsonb) function, because the db/005 validate trigger fails closed
+    // on a nonexistent one. That is also the realistic drift shape: a wrong-but-real
+    // check wired to the wrong type. db/005's NULL twin_required_msg rows become
+    // non-NULL, which checks that IS DISTINCT FROM heals a value back to NULL.
     c.execute(
         "UPDATE cairn_event_twin_check \
          SET twin_required_msg = 'tampered', \
-             check_fn          = 'cairn_check_medication_dose' \
-         WHERE event_type = 'clinical.medication.asserted'",
+             check_fn          = 'cairn_check_medication_dose'",
         &[],
     )
     .await
@@ -487,71 +517,117 @@ async fn medication_registry_rows_heal_to_migration_text_on_replay() {
     db::force_schema_replay(&c).await.unwrap();
     drop(c);
 
-    // A fresh connection replays every migration; the DO UPDATE arm must restore the row.
+    // A fresh connection replays every migration; the DO UPDATE arms must restore every row.
     let c2 = db::connect_and_load_schema(&base).await.unwrap();
-    let row = c2
-        .query_one(
-            "SELECT twin_required_msg, check_fn FROM cairn_event_twin_check \
-             WHERE event_type = 'clinical.medication.asserted'",
-            &[],
-        )
-        .await
-        .unwrap();
-    let msg: String = row.get(0);
-    let check_fn: String = row.get(1);
     assert_eq!(
-        msg, "medication assertion requires a non-empty authored twin (§3.13/§3.3)",
-        "replay did not heal the tampered registry row to the migration text"
-    );
-    assert_eq!(
-        check_fn, "cairn_check_medication_assertion",
-        "replay did not heal the tampered check_fn to the migration value"
+        registry_snapshot(&c2).await,
+        converged,
+        "replay did not heal every tampered registry row to its migration text \
+         (a registration still on ON CONFLICT DO NOTHING?)"
     );
 }
 
 #[tokio::test]
 async fn steady_state_replay_leaves_registry_rows_untouched() {
-    // The DO UPDATE arm exists to CONVERGE a divergent row (test above) — but when
-    // the row already matches the migration text, replay must not rewrite it: an
-    // unconditional DO UPDATE writes a new row version (dead tuple + validate-trigger
-    // fire) for all seven medication rows on EVERY replay (once every connect; since
-    // ADR-0080, every schema change). The WHERE ... IS DISTINCT FROM guard makes the
-    // steady-state replay write-free; pin that via xmin (the row version's inserting/
-    // updating txid), which only changes if the row is actually rewritten.
+    // The DO UPDATE arm exists to CONVERGE a divergent row (test above). When a row
+    // already matches the migration text, replay must not rewrite it: an unconditional
+    // DO UPDATE writes a new row version (dead tuple + validate-trigger fire) for every
+    // registry row on EVERY replay (since ADR-0080, every schema change). The
+    // WHERE ... IS DISTINCT FROM guard keeps the steady-state replay write-free. Pin that
+    // via xmin (the row version's inserting/updating txid), which only changes if the
+    // row is actually rewritten, for EVERY row.
     let Some(base) = cs() else { return };
     let _guard = db::test_serial_guard(&base).await.unwrap();
 
-    // First connect converges the row (whatever state the shared DB was in).
+    // First connect converges every row (whatever state the shared DB was in).
     let c = db::connect_and_load_schema(&base).await.unwrap();
-    let xmin_before: String = c
-        .query_one(
-            "SELECT xmin::text FROM cairn_event_twin_check \
-             WHERE event_type = 'clinical.medication.asserted'",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let xmin_before = registry_xmins(&c).await;
     // FORCE the second replay: since ADR-0080 a connect with an unchanged schema skips the
     // replay entirely, so without this the xmin comparison below would pass vacuously. A
     // replay still runs on every real schema change, which is when this guard matters.
     db::force_schema_replay(&c).await.unwrap();
     drop(c);
 
-    // Second connect replays over an already-converged row: no write may occur.
+    // Second connect replays over already-converged rows: no write may occur.
     let c2 = db::connect_and_load_schema(&base).await.unwrap();
-    let xmin_after: String = c2
-        .query_one(
-            "SELECT xmin::text FROM cairn_event_twin_check \
-             WHERE event_type = 'clinical.medication.asserted'",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
     assert_eq!(
-        xmin_before, xmin_after,
+        xmin_before,
+        registry_xmins(&c2).await,
         "steady-state replay rewrote an already-converged registry row \
-         (the ON CONFLICT DO UPDATE arm must be guarded by IS DISTINCT FROM)"
+         (every ON CONFLICT DO UPDATE arm must be guarded by IS DISTINCT FROM)"
+    );
+}
+
+/// Every registry row's `(event_type, xmin)`, ordered by event type. xmin changes only
+/// when the row is actually rewritten.
+async fn registry_xmins(c: &tokio_postgres::Client) -> Vec<(String, String)> {
+    c.query(
+        "SELECT event_type, xmin::text FROM cairn_event_twin_check \
+         ORDER BY event_type COLLATE \"C\"",
+        &[],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .map(|r| (r.get(0), r.get(1)))
+    .collect()
+}
+
+/// Repo-root `db/` directory. `CARGO_MANIFEST_DIR` is `crates/cairn-node`; `db/` is two
+/// levels up.
+fn db_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../db")
+        .canonicalize()
+        .expect("db/ dir")
+}
+
+/// Each `INSERT INTO cairn_event_twin_check ... ;` statement in `sql`, from the INSERT
+/// keyword to its terminating semicolon. `--` line comments are stripped first, because
+/// several registrations carry a `;` inside the comment above their ON CONFLICT arm. No
+/// registration holds `--` or `;` inside a string literal, so after stripping, the next
+/// `;` ends the statement.
+fn registry_inserts(sql: &str) -> Vec<String> {
+    let code: String = sql
+        .lines()
+        .map(|line| line.split("--").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    code.match_indices("INSERT INTO cairn_event_twin_check")
+        .map(|(start, _)| {
+            let len = code[start..]
+                .find(';')
+                .expect("unterminated registry INSERT");
+            code[start..start + len].to_string()
+        })
+        .collect()
+}
+
+#[test]
+fn every_registry_insert_uses_the_guarded_do_update_arm() {
+    // DB-free twin of the two replay tests above (#254). Those need $CAIRN_TEST_PG; this
+    // one fails on any machine. Every registration must CONVERGE on replay (DO UPDATE,
+    // never DO NOTHING) and stay write-free once converged (IS DISTINCT FROM guard).
+    let mut checked = 0;
+    let mut offenders = Vec::new();
+    for entry in std::fs::read_dir(db_dir()).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("sql") {
+            continue;
+        }
+        let sql = std::fs::read_to_string(&path).unwrap();
+        for stmt in registry_inserts(&sql) {
+            checked += 1;
+            if !(stmt.contains("ON CONFLICT (event_type) DO UPDATE SET")
+                && stmt.contains("IS DISTINCT FROM"))
+            {
+                offenders.push(path.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    assert!(checked > 1, "found no registry INSERTs; the scan is broken");
+    assert!(
+        offenders.is_empty(),
+        "registry INSERTs without the guarded ON CONFLICT DO UPDATE arm: {offenders:?}"
     );
 }

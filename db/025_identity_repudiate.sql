@@ -91,9 +91,15 @@ REVOKE EXECUTE ON FUNCTION cairn_check_repudiation_assertion(text, jsonb) FROM P
 --    registry (replaces the copied cairn_event_twin dispatch chain; the single db/005
 --    dispatcher reads this row). Placed after the floor fn above so the fail-closed
 --    registry trigger (db/005) sees cairn_check_repudiation_assertion(text, jsonb) declared.
-INSERT INTO cairn_event_twin_check (event_type, check_fn, twin_required_msg) VALUES
+INSERT INTO cairn_event_twin_check AS r (event_type, check_fn, twin_required_msg) VALUES
     ('identity.repudiate.asserted', 'cairn_check_repudiation_assertion', 'identity repudiation assertion requires a non-empty authored twin (§5.7)')
-ON CONFLICT (event_type) DO NOTHING;
+-- #214/#254 DO UPDATE arm: replay converges a stale or tampered row to this text; the
+-- IS DISTINCT FROM guard keeps a converged replay write-free.
+ON CONFLICT (event_type) DO UPDATE SET
+    check_fn          = EXCLUDED.check_fn,
+    twin_required_msg = EXCLUDED.twin_required_msg
+WHERE (r.check_fn, r.twin_required_msg)
+      IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
 
 -- 4. name_repudiation: the standing strike-through overlay. Keyed by (subject, value) —
 --    VALUE-grained, not (subject, use_key, value) and not a target event id:

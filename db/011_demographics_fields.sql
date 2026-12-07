@@ -102,10 +102,16 @@ REVOKE EXECUTE ON FUNCTION cairn_check_demographic_field(text, jsonb) FROM PUBLI
 -- (replaces the copied cairn_event_twin dispatch chain; the single db/005 dispatcher reads
 -- this row). Placed after the floor fn above so the fail-closed registry trigger (db/005)
 -- sees cairn_check_demographic_field(text, jsonb) already declared at load time.
-INSERT INTO cairn_event_twin_check (event_type, check_fn, twin_required_msg) VALUES
+INSERT INTO cairn_event_twin_check AS r (event_type, check_fn, twin_required_msg) VALUES
     ('demographic.field.asserted', 'cairn_check_demographic_field',
      'demographic assertion requires a non-empty authored twin (§4.5)')
-ON CONFLICT (event_type) DO NOTHING;
+-- #214/#254 DO UPDATE arm: replay converges a stale or tampered row to this text; the
+-- IS DISTINCT FROM guard keeps a converged replay write-free.
+ON CONFLICT (event_type) DO UPDATE SET
+    check_fn          = EXCLUDED.check_fn,
+    twin_required_msg = EXCLUDED.twin_required_msg
+WHERE (r.check_fn, r.twin_required_msg)
+      IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
 
 -- The §4.2 provenance-precedence projection: one row per (patient, field) holding the
 -- current DISPLAY winner. Full assertion history (the matching evidence) stays in
