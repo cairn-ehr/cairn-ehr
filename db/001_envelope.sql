@@ -613,8 +613,11 @@ REVOKE EXECUTE ON FUNCTION cairn_uuid_or_raise(text, text, text) FROM PUBLIC;
 --
 -- WHY NOT cairn_uuid_or_raise ABOVE. That one guards the ENVELOPE doors and its wording ("is
 -- missing from the event", a characterised glimpse) is pinned by the node-plane tests. These
--- two sentences are the floor checks' own, pinned by theirs (db/tests/071, medication_*.rs);
--- keeping them verbatim keeps the refactor invisible to everything that reads a refusal.
+-- two sentences are the floor checks' own, pinned by theirs (db/tests/071, medication_*.rs).
+-- Most call sites kept them verbatim. The wording changed in three ways, and no test pins
+-- the old text: the combined subject_a/subject_b refusals (db/018, db/033) became one refusal
+-- per field, naming the bad one; the identity doors' trailing "(§5.7)" moved into the door
+-- label; and db/048 no longer echoes the bad subject_id value back.
 --
 -- WHY pg_input_is_valid AND NOT THE OLD CAST-AND-CATCH. The copies did `PERFORM (p ->> k)::uuid`
 -- inside `EXCEPTION WHEN others`. pg_input_is_valid asks the SAME parser, so the accepted set is

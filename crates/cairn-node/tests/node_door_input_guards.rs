@@ -117,20 +117,19 @@ fn the_shared_helpers_are_declared_only_in_db001() {
 /// THEN RAISE …; END;` — nineteen copies, which is how a fix to one never reached the rest. They
 /// now call `cairn_require_uuid(p, 'k', door)` (db/001), which asks `pg_input_is_valid` instead:
 /// the same parser, no subtransaction, and no `WHEN others` to relabel an unrelated internal error
-/// as bad input. A `PERFORM … ::uuid;` statement exists only to be caught, so its reappearance is
-/// the copy coming back. A question about FILES, like the declaration guard above: a helper's
-/// absence from a new file is exactly what the catalogue cannot see.
+/// as bad input. The copy is recognised by its shape, a statement ending in `::uuid;` followed
+/// within a few lines by `EXCEPTION WHEN`. Both spellings count: `PERFORM x::uuid;` and the
+/// assignment `v := x::uuid;` (db/064 carried the latter until the #115 review). A question about
+/// FILES, like the declaration guard above: a helper's absence from a new file is exactly what the
+/// catalogue cannot see.
 #[test]
 fn no_migration_regrows_the_uuid_cast_and_catch() {
     let offenders: Vec<String> = migrations()
         .into_iter()
         .flat_map(|(name, sql)| {
-            sql.lines()
-                .filter(|l| {
-                    l.trim_start().starts_with("PERFORM") && l.trim_end().ends_with("::uuid;")
-                })
-                .map(|l| format!("{name}: {}", l.trim()))
-                .collect::<Vec<_>>()
+            uuid_cast_and_catch_lines(&sql)
+                .into_iter()
+                .map(move |l| format!("{name}: {l}"))
         })
         .collect();
     assert!(
@@ -139,6 +138,48 @@ fn no_migration_regrows_the_uuid_cast_and_catch() {
          for a payload field, or test pg_input_is_valid(v, 'uuid') for an array element: \
          {offenders:#?}"
     );
+}
+
+/// The trimmed `…::uuid;` lines of `sql` that an `EXCEPTION WHEN` follows within the next three
+/// non-blank lines — the cast-and-catch shape. Blank lines are skipped because comment
+/// stripping leaves them where the comments were.
+fn uuid_cast_and_catch_lines(sql: &str) -> Vec<String> {
+    let lines: Vec<&str> = sql
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(i, l)| {
+            l.ends_with("::uuid;")
+                && lines[i + 1..]
+                    .iter()
+                    .take(3)
+                    .any(|n| n.starts_with("EXCEPTION WHEN"))
+        })
+        .map(|(_, l)| l.to_string())
+        .collect()
+}
+
+/// The detector above sees both spellings of the copy and passes a cast nobody catches.
+#[test]
+fn the_cast_and_catch_detector_sees_both_spellings() {
+    let performed =
+        "BEGIN\n  PERFORM (p ->> 'k')::uuid;\nEXCEPTION WHEN others THEN\n  RAISE 'x';\nEND;";
+    let assigned = "BEGIN\n  v := (p ->> 'k')::uuid;\n\nEXCEPTION WHEN others THEN\nEND;";
+    let uncaught =
+        "IF NOT pg_input_is_valid(x, 'uuid') THEN RAISE 'x'; END IF;\nv := x::uuid;\nRETURN v;";
+    assert_eq!(
+        uuid_cast_and_catch_lines(performed),
+        ["PERFORM (p ->> 'k')::uuid;"]
+    );
+    assert_eq!(
+        uuid_cast_and_catch_lines(assigned),
+        ["v := (p ->> 'k')::uuid;"]
+    );
+    assert!(uuid_cast_and_catch_lines(uncaught).is_empty());
 }
 
 /// Every door still CALLS each guard.
