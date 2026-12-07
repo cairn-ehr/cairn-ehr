@@ -632,6 +632,47 @@ fn release_is_offered_only_where_it_can_write() {
     assert!(!rows[0].flags.contains(&NOT_ON_OPENED_CHART.to_string()));
 }
 
+/// #691: on a combined record each header member line leads with its chart's short tag, the
+/// SAME tag a row names its source chart by — so "recorded on chart B" is matched to its folder
+/// at a glance — and still ends with the whole chart id, for the rare reader who needs it.
+#[test]
+fn a_member_line_leads_with_the_tag_its_rows_name() {
+    let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(0xB));
+    let mut list = cairn_medication_view::fixtures::sample_chart();
+    list.charts = set(&[1, 0xB]);
+    list.rows[0].source_charts = vec![b];
+    // Given out of order: the tag follows the chart, not the line's position.
+    let lines = [b, a]
+        .map(|id| {
+            member_line(&ChartIdentity {
+                patient_id: id,
+                ..member_of(cairn_patient_search::PatientKind::Real, true)
+            })
+        })
+        .to_vec();
+    let pane = chart_pane(
+        &list,
+        a,
+        Ok(lines),
+        Ok(RecordLinks::default()),
+        DuplicateSection::checked_none_open(),
+        None,
+        Ok(Default::default()),
+    );
+    // Fixed words on failure, never the line itself (it carries a name; see above).
+    let text = |i: usize| pane.members[i].text.as_str();
+    assert!(
+        text(0).starts_with("Chart B — Tess Training · "),
+        "line 0 tag"
+    );
+    assert!(
+        text(0).ends_with(&format!("chart {b}")),
+        "line 0 keeps its id"
+    );
+    assert!(text(1).starts_with("Chart A — "), "line 1 tag");
+    assert_eq!(pane.list.rows[0].source.as_deref(), Some("chart B"));
+}
+
 // ---- ADR-0115: a member line says what kind of chart it names ------------------------------
 
 fn member_of(kind: cairn_patient_search::PatientKind, held: bool) -> ChartIdentity {

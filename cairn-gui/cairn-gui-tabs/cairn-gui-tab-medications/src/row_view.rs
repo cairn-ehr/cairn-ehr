@@ -14,7 +14,7 @@ use crate::hold_view::{
     cessation_detail, hold_view, local_instant, stopped_record_detail, HoldView,
 };
 use cairn_medication_view::{
-    short_kid, withheld_reasons, MedicationRow, MedicationStatus, VouchState,
+    short_kid, withheld_reasons, ChartSet, MedicationRow, MedicationStatus, VouchState,
     SEPARATION_INSTRUCTION,
 };
 use chrono::{DateTime, Local, TimeZone, Utc};
@@ -59,11 +59,13 @@ pub struct MedListRowView {
     pub can_cease: bool,
     /// Advisory worklist labels (duplicate suspicion, anchor conflict, wrong-chart hazard).
     pub flags: Vec<String>,
-    /// Which chart(s) this drug was recorded on — the ids joined by ", " — and `Some` ONLY
+    /// Which chart(s) this drug was recorded on — "chart B", "charts A, B" — and `Some` ONLY
     /// when the list is a combined read over linked charts (ADR-0076 decision 1: "every row
     /// names its source chart(s)"; two paper folders clipped together, and the clinician
-    /// reads both). On a never-linked chart it is `None`, so that chart gains no label — the
-    /// label is information only where there is a choice of folder.
+    /// reads both). Each chart is named by its short [`chart_tag`], the one its identity line
+    /// in the header leads with (#691): a folder LABEL, not a serial number read out on every
+    /// line. On a never-linked chart it is `None`, so that chart gains no label — the label is
+    /// information only where there is a choice of folder.
     pub source: Option<String>,
     /// The holds on this line (ADR-0081), in the workstation's local time. A hold sits BESIDE
     /// the status: `status_label` words it ("withheld") but `current`, `can_cease` and
@@ -161,12 +163,13 @@ fn dose_cell(dose: Option<&str>, sig: &str) -> String {
 /// whole chart by the caller. A row is "will be signed" when any of its member threads is in
 /// it — a reconciled group is one row but several threads.
 ///
-/// `linked` is `PatientMedicationList::charts.is_linked()`, decided once per chart by the
-/// caller: whether this row must name its source chart(s) (see [`MedListRowView::source`]).
+/// `charts` is the set the list was read over (`PatientMedicationList::charts`): when it is
+/// linked, this row names its source chart(s) by their tags in it (see
+/// [`MedListRowView::source`]).
 pub(crate) fn build_row(
     row: &MedicationRow,
     targets: &HashSet<Uuid>,
-    linked: bool,
+    charts: &ChartSet,
     now: &DateTime<Local>,
 ) -> MedListRowView {
     let holds: Vec<HoldView> = row.holds.iter().map(|h| hold_view(h, now)).collect();
@@ -197,7 +200,9 @@ pub(crate) fn build_row(
             .any(|m| targets.contains(&m.medication_id)),
         can_cease: row.status == MedicationStatus::Active,
         flags: flags(row),
-        source: linked.then(|| source_label(&row.source_charts)),
+        source: charts
+            .is_linked()
+            .then(|| source_label(charts, &row.source_charts)),
         can_withhold: row.status == MedicationStatus::Active,
         can_release: !holds.is_empty(),
         holds,
@@ -293,15 +298,37 @@ const SOURCE_UNREAD: &str = "(chart not read)";
 /// The source-chart label: every chart owning a member thread of the group, in the row's own
 /// (sorted) order. ALL of them, not just one: a group spanning two charts was recorded on
 /// both, and naming only the first would hide the second folder.
-fn source_label(charts: &[Uuid]) -> String {
-    if charts.is_empty() {
-        return SOURCE_UNREAD.to_string();
-    }
-    charts
+///
+/// Each is named by its [`chart_tag`] in `set`. A chart OUTSIDE the set (a cross-patient
+/// group's other chart, which has no header line to carry a tag) keeps its whole id: a tag
+/// there would point at no folder.
+fn source_label(set: &ChartSet, charts: &[Uuid]) -> String {
+    let names: Vec<String> = charts
         .iter()
-        .map(Uuid::to_string)
-        .collect::<Vec<_>>()
-        .join(", ")
+        .map(|c| chart_tag(set, c).unwrap_or_else(|| c.to_string()))
+        .collect();
+    match names.as_slice() {
+        [] => SOURCE_UNREAD.to_string(),
+        [one] => format!("chart {one}"),
+        many => format!("charts {}", many.join(", ")),
+    }
+}
+
+/// The short tag a combined record gives one of its charts (#691): "A" for the set's first
+/// chart, "B" for its second, … — the tag the header's member line leads with ("Chart B — …")
+/// and a row names its source by ("recorded on chart B"). `None` for a chart outside the set.
+///
+/// Stable for the life of the displayed set: the order is the set's own sorted order, never
+/// the order a read returned. A link or unlink changes the set, and the window re-reads it and
+/// says what changed (#797), so a tag that moves does so with a freshly drawn header. Pure.
+pub fn chart_tag(set: &ChartSet, chart: &Uuid) -> Option<String> {
+    let i = set.members().binary_search(chart).ok()?;
+    // shortcut: past Z the tag is the 1-based number; a record of 27+ linked charts is not a
+    // real shape today — spreadsheet-style "AA" if one ever is.
+    Some(match u8::try_from(i) {
+        Ok(i) if i < 26 => char::from(b'A' + i).to_string(),
+        _ => (i + 1).to_string(),
+    })
 }
 
 /// Whose signature this line carries.

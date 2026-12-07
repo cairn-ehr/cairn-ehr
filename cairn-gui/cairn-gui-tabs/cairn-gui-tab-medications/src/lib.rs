@@ -14,7 +14,7 @@ pub mod view;
 
 pub use hold_view::HoldView;
 pub use row_view::{
-    settle_words, under_line, version_line, versions_under, SettleLine, VersionView,
+    chart_tag, settle_words, under_line, version_line, versions_under, SettleLine, VersionView,
     SIGNER_NOT_KNOWN,
 };
 pub use stat_view::{
@@ -139,7 +139,7 @@ impl Semantic for MedicationsTab {
             // On a combined list (ADR-0076), WHERE the drug was recorded belongs to the drug's
             // name, exactly as the webview writes it into the Medication cell.
             if let Some(source) = &row.source {
-                label.push_str(&format!(" — recorded on chart(s) {source}"));
+                label.push_str(&format!(" — recorded on {source}"));
             }
             // `dose_cell`, not `dose`: the utterance says what the screen shows (R26).
             label.push_str(&format!(
@@ -402,10 +402,14 @@ mod semantic_tests {
             .iter()
             .find(|f| f.role == Role::ListItem)
             .expect("a row");
+        // #691: by its short tag (the header's "Chart B — …" line), never a uuid on every line.
         assert!(
-            first_row
-                .label
-                .contains(&format!("recorded on chart(s) {other}")),
+            first_row.label.contains("— recorded on chart B,"),
+            "{}",
+            first_row.label
+        );
+        assert!(
+            !first_row.label.contains(&other.to_string()),
             "{}",
             first_row.label
         );
