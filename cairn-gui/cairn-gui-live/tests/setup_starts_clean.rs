@@ -34,16 +34,19 @@ async fn setup_clears_the_identity_streams_per_chart_state_too() {
     // A previous run's leftovers, one per differently-named key. Written as the owner, straight
     // into the projections: this is not a legal way to make a link, it is a stand-in for one a
     // predecessor run made legally and left behind. Random uuids, so a re-run never collides.
+    // `content_address` is NOT NULL on a freshly built schema (only a pre-#115 database has it
+    // nullable), so it is filled — with a digest of a random value, never a literal.
     reader
         .batch_execute(
             "WITH p AS (SELECT gen_random_uuid() AS a, gen_random_uuid() AS b) \
              INSERT INTO patient_link (low, high, state, hlc_wall, hlc_counter, origin, \
-                                       provenance, updated_at, attested) \
-             SELECT least(a, b), greatest(a, b), 'link', 1, 0, 'setup-test', 'manual', now(), \
-                    false FROM p; \
+                                       provenance, content_address, updated_at, attested) \
+             SELECT least(a, b), greatest(a, b), 'link', 1, 0, 'setup-test', 'manual', \
+                    sha256(convert_to(a::text, 'UTF8')), now(), false FROM p; \
              INSERT INTO chart_identity_state (subject, state, hlc_wall, hlc_counter, origin, \
-                                               updated_at) \
-             VALUES (gen_random_uuid(), 'pending', 1, 0, 'setup-test', now()); \
+                                               content_address, updated_at) \
+             SELECT s, 'pending', 1, 0, 'setup-test', sha256(convert_to(s::text, 'UTF8')), \
+                    now() FROM gen_random_uuid() AS s; \
              WITH p AS (SELECT gen_random_uuid() AS a, gen_random_uuid() AS b) \
              INSERT INTO match_proposal (patient_low, patient_high, score_total, band, \
                                          veto_findings, evidence, matcher_version, status, \
