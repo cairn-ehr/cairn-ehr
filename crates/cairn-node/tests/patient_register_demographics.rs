@@ -864,8 +864,8 @@ const NAME_FAULT: &str = "cairn-test-657: name event refused for chart ";
 /// `event_log` (#657). That second condition is the point: the refusal lands on a LATER event,
 /// after the registration act was written in the same transaction, so a registration that was
 /// not one transaction would leave that act behind. The other refusals to hand fire too early
-/// to tell (a malformed dob bails in Rust before the transaction opens; an unenrolled signer is
-/// refused on the first submit).
+/// to tell (a malformed dob bails in Rust before any event is submitted; an unenrolled signer
+/// is refused on the first submit).
 ///
 /// Fault injection as in `restore_cli_survives_its_own_failure.rs`: a test-only trigger,
 /// removed by [`allow_name_events`] BEFORE the test asserts anything, so a failed assertion can
