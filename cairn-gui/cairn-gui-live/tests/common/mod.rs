@@ -123,52 +123,58 @@ pub async fn window_login(owner: &Client, cs: &str) -> String {
 /// That is #583's shape exactly: a DB-gated suite depending on state a predecessor left.
 ///
 /// A hand-written list cannot be right for long, because a new clinical stream adds a
-/// projection and nothing points at this file. So the list is derived from the catalogue:
-/// **every base table in `public` carrying a `patient_id` column**, plus `actor_event`, which
-/// is named by hand because it is keyed on a signer rather than on a patient and the enrolment
-/// below would otherwise accumulate across runs. Configuration and seed tables carry no
-/// `patient_id` and are left alone — which matters, because truncating a seed table would
-/// break the floor rather than clean it. `event_log` is in the set and belongs there: it is
-/// the source every projection is derived from.
+/// projection and nothing points at this file. So the list is derived, by two rules:
 ///
-/// # ⚠️ What this does NOT clear, and why that is survivable rather than fine
+/// 1. **every base table in `public` carrying a `patient_id` column** — `event_log` (the source
+///    every projection is derived from) and the per-patient projections; and
+/// 2. **every table a projection registers** in `cairn_projection_apply.projection_tables`.
 ///
-/// *"Per-patient projections all carry a `patient_id`"* is the obvious next sentence and it
-/// is **false**. The identity stream keys its per-chart state on differently-named columns —
-/// `patient_link` on `low`/`high`, `chart_identity_state` on `subject` — and `chart_dispute`,
-/// `name_repudiation`, `match_proposal` and `recall_overlay` are in the same family;
-/// `event_dek`/`event_clear` key on `event_id`. None is touched here.
-///
-/// These two suites survive that: db/046 reads `patient_name` / `patient_demographic` /
-/// `patient_identifier` and never consults `patient_link`, and a v7 `patient_id` minted this
-/// run cannot collide with a link a previous run left. `hlc_state` is deliberately spared —
-/// a monotonic clock must not be reset.
-///
-/// **But the first suite in this tree that touches identity linking inherits #583's shape
-/// from its own predecessor run.** Widen the predicate (any base table with a uuid column in
-/// `patient_id`/`subject`/`low`/`high`) before writing that suite, rather than after debugging
-/// it. Tracked as [#658](https://github.com/cairn-ehr/cairn-ehr/issues/658).
-///
-/// `registration_request` (db/083) is cleared too: a request a previous test left pending (its
+/// Rule 1 alone was not enough (#658): the identity stream keys its per-chart state on
+/// differently-named columns — `patient_link` on `low`/`high`, `chart_identity_state` on
+/// `subject`, `reattribution_countersign` on `event_id` — so a link a previous run left
+/// survived, and the first suite here to touch identity linking would have inherited #583's
+/// shape from its own predecessor run. Rule 2 needs no column-name guessing: a projection must
+/// be registered to be rebuilt at all, so a new one cannot miss it. Rule 1 also reaches
+/// `registration_request` (db/083), which matters: a request a previous test left pending (its
 /// window gone) would otherwise be served by the next test's service, into that test's record.
 ///
-/// `quote_ident` rather than bare interpolation: the names come from `pg_class`, so they are
-/// real identifiers already, but quoting keeps the generated SQL obviously safe to a reader.
+/// Named by hand, because neither rule reaches them:
+/// - `actor_event` — keyed on a signer; the enrolment below would otherwise accumulate;
+/// - `match_proposal` — the matcher's worklist, keyed on `patient_low`/`patient_high`;
+/// - `event_dek`, `event_clear` — keyed on `event_id`, orphaned once `event_log` is cleared;
+/// - `t_effective_ceiling_flag` — an advisory flag keyed on an event's content address.
+///
+/// `recall_overlay` (and the other tables with a foreign key to `event_log`) go by `CASCADE`.
+/// `tests/setup_starts_clean.rs` plants a leftover under each kind of key and proves all of
+/// this. Configuration and seed tables match neither rule and are left alone — truncating a
+/// seed table would break the floor rather than clean it — and `hlc_state` is deliberately
+/// spared: a monotonic clock must not be reset. Two event-keyed logs are NOT cleared,
+/// `erasure_shred_log` and `hlc_collision_log`: no suite in this tree reads either; name them
+/// here the day one does.
+///
+/// `quote_ident` rather than bare interpolation: the `patient_id` names come from `pg_class`,
+/// but the registry's are text in a seeded row, so quoting is what keeps a malformed entry a
+/// loud error and never an injection.
 pub async fn setup(c: &Client) -> (SigningKey, String) {
     c.batch_execute(
         "DO $$ \
          DECLARE tables text; \
          BEGIN \
-           SELECT string_agg(quote_ident(c.relname), ', ') INTO tables \
-           FROM pg_class c \
-           JOIN pg_namespace n ON n.oid = c.relnamespace \
-           JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'patient_id' \
-                              AND a.attnum > 0 AND NOT a.attisdropped \
-           WHERE n.nspname = 'public' AND c.relkind = 'r'; \
+           SELECT string_agg(quote_ident(t), ', ') INTO tables FROM ( \
+             SELECT c.relname::text AS t \
+             FROM pg_class c \
+             JOIN pg_namespace n ON n.oid = c.relnamespace \
+             JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'patient_id' \
+                                AND a.attnum > 0 AND NOT a.attisdropped \
+             WHERE n.nspname = 'public' AND c.relkind = 'r' \
+             UNION \
+             SELECT unnest(projection_tables) FROM cairn_projection_apply \
+           ) derived; \
            IF tables IS NULL THEN \
              RAISE EXCEPTION 'no per-patient projection found — has the schema loaded?'; \
            END IF; \
-           EXECUTE 'TRUNCATE ' || tables || ', actor_event, registration_request CASCADE'; \
+           EXECUTE 'TRUNCATE ' || tables || ', actor_event, match_proposal, event_dek, \
+             event_clear, t_effective_ceiling_flag CASCADE'; \
          END $$;",
     )
     .await
