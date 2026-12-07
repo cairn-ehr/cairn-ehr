@@ -112,9 +112,9 @@ async fn an_unlinked_chart_reads_alone_again() {
     );
 }
 
-/// #695 [3]: an unlink in the MIDDLE of a chain splits the set at `cairn_person_charts`
-/// itself, not only at `person_member` (`chain_unlink_splits_component`). a–b and b–x make
-/// one person of three; unlinking b–x leaves {a, b} together and x alone, from every side.
+/// #695 [3]: unlinking one edge of a chain splits the set at `cairn_person_charts` itself,
+/// not only at `person_member` (`chain_unlink_splits_component`). a–b and b–x make one
+/// person of three; unlinking b–x leaves {a, b} together and x alone, from every side.
 #[tokio::test]
 async fn a_chain_unlink_splits_the_set() {
     let Some(base) = cs() else {
