@@ -3116,7 +3116,8 @@ async fn run() -> anyhow::Result<()> {
             // state. They would then be one short command away from a working node with nothing
             // on screen saying so. That is the dead-end-remedy shape this release closed one
             // subsystem over (`ActorStanding::Retired`), and it must not be reintroduced by an
-            // error-propagation reflex. (PR #661 review; found independently twice.)
+            // error-propagation reflex. (PR #661 review; found independently twice.) Pinned by
+            // `init_survives_a_failed_enrolment_and_says_so_on_both_streams` (#667).
             if let Err(e) = cairn_node::actor_enrolment::enroll_device_actor(&db, &kid).await {
                 eprintln!(
                     "WARNING: this node IS provisioned, but enrolling its device actor failed: \
@@ -3138,7 +3139,7 @@ async fn run() -> anyhow::Result<()> {
                 // One greppable line on the same stream as the success line closes that,
                 // without reintroducing the dead end a non-zero exit would create. Machine
                 // visibility is what was missing, not loudness (PR #661 review; a distinct
-                // exit code is the other answer and is a contract change — #667).
+                // exit code is the other answer and is a contract change — #1343).
                 println!("device actor: NOT ENROLLED — run `cairn-node enroll-device-actor`");
             }
             println!(
