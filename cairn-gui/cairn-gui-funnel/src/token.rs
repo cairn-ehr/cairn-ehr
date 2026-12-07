@@ -290,10 +290,11 @@ pub struct TokenStore {
     generation: u64,
     /// The registration in flight, if any: a `Weak` to the `Arc` the taken attestation carries
     /// (see `AttestedSearch::flight`). Set by [`TokenStore::take`], cleared by
-    /// [`TokenStore::restore`] or [`TokenStore::commit`] — and so by [`TokenStore::settle`],
-    /// which is the end callers should actually reach for and which delegates to exactly those
-    /// two. A flight whose attestation has been DROPPED without either is abandoned, and the
-    /// next `take` settles it as consumed (#669). See [`TokenError::RegistrationInFlight`].
+    /// [`TokenStore::restore`] or [`TokenStore::commit`] — and by [`TokenStore::settle`], the
+    /// end callers should actually reach for, which restores or commits (never releasing a
+    /// LATER flight: see `TokenStore::consume`). A flight whose attestation has been DROPPED
+    /// unsettled is abandoned, and the next `take` settles it as consumed (#669).
+    /// See [`TokenError::RegistrationInFlight`].
     in_flight: Option<std::sync::Weak<()>>,
 }
 
@@ -442,7 +443,7 @@ impl TokenStore {
     ///
     /// [`TokenStore::commit`] and [`TokenStore::restore`] are the two ends of every
     /// [`TokenStore::take`]. There is no third: an outcome that MAY have written (#815) is
-    /// settled by `commit` too, from inside [`TokenStore::settle`]. **A caller that reaches
+    /// committed too, from inside [`TokenStore::settle`]. **A caller that reaches
     /// neither** is not latched shut (#669): once the attestation is gone, the next `take` commits
     /// on its behalf — which is the fail-safe direction, but it costs the clerk a re-search that
     /// a `restore` would have spared them, so it is a backstop and not an end to aim for.
