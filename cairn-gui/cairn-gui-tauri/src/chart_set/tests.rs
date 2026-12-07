@@ -229,7 +229,8 @@ fn tab_of(pane: &ChartPane) -> cairn_gui_tab_medications::MedicationsTab {
 }
 
 /// #694: the pane's member lines and its member warning reach the announced contract, under the
-/// ids and label the markup gives them — the warning as the `role="alert"` it is drawn as.
+/// ids and label the markup gives them; and the markup keeps the warning a `role="alert"` (the
+/// tree declares it a heading, as it does the chart warnings — it has no alert role).
 #[test]
 fn the_panes_member_lines_and_member_warning_are_announced() {
     use cairn_gui_tab::Semantic;
@@ -282,7 +283,11 @@ fn the_panes_member_lines_and_member_warning_are_announced() {
 
     let failed = pane(Err("connection reset".into()));
     let node = tab_of(&failed).semantics(&ctx);
-    assert_eq!(label(&node, "linked-charts-error"), failed.members_error);
+    let warning = failed
+        .members_error
+        .clone()
+        .expect("the pane reports the failure");
+    assert_eq!(label(&node, "linked-charts-error"), Some(warning));
     assert!(label(&node, "linked-charts").is_none());
     assert!(
         INDEX_HTML.contains(r#"<p id="linked-charts-error" role="alert" hidden></p>"#),

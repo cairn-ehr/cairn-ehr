@@ -85,7 +85,7 @@ impl Semantic for MedicationsTab {
         }];
 
         // A combined record's member lines, or the warning that they could not be read, come
-        // before everything else, as the header draws them above the list (ADR-0076 decision 1).
+        // before the chart warnings and the rows, as the header draws them (ADR-0076 decision 1).
         // The warning matters most: it is the only place a member under review would have said
         // so, and without it a combined list would be heard as a single chart.
         if !self.members.is_empty() {
