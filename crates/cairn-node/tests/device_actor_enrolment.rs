@@ -598,8 +598,9 @@ const REFUSE_ENROL_APP: &str = "cairn_test_refuse_enrol";
 /// lacking one grant, set on the test's own client. `init` is a separate PROCESS with its own
 /// connection, so a `SET ROLE` here never reaches it; and a restricted login role would need
 /// every other grant `init` uses (custody-key registration, identity provisioning, the schema
-/// stamp) spelled out by hand. `enroll_actor` is the only writer of an `enroll` row, so a raise on
-/// `actor_event` lands at exactly `init`'s `enroll_device_actor` call and nowhere earlier.
+/// stamp) spelled out by hand. Nothing `init` does before `enroll_device_actor` inserts into
+/// `actor_event`, so a raise there lands at exactly that call and nowhere earlier — and if that
+/// ever changed, `init` would exit non-zero and this test would fail rather than pass.
 ///
 /// **Why gated on `application_name`.** A panicking test skips its cleanup. A leftover trigger
 /// that raised for everyone would break every later suite's enrolment on this shared database;
@@ -621,6 +622,7 @@ async fn install_enrolment_refusal(c: &tokio_postgres::Client) {
     .unwrap();
 }
 
+/// Drop [`install_enrolment_refusal`]'s trigger and function, if present. Idempotent.
 async fn remove_enrolment_refusal(c: &tokio_postgres::Client) {
     c.batch_execute(
         "DROP TRIGGER IF EXISTS cairn_test_refuse_enrol ON actor_event; \
