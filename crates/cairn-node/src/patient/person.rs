@@ -107,7 +107,7 @@ pub fn trust_of(held: bool, row: Option<&str>) -> String {
 /// nameless chart has no `patient_name_current` row; a chart with no dob asserted has no
 /// `patient_demographic` row; a `confirmed` chart has no `chart_trust` row at all — the
 /// `person_chart_trust` default, db/023). `patient_chart` says whether the chart is held here
-/// at all (see [`trust_of`]), and [`read_struck`] runs only when some member has no display
+/// at all (see [`trust_of`]), and `read_struck` runs only when some member has no display
 /// name, to tell a struck name from none (#693). Joining them in SQL would need an outer join
 /// per projection to keep an absent row from dropping the whole line; flat
 /// `WHERE id = ANY(...)` reads plus a `HashMap` lookup in Rust is the shape a reviewer can
@@ -197,7 +197,7 @@ async fn read_names<C: GenericClient + Sync>(
 /// and no `patient_name_current` row. db/025's view is `patient_name` minus ONE anti-join on
 /// `name_repudiation`, so that pair can mean nothing else (the proof is spelled out on
 /// `candidate_read::read_names_ever_asserted`). Both halves are asked in ONE statement, so a
-/// first name syncing in between [`read_names`] and this read cannot be mistaken for a
+/// first name syncing in between `read_names` and this read cannot be mistaken for a
 /// struck one — the chart then simply has a current name here, and reads unstruck.
 async fn read_struck<C: GenericClient + Sync>(
     client: &C,
