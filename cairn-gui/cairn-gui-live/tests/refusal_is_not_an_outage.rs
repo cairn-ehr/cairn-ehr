@@ -261,13 +261,13 @@ async fn a_sqlstate_is_found_under_context_layers_not_only_at_the_top() {
          so that adding one stays a legibility improvement rather than silently turning every \
          floor refusal into an outage"
     );
-    assert!(
-        matches!(
-            cairn_gui_live::error::data_error_from(&buried),
-            cairn_gui_data::port::DataError::Refused(_)
-        ),
-        "and the whole mapping must follow it"
-    );
+    match cairn_gui_live::error::data_error_from(&buried) {
+        // #676: and the clerk reads the floor's sentence alone. The funnel window pastes this
+        // text into its own sentence, so neither the operator's bracketed SQLSTATE nor the
+        // context layers may ride along with it.
+        DataError::Refused(text) => assert_eq!(text, "a borrowed verdict"),
+        other => panic!("and the whole mapping must follow it — got {other:?}"),
+    }
 }
 
 /// A refused registration must leave NO chart behind — and the probe has to reach the server

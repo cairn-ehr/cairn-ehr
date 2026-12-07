@@ -42,6 +42,27 @@ fn a_deliberate_refusals_own_sentence_survives_into_the_operator_rendering() {
     assert!(operator_chain(&e).contains("not a recognised shape"));
 }
 
+/// #676: the clerk sees a Rust-side refusal's own sentence, without the operator's context
+/// layers. The server-error arm needs a live server (`tests/db_diagnosis.rs`).
+#[test]
+fn a_clerk_reads_a_refusals_own_sentence_and_no_context() {
+    let e = deliberate_refusal("birth date \"3/2/1980\" is not a recognised shape")
+        .context("asserting the date of birth")
+        .context("registering the patient");
+    assert_eq!(
+        clerk_text(&e),
+        "birth date \"3/2/1980\" is not a recognised shape"
+    );
+}
+
+/// #676: with neither a refusal nor a server error, the clerk reads the innermost layer, on one
+/// line.
+#[test]
+fn a_clerk_reads_the_innermost_layer_when_nothing_decided() {
+    let e = anyhow::anyhow!("the node key\ncould not be read").context("registering the patient");
+    assert_eq!(clerk_text(&e), "the node key could not be read");
+}
+
 /// All four parts survive, and the SQLSTATE is bracketed so it can be grepped.
 #[test]
 fn compose_names_every_part_the_server_sent() {

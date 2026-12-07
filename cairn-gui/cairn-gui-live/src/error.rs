@@ -125,30 +125,30 @@ pub fn sqlstate_of(e: &anyhow::Error) -> Option<&str> {
 
 /// Map a `cairn-node` orchestrator's failure onto the port's error type.
 ///
-/// The message is `cairn_node::db_diagnosis::operator_chain`'s rendering in both arms (except a
-/// lost connection, which keeps its own class and text, `ConnectionLost`, #880) — one
-/// line, the server's message rendered exactly once, every *distinct* context layer above the
-/// database error kept. (It is not a verbatim transcript: `operator_chain` collapses a layer
-/// whose text the layer above already ends with, and stops descending at the database error,
-/// because `legible_db_error` has already consumed that error's own source subtree.)
+/// The message has two renderings, chosen by the class (a lost connection keeps its own class
+/// and text, `ConnectionLost`, #880):
+///
+/// - **A verdict** (`Refused`, `NotProvisioned`, `Stale`) carries
+///   `cairn_node::db_diagnosis::clerk_text`: the sentence that decided — the floor's message
+///   and DETAIL, or a Rust-side refusal's own words — with no context layers and no bracketed
+///   SQLSTATE. Slice 2c's window pastes it into its own sentences (`cairn-gui-tauri`'s
+///   `funnel::view`), and an operator's `[P0001]` there is noise to a clerk (#676). Nothing
+///   diagnostic is lost: a floor verdict's SQLSTATE is `P0001` by definition of the arm.
+/// - **An outage** (`Unavailable`, `OutcomeUnknown`) carries
+///   `cairn_node::db_diagnosis::operator_chain`: one line, every distinct context layer and the
+///   bracketed SQLSTATE, because for a failure that decided nothing those ARE the diagnosis the
+///   clerk relays to an operator.
 ///
 /// `commands.rs`'s rule 1: return the underlying text, never a generic string. An in-DB floor
 /// refusal is legible on purpose (§9.6), and the text is the only thing that tells the clerk
 /// what to change.
-///
-/// ⚠️ **This is an OPERATOR rendering, not a clerk-facing sentence.** `operator_chain` exists
-/// for a one-line-per-event operator log and appends the bracketed SQLSTATE. Slice 2c's window
-/// nonetheless shows it inside its own sentences (`cairn-gui-tauri`'s `funnel::view`), so a
-/// floor refusal reaches the clerk with its `[P0001]` attached — a known gap, not a kept rule:
-/// the fix is a clerk rendering produced beside `operator_chain` in `db_diagnosis`, filed as
-/// [#676](https://github.com/cairn-ehr/cairn-ehr/issues/676).
 ///
 /// **On an unprovisioned node the remedy-naming refusal is reached through
 /// [`LiveData::require_provisioned`](crate::LiveData::require_provisioned)**, which the window
 /// calls before a registration. The three `cairn_node::actor_enrolment` refusals are
 /// `NodeState`-scoped and map here to [`DataError::NotProvisioned`]. A caller that skips that
 /// pre-check still meets db/005's own `submit_event: signer 9f3c… is not an enrolled,
-/// non-revoked actor [P0001]` — true, carrying no marker, and so classified `Refused`. (The port
+/// non-revoked actor` — true, carrying no marker, and so classified `Refused`. (The port
 /// suites reach that floor with an unenrolled signer because the pre-check lives in the window,
 /// not in the port — see `node.rs`, #665.)
 pub fn data_error_from(e: &anyhow::Error) -> DataError {
@@ -158,7 +158,10 @@ pub fn data_error_from(e: &anyhow::Error) -> DataError {
     if let Some(lost) = e.downcast_ref::<crate::ConnectionLost>() {
         return lost.clone().into();
     }
-    let text = cairn_node::db_diagnosis::operator_chain(e);
+    // An outage keeps the operator rendering: its context and SQLSTATE ARE the diagnosis the
+    // clerk relays. A verdict gets the clerk rendering: its own sentence is the remedy (#676).
+    let outage = || cairn_node::db_diagnosis::operator_chain(e);
+    let verdict = || cairn_node::db_diagnosis::clerk_text(e);
     // TWO discriminators, complementary rather than alternative, because a verdict can be
     // reached in two places. The floor's own refusals carry `P0001`; a refusal `cairn-node`
     // raised in Rust before any statement reached Postgres carries no SQLSTATE at all and is
@@ -168,7 +171,7 @@ pub fn data_error_from(e: &anyhow::Error) -> DataError {
     // of the floor's, so it would otherwise fall through to `Unavailable` — the live retry that
     // writes the same act twice.
     if cairn_node::db_diagnosis::commit_outcome_unknown_event(e).is_some() {
-        return DataError::OutcomeUnknown(text);
+        return DataError::OutcomeUnknown(outage());
     }
     // Of the verdict questions, the SCOPE question is asked FIRST, and only of the marked ones,
     // because it is narrower: a marked refusal at `NodeState` scope is still a verdict, but the
@@ -177,15 +180,17 @@ pub fn data_error_from(e: &anyhow::Error) -> DataError {
     // right order — "is this a verdict" then "a verdict about what" — so a future third scope
     // cannot silently fall through to `Unavailable` (PR #661 review).
     match cairn_node::db_diagnosis::refusal_scope(e) {
-        Some(cairn_node::db_diagnosis::RefusalScope::NodeState) => DataError::NotProvisioned(text),
+        Some(cairn_node::db_diagnosis::RefusalScope::NodeState) => {
+            DataError::NotProvisioned(verdict())
+        }
         // The record changed under the caller: its own cause, because the remedy (re-read) differs
         // from both a form edit and an operator command.
-        Some(cairn_node::db_diagnosis::RefusalScope::Stale) => DataError::Stale(text),
+        Some(cairn_node::db_diagnosis::RefusalScope::Stale) => DataError::Stale(verdict()),
         // `Input` scope, or no marker at all — fall through to the SQLSTATE question, which is
         // the only one that can speak for the floor's own refusals.
-        Some(cairn_node::db_diagnosis::RefusalScope::Input) => DataError::Refused(text),
-        None if refusal_is_deliberate(sqlstate_of(e)) => DataError::Refused(text),
-        None => DataError::Unavailable(text),
+        Some(cairn_node::db_diagnosis::RefusalScope::Input) => DataError::Refused(verdict()),
+        None if refusal_is_deliberate(sqlstate_of(e)) => DataError::Refused(verdict()),
+        None => DataError::Unavailable(outage()),
     }
 }
 
@@ -232,11 +237,15 @@ mod tests {
             .expect_err("a malformed birth date refuses")
             .context("registering the patient");
         match data_error_from(&e) {
-            DataError::Refused(text) => assert!(
-                text.contains("not a recognised shape"),
-                "the orchestrator's own sentence is what tells the clerk WHAT to change — got: \
-                 {text}"
-            ),
+            DataError::Refused(text) => {
+                assert!(
+                    text.contains("not a recognised shape"),
+                    "the orchestrator's own sentence is what tells the clerk WHAT to change — \
+                     got: {text}"
+                );
+                // #676: the clerk reads the sentence, not the operator's chain around it.
+                assert!(!text.contains("registering the patient"), "got: {text}");
+            }
             other => panic!(
                 "a deterministic Rust-side refusal must not reach the clerk as {other:?} — that \
                  is a retry button on a verdict, on the default failure mode of a desk with no \
@@ -373,9 +382,11 @@ mod tests {
         );
     }
 
-    /// The message must survive `anyhow`'s context layers, because that is how every
+    /// An OUTAGE's message must survive `anyhow`'s context layers, because that is how every
     /// `cairn-node` orchestrator reports: the outermost layer says which operation failed and
-    /// an inner one says why. Dropping either half leaves the clerk with half a sentence.
+    /// an inner one says why, and for a failure that decided nothing both halves are the
+    /// diagnosis the clerk relays. (A verdict drops the layers on purpose, #676: its own
+    /// sentence is the remedy.)
     #[test]
     fn the_whole_context_chain_reaches_the_caller() {
         use anyhow::Context;

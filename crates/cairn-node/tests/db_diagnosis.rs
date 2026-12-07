@@ -579,6 +579,39 @@ async fn a_server_error_is_rendered_once_through_the_whole_chain() {
     assert!(!line.contains('\n'), "still one line: {line}");
 }
 
+/// #676: the CLERK's rendering of the same chain is the server's sentence and its DETAIL, and
+/// nothing an operator reads it for — no bracketed SQLSTATE, no context layers, no HINT.
+///
+/// Needs a live server for the same reason as the test above: a `DbError` cannot be built by
+/// hand, and the server-error arm is the one every floor refusal takes.
+#[tokio::test]
+async fn a_server_error_reaches_the_clerk_as_its_sentence_alone() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let c = db::connect(&base).await.unwrap();
+    let pg = c
+        .batch_execute(
+            "DO $$ BEGIN RAISE EXCEPTION 'the registration was refused' \
+             USING DETAIL = 'the reason lives here', HINT = 'an operator hint'; END $$;",
+        )
+        .await
+        .expect_err("the DO block always raises");
+    let chained = anyhow::Error::from(cairn_node::db_diagnosis::LocalDbFault::new(
+        "submitting the registration",
+        pg,
+    ))
+    .context("registering the patient");
+
+    assert_eq!(
+        cairn_node::db_diagnosis::clerk_text(&chained),
+        "the registration was refused \u{2014} the reason lives here",
+        "message and DETAIL (where this project's doors put the reason, #109), with no \
+         `[P0001]`, no context layer and no HINT"
+    );
+}
+
 /// #814: `commit_failure`'s one question — did the server ANSWER the commit? — asked of real
 /// `tokio_postgres` errors, which no unit test can build.
 ///
