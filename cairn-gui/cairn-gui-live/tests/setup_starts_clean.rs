@@ -5,7 +5,8 @@
 //! the second run, because a chart, link or proposal a PREVIOUS run left is still there. So the
 //! test plants exactly that kind of leftover — one row under each differently-named key
 //! (`low`/`high`, `subject`, `patient_low`/`patient_high`, `event_id`) — runs `setup`, and then
-//! checks every event-derived table is empty, not just the four it planted.
+//! checks every registered projection and every side table is empty, not just the four it
+//! planted.
 //!
 //! Skips (green) without `$CAIRN_TEST_PG`; `db_gate_ran.rs` is what fails closed when nobody
 //! declared that skip.
@@ -13,7 +14,8 @@ mod common;
 
 /// Tables `setup` names by hand because neither of its derived rules reaches them: no
 /// `patient_id` column, and not a registered projection in `cairn_projection_apply`. Kept in
-/// step with the hand-named list in `common::setup`; `recall_overlay` is here (not there)
+/// step with the hand-named list in `common::setup`, less `actor_event`, which `setup` refills
+/// with its own enrolment the moment it has cleared it. `recall_overlay` is here (not there)
 /// because it is reached by `CASCADE` through its foreign key to `event_log`, and this test is
 /// what proves that.
 const SIDE_TABLES: [&str; 5] = [

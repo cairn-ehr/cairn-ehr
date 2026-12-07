@@ -134,12 +134,12 @@ pub async fn window_login(owner: &Client, cs: &str) -> String {
 /// `subject`, `reattribution_countersign` on `event_id` — so a link a previous run left
 /// survived, and the first suite here to touch identity linking would have inherited #583's
 /// shape from its own predecessor run. Rule 2 needs no column-name guessing: a projection must
-/// be registered to be rebuilt at all, so a new one cannot miss it.
+/// be registered to be rebuilt at all, so a new one cannot miss it. Rule 1 also reaches
+/// `registration_request` (db/083), which matters: a request a previous test left pending (its
+/// window gone) would otherwise be served by the next test's service, into that test's record.
 ///
 /// Named by hand, because neither rule reaches them:
 /// - `actor_event` — keyed on a signer; the enrolment below would otherwise accumulate;
-/// - `registration_request` (db/083) — a request a previous test left pending (its window
-///   gone) would otherwise be served by the next test's service, into that test's record;
 /// - `match_proposal` — the matcher's worklist, keyed on `patient_low`/`patient_high`;
 /// - `event_dek`, `event_clear` — keyed on `event_id`, orphaned once `event_log` is cleared;
 /// - `t_effective_ceiling_flag` — an advisory flag keyed on an event's content address.
@@ -148,10 +148,13 @@ pub async fn window_login(owner: &Client, cs: &str) -> String {
 /// `tests/setup_starts_clean.rs` plants a leftover under each kind of key and proves all of
 /// this. Configuration and seed tables match neither rule and are left alone — truncating a
 /// seed table would break the floor rather than clean it — and `hlc_state` is deliberately
-/// spared: a monotonic clock must not be reset.
+/// spared: a monotonic clock must not be reset. Two event-keyed logs are NOT cleared,
+/// `erasure_shred_log` and `hlc_collision_log`: no suite in this tree reads either; name them
+/// here the day one does.
 ///
-/// `quote_ident` rather than bare interpolation: the names come from `pg_class`, so they are
-/// real identifiers already, but quoting keeps the generated SQL obviously safe to a reader.
+/// `quote_ident` rather than bare interpolation: the `patient_id` names come from `pg_class`,
+/// but the registry's are text in a seeded row, so quoting is what keeps a malformed entry a
+/// loud error and never an injection.
 pub async fn setup(c: &Client) -> (SigningKey, String) {
     c.batch_execute(
         "DO $$ \
@@ -170,8 +173,8 @@ pub async fn setup(c: &Client) -> (SigningKey, String) {
            IF tables IS NULL THEN \
              RAISE EXCEPTION 'no per-patient projection found — has the schema loaded?'; \
            END IF; \
-           EXECUTE 'TRUNCATE ' || tables || ', actor_event, registration_request, \
-             match_proposal, event_dek, event_clear, t_effective_ceiling_flag CASCADE'; \
+           EXECUTE 'TRUNCATE ' || tables || ', actor_event, match_proposal, event_dek, \
+             event_clear, t_effective_ceiling_flag CASCADE'; \
          END $$;",
     )
     .await
