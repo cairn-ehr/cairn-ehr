@@ -6700,7 +6700,7 @@ async fn run() -> anyhow::Result<()> {
                 // The CLI shows no list before this verb runs, so there is no displayed
                 // chart set to hold the gesture to (ADR-0076 decision 3): it signs the set it
                 // finds, and says below which set that was.
-                None,
+                cairn_node::medication::signoff::ChartsShown::NoListShown,
             )
             .await?;
             // Every field named, none behind `..` (#820): a field added to the outcome breaks

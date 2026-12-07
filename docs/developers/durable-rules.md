@@ -3515,8 +3515,9 @@ unlink_view_tests.rs,unlink_offer_tests.rs}`, the `unlink.js` field-name drift g
 - **A linked chart not held here reads trust `unknown`** (`person::trust_of`). **A missing group** uses
   `MISSING_GROUP_INSTRUCTION`, never the separation remedy.
 - **EVERY CHART COMMAND NAMES THE DISPLAYED CHART SET** (decision 3): `displayed_patient` FIRST, then the set
-  (`chart_set.rs`); `sign_off_medication_list(…, displayed: Option<&ChartSet>)` refuses a changed set; `None` is the
-  CLI. A failed member-identity read keeps the list and warns (`ChartPane::members_error`).
+  (`chart_set.rs`); `sign_off_medication_list(…, ChartsShown::Displayed(&set))` refuses a changed set;
+  `ChartsShown::NoListShown` is the CLI only (#696). A failed member-identity read keeps the list and warns
+  (`ChartPane::members_error`).
 - **A never-linked chart gains no header, label or line** (golden
   `combined_read.rs::a_never_linked_chart_reads_exactly_as_before`). Sign-off over a non-empty
   `groups_missing_from_chart` has no DB coverage (same class as #333).

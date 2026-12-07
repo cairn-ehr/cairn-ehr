@@ -20,7 +20,7 @@ mod common;
 
 use cairn_event::{generate_key, SigningKey};
 use cairn_node::db;
-use cairn_node::medication::signoff::sign_off_medication_list;
+use cairn_node::medication::signoff::{sign_off_medication_list, ChartsShown};
 use cairn_node::medication::{
     assert_medication, attest_medication_thread, cease_medication, change_dose,
     AssertMedicationInput, AttestParams, CeaseMedicationInput, ChangeDoseInput,
@@ -92,7 +92,7 @@ async fn one_gesture_attests_every_unvouched_thread() {
         "origin-a",
         &params,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .unwrap();
@@ -158,9 +158,16 @@ async fn a_thread_with_a_fresh_vouch_is_left_untouched() {
         basis: None,
         note: None,
     };
-    let out = sign_off_medication_list(&mut c, NodeKey::Full(&sk), "origin-a", &me, patient, None)
-        .await
-        .unwrap();
+    let out = sign_off_medication_list(
+        &mut c,
+        NodeKey::Full(&sk),
+        "origin-a",
+        &me,
+        patient,
+        ChartsShown::NoListShown,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         out.attested,
@@ -229,7 +236,7 @@ async fn a_ceased_thread_is_not_signed() {
         "origin-a",
         &params,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .unwrap();
@@ -279,7 +286,7 @@ async fn an_empty_list_signs_nothing_without_erroring() {
         "origin-a",
         &params,
         Uuid::now_v7(),
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .unwrap();
@@ -328,7 +335,7 @@ async fn a_fully_vouched_chart_reports_its_current_rows() {
         "origin-a",
         &params,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .unwrap();
@@ -338,7 +345,7 @@ async fn a_fully_vouched_chart_reports_its_current_rows() {
         "origin-a",
         &params,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .unwrap();
@@ -394,7 +401,7 @@ async fn an_unenrolled_attester_fails_every_line_and_commits_nothing() {
         "origin-a",
         &params,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .expect("per-line failures are reported, not raised as a whole-gesture error");
@@ -477,7 +484,7 @@ async fn a_line_that_cannot_be_attested_never_rolls_back_the_others() {
         "origin-a",
         &params,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .expect("one unattestable line must not fail the gesture");
@@ -551,7 +558,7 @@ async fn a_dose_change_after_signoff_is_re_signed_by_the_next_whole_list_signoff
         "origin-a",
         &params,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .unwrap();
@@ -593,7 +600,7 @@ async fn a_dose_change_after_signoff_is_re_signed_by_the_next_whole_list_signoff
         "origin-a",
         &params,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .unwrap();

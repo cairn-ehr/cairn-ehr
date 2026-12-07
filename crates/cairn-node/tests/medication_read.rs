@@ -38,7 +38,7 @@ use cairn_medication_view::sign_off_targets;
 use cairn_medication_view::{withheld_group_ids, MedicationStatus, VouchState};
 use cairn_node::db;
 use cairn_node::medication::read::list_patient_medications;
-use cairn_node::medication::signoff::sign_off_medication_list;
+use cairn_node::medication::signoff::{sign_off_medication_list, ChartsShown};
 use cairn_node::medication::{
     assert_medication, attest_medication_thread, cease_medication, reconcile_medications,
     AssertMedicationInput, AttestParams, CeaseMedicationInput, ReconcileInput, SubstanceCoding,
@@ -602,7 +602,7 @@ async fn a_cross_patient_group_shows_on_both_charts_flagged() {
             "origin-a",
             &params,
             patient,
-            None,
+            ChartsShown::NoListShown,
         )
         .await
         .expect("a chart with a hazardous line is reported, never refused (#339)");
@@ -706,7 +706,7 @@ async fn a_hazardous_line_never_blocks_a_sound_one() {
         "origin-a",
         &params,
         patient_b,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .expect("a chart with a hazardous line must never be refused (#339)");
