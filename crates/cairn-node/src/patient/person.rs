@@ -102,15 +102,14 @@ pub fn trust_of(held: bool, row: Option<&str>) -> String {
 
 /// Read one [`ChartIdentity`] per member of `charts`, in the set's own order.
 ///
-/// FOUR SMALL QUERIES, JOINED IN RUST (the `read.rs`/`search.rs` style, not one join):
-/// name, dob and trust each come from a different projection with its own absence
-/// convention (a nameless chart has no `patient_name_current` row; a chart with no dob
-/// asserted has no `patient_demographic` row; a `confirmed` chart has no `chart_trust`
-/// row at all — the `person_chart_trust` default, db/023). A fourth, `patient_chart`, says
-/// whether the chart is held here at all (see [`trust_of`]). (A fifth, `patient_name`, runs
-/// only when some member has no display name, to tell a struck name from none — #693.)
-/// Joining them in SQL would need
-/// an outer join per projection to keep an absent row from dropping the whole line; four flat
+/// SMALL QUERIES, JOINED IN RUST (the `read.rs`/`search.rs` style, not one join): name, dob
+/// and trust each come from a different projection with its own absence convention (a
+/// nameless chart has no `patient_name_current` row; a chart with no dob asserted has no
+/// `patient_demographic` row; a `confirmed` chart has no `chart_trust` row at all — the
+/// `person_chart_trust` default, db/023). `patient_chart` says whether the chart is held here
+/// at all (see [`trust_of`]), and [`read_struck`] runs only when some member has no display
+/// name, to tell a struck name from none (#693). Joining them in SQL would need an outer join
+/// per projection to keep an absent row from dropping the whole line; flat
 /// `WHERE id = ANY(...)` reads plus a `HashMap` lookup in Rust is the shape a reviewer can
 /// check against each view's own definition without untangling a multi-way outer join.
 ///
@@ -127,15 +126,15 @@ pub async fn chart_identities<C: GenericClient + Sync>(
     let names = read_names(client, &id_strs).await?;
     // Struck-vs-never-named is asked only of the charts with no display name, as the search
     // path does (`candidate_read::read_display_facts`): most sets have a name for every chart.
-    let nameless: Vec<Uuid> = members
+    let nameless: Vec<String> = members
         .iter()
         .filter(|id| !names.contains_key(id))
-        .copied()
+        .map(Uuid::to_string)
         .collect();
-    let ever_named = if nameless.is_empty() {
+    let struck = if nameless.is_empty() {
         HashSet::new()
     } else {
-        crate::patient::candidate_read::read_names_ever_asserted(client, &nameless).await?
+        read_struck(client, &nameless).await?
     };
     let dobs = read_dobs(client, &id_strs).await?;
     let trusts = read_trusts(client, &id_strs).await?;
@@ -147,9 +146,7 @@ pub async fn chart_identities<C: GenericClient + Sync>(
             patient_id: *id,
             held: held.contains(id),
             name: names.get(id).cloned(),
-            // No current name but a name row exists: `patient_name_current` drops only struck
-            // names, so every one was struck (the proof is on `read_names_ever_asserted`).
-            name_struck: !names.contains_key(id) && ever_named.contains(id),
+            name_struck: !names.contains_key(id) && struck.contains(id),
             birth_date: dobs.get(id).map(|(value, _)| value.clone()),
             birth_date_precision: dobs.get(id).and_then(|(_, precision)| precision.clone()),
             trust: trust_of(held.contains(id), trusts.get(id).map(String::as_str)),
@@ -192,6 +189,27 @@ async fn read_names<C: GenericClient + Sync>(
     for row in client.query(sql, &[&id_strs]).await? {
         let id: Uuid = row.get::<_, String>("patient_id").parse()?;
         out.insert(id, row.get::<_, String>("value"));
+    }
+    Ok(out)
+}
+
+/// The ids (of `id_strs`) whose every asserted name is struck: they have `patient_name` rows
+/// and no `patient_name_current` row. db/025's view is `patient_name` minus ONE anti-join on
+/// `name_repudiation`, so that pair can mean nothing else (the proof is spelled out on
+/// `candidate_read::read_names_ever_asserted`). Both halves are asked in ONE statement, so a
+/// first name syncing in between [`read_names`] and this read cannot be mistaken for a
+/// struck one — the chart then simply has a current name here, and reads unstruck.
+async fn read_struck<C: GenericClient + Sync>(
+    client: &C,
+    id_strs: &[String],
+) -> anyhow::Result<HashSet<Uuid>> {
+    let sql = "SELECT DISTINCT n.patient_id::text AS patient_id FROM patient_name n \
+               WHERE n.patient_id = ANY($1::text[]::uuid[]) \
+                 AND NOT EXISTS (SELECT 1 FROM patient_name_current c \
+                                 WHERE c.patient_id = n.patient_id)";
+    let mut out = HashSet::new();
+    for row in client.query(sql, &[&id_strs]).await? {
+        out.insert(row.get::<_, String>("patient_id").parse()?);
     }
     Ok(out)
 }
