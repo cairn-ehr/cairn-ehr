@@ -219,6 +219,77 @@ fn a_failed_identity_read_keeps_the_list_and_says_so() {
     assert!(warning.contains("connection reset"), "{warning}");
 }
 
+/// The medications tab's announced contract over a pane: the list, plus the member lines and
+/// member warning the window draws beside it (#694). Test-only, because nothing consumes the
+/// tree in the running window yet (see `MedicationsTab::view`); a consumer takes this wiring.
+fn tab_of(pane: &ChartPane) -> cairn_gui_tab_medications::MedicationsTab {
+    let lines = pane.members.iter().map(|m| m.text.clone()).collect();
+    cairn_gui_tab_medications::MedicationsTab::new(pane.list.clone())
+        .with_members(lines, pane.members_error.clone())
+}
+
+/// #694: the pane's member lines and its member warning reach the announced contract, under the
+/// ids and label the markup gives them — the warning as the `role="alert"` it is drawn as.
+#[test]
+fn the_panes_member_lines_and_member_warning_are_announced() {
+    use cairn_gui_tab::Semantic;
+    const INDEX_HTML: &str = include_str!("../../src-ui/index.html");
+    let ctx = cairn_gui_tab::context::Context {
+        patient: None,
+        user: cairn_gui_tab::context::UserRef {
+            actor_id: "kid".into(),
+            display_name: "Dr A".into(),
+        },
+        capabilities: cairn_gui_tab::context::Capabilities::clinician_all(),
+    };
+    let mut list = cairn_medication_view::fixtures::sample_chart();
+    list.charts = set(&[1, 0xB]);
+    let pane = |members| {
+        chart_pane(
+            &list,
+            Uuid::from_u128(1),
+            members,
+            Ok(RecordLinks::default()),
+            DuplicateSection::checked_none_open(),
+            None,
+            Ok(Default::default()),
+        )
+    };
+    let label = |node: &cairn_gui_tab::SemanticNode, id: &str| {
+        node.fields
+            .iter()
+            .find(|f| f.id == id)
+            .map(|f| f.label.clone())
+    };
+
+    let read = pane(Ok(vec![member_line(&member_of(
+        cairn_patient_search::PatientKind::Real,
+        true,
+    ))]));
+    let node = tab_of(&read).semantics(&ctx);
+    assert_eq!(
+        label(&node, "linked-chart-0"),
+        Some(read.members[0].text.clone())
+    );
+    let words = cairn_gui_tab_medications::LINKED_CHARTS_LABEL;
+    assert_eq!(label(&node, "linked-charts"), Some(words.to_string()));
+    assert!(
+        INDEX_HTML.contains(&format!(
+            r#"<p id="linked-charts-label" hidden>{words}</p>"#
+        )),
+        "the declared label is the markup's"
+    );
+
+    let failed = pane(Err("connection reset".into()));
+    let node = tab_of(&failed).semantics(&ctx);
+    assert_eq!(label(&node, "linked-charts-error"), failed.members_error);
+    assert!(label(&node, "linked-charts").is_none());
+    assert!(
+        INDEX_HTML.contains(r#"<p id="linked-charts-error" role="alert" hidden></p>"#),
+        "the member warning is drawn as an alert (#688)"
+    );
+}
+
 #[test]
 fn a_successful_identity_read_carries_no_warning() {
     let pane = chart_pane(
