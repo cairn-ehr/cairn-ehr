@@ -288,18 +288,18 @@ async fn a_sqlstate_is_found_under_context_layers_not_only_at_the_top() {
 /// # ⚠️ What this still does NOT pin: the multi-event rollback
 ///
 /// Measured, not assumed. `register_patient` wraps its up-to-four `submit_event` calls in one
-/// transaction (`register.rs:523`), and replacing that with autocommit — `let tx = &*client;`,
-/// no `commit` — **leaves this test green.** The reason is that an unenrolled signer is refused
-/// on the FIRST event, so there is never a prior write for a rollback to undo.
+/// transaction (`register.rs`'s `register_with_mark`), and replacing that with autocommit —
+/// `let tx = &*client;`, no `commit` — **leaves this test green.** The reason is that an
+/// unenrolled signer is refused on the FIRST event, so there is never a prior write for a
+/// rollback to undo.
 ///
 /// Pinning the rollback needs a refusal on a LATER event: the registration act admitted, then
 /// the name or dob assertion refused. This crate cannot produce that — both events are built
 /// from one typed string by the same orchestrator and signed by the same key, and the door
-/// treats them alike — and no test in the ROOT tree pins it either, which is the more
-/// interesting half of the finding. Filed as
-/// [#657](https://github.com/cairn-ehr/cairn-ehr/issues/657); it belongs in
-/// `crates/cairn-node/tests/patient_register.rs`, where a fault can be injected into one door
-/// and not the others.
+/// treats them alike. The ROOT tree pins it instead, where a fault can be injected into one
+/// door and not the others: `crates/cairn-node/tests/patient_register_demographics.rs`'s
+/// `a_registration_refused_after_its_first_event_leaves_no_chart_behind`
+/// ([#657](https://github.com/cairn-ehr/cairn-ehr/issues/657)).
 ///
 /// (db/005 step 8b / #345 is about first-event PRECEDENCE, not partial writes, so it is not the
 /// mechanism that would catch a half-written chart either.)
