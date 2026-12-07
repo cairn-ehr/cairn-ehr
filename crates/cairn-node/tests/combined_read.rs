@@ -10,12 +10,15 @@ use cairn_event::SigningKey;
 use cairn_medication_view::{sign_off_targets, withheld_group_ids, withheld_rows, ChartSet};
 use cairn_node::db;
 use cairn_node::medication::read::list_patient_medications;
+use cairn_node::medication::signoff::{sign_off_medication_list, ChartsShown};
 use cairn_node::medication::{
     assert_medication, attest_medication_thread, cease_medication, reconcile_medications,
     AssertMedicationInput, AttestParams, CeaseMedicationInput, ReconcileInput, SubstanceCoding,
 };
 use cairn_node::node_key::NodeKey;
-use common::{cs, medication_setup as setup, submit_link_event, submit_registration};
+use common::{
+    attestation_count, cs, medication_setup as setup, submit_link_event, submit_registration,
+};
 use serde_json::Value;
 use std::collections::HashMap;
 use tokio_postgres::Client;
@@ -608,4 +611,187 @@ async fn an_unlink_splits_the_read_again() {
     let list = list_patient_medications(&c, a).await.unwrap();
     assert_eq!(list.charts, ChartSet::single(a));
     assert_eq!(list.rows.len(), 1);
+}
+
+/// #695 [6]: an unlink can do worse than shrink the list — it can turn a group that was
+/// safely INSIDE the set into a cross-patient hazard. A–B linked and one group spanning both
+/// is signable (`a_group_inside_the_set_shows_once_and_is_signable`); after the unlink, B is
+/// no longer this person, so the same group reaches outside the set. Through the full read
+/// from A: one row, withheld, carrying its separation arguments, and only A's own thread a
+/// member of A's line. And a sign-off made with the set shown BEFORE the unlink is refused
+/// outright, so neither thread is vouched on the strength of a list that no longer exists.
+#[tokio::test]
+async fn an_unlink_turns_a_group_inside_the_set_into_a_hazard() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    c.batch_execute("TRUNCATE patient_link, person_member")
+        .await
+        .unwrap();
+    let (sk, kid, hsk, hkid) = setup(&c).await;
+    let a = chart(&c, &sk, &kid).await;
+    let b = chart(&c, &sk, &kid).await;
+    let ta = assert_one(&mut c, &sk, &kid, a, "warfarin").await;
+    let tb = assert_one(&mut c, &sk, &kid, b, "warfarin").await;
+    group(&c, ta, tb).await;
+    submit_link_event(&c, &sk, &kid, a, b, 10, true).await;
+    let shown = list_patient_medications(&c, a).await.unwrap();
+    assert_eq!(
+        sign_off_targets(&shown.rows).len(),
+        2,
+        "precondition: while linked, the group is signable"
+    );
+
+    submit_link_event(&c, &sk, &kid, a, b, 11, false).await;
+    let list = list_patient_medications(&c, a).await.unwrap();
+    assert_eq!(list.charts, ChartSet::single(a));
+    assert_eq!(list.rows.len(), 1, "the group is still on A's list");
+    let row = &list.rows[0];
+    assert!(row.is_wrong_chart_hazard(), "B is no longer this person");
+    assert!(row.wrong_chart.outside_set, "{:?}", row.wrong_chart);
+    assert_eq!(
+        withheld_group_ids(&withheld_rows(&list.rows)),
+        vec![ta],
+        "the line is withheld from sign-off"
+    );
+    let mut both = vec![ta, tb];
+    both.sort();
+    assert_eq!(
+        list.separation_targets.get(&ta),
+        Some(&both),
+        "with every thread the separate remedy needs"
+    );
+    assert_eq!(
+        row.members
+            .iter()
+            .map(|m| m.medication_id)
+            .collect::<Vec<_>>(),
+        vec![ta],
+        "B's thread is a separation argument now, not a member of A's line"
+    );
+
+    let params = AttestParams {
+        human_sk: &hsk,
+        human_kid: &hkid,
+        basis: None,
+        note: None,
+    };
+    let err = sign_off_medication_list(
+        &mut c,
+        NodeKey::Full(&sk),
+        "origin-a",
+        &params,
+        a,
+        ChartsShown::Displayed(&shown.charts),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        format!("{err:#}").contains("linked charts changed"),
+        "{err:#}"
+    );
+    assert_eq!(attestation_count(&c, ta).await, 0, "nothing was signed");
+    assert_eq!(attestation_count(&c, tb).await, 0, "nothing was signed");
+}
+
+/// #695 [5] and [2–3]: `read_coding_conflict_groups` is scoped by the chart SET, so a
+/// mis-reconciliation recorded on linked chart B — two different drug-identity codings in one
+/// group (ADR-0059 decision 5) — must be flagged when the list is opened from A. The only
+/// other coding-conflict read test is single-chart (`medication_read.rs`).
+///
+/// Read as `cairn_agent`, the runtime role: every other test here runs as the schema owner,
+/// so a missing grant on `cairn_person_charts` or on any `p_charts`-scoped function would
+/// pass them all. A cross-chart duplicate rides along so the set-wide duplicate function is
+/// called under the role too.
+#[tokio::test]
+async fn a_coding_conflict_on_a_linked_chart_is_flagged_from_the_other() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    c.batch_execute("TRUNCATE patient_link, person_member")
+        .await
+        .unwrap();
+    let (sk, kid, _hsk, _hkid) = setup(&c).await;
+    let a = chart(&c, &sk, &kid).await;
+    let b = chart(&c, &sk, &kid).await;
+    // Same fixture moieties as `medication_read.rs`'s single-chart conflict test.
+    const MOIETY_ATORVASTATIN: &str = "0f8c4b1e-1b7a-5c2d-9a3e-2b6f7c8d9e01";
+    const MOIETY_METFORMIN: &str = "3c7d9a52-4e18-5f60-8b21-6d4a0e9c7f33";
+    let coded = |code: &'static str, display: &'static str| {
+        Some(SubstanceCoding {
+            system: "drugref-moiety",
+            code,
+            display,
+        })
+    };
+    let x = assert_drug(
+        &mut c,
+        &sk,
+        &kid,
+        b,
+        "Lipitor",
+        coded(MOIETY_ATORVASTATIN, "Lipitor"),
+    )
+    .await;
+    let y = assert_drug(
+        &mut c,
+        &sk,
+        &kid,
+        b,
+        "Diabex",
+        coded(MOIETY_METFORMIN, "Diabex"),
+    )
+    .await;
+    reconcile_medications(
+        &mut c,
+        &sk,
+        &kid,
+        "origin-a",
+        b,
+        x,
+        y,
+        &ReconcileInput {
+            provenance: "clinician-judgment",
+            reason: None,
+        },
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let own = assert_one(&mut c, &sk, &kid, a, "aspirin").await;
+    assert_one(&mut c, &sk, &kid, b, "aspirin").await;
+    submit_link_event(&c, &sk, &kid, a, b, 10, true).await;
+
+    let txn = c.transaction().await.unwrap();
+    txn.batch_execute("SET ROLE cairn_agent").await.unwrap();
+    let list = list_patient_medications(&txn, a)
+        .await
+        .expect("the runtime role can call every set-scoped function the read calls");
+    assert_eq!(list.charts, ChartSet::new([a, b]).unwrap());
+    let conflicted = list
+        .rows
+        .iter()
+        .find(|r| r.members.iter().any(|m| m.medication_id == x))
+        .expect("B's reconciled group is on A's combined list");
+    assert!(
+        conflicted.coding_conflict,
+        "two anchors in one group on a linked chart must be flagged from A"
+    );
+    assert_eq!(conflicted.source_charts, vec![b]);
+    let mine = list.rows.iter().find(|r| r.group_id == own).unwrap();
+    assert!(
+        !mine.coding_conflict,
+        "the flag is the group's, not the set's"
+    );
+    assert!(
+        mine.reconciliation_flagged,
+        "aspirin on both charts is a set-wide duplicate, read under the runtime role"
+    );
 }
