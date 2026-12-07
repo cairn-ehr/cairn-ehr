@@ -246,9 +246,10 @@ identity header then lists each member chart's own name, date of birth and trust
 is chosen), and every drug line names the chart it was recorded on. Confirm, again per line:
 
 - [ ] The header's member lines are announced with the identity header, before the table.
-- [ ] Each drug line's source chart is announced in the same utterance as the drug. Record how
-      long it takes to hear: today it is a full chart uuid on every line, a known cost filed as
-      [#691](https://github.com/cairn-ehr/cairn-ehr/issues/691).
+- [ ] Each drug line's source chart is announced in the same utterance as the drug, by its
+      short tag ("recorded on chart B"), never a chart uuid
+      ([#691](https://github.com/cairn-ehr/cairn-ehr/issues/691)). Each header member line
+      leads with the same tag ("Chart B — …") and still ends with the chart's full id.
 - [ ] The same drug recorded on both linked charts shows as two lines, **both flagged** as a
       possible duplicate — never two silent lines.
 - [ ] If a member's identity cannot be read, the list still shows, with a warning announced.

@@ -21,7 +21,7 @@ const WARNING_TAG = "Warning";
 
 /** The line's name cell: the drug (and source chart, on a combined list) then its allergy tag. */
 function nameCell(row) {
-  const th = cell("th", row.source ? row.primary + " — recorded on chart(s) " + row.source : row.primary, { scope: "row" });
+  const th = cell("th", row.source ? row.primary + " — recorded on " + row.source : row.primary, { scope: "row" });
   if (row.allergy_marks.length > 0) {
     th.append(" ", cell("span", ALLERGY_TAG, { class: "allergy-tag" }));
   } else if (row.allergy_unverified) {

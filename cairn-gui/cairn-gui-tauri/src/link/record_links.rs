@@ -115,7 +115,8 @@ pub struct RecordLinkView {
 }
 
 /// A chart as a link line names it: its member line's name and its id, or the id alone when
-/// the member lines could not be read (the ids still tie the line to the rows' source labels).
+/// the member lines could not be read (the member warning then keys each row's chart tag to
+/// its id, `chart_set::chart_pane`, so the ids still tie the line to the rows).
 fn chart_label(chart: Uuid, members: &[MemberLine]) -> String {
     let id = chart.to_string();
     match members.iter().find(|m| m.patient_id == id) {

@@ -25,6 +25,7 @@ pub mod change;
 
 use crate::hold::plan::release_plan;
 use crate::state::AppState;
+use cairn_gui_tab_medications::chart_tag;
 use cairn_gui_tab_medications::view::{build_view, MedListView};
 use cairn_medication_view::{ChartSet, MedicationRow, MedicationStatus, PatientMedicationList};
 use cairn_node::allergy::check::LineCheck;
@@ -183,7 +184,7 @@ pub fn cease_plan(row: &MedicationRow, opened: Uuid) -> CeasePlan {
 /// One member chart's line under the identity header of a combined record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MemberLine {
-    /// The member chart's id — the same id a row's source label names.
+    /// The member chart's id — the chart a row's source label names by its tag (#691).
     pub patient_id: String,
     /// The display name as the line shows it — the name, or its worded absence — so a link line
     /// can name both charts without a second read.
@@ -203,8 +204,9 @@ pub struct MemberLine {
 /// Every absence is NAMED rather than left blank (principle 4): a header reading "born " with
 /// nothing after it is indistinguishable from a rendering fault, and "(no name recorded)" is a
 /// recordable state the clinician needs to see — the wording matches the single-chart header's
-/// (`funnel::view`). The chart id is always last and always whole: it is what ties this line to
-/// the source label on each medication row.
+/// (`funnel::view`). The chart id is always last and always whole, so the rare reader who needs
+/// the actual record id finds it here; on a combined record [`chart_pane`] then leads the line
+/// with the short tag ("Chart B — …") that ties it to each medication row's source label (#691).
 ///
 /// A chart whose registration this node does not HOLD (`ChartIdentity::held` — a link naming
 /// a chart that has not fully arrived here) is worded differently: an absent name or date is
@@ -360,13 +362,31 @@ pub fn chart_pane(
             Some(format!(
                 "The linked charts' names, dates of birth and identity states could not be read \
                  — this list covers {} charts, and whether any of them is under review is \
-                 unknown: {e}",
-                list.charts.members().len()
+                 unknown: {e}. The lines below name the charts as: {}.",
+                list.charts.members().len(),
+                tag_key(&list.charts)
             )),
         ),
     };
     let (links, links_error) =
         crate::link::record_links::links_section(links, &members, list.charts.is_linked());
+    // #691: each header line leads with its chart's tag, the one the rows name it by ("recorded
+    // on chart B"). Only here, after the link lines took their names: the tag belongs to the
+    // header the rows point at, not to the sentences elsewhere that quote a member's line.
+    let members = members
+        .into_iter()
+        .map(|mut m| {
+            let tag = m
+                .patient_id
+                .parse()
+                .ok()
+                .and_then(|id| chart_tag(&list.charts, &id));
+            if let Some(tag) = tag {
+                m.text = format!("Chart {tag} — {}", m.text);
+            }
+            m
+        })
+        .collect();
     let mut view = build_view(list);
     // #841: a hazard line with no thread on the opened chart can only refuse a Withhold and can
     // stop nothing (a cease holds every thread back), so neither is offered — each asked by its
@@ -428,6 +448,17 @@ pub fn chart_pane(
         // Read by the caller (`med_list_impl`), after this pure assembly.
         band: None,
     }
+}
+
+/// `chart A is <id>, chart B is <id>`: the key to the rows' source tags (#691) when there are
+/// no header lines to lead with them — without it a row's "chart B" would name no folder. Pure.
+fn tag_key(charts: &ChartSet) -> String {
+    charts
+        .members()
+        .iter()
+        .filter_map(|id| chart_tag(charts, id).map(|tag| format!("chart {tag} is {id}")))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The member lines for a chart set, or none when it is not linked.

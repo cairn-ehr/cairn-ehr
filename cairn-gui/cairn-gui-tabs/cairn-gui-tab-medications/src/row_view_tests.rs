@@ -302,27 +302,50 @@ fn a_linked_list_labels_each_row_with_its_source() {
     );
     assert_eq!(single.charts, vec![opened.to_string()]);
 
-    // Linked: the relabelled row names the OTHER chart; every row names its own.
+    // Linked: the relabelled row names the OTHER chart; every row names its own — by the short
+    // tag the header gives each member chart (#691: "chart A" is the set's first chart, "chart
+    // B" its second), never by a uuid read out on every line.
     let mut list = sample_chart();
     list.charts = ChartSet::new([opened, linked]).unwrap();
     list.rows[0].source_charts = vec![linked];
     let view = build_view(&list);
-    assert_eq!(view.rows[0].source, Some(linked.to_string()));
+    assert_eq!(view.rows[0].source.as_deref(), Some("chart B"));
     for r in &view.rows[1..] {
         let source = r
             .source
             .as_deref()
             .expect("every row of a linked list is labelled");
-        assert!(!source.contains(&linked.to_string()), "{source}");
-        assert!(source.contains(&opened.to_string()), "{source}");
+        assert!(!source.contains("chart B"), "{source}");
+        assert!(source.contains('A'), "{source}");
+        assert!(
+            !source.contains(&opened.to_string()),
+            "a tag, not the id: {source}"
+        );
     }
-    // A group spanning two charts names both, in the row's own (sorted) order.
+    // A group spanning two charts names both, in the row's own (sorted) order. Chart 2 is NOT in
+    // the set (a cross-patient group): it has no header line to carry a tag, so it keeps its
+    // whole id — a made-up tag would point at nothing.
     let cross = view.rows.last().unwrap();
     assert_eq!(
         cross.source,
-        Some(format!("{}, {}", opened, Uuid::from_u128(2)))
+        Some(format!("charts A, {}", Uuid::from_u128(2)))
     );
     assert_eq!(view.charts, vec![opened.to_string(), linked.to_string()]);
+}
+
+/// #691: each chart of a set gets the letter of its place in the set's own (sorted, so stable)
+/// order; a chart outside the set gets none; past Z the tag is the 1-based number, never a
+/// non-letter character.
+#[test]
+fn a_chart_tag_is_its_letter_in_the_set() {
+    use cairn_medication_view::ChartSet;
+    use uuid::Uuid;
+    let set = ChartSet::new((1..=28).map(Uuid::from_u128)).unwrap();
+    let tag = |n| super::chart_tag(&set, &Uuid::from_u128(n));
+    assert_eq!(tag(1).as_deref(), Some("A"));
+    assert_eq!(tag(26).as_deref(), Some("Z"));
+    assert_eq!(tag(27).as_deref(), Some("27"));
+    assert_eq!(tag(99), None);
 }
 
 /// The race case named on `MedicationRow::source_charts` itself: a group-chart read
@@ -341,10 +364,11 @@ fn a_linked_row_with_no_source_charts_says_so_rather_than_going_silent() {
         vec![member(1, VouchState::Absent)],
     );
     r.source_charts = vec![];
+    let linked = cairn_medication_view::ChartSet::new([1, 2].map(uuid::Uuid::from_u128)).unwrap();
     let view = super::build_row(
         &r,
         &std::collections::HashSet::new(),
-        true,
+        &linked,
         &chrono::Local::now(),
     );
     assert_eq!(
