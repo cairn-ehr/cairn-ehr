@@ -405,6 +405,8 @@ fn a_not_held_chart_heads_its_entry_with_its_absences_and_its_id() {
         held: false,
         name: None,
         birth_date: None,
+        birth_date_precision: None,
+        name_struck: false,
         trust: "unknown".into(),
         kind: cairn_patient_search::PatientKind::Real,
     });

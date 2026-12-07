@@ -174,7 +174,7 @@ async fn read_display_names<C: GenericClient + Sync>(
 /// exhaustive. Reading `patient_name` (broadly granted, db/012) instead of `name_repudiation`
 /// or `patient_alias_pool` also sidesteps db/025's deliberate no-broad-grant on the base
 /// table (`reason` is forensic free text, ADR-0006) without needing the alias view at all.
-async fn read_names_ever_asserted<C: GenericClient + Sync>(
+pub(crate) async fn read_names_ever_asserted<C: GenericClient + Sync>(
     client: &C,
     ids: &[Uuid],
 ) -> anyhow::Result<HashSet<Uuid>> {

@@ -210,7 +210,8 @@ pub struct MemberLine {
 /// a chart that has not fully arrived here) is worded differently: an absent name or date is
 /// then UNKNOWN, not "not recorded" — nothing says it was never recorded, only that it has not
 /// arrived — and the line says the registration is missing. A name or date that did arrive
-/// is still shown.
+/// is still shown. A name every one of whose values was struck reads "unknown" with that
+/// reason, and a date coarser than a day names its precision (#693).
 pub fn member_line(identity: &ChartIdentity) -> MemberLine {
     let (no_name, no_dob) = if identity.held {
         ("(no name recorded)", "date of birth not recorded")
@@ -228,15 +229,27 @@ pub fn member_line(identity: &ChartIdentity) -> MemberLine {
     } else {
         identity.kind
     };
+    // A chart whose every name was struck as known-false (db/025) is "unknown now", not "never
+    // recorded" — and not merely "not arrived" either, so this wins over `held` (#693).
+    let no_name = if identity.name_struck {
+        "(name unknown — recorded name struck as false)"
+    } else {
+        no_name
+    };
     let name = cairn_node::patient::candidate_text::name_with_kind(
         kind,
         identity.name.as_deref().unwrap_or(no_name),
     );
-    let born = identity
-        .birth_date
-        .as_deref()
-        .map(|d| format!("born {d}"))
-        .unwrap_or_else(|| no_dob.to_string());
+    // A precision coarser than a day is said, so a year-only date never reads as a precise day
+    // (#693; the countersign tray's and link panel's rule).
+    let born = match (
+        identity.birth_date.as_deref(),
+        identity.birth_date_precision.as_deref(),
+    ) {
+        (None, _) => no_dob.to_string(),
+        (Some(d), None | Some("day")) => format!("born {d}"),
+        (Some(d), Some(precision)) => format!("born {d} ({precision} precision)"),
+    };
     let not_held = if identity.held {
         ""
     } else {
