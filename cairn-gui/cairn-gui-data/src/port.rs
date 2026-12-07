@@ -76,8 +76,9 @@ pub struct NoteRef {
 /// An earlier draft of this doc reasoned that the variant would also decide whether the caller
 /// calls `TokenStore::restore` — restore after an outage, pointless after a refusal.
 /// **Building it showed that to be wrong, and the reason is the token store's shape.**
-/// `restore` and `commit` are the two mandatory ends of every `take`; a caller that does
-/// neither latches the store closed and costs a window reload. After a refusal `commit` would
+/// `restore` and `commit` are the two ends of every `take`; a caller that does neither has its
+/// dropped attestation settled as consumed by the next `take` (#669), costing the clerk a fresh
+/// search. After a refusal `commit` would
 /// be a lie (nothing was created), so `restore` is the only truthful end — and it is also the
 /// right one, because the clerk's next act is to EDIT the form, and editing calls `discard`,
 /// which destroys the doomed attestation on a new generation. A clerk who instead clicks

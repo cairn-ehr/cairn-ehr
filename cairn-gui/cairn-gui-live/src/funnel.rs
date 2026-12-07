@@ -106,8 +106,8 @@ impl LiveData {
         // `TokenStore::restore` needs exactly this value to put the search back after a failed
         // write, and nothing else in the program can obtain one. Losing it here makes the
         // clerk re-search, which is the design's *"Register fails. The form keeps its
-        // values."* broken — and it strands the token store in-flight, which latches it closed
-        // until the window reloads.
+        // values."* broken — the store then settles the lost attestation as consumed (#669), so
+        // a plain outage costs the clerk a fresh search instead of a one-press retry.
         let submitted = match self.submit_request(door, request, &attested, name).await {
             Ok(status) => status,
             Err(e) => return Err((e, attested)),

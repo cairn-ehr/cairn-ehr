@@ -9,30 +9,27 @@
 //! ```
 //!
 //! It drops the attestation during **destructuring**, so `#[must_use]` cannot fire (that lint
-//! sees unused expression *results*, not discarded pattern fields), and it leaves `in_flight`
-//! set. From there every later `take` returns `TokenError::RegistrationInFlight`, `discard`
-//! deliberately does not clear the flag, and the clerk reads *"this registration is already being
-//! saved — wait for it to finish"* **forever**, with no gesture that recovers. A window reload is
-//! the only way out.
+//! sees unused expression *results*, not discarded pattern fields). It used to leave the store
+//! latched, the clerk reading *"this registration is already being saved — wait for it to
+//! finish"* **forever**. Since [#669](https://github.com/cairn-ehr/cairn-ehr/issues/669) the latch
+//! lives in the attestation, so the next `take` settles a dropped one as consumed and the store
+//! recovers — but the clerk loses the retry a `restore` would have kept, and must search again
+//! after what may have been a plain outage. So the idiom is no longer a dead end; it is still
+//! wrong.
 //!
 //! `settle` makes the correct path the SHORT one. It does not make the wrong one unrepresentable:
 //! `commit` and `restore` are still `pub`, because `settle` delegates to them and a caller with a
-//! genuinely different shape must still be able to reach them. A borrow-holding guard would have
-//! closed it structurally but cannot survive an `.await`, and attaching the latch to
-//! `AttestedSearch` via `Drop` was judged a larger change than this slice should make.
+//! genuinely different shape must still be able to reach them.
 //!
 //! So the remaining hole is ergonomic, and this is the forward-only guard for it — the same shape
 //! `enrolment_is_never_a_write_side_effect.rs` uses one crate over, and for the same reason: the
 //! rule is a call-site question, and a call-site question is cheaper to answer by reading the
 //! source than by building a rig per caller.
 //!
-//! ⚠️ **What this guard CANNOT catch, stated so nobody mistakes it for the whole fix.** It sees
-//! source, so it sees only the route a caller *writes*. The other route to the same latched store
-//! is a `register` future that is **dropped** rather than awaited — window closed mid-write,
-//! webview reload, a `select!`, a timeout, a panic through the await. The `AttestedSearch` is then
-//! dropped inside the future, `in_flight` stays set, and `settle` is never reached. No source
-//! pattern is wrong; the caller simply never runs. That needs a `Drop` on `AttestedSearch`
-//! carrying the latch, and is [#669](https://github.com/cairn-ehr/cairn-ehr/issues/669).
+//! **What this guard does not see:** a `register` future that is **dropped** rather than awaited
+//! (window closed mid-write, a `select!`, a timeout, a panic through the await). No source pattern
+//! is wrong there; the caller never runs. That route is handled by the store itself (#669,
+//! `TokenStore::take`), not by this guard.
 //!
 //! **Scope: shipped `src/` code in the `cairn-gui` tree only.** Tests legitimately use the idiom —
 //! several exist to prove what it costs — so flagging them would make the guard noise. Slice 2c's
@@ -146,9 +143,8 @@ fn shipped_code_settles_a_registration_rather_than_destructuring_past_it() {
          search.\n\nOffending sites:\n{}\n\nUse `TokenStore::settle(outcome)` instead: it \
          commits on `Ok`, restores on `Err`, and returns the `Restored` so the window can tell \
          \"press Register again\" from \"wait for the next search\". Discarding the attestation \
-         here leaves `in_flight` set, and the clerk then reads \"already being saved — wait for \
-         it to finish\" for the rest of the window's life, with no gesture that recovers \
-         (#659). If a caller genuinely needs `commit`/`restore` directly, call them by name — \
+         here throws away the retry: the next `take` settles it as consumed (#669), so a plain \
+         outage the clerk could have retried with one press costs them a fresh search (#659). If a caller genuinely needs `commit`/`restore` directly, call them by name — \
          that is a deliberate, reviewable act; this idiom is not.",
         offenders.join("\n")
     );

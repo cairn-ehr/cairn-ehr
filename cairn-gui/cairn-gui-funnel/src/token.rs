@@ -100,6 +100,12 @@ pub struct AttestedSearch {
     generation: u64,
     query: SearchQuery,
     displayed: PromptList,
+    /// The registration this attestation is flying in — `Some` only once [`TokenStore::take`]
+    /// has handed it out, `None` while the store holds it. The store keeps just a `Weak` to it,
+    /// so "in flight" means *this value still exists somewhere*: dropping it (a cancelled
+    /// `register` future, #669) ends the flight without anyone having to remember to.
+    /// See [`TokenStore::take`] for why the store reacts lazily rather than via a `Drop`.
+    flight: Option<std::sync::Arc<()>>,
 }
 
 /// Hand-written and **redacting on purpose**.
@@ -282,11 +288,13 @@ pub struct TokenStore {
     /// the form). A taken attestation may only be restored while the store is still on the
     /// generation it was taken from.
     generation: u64,
-    /// Set by [`TokenStore::take`], cleared by [`TokenStore::restore`] or
-    /// [`TokenStore::commit`] — and so by [`TokenStore::settle`], which is the end callers
-    /// should actually reach for and which delegates to exactly those two.
-    /// See [`TokenError::RegistrationInFlight`].
-    in_flight: bool,
+    /// The registration in flight, if any: a `Weak` to the `Arc` the taken attestation carries
+    /// (see `AttestedSearch::flight`). Set by [`TokenStore::take`], cleared by
+    /// [`TokenStore::restore`] or [`TokenStore::commit`] — and so by [`TokenStore::settle`],
+    /// which is the end callers should actually reach for and which delegates to exactly those
+    /// two. A flight whose attestation has been DROPPED without either is abandoned, and the
+    /// next `take` settles it as consumed (#669). See [`TokenError::RegistrationInFlight`].
+    in_flight: Option<std::sync::Weak<()>>,
 }
 
 impl TokenStore {
@@ -337,6 +345,7 @@ impl TokenStore {
             generation: self.generation,
             query,
             displayed,
+            flight: None,
         });
         Ok(token)
     }
@@ -346,13 +355,36 @@ impl TokenStore {
     /// Removing is what stops a double-submit: two clicks on Register must not produce two
     /// charts off one attested search, so the second click finds nothing to attest and is
     /// refused. A registration that then fails puts it back with [`TokenStore::restore`].
+    ///
+    /// # A registration whose attestation was dropped is settled here, as consumed (#669)
+    ///
+    /// The attestation moves into the port's future. If that future is dropped rather than
+    /// awaited — window closed mid-write, a `select!`, a timeout, a panic through the await —
+    /// nothing ever reaches [`TokenStore::settle`]. The store notices on the next `take`: the
+    /// flight's `Arc` is gone, so the registration is **abandoned**, and it is settled exactly
+    /// as [`TokenStore::commit`] settles one — because its submit may have been sent, so the
+    /// chart may exist (#815's direction). The latch clears AND the generation moves on, so a
+    /// search recorded mid-flight cannot be redeemed; the clerk reads [`TokenError::Absent`],
+    /// *"let the search run again"*, and that search finds the chart if it landed.
+    ///
+    /// **Why lazily, here, and not in a `Drop` that clears the latch.** A clearing `Drop` opens
+    /// the very hole the latch exists to close. On a SUCCESS the port's future drops the
+    /// attestation as it returns `Ok`, *before* the caller re-locks the store to `settle` — and
+    /// a second click landing in that gap would find the latch clear and a mid-flight search
+    /// still held: two charts. Reading the flight here, and invalidating when it is found
+    /// abandoned, makes that gap answer `Absent` instead. (It also needs no shared mutable
+    /// state: the store owns everything it changes.)
     pub fn take(&mut self, token: SearchToken) -> Result<AttestedSearch, TokenError> {
         // Refuse before looking at what is held. A registration already in flight means the
         // clerk's second click must be refused even though a background re-search may have
         // left a perfectly valid NEWER token for it to spend — which is precisely how two
         // clicks produced two charts.
-        if self.in_flight {
-            return Err(TokenError::RegistrationInFlight);
+        if let Some(flight) = &self.in_flight {
+            if flight.strong_count() > 0 {
+                return Err(TokenError::RegistrationInFlight);
+            }
+            // Abandoned: the attestation was dropped unsettled. It may have written.
+            self.commit();
         }
         match self.held.as_ref().map(|held| held.token) {
             None => Err(TokenError::Absent),
@@ -361,8 +393,10 @@ impl TokenStore {
             // harmless mis-click into "search again".
             Some(held) if held != token => Err(TokenError::Mismatched),
             Some(_) => {
-                let attested = self.held.take().expect("just matched");
-                self.in_flight = true;
+                let mut attested = self.held.take().expect("just matched");
+                let flight = std::sync::Arc::new(());
+                self.in_flight = Some(std::sync::Arc::downgrade(&flight));
+                attested.flight = Some(flight);
                 Ok(attested)
             }
         }
@@ -393,22 +427,25 @@ impl TokenStore {
     ///   permanently attesting a search for `Jon`.
     ///
     /// Fail-closed in both; the generation check is what also makes it truthful.
-    pub fn restore(&mut self, attested: AttestedSearch) -> Restored {
-        self.in_flight = false;
+    pub fn restore(&mut self, mut attested: AttestedSearch) -> Restored {
+        self.in_flight = None;
         if self.held.is_some() || attested.generation != self.generation {
             return Restored::SupersededAndDropped;
         }
+        // Held again, so no longer flying: a later `take` mints a fresh flight for it.
+        attested.flight = None;
         self.held = Some(attested);
         Restored::Kept
     }
 
     /// The registration succeeded: settle it, so the next one is not refused.
     ///
-    /// **A caller that forgets this leaves the store refusing every later `take`.** That is
-    /// deliberate — it fails closed, costing a window reload rather than minting a duplicate
-    /// chart — but it does mean [`TokenStore::commit`] and [`TokenStore::restore`] are the
-    /// two mandatory ends of every [`TokenStore::take`]. There is no third: an outcome that MAY
-    /// have written (#815) is settled by `commit` too, from inside [`TokenStore::settle`].
+    /// [`TokenStore::commit`] and [`TokenStore::restore`] are the two ends of every
+    /// [`TokenStore::take`]. There is no third: an outcome that MAY have written (#815) is
+    /// settled by `commit` too, from inside [`TokenStore::settle`]. **A caller that reaches
+    /// neither** is not latched shut (#669): once the attestation is gone, the next `take` commits
+    /// on its behalf — which is the fail-safe direction, but it costs the clerk a re-search that
+    /// a `restore` would have spared them, so it is a backstop and not an end to aim for.
     ///
     /// # A success INVALIDATES, and that is the load-bearing half
     ///
@@ -435,11 +472,8 @@ impl TokenStore {
     /// DIRECTION it fails in: the next `take` answers [`TokenError::Absent`], whose remedy is
     /// *"let the search run again"*. It cannot mint a chart. Losing a search costs a clerk one
     /// gesture; the behaviour this replaced cost a patient a duplicate chart.
-    /// The structural fix — a `Drop` on [`AttestedSearch`] carrying the latch — is
-    /// [#669](https://github.com/cairn-ehr/cairn-ehr/issues/669), which also covers the one
-    /// route to a latched store that no source guard can see: a dropped `register` future.
     pub fn commit(&mut self) {
-        self.in_flight = false;
+        self.in_flight = None;
         self.invalidate();
     }
 
@@ -454,18 +488,17 @@ impl TokenStore {
     /// silent trap:
     ///
     /// ```ignore
-    /// let id = live.register(attested, name).await.map_err(|(e, _)| e)?;  // ← latches the store
+    /// let id = live.register(attested, name).await.map_err(|(e, _)| e)?;  // ← loses the retry
     /// ```
     ///
     /// It compiles with no warning. It discards the attestation during *destructuring*, so
     /// `#[must_use]` cannot catch it — that lint fires on an unused expression result, not on a
-    /// field dropped in a pattern, and `Result` is `#[must_use]` already. And it leaves
-    /// `in_flight` set, so every later `take` returns [`TokenError::RegistrationInFlight`].
-    ///
-    /// The clerk cannot get out of that state either. [`TokenStore::discard`] — what editing
-    /// the form calls — bumps the generation and **deliberately does not clear `in_flight`**,
-    /// because clearing it there is how two clicks once produced two charts. So the recovery
-    /// gesture does not recover, and nothing short of rebuilding the store does.
+    /// field dropped in a pattern, and `Result` is `#[must_use]` already. Before #669 it latched
+    /// the store shut for the rest of the window's life ([`TokenStore::discard`] deliberately
+    /// does not clear `in_flight`, because clearing it there is how two clicks once produced
+    /// two charts). Now the next `take` settles the dropped attestation as consumed, so the
+    /// store recovers — but a plain outage that `restore` would have let the clerk retry with
+    /// one press instead costs them a fresh search. Still wrong, just no longer a dead end.
     ///
     /// Routing the outcome through here makes the short path the correct one: the ergonomic
     /// call is `store.settle(port_result)`, and `map_err(|(e, _)| e)` becomes the *longer*
@@ -608,7 +641,9 @@ mod tests {
         let token = store
             .record(query("Samantha Michaelowski"), list_of(1))
             .unwrap();
-        assert!(store.take(token).is_ok());
+        // Bound, not a temporary: the attestation IS the flight (#669), and a dropped one is an
+        // abandoned registration rather than one still being saved.
+        let _in_flight = store.take(token).expect("the only token");
         assert_eq!(store.take(token), Err(TokenError::RegistrationInFlight));
         // Once it has settled, the token is simply spent.
         store.commit();
@@ -1110,5 +1145,92 @@ mod tests {
             "the store must be usable again: editing the form is the clerk's recovery gesture, \
              and a gesture that latches the store breaks the very thing it is meant to fix"
         );
+    }
+
+    // --- #669: a dropped `register` future must not latch the store ---
+
+    /// The route no source guard can see: the `register` future is DROPPED (window closed
+    /// mid-write, a `select!`, a timeout, a panic through the await), and the attestation it
+    /// owned goes with it. Nothing reaches `settle`. Before #669 every later `take` answered
+    /// `RegistrationInFlight` for the rest of the window's life.
+    ///
+    /// The future here is the port's shape — it owns the attestation across an await — and it
+    /// is dropped unpolled, which is how a cancelled future ends: no runtime needed.
+    #[test]
+    fn a_dropped_register_future_releases_the_store_rather_than_latching_it() {
+        let mut store = TokenStore::new();
+        let token = store.record(query("Dana Okafor"), list_of(1)).unwrap();
+        let attested = store.take(token).expect("the only token");
+        let register = async move {
+            let _owned_by_the_port = attested;
+            std::future::pending::<()>().await;
+        };
+        drop(register);
+
+        assert_eq!(
+            store.take(token),
+            Err(TokenError::Absent),
+            "an abandoned registration must not leave the clerk told to wait forever; its \
+             remedy is to search again, which finds the chart if the write landed"
+        );
+        let fresh = store.record(query("Dana Okafor"), list_of(1)).unwrap();
+        assert!(
+            store.take(fresh).is_ok(),
+            "after an abandoned registration the next search must be registrable"
+        );
+    }
+
+    /// An abandoned registration MAY have written (its submit may have been sent), so it settles
+    /// as `commit` does: a search recorded while it was in flight ran before the chart could be
+    /// found, and must not license a second one. Also the success path's gap: a port drops the
+    /// attestation when its future returns `Ok`, BEFORE the caller re-locks the store to
+    /// `settle` — a second click landing in that gap must meet `Absent`, not a redeemable
+    /// mid-flight token.
+    #[test]
+    fn a_search_that_landed_mid_flight_is_not_redeemable_after_the_registration_is_abandoned() {
+        let mut store = TokenStore::new();
+        let first = store.record(query("Dana Okafor"), list_of(1)).unwrap();
+        let attested = store.take(first).expect("the only token");
+        let mid_flight = store.record(query("Dana Okafor"), list_of(1)).unwrap();
+        drop(attested);
+
+        assert_eq!(
+            store.take(mid_flight),
+            Err(TokenError::Absent),
+            "a search run before the abandoned write may have landed must not mint a second chart"
+        );
+    }
+
+    /// Only the TAKEN attestation carries the latch. A held search that is discarded or
+    /// replaced while another registration is in flight is dropped too — and that drop must not
+    /// release the in-flight registration's latch, or two clicks make two charts again.
+    #[test]
+    fn dropping_a_held_search_does_not_release_another_registration_in_flight() {
+        let mut store = TokenStore::new();
+        let first = store.record(query("Jon Smith"), list_of(1)).unwrap();
+        let _in_flight = store.take(first).unwrap();
+        store.record(query("Jon Smith"), list_of(1)).unwrap();
+        store.discard(); // drops the held, untaken search
+        let second = store.record(query("Jon Smith"), list_of(1)).unwrap();
+        assert_eq!(store.take(second), Err(TokenError::RegistrationInFlight));
+    }
+
+    /// A restored search goes back into the store and is taken again: the second flight must
+    /// latch exactly as the first did, and its own abandonment must release it.
+    #[test]
+    fn a_restored_search_latches_again_when_it_is_retaken() {
+        let mut store = TokenStore::new();
+        let token = store.record(query("Chidi Anagonye"), list_of(2)).unwrap();
+        let attested = store.take(token).unwrap();
+        assert_eq!(store.restore(attested), Restored::Kept);
+
+        let retaken = store.take(token).expect("the retry finds its search");
+        let mid_flight = store.record(query("Chidi Anagonye"), list_of(2)).unwrap();
+        assert_eq!(
+            store.take(mid_flight),
+            Err(TokenError::RegistrationInFlight)
+        );
+        drop(retaken);
+        assert_eq!(store.take(mid_flight), Err(TokenError::Absent));
     }
 }
