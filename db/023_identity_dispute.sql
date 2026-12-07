@@ -63,10 +63,16 @@ REVOKE EXECUTE ON FUNCTION cairn_check_dispute_assertion(text, jsonb) FROM PUBLI
 --    registry (replaces the copied cairn_event_twin dispatch chain; the single db/005
 --    dispatcher reads these rows). Placed after the floor fn above so the fail-closed
 --    registry trigger (db/005) sees cairn_check_dispute_assertion(text, jsonb) declared.
-INSERT INTO cairn_event_twin_check (event_type, check_fn, twin_required_msg) VALUES
+INSERT INTO cairn_event_twin_check AS r (event_type, check_fn, twin_required_msg) VALUES
     ('identity.dispute.asserted', 'cairn_check_dispute_assertion', 'identity dispute assertion requires a non-empty authored twin (§5.7)'),
     ('identity.dispute.resolved', 'cairn_check_dispute_assertion', 'identity dispute assertion requires a non-empty authored twin (§5.7)')
-ON CONFLICT (event_type) DO NOTHING;
+-- #214/#254 DO UPDATE arm: replay converges a stale or tampered row to this text; the
+-- IS DISTINCT FROM guard keeps a converged replay write-free.
+ON CONFLICT (event_type) DO UPDATE SET
+    check_fn          = EXCLUDED.check_fn,
+    twin_required_msg = EXCLUDED.twin_required_msg
+WHERE (r.check_fn, r.twin_required_msg)
+      IS DISTINCT FROM (EXCLUDED.check_fn, EXCLUDED.twin_required_msg);
 
 -- 4. chart_dispute: the standing-dispute overlay (same overlay discipline as db/018's
 --    patient_link, but keyed by the dispute's own id). One row per dispute_id; the

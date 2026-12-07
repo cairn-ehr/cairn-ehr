@@ -196,7 +196,7 @@ Priority-6 design queue, and the first medication-coding slices; detail in git, 
   · #258 · #259 · #260 · #261; ADR-0056 — #268 (#265/#266/#267/#269/#270 closed by Slices 58/60). The content plane
   admits-and-disputes (0054) and admits-and-defers (0056); the code plane verifies-or-refuses (0055).
 - **Reprojection (ADR-0057):** #272 (the Pi5/NVMe same-rig re-run), #275, #276, #277. **Trusted time (ADR-0058):**
-  #279 · #280 · #281 · #282 · #283. **Registry hygiene:** #254. **Deps:** #252 closed by retiring iced; #317; #389.
+  #279 · #280 · #281 · #282 · #283. **Registry hygiene:** #1338 (#254 closed). **Deps:** #252 closed by retiring iced; #317; #389.
   **Medication/matcher:** #287 (hub-scale sweep cost), #288 (the med-list sign-off's human **measurement** remains),
   #294 (discharged by Slice 67), [#334](https://github.com/cairn-ehr/cairn-ehr/issues/334) (repaired by R1, PR #688),
   #331 · #333 · #335 · #336 · #337 (Slice 61 follow-ons).
