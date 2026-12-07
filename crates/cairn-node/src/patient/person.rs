@@ -58,7 +58,15 @@ pub struct ChartIdentity {
     /// date that did arrive is still carried below, and renderers must show it.
     pub held: bool,
     pub name: Option<String>,
+    /// `true` when `name` is `None` because every name ever asserted on this chart was
+    /// repudiated as known-false (db/025) — "unknown now", which a renderer must word apart
+    /// from "never recorded" (#693). `patient_name_current` has no row in either case.
+    pub name_struck: bool,
     pub birth_date: Option<String>,
+    /// The dob assertion's `facets.precision` (`"day"`, `"month"`, `"year"`, …), so a date
+    /// known only to the year is never shown as a precise day (principle 4, #693). `None`
+    /// when there is no dob, or a dob row carries no precision facet.
+    pub birth_date_precision: Option<String>,
     /// A `chart_trust` state, or `"unknown"` for a chart whose registration this node does not
     /// hold — see [`trust_of`].
     pub trust: String,
@@ -94,13 +102,14 @@ pub fn trust_of(held: bool, row: Option<&str>) -> String {
 
 /// Read one [`ChartIdentity`] per member of `charts`, in the set's own order.
 ///
-/// FOUR SMALL QUERIES, JOINED IN RUST (the `read.rs`/`search.rs` style, not one join):
-/// name, dob and trust each come from a different projection with its own absence
-/// convention (a nameless chart has no `patient_name_current` row; a chart with no dob
-/// asserted has no `patient_demographic` row; a `confirmed` chart has no `chart_trust`
-/// row at all — the `person_chart_trust` default, db/023). A fourth, `patient_chart`, says
-/// whether the chart is held here at all (see [`trust_of`]). Joining them in SQL would need
-/// an outer join per projection to keep an absent row from dropping the whole line; four flat
+/// SMALL QUERIES, JOINED IN RUST (the `read.rs`/`search.rs` style, not one join): name, dob
+/// and trust each come from a different projection with its own absence convention (a
+/// nameless chart has no `patient_name_current` row; a chart with no dob asserted has no
+/// `patient_demographic` row; a `confirmed` chart has no `chart_trust` row at all — the
+/// `person_chart_trust` default, db/023). `patient_chart` says whether the chart is held here
+/// at all (see [`trust_of`]), and `read_struck` runs only when some member has no display
+/// name, to tell a struck name from none (#693). Joining them in SQL would need an outer join
+/// per projection to keep an absent row from dropping the whole line; flat
 /// `WHERE id = ANY(...)` reads plus a `HashMap` lookup in Rust is the shape a reviewer can
 /// check against each view's own definition without untangling a multi-way outer join.
 ///
@@ -115,6 +124,18 @@ pub async fn chart_identities<C: GenericClient + Sync>(
 
     let held = read_held(client, &id_strs).await?;
     let names = read_names(client, &id_strs).await?;
+    // Struck-vs-never-named is asked only of the charts with no display name, as the search
+    // path does (`candidate_read::read_display_facts`): most sets have a name for every chart.
+    let nameless: Vec<String> = members
+        .iter()
+        .filter(|id| !names.contains_key(id))
+        .map(Uuid::to_string)
+        .collect();
+    let struck = if nameless.is_empty() {
+        HashSet::new()
+    } else {
+        read_struck(client, &nameless).await?
+    };
     let dobs = read_dobs(client, &id_strs).await?;
     let trusts = read_trusts(client, &id_strs).await?;
     let kinds = crate::patient::candidate_read::read_kinds(client, members).await?;
@@ -125,7 +146,9 @@ pub async fn chart_identities<C: GenericClient + Sync>(
             patient_id: *id,
             held: held.contains(id),
             name: names.get(id).cloned(),
-            birth_date: dobs.get(id).cloned(),
+            name_struck: !names.contains_key(id) && struck.contains(id),
+            birth_date: dobs.get(id).map(|(value, _)| value.clone()),
+            birth_date_precision: dobs.get(id).and_then(|(_, precision)| precision.clone()),
             trust: trust_of(held.contains(id), trusts.get(id).map(String::as_str)),
             // The floor answers for every id asked, so a miss is a read that returned less
             // than it was asked: `Unknown`, never a guessed `Real`.
@@ -170,22 +193,45 @@ async fn read_names<C: GenericClient + Sync>(
     Ok(out)
 }
 
-/// `patient_demographic.value` for `field = 'dob'`, carried VERBATIM — never reformatted.
+/// The ids (of `id_strs`) whose every asserted name is struck: they have `patient_name` rows
+/// and no `patient_name_current` row. db/025's view is `patient_name` minus ONE anti-join on
+/// `name_repudiation`, so that pair can mean nothing else (the proof is spelled out on
+/// `candidate_read::read_names_ever_asserted`). Both halves are asked in ONE statement, so a
+/// first name syncing in between `read_names` and this read cannot be mistaken for a
+/// struck one — the chart then simply has a current name here, and reads unstruck.
+async fn read_struck<C: GenericClient + Sync>(
+    client: &C,
+    id_strs: &[String],
+) -> anyhow::Result<HashSet<Uuid>> {
+    let sql = "SELECT DISTINCT n.patient_id::text AS patient_id FROM patient_name n \
+               WHERE n.patient_id = ANY($1::text[]::uuid[]) \
+                 AND NOT EXISTS (SELECT 1 FROM patient_name_current c \
+                                 WHERE c.patient_id = n.patient_id)";
+    let mut out = HashSet::new();
+    for row in client.query(sql, &[&id_strs]).await? {
+        out.insert(row.get::<_, String>("patient_id").parse()?);
+    }
+    Ok(out)
+}
+
+/// `patient_demographic.value` for `field = 'dob'`, carried VERBATIM — never reformatted —
+/// with its `facets.precision` beside it (the column `compare.rs` reads too).
 /// The whole point of showing each member's own date rather than a merged one is that the
 /// difference between two members' dates (a day/month transposition, say) is often the
 /// very typo that created the duplicate; reformatting it here could paper over exactly
-/// that difference.
+/// that difference. The precision travels so a renderer can say a year-only date is one.
 async fn read_dobs<C: GenericClient + Sync>(
     client: &C,
     id_strs: &[String],
-) -> anyhow::Result<HashMap<Uuid, String>> {
-    let sql = "SELECT patient_id::text AS patient_id, value \
+) -> anyhow::Result<HashMap<Uuid, (String, Option<String>)>> {
+    let sql = "SELECT patient_id::text AS patient_id, value, \
+                      facets ->> 'precision' AS precision \
                FROM patient_demographic \
                WHERE field = 'dob' AND patient_id = ANY($1::text[]::uuid[])";
     let mut out = HashMap::new();
     for row in client.query(sql, &[&id_strs]).await? {
         let id: Uuid = row.get::<_, String>("patient_id").parse()?;
-        out.insert(id, row.get::<_, String>("value"));
+        out.insert(id, (row.get("value"), row.get("precision")));
     }
     Ok(out)
 }

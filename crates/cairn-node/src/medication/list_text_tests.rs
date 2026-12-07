@@ -51,6 +51,8 @@ fn member_lines_name_each_charts_identity_state() {
         held,
         name: Some("never printed".into()),
         birth_date: None,
+        birth_date_precision: None,
+        name_struck: false,
         trust: trust.into(),
         kind: cairn_patient_search::PatientKind::Real,
     };
@@ -340,6 +342,8 @@ fn a_synthetic_member_line_says_so() {
         held: true,
         name: None,
         birth_date: None,
+        birth_date_precision: None,
+        name_struck: false,
         trust: "confirmed".into(),
         kind,
     };

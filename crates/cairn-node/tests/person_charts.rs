@@ -3,12 +3,16 @@
 //! component is read whole from any member; an unlink splits it again.
 mod common;
 use cairn_event::demographics::{dob_assertion_body, render_dob_twin};
+use cairn_event::identity::{
+    render_repudiate_twin, repudiation_assertion_body, RepudiationAssertion,
+};
+use cairn_event::{ClockGrade, EventBody, Hlc};
 use cairn_medication_view::ChartSet;
 use cairn_node::db;
 use cairn_node::patient::person::{chart_identities, person_charts};
 use common::{
-    chart_named, cs, medication_setup as setup, submit_link_event, submit_registration,
-    submit_signed, EventSpec,
+    chart_named, cs, enroll_human, medication_setup as setup, submit_attested, submit_link_event,
+    submit_registration, submit_signed, EventSpec,
 };
 use uuid::Uuid;
 
@@ -212,7 +216,89 @@ async fn each_member_reports_its_own_name_and_date() {
         "absence is None, never an empty string"
     );
     assert_eq!(of(bare).birth_date, None);
+    assert_eq!(of(smith).birth_date_precision.as_deref(), Some("day"));
+    assert_eq!(of(bare).birth_date_precision, None);
+    assert!(
+        !of(bare).name_struck,
+        "never named is not the same as every name struck"
+    );
     assert_eq!(of(smith).trust, "confirmed");
+}
+
+/// #693: two principle-4 gaps in a member line. A dob recorded at YEAR precision carries that
+/// precision out (`1980-01-01` alone would read as a precise day), and a chart whose ONLY name
+/// was repudiated says so (`name_struck`) — `patient_name_current` has no row for it, exactly as
+/// for a chart never named, so without the flag the two would read alike.
+#[tokio::test]
+async fn a_member_carries_its_dob_precision_and_a_struck_name() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let c = db::connect_and_load_schema(&base).await.unwrap();
+    c.batch_execute("TRUNCATE patient_link, person_member")
+        .await
+        .unwrap();
+    let (sk, kid, _, _) = setup(&c).await;
+    let (sk_h, kid_h) = enroll_human(&c).await;
+    let coarse = chart_named(&c, &sk, &kid, 1, "Ann COARSE").await;
+    let struck = chart_named(&c, &sk, &kid, 1, "Fabricated PERSONA").await;
+    submit_signed(
+        &c,
+        &sk,
+        &kid,
+        EventSpec {
+            patient: coarse,
+            event_type: "demographic.field.asserted",
+            schema_version: "demographic.field/1",
+            payload: dob_assertion_body("1980-01-01", "year", None, "patient-stated"),
+            plaintext_twin: Some(render_dob_twin("1980-01-01", "year", "patient-stated")),
+            wall: 5,
+        },
+    )
+    .await
+    .expect("dob accepted");
+    let s = struck.to_string();
+    let r = RepudiationAssertion {
+        subject: &s,
+        value: "Fabricated PERSONA",
+        reason: "confessed fabricated persona",
+    };
+    let body = EventBody {
+        event_id: Uuid::now_v7().to_string(),
+        patient_id: s.clone(),
+        event_type: "identity.repudiate.asserted".into(),
+        schema_version: "identity.repudiate.asserted/1".into(),
+        hlc: Hlc {
+            wall: 6,
+            counter: 0,
+            node_origin: "n".into(),
+        },
+        t_effective: None,
+        signer_key_id: kid.clone(),
+        contributors: serde_json::json!([
+            {"actor_id": kid_h, "role": "attested", "responsibility": {"held_by": kid_h}}
+        ]),
+        payload: repudiation_assertion_body(&r),
+        attachments: vec![],
+        plaintext_twin: Some(render_repudiate_twin(&r)),
+        clock_grade: ClockGrade::SelfAsserted,
+        safety: None,
+    };
+    submit_attested(&c, &sk, body, &sk_h, &kid_h)
+        .await
+        .expect("repudiation accepted");
+    submit_link_event(&c, &sk, &kid, coarse, struck, 10, true).await;
+
+    let set = person_charts(&c, coarse).await.unwrap();
+    let lines = chart_identities(&c, &set).await.unwrap();
+    let of = |p: Uuid| lines.iter().find(|l| l.patient_id == p).unwrap();
+    assert_eq!(of(coarse).birth_date.as_deref(), Some("1980-01-01"));
+    assert_eq!(of(coarse).birth_date_precision.as_deref(), Some("year"));
+    assert!(!of(coarse).name_struck, "its name stands");
+    assert_eq!(of(struck).name, None, "a struck name is never shown");
+    assert!(of(struck).name_struck, "every name it had was struck");
 }
 
 /// A member's trust state is READ, not defaulted. The test above only ever sees "confirmed",

@@ -83,6 +83,8 @@ fn a_member_line_names_every_fact_and_the_chart() {
         held: true,
         name: Some("SMYTHE, Jo".into()),
         birth_date: Some("1970-03-04".into()),
+        birth_date_precision: Some("day".into()),
+        name_struck: false,
         trust: "confirmed".into(),
         kind: cairn_patient_search::PatientKind::Real,
     });
@@ -94,6 +96,60 @@ fn a_member_line_names_every_fact_and_the_chart() {
     assert_eq!(line.born, "born 1970-03-04");
 }
 
+/// #693, principle 4: a date of birth recorded at a precision coarser than a day says so —
+/// "born 1980-01-01" alone is a precise untruth about a date known only to the year. The value
+/// itself stays verbatim (`person::read_dobs`): only the precision is added.
+#[test]
+fn a_member_line_says_a_coarse_dob_precision() {
+    let mk = |precision: Option<&str>| ChartIdentity {
+        patient_id: Uuid::from_u128(11),
+        held: true,
+        name: Some("Ann COARSE".into()),
+        birth_date: Some("1980-01-01".into()),
+        birth_date_precision: precision.map(Into::into),
+        name_struck: false,
+        trust: "confirmed".into(),
+        kind: cairn_patient_search::PatientKind::Real,
+    };
+    assert_eq!(
+        member_line(&mk(Some("year"))).born,
+        "born 1980-01-01 (year precision)"
+    );
+    assert_eq!(
+        member_line(&mk(Some("month"))).born,
+        "born 1980-01-01 (month precision)"
+    );
+    // Day precision, and a dob with no precision facet, read as the value alone.
+    assert_eq!(member_line(&mk(Some("day"))).born, "born 1980-01-01");
+    assert_eq!(member_line(&mk(None)).born, "born 1980-01-01");
+    assert!(member_line(&mk(Some("year")))
+        .text
+        .contains("· born 1980-01-01 (year precision) ·"));
+}
+
+/// #693, db/025: a chart whose every name was struck as known-false has no display name — but
+/// that is "unknown now", not "never recorded", held here or not. A struck name is never shown.
+#[test]
+fn a_member_line_says_a_struck_name_apart_from_a_name_never_recorded() {
+    let mk = |held: bool| ChartIdentity {
+        patient_id: Uuid::from_u128(12),
+        held,
+        name: None,
+        birth_date: None,
+        birth_date_precision: None,
+        name_struck: true,
+        trust: "confirmed".into(),
+        kind: cairn_patient_search::PatientKind::Real,
+    };
+    for held in [true, false] {
+        assert_eq!(
+            member_line(&mk(held)).name,
+            "(name unknown — recorded name struck as false)",
+            "held: {held}"
+        );
+    }
+}
+
 /// Principle 4: absence is named, never a blank that reads like a rendering fault.
 #[test]
 fn a_member_line_names_what_was_never_recorded() {
@@ -103,6 +159,8 @@ fn a_member_line_names_what_was_never_recorded() {
         held: true,
         name: None,
         birth_date: None,
+        birth_date_precision: None,
+        name_struck: false,
         trust: "unconfirmed".into(),
         kind: cairn_patient_search::PatientKind::Real,
     });
@@ -124,6 +182,8 @@ fn a_member_name_carries_the_absence_word() {
         held,
         name: None,
         birth_date: None,
+        birth_date_precision: None,
+        name_struck: false,
         trust: "unknown".into(),
         kind: cairn_patient_search::PatientKind::Real,
     };
@@ -142,6 +202,8 @@ fn a_member_line_says_when_the_chart_is_not_held_here() {
         held: false,
         name: None,
         birth_date: None,
+        birth_date_precision: None,
+        name_struck: false,
         trust: "unknown".into(),
         kind: cairn_patient_search::PatientKind::Real,
     });
@@ -175,6 +237,8 @@ fn a_member_line_keeps_a_name_that_arrived_before_the_registration() {
         held: false,
         name: Some("Jo BLOGGS".into()),
         birth_date: None,
+        birth_date_precision: None,
+        name_struck: false,
         trust: "unknown".into(),
         kind: cairn_patient_search::PatientKind::Real,
     });
@@ -576,6 +640,8 @@ fn member_of(kind: cairn_patient_search::PatientKind, held: bool) -> ChartIdenti
         held,
         name: Some("Tess Training".into()),
         birth_date: None,
+        birth_date_precision: None,
+        name_struck: false,
         trust: "confirmed".into(),
         kind,
     }
