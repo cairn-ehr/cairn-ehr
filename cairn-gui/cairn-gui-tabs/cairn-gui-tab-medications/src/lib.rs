@@ -26,13 +26,36 @@ use cairn_gui_tab::context::Context;
 use cairn_gui_tab::semantics::{Field, Role, SemanticNode};
 use cairn_gui_tab::{Semantic, TabId};
 
+/// The label over a combined record's member lines — the words of index.html's
+/// `#linked-charts-label`, which names the `#linked-charts` list.
+pub const LINKED_CHARTS_LABEL: &str =
+    "This record combines linked charts, each with its own identity:";
+
 pub struct MedicationsTab {
     view: MedListView,
+    /// A combined record's member identity lines (ADR-0076), as the header draws them; empty for
+    /// a chart linked to nothing.
+    members: Vec<String>,
+    /// The warning standing where the member lines would be when they could not be read.
+    members_error: Option<String>,
 }
 
 impl MedicationsTab {
     pub fn new(view: MedListView) -> Self {
-        Self { view }
+        Self {
+            view,
+            members: Vec::new(),
+            members_error: None,
+        }
+    }
+
+    /// Add what the window draws beside the list on a combined record (#694): each member chart's
+    /// identity line, or the warning that they could not be read. Both live outside the list view
+    /// (in the window's chart pane), so without this the announced tree would omit them.
+    pub fn with_members(mut self, members: Vec<String>, members_error: Option<String>) -> Self {
+        self.members = members;
+        self.members_error = members_error;
+        self
     }
 
     /// The view model this tab renders — the Tauri command hands the same value to the
@@ -60,6 +83,32 @@ impl Semantic for MedicationsTab {
             role: Role::Heading,
             label: "Medications".into(),
         }];
+
+        // A combined record's member lines, or the warning that they could not be read, come
+        // before the chart warnings and the rows, as the header draws them (ADR-0076 decision 1).
+        // The warning matters most: it is the only place a member under review would have said
+        // so, and without it a combined list would be heard as a single chart.
+        if !self.members.is_empty() {
+            fields.push(Field {
+                id: "linked-charts".into(),
+                role: Role::List,
+                label: LINKED_CHARTS_LABEL.into(),
+            });
+            for (i, line) in self.members.iter().enumerate() {
+                fields.push(Field {
+                    id: format!("linked-chart-{i}"),
+                    role: Role::ListItem,
+                    label: line.clone(),
+                });
+            }
+        }
+        if let Some(warning) = &self.members_error {
+            fields.push(Field {
+                id: "linked-charts-error".into(),
+                role: Role::Heading,
+                label: warning.clone(),
+            });
+        }
 
         // The chart-level warnings come FIRST, before the rows.
         //
@@ -381,6 +430,62 @@ mod semantic_tests {
         assert!(spoken.contains(&view.rows[0].dose_cell), "{spoken}");
         assert!(spoken.contains("1g IV stat"), "{spoken}");
         assert!(!spoken.contains("dose not recorded"), "{spoken}");
+    }
+
+    /// ADR-0076 decision 1 at the accessibility layer (#694): a combined record's member identity
+    /// lines are announced, the list under the label the markup gives it, and before the chart
+    /// warnings and the rows — the order the header draws them in.
+    #[test]
+    fn a_combined_record_announces_each_members_identity_line_first() {
+        let lines = vec![
+            "Ann · born 1950-01-01 · identity under-review · chart A".to_string(),
+            "Anne · born 1950-01-01 · identity confirmed · chart B".to_string(),
+        ];
+        let node = fixture_tab()
+            .with_members(lines.clone(), None)
+            .semantics(&ctx());
+        let at = |id: &str| node.fields.iter().position(|f| f.id == id);
+        let list = &node.fields[at("linked-charts").expect("the member list")];
+        assert_eq!(list.role, Role::List);
+        assert_eq!(list.label, LINKED_CHARTS_LABEL);
+        for (i, line) in lines.iter().enumerate() {
+            let item = &node.fields[at(&format!("linked-chart-{i}")).expect("a member line")];
+            // A fixed message, never the line: a member line carries a name and a date of birth.
+            assert!(
+                item.role == Role::ListItem && &item.label == line,
+                "member line {i} is announced as given"
+            );
+        }
+        assert!(at("linked-chart-1") < at("chart-incomplete"));
+        assert!(at("linked-charts-error").is_none());
+        node.assert_complete()
+            .expect("a11y contract must be complete");
+    }
+
+    /// #694: when the member identities could not be read, the warning that stands where their
+    /// lines would be is announced — it is the only place an under-review member would have
+    /// said so — and it too comes before the chart warnings and the rows.
+    #[test]
+    fn a_member_read_failure_is_announced_not_merely_displayed() {
+        let warning = "The linked charts' names … could not be read".to_string();
+        let node = fixture_tab()
+            .with_members(vec![], Some(warning.clone()))
+            .semantics(&ctx());
+        let at = |id: &str| node.fields.iter().position(|f| f.id == id);
+        let field = &node.fields[at("linked-charts-error").expect("the warning")];
+        assert_eq!((field.role, &field.label), (Role::Heading, &warning));
+        assert!(at("linked-charts-error") < at("chart-incomplete"));
+        assert!(at("linked-charts").is_none(), "no member lines were read");
+    }
+
+    /// A chart linked to nothing announces no link: no member list, no member warning.
+    #[test]
+    fn a_single_chart_announces_no_members() {
+        let node = fixture_tab().semantics(&ctx());
+        assert!(node
+            .fields
+            .iter()
+            .all(|f| !f.id.starts_with("linked-chart")));
     }
 
     /// The sign-off control is always present and always labelled, even when it is
