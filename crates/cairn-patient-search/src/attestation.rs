@@ -17,7 +17,7 @@ pub struct SearchAttestation {
     /// row — `CandidateList::displayed_charts`, ADR-0076 D6).
     pub displayed: Vec<Uuid>,
     /// Carried straight through from the list — never re-decided here. It means the SEARCH was
-    /// partial (see `CandidateList::incomplete`), never that fewer rows were shown than matched
+    /// partial (see `CandidateList::partial`), never that fewer rows were shown than matched
     /// (ADR-0075 decision 3).
     pub incomplete: bool,
 }
@@ -28,7 +28,7 @@ impl SearchAttestation {
         Self {
             query: query.clone(),
             displayed: list.displayed_charts(),
-            incomplete: list.incomplete,
+            incomplete: list.is_partial(),
         }
     }
 }
@@ -57,8 +57,7 @@ mod tests {
     fn the_attestation_names_exactly_what_the_list_held_in_order() {
         let list = CandidateList {
             people: PersonRow::each_alone(vec![candidate(1), candidate(2)]),
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         };
         let q = SearchQuery::new("smith", None, &[]);
         let a = SearchAttestation::from_displayed(&q, &list);
@@ -73,8 +72,7 @@ mod tests {
                 PersonRow::new(vec![candidate(5), candidate(2)]).unwrap(),
                 PersonRow::alone(candidate(9)),
             ],
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         };
         let a = SearchAttestation::from_displayed(&SearchQuery::new("smith", None, &[]), &list);
         assert_eq!(
@@ -90,8 +88,7 @@ mod tests {
         // complete search over a list the node knew was partial.
         let list = CandidateList {
             people: PersonRow::each_alone(vec![candidate(7)]),
-            incomplete: true,
-            incomplete_reason: Some("one chart unreadable".into()),
+            partial: Some("one chart unreadable".into()),
         };
         let q = SearchQuery::new("smith", None, &[]);
         assert!(SearchAttestation::from_displayed(&q, &list).incomplete);
@@ -101,8 +98,7 @@ mod tests {
     fn an_empty_list_attests_to_an_empty_search_not_to_no_search() {
         let list = CandidateList {
             people: vec![],
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         };
         let q = SearchQuery::new("nobody", None, &[]);
         let a = SearchAttestation::from_displayed(&q, &list);

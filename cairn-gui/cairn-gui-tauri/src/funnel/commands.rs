@@ -27,7 +27,7 @@ use crate::funnel::view::{
 use crate::funnel::window::OpenChart;
 use crate::state::AppState;
 use cairn_gui_funnel::{
-    bound_for_prompt, node_reason, trigger_state, FormSnapshot, Recorded, Restored, SearchToken,
+    bound_for_prompt, trigger_state, FormSnapshot, Recorded, Restored, SearchToken,
 };
 use cairn_patient_search::CandidateList;
 use serde::Serialize;
@@ -62,10 +62,11 @@ pub struct BrowseView {
 /// A browse answer as the webview renders it — pure, so the incompleteness rule is testable
 /// without a backend.
 ///
-/// The reason goes through `node_reason`, exactly as the prompt's does: a node that set the
-/// `incomplete` flag with no prose must still reach the clerk as partial, never as whole.
+/// The reason is the list's own `partial`: since #683 a partial list always carries one (a node
+/// that sent the flag with no prose reads as `NO_REASON_GIVEN`), so partial reaches the clerk
+/// as partial, never as whole.
 pub fn browse_view(revision: u64, list: &CandidateList) -> BrowseView {
-    let incomplete_reason = node_reason(list).map(str::to_string);
+    let incomplete_reason = list.partial.clone();
     BrowseView {
         revision,
         people: list.people.iter().map(person_row_view).collect(),
@@ -222,7 +223,7 @@ pub async fn prompt_search_impl(
                 token: Some(token),
                 summary: Some(prompt_summary(&counts)),
                 people: bounded.people.iter().map(person_row_view).collect(),
-                incomplete_reason: bounded.incomplete_reason,
+                incomplete_reason: bounded.partial,
             })
         }
         Ok(Recorded::Stale) => Ok(PromptView {

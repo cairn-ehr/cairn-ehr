@@ -154,11 +154,7 @@ pub fn candidate_lines(list: &CandidateList) -> Vec<String> {
         }
     }
     // Deliberately last — see the fn doc. Do not hoist this above the loop.
-    if list.incomplete {
-        let reason = list
-            .incomplete_reason
-            .as_deref()
-            .unwrap_or("(no reason given)");
+    if let Some(reason) = &list.partial {
         out.push(format!("! search incomplete: {reason}"));
     }
     out
@@ -208,8 +204,7 @@ mod tests {
     fn list(people: Vec<PersonRow>) -> CandidateList {
         CandidateList {
             people,
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         }
     }
 
@@ -251,8 +246,7 @@ mod tests {
         invented.kind = PatientKind::Synthetic;
         let list = CandidateList {
             people: PersonRow::each_alone(vec![invented, full(2, "Bo Real")]),
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         };
         let lines = candidate_lines(&list);
         assert!(
@@ -314,21 +308,15 @@ mod tests {
     #[test]
     fn golden_an_incomplete_reason_is_the_last_line() {
         let mut l = list(PersonRow::each_alone(vec![bare(0xb, "Doe")]));
-        l.incomplete = true;
-        l.incomplete_reason = Some("a projection was unreadable".to_string());
+        l.partial = Some("a projection was unreadable".to_string());
         let lines = candidate_lines(&l);
         assert_eq!(lines.len(), 3);
         assert_eq!(lines[2], "! search incomplete: a projection was unreadable");
-        // No reason supplied: the fallback text, still last.
-        l.incomplete_reason = None;
-        assert_eq!(
-            candidate_lines(&l).last().unwrap(),
-            "! search incomplete: (no reason given)"
-        );
+        // (A bare flag with no reason cannot be built since #683: the wire read gives it
+        // `cairn_patient_search::NO_REASON_GIVEN`, so it prints through the same line.)
         // An empty but incomplete list still reports the partial search.
         let mut e = CandidateList::empty();
-        e.incomplete = true;
-        e.incomplete_reason = Some("r".to_string());
+        e.partial = Some("r".to_string());
         assert_eq!(
             candidate_lines(&e),
             vec![

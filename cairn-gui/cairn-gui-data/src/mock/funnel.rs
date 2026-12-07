@@ -127,8 +127,7 @@ impl MockData {
             // Now literally true, and true BY CONSTRUCTION rather than by assertion: every
             // fixture that matches becomes a candidate, so there is no drop path that could
             // withhold one. `bound_for_prompt` adds the display-side partiality later, if any.
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         }
     }
 
@@ -321,7 +320,7 @@ mod tests {
         // chart.
         let list = browse(&MockData::with_fixtures(), "nobodyatall").await;
         assert!(list.people.is_empty());
-        assert!(!list.incomplete);
+        assert!(!list.is_partial());
     }
 
     #[tokio::test]
@@ -338,7 +337,7 @@ mod tests {
             .await
             .unwrap();
         assert!(list.people.is_empty());
-        assert!(!list.incomplete);
+        assert!(!list.is_partial());
     }
 
     #[tokio::test]

@@ -280,8 +280,7 @@ impl Service {
 pub fn nothing_found() -> cairn_patient_search::CandidateList {
     cairn_patient_search::CandidateList {
         people: vec![],
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
     }
 }
 

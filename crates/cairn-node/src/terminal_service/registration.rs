@@ -233,10 +233,10 @@ pub async fn serve_one(
             // yields the same five in the same order here as on the clerk's screen.
             let prompt = bound_for_prompt(&fresh);
             // Final review F3 (ruling R17): the attestation copies the DISPLAYED list's
-            // `incomplete`, so a request that says "complete" over a search the node finds
+            // partiality, so a request that says "complete" over a search the node finds
             // incomplete would have the node sign a false "complete". Refused as stale: the
             // clerk's search again shows the warning, and that registration attests it.
-            let falsely_complete = fresh.incomplete && !displayed.incomplete;
+            let falsely_complete = fresh.is_partial() && !displayed.is_partial();
             if unseen_candidates(prompt.as_list(), &displayed).is_empty() && !falsely_complete {
                 register_on_savepoint(
                     &tx,

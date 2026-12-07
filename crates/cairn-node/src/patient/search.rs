@@ -131,22 +131,11 @@ pub async fn search_patients<C: GenericClient + Sync>(
         })
         .collect::<anyhow::Result<_>>()?;
 
-    let (incomplete, incomplete_reason) = if unreadable_names > 0 {
-        (
-            true,
-            Some(format!(
-                "{unreadable_names} candidate(s) could not be read: no display name on file"
-            )),
-        )
-    } else {
-        (false, None)
-    };
+    let partial = (unreadable_names > 0).then(|| {
+        format!("{unreadable_names} candidate(s) could not be read: no display name on file")
+    });
 
-    Ok(CandidateList {
-        people,
-        incomplete,
-        incomplete_reason,
-    })
+    Ok(CandidateList { people, partial })
 }
 
 /// The "found nothing, and that is the whole truth" list — shared by both short-circuits

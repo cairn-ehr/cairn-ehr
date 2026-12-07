@@ -624,8 +624,7 @@ mod tests {
         let displayed_ids = [Uuid::from_u128(10), Uuid::from_u128(11)];
         let list = CandidateList {
             people: PersonRow::each_alone(displayed_ids.iter().map(|id| candidate(*id)).collect()),
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         };
         let query = SearchQuery::new("smith", None, &[]);
         let attestation = SearchAttestation::from_displayed(&query, &list);

@@ -71,10 +71,10 @@ async fn the_member_the_search_matched_leads_its_row() {
     submit_link_event(&c, &sk, &kid, smith, smythe, 30, true).await;
     let by_smythe = find(&c, "smythe").await;
     assert_eq!(rows(&by_smythe), vec![vec![smythe, smith]]);
-    assert!(!by_smythe.incomplete);
+    assert!(!by_smythe.is_partial());
     let by_smith = find(&c, "smith").await;
     assert_eq!(rows(&by_smith), vec![vec![smith, smythe]]);
-    assert!(!by_smith.incomplete);
+    assert!(!by_smith.is_partial());
 }
 
 #[tokio::test]
@@ -171,7 +171,7 @@ async fn a_member_not_held_here_reads_unknown_and_the_search_stays_complete() {
         .expect("the linked chart is shown");
     assert_eq!(far.display_name, "Rua Taane");
     assert_eq!(far.trust, TrustState::Unknown);
-    assert!(!list.incomplete, "{:?}", list.incomplete_reason);
+    assert_eq!(list.partial, None);
 
     // A linked chart with NO events at all: no name, not held - still not a partial search.
     let ghost = Uuid::now_v7();
@@ -189,7 +189,7 @@ async fn a_member_not_held_here_reads_unknown_and_the_search_stays_complete() {
         "(registration not yet received here)"
     );
     assert_eq!(ghost_member.trust, TrustState::Unknown);
-    assert!(!list.incomplete, "{:?}", list.incomplete_reason);
+    assert_eq!(list.partial, None);
 }
 
 #[tokio::test]
@@ -254,7 +254,7 @@ async fn a_matched_chart_not_held_here_with_no_name_is_not_a_partial_search() {
     let m = &list.people[0].members()[0];
     assert_eq!(m.display_name, "(registration not yet received here)");
     assert_eq!(m.trust, TrustState::Unknown);
-    assert!(!list.incomplete, "{:?}", list.incomplete_reason);
+    assert_eq!(list.partial, None);
 }
 
 /// End to end: a linked row is signed WHOLE. The search matched only "Ann Lee"; the stored

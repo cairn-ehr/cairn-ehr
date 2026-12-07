@@ -28,8 +28,7 @@ async fn a_member_the_search_did_not_match_can_be_opened() {
     let b = row.members()[1].patient_id;
     let list = CandidateList {
         people: vec![row],
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
     };
     remember_shown(&state, &list).await;
     let header = open_chart_impl(&state, &b.to_string()).await.unwrap();
@@ -41,8 +40,7 @@ async fn an_id_on_no_row_is_still_refused() {
     let state = AppState::mock(None);
     let list = CandidateList {
         people: vec![two_chart_row()],
-        incomplete: false,
-        incomplete_reason: None,
+        partial: None,
     };
     remember_shown(&state, &list).await;
     let stranger = uuid::Uuid::from_u128(99).to_string();
@@ -85,8 +83,7 @@ fn funnel_js_reads_no_field_the_backend_does_not_send() {
                 0,
                 &CandidateList {
                     people: vec![two_chart_row()],
-                    incomplete: false,
-                    incomplete_reason: None,
+                    partial: None,
                 },
             ))
             .unwrap(),

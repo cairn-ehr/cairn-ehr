@@ -245,8 +245,7 @@ mod tests {
     fn prompt(n: u128) -> PromptList {
         bound_for_prompt(&CandidateList {
             people: PersonRow::each_alone(vec![candidate(n)]),
-            incomplete: false,
-            incomplete_reason: None,
+            partial: None,
         })
     }
 

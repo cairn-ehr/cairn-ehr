@@ -444,14 +444,14 @@ async fn an_unreadable_chart_id_is_named_as_unreadable() {
 }
 
 /// Browse carries the node's bare `incomplete` flag through even with no prose, and its
-/// announcement comes from Rust.
+/// announcement comes from Rust. The bare flag arrives over the wire (#683: the in-memory list
+/// cannot hold one), so it is read the way any other process's list is.
 #[test]
 fn a_bare_incomplete_flag_reaches_the_browse_view() {
-    let list = cairn_patient_search::CandidateList {
-        people: vec![],
-        incomplete: true,
-        incomplete_reason: None,
-    };
+    let list: cairn_patient_search::CandidateList = serde_json::from_value(serde_json::json!({
+        "people": [], "incomplete": true, "incomplete_reason": null
+    }))
+    .unwrap();
     let v = browse_view(1, &list);
     assert!(v.incomplete_reason.is_some(), "{v:?}");
     assert!(
