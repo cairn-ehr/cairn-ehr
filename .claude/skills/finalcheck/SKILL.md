@@ -88,9 +88,9 @@ there is none, stop and tell me. **`gh api` is deny-listed repo-wide and must st
      `db/tests/034`, both `cairn_projection_apply` counts, `db_errors_stay_legible.rs`) is correct. Lowering one
      to make a test pass is not. If the same failure survives three fix attempts, stop and report what you
      tried.
-4. **Not covered by CI.** CI never runs `cairn-gui-tauri`'s DB-gated tests (#905). If the PR touches
-   `cairn-gui/`, run them locally: `cargo test --locked --manifest-path cairn-gui/Cargo.toml -p
-   cairn-gui-tauri -- --nocapture` with the three `CAIRN_TEST_PG*` strings, and confirm no `skipped:` line.
+4. **Missed by the GUI gates.** CI's `test` job runs `cairn-gui-tauri`'s DB-gated tests (#905), and so
+   does `scripts/run-db-gated-tests.sh`. A run without `CAIRN_TEST_PG` fails that crate's `db_gate_ran`
+   unless `CAIRN_ALLOW_DB_SKIP=1` declares the skip. If the PR touches `cairn-gui/`, run them locally too.
    Also run the ROOT source guards that read `cairn-gui/*/src`, DB-free:
    `grep -ln production_rust_files crates/*/tests/*.rs` gives the suites; run them with an array of
    `--test` flags (zsh never word-splits an unquoted `$args`). Include both results in the report. A
