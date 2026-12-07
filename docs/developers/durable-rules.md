@@ -3549,8 +3549,9 @@ unlink_view_tests.rs,unlink_offer_tests.rs}`, the `unlink.js` field-name drift g
   do not add your call site to `ALLOWED`**). `resolve_matcher_actor` still enrols (#663); a SUPERSEDED key's class is
   undecided (#666, then #664). **`init` must not `?` its enrolment.**
 - **`cairn-gui-live` holds the DB-backed ports.** The P0001 rule has three homes (#652); the `gui` job's step-level
-  `CAIRN_ALLOW_DB_SKIP=1` is load-bearing and its deletion invisible (#656); derived truncate lists miss identity
-  tables (#658). **`--mock` holds ONE `MockData`** (half of #668); its matching is NOT db/046's and it has no link
+  `CAIRN_ALLOW_DB_SKIP=1` is load-bearing, so the `test` job's `-p` step is the ONLY place the tree's DB suites meet
+  a database — `db_gated_ci_steps_exist.rs` reads `rust.yml` and fails if a crate that reads `CAIRN_TEST_PG` leaves
+  that list, or the root/matcher/SQL-mirror steps go (#656); derived truncate lists miss identity tables (#658). **`--mock` holds ONE `MockData`** (half of #668); its matching is NOT db/046's and it has no link
   concept — every mock row is a person of one (#722).
 
 ## The eighteen traps

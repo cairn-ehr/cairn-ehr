@@ -23,18 +23,25 @@
 //! that must be reached is read from the SOURCE tree — any `cairn-gui` member whose code reads
 //! `CAIRN_TEST_PG`, any root crate that does, the matcher's tests, `db/tests/*.sql` — and only
 //! then looked up in `rust.yml`. A new DB-gated `cairn-gui` crate that nobody adds to the
-//! `-p` list fails here on the day it lands.
+//! `-p` list fails here on the day it lands. The tree is walked with the shared, LOUD walker
+//! (`common/sources.rs`, #452): here an unreadable directory that "contributed nothing" would
+//! drop a crate from the must-be-tested set, which is a green failure.
 //!
 //! # How the workflow is read
 //!
 //! Plain line handling, no YAML parser: the `test` job is the block under `  test:`, its
-//! steps begin at `      - `, and comment lines are dropped first so prose can never satisfy
-//! a check (the comment above that step used to claim a protection it did not have).
+//! steps begin at `      - `. Whole-line and trailing `#` comments are dropped first, and only
+//! a step's `run:` lines are searched, each as its own command whose FIRST token must be the
+//! tool — so neither prose, a step's `name:`, `true # cargo test …` nor `echo cargo test …`
+//! can satisfy a check. `cargo test --no-run` (compiles, runs nothing) does not count either.
 //!
-//! shortcut: a step disabled with `if: false` or moved under a job-level `CAIRN_TEST_PG`
-//! is not modelled — the first still passes, the second fails loudly; upgrade if either
-//! ever happens for real.
-use std::fs;
+//! shortcut: a step neutered by `if: false` or `continue-on-error: true` still passes, and a
+//! `CAIRN_TEST_PG` moved to job-level `env:` fails loudly; upgrade if either ever happens.
+
+#[path = "common/sources.rs"]
+mod sources;
+
+use sources::{read_source, repo_root, source_files};
 use std::path::{Path, PathBuf};
 
 /// The one variable every DB-gated suite in every tree reads first.
@@ -44,15 +51,13 @@ const GATE_VAR: &str = "CAIRN_TEST_PG";
 /// key is stable.
 const DB_JOB: &str = "test";
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn read(path: &Path) -> String {
-    fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
-}
-
 // ---- reading the workflow ---------------------------------------------------------------
+
+/// `line` with a trailing YAML/shell comment (` #…`) cut off. Crude on purpose: rust.yml
+/// has no ` #` inside a string, and a line that did would fail a check loudly, not pass it.
+fn without_trailing_comment(line: &str) -> &str {
+    line.split(" #").next().unwrap_or(line)
+}
 
 /// The lines of `job` in a workflow, comments and blank lines removed. Empty if the job
 /// is absent.
@@ -60,19 +65,16 @@ fn job_lines(workflow: &str, job: &str) -> Vec<String> {
     let header = format!("  {job}:");
     let mut out = Vec::new();
     let mut inside = false;
-    for line in workflow.lines() {
-        let trimmed = line.trim();
+    for raw in workflow.lines() {
+        let line = without_trailing_comment(raw).trim_end();
+        let trimmed = line.trim_start();
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
-        let indent = line.len() - line.trim_start().len();
-        if indent == 2 {
+        let indent = line.len() - trimmed.len();
+        if indent <= 2 {
             // Every two-space key under `jobs:` starts a job; only ours is kept.
-            inside = line.trim_end() == header;
-            continue;
-        }
-        if indent < 2 {
-            inside = false;
+            inside = line == header;
             continue;
         }
         if inside {
@@ -103,20 +105,33 @@ fn sets_gate_var(step: &str) -> bool {
         .any(|l| l.trim().starts_with(&format!("{GATE_VAR}:")))
 }
 
-/// Whitespace tokens of a step, so `-p cairn-gui-live` never matches `cairn-gui-live-x`.
-fn tokens(step: &str) -> Vec<&str> {
-    step.split_whitespace().collect()
+/// Is this step run from `matcher/`?
+fn runs_in_matcher(step: &str) -> bool {
+    step.lines()
+        .any(|l| l.trim() == "working-directory: matcher")
 }
 
-/// The tokens of a step's command: everything after its `run:` key. A step's `name:`
-/// reads like a command (`cargo test (cairn-gui-live …)`) and must not satisfy a check.
-/// Every `run:` in rust.yml is the step's last key, so nothing else trails it.
-fn run_tokens(step: &str) -> Vec<&str> {
-    let t = tokens(step);
-    match t.iter().position(|&x| x == "run:") {
-        Some(i) => t[i + 1..].to_vec(),
-        None => Vec::new(),
-    }
+/// A step's commands, one per line, each as whitespace tokens (so `-p cairn-gui-live` never
+/// matches `cairn-gui-live-x`). `run: cmd` is one command; `run: |` makes every following
+/// line of the step one. Every `run:` in rust.yml is its step's last key, so nothing else
+/// trails it. A step's `name:` is never searched: it reads like a command.
+fn run_commands(step: &str) -> Vec<Vec<&str>> {
+    let mut lines = step.lines().map(str::trim);
+    let Some(first) = lines.find_map(|l| l.strip_prefix("run:")) else {
+        return Vec::new();
+    };
+    let first = first.trim();
+    // `|`, `|-`, `>`, `>-`: a block scalar, one command per following line.
+    let block: Vec<&str> = if first.starts_with('|') || first.starts_with('>') {
+        lines.collect()
+    } else {
+        vec![first]
+    };
+    block
+        .into_iter()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>())
+        .filter(|t| !t.is_empty())
+        .collect()
 }
 
 /// `flag value` appears as two adjacent tokens.
@@ -124,85 +139,117 @@ fn has_pair(tokens: &[&str], flag: &str, value: &str) -> bool {
     tokens.windows(2).any(|w| w[0] == flag && w[1] == value)
 }
 
-/// The DB-backed steps of the DB job: the only ones that can run a suite for real.
-fn db_steps(workflow: &str) -> Vec<String> {
+/// A command that is `cargo test …` and actually runs the tests.
+fn is_cargo_test(cmd: &[&str]) -> bool {
+    cmd.starts_with(&["cargo", "test"]) && !cmd.contains(&"--no-run")
+}
+
+/// Every command of the DB job's steps that set `CAIRN_TEST_PG` — the only ones that can
+/// run a suite for real. Owned, because the steps are built here and dropped on return.
+fn db_commands(workflow: &str) -> Vec<(String, Vec<String>)> {
     steps(&job_lines(workflow, DB_JOB))
         .into_iter()
         .filter(|s| sets_gate_var(s))
+        .flat_map(|s| {
+            run_commands(&s)
+                .into_iter()
+                .map(|c| (s.clone(), c.into_iter().map(String::from).collect()))
+                .collect::<Vec<_>>()
+        })
         .collect()
 }
 
-/// A cargo-test step against the `cairn-gui` tree names `package` with `-p`.
+/// Run `check` over each DB-backed command (with its step's text alongside).
+fn any_db_command(workflow: &str, check: impl Fn(&str, &[&str]) -> bool) -> bool {
+    db_commands(workflow).iter().any(|(step, cmd)| {
+        let cmd: Vec<&str> = cmd.iter().map(String::as_str).collect();
+        check(step, &cmd)
+    })
+}
+
+/// A cargo-test command against the `cairn-gui` tree names `package` with `-p`.
 fn gui_package_is_tested(workflow: &str, package: &str) -> bool {
-    db_steps(workflow).iter().any(|s| {
-        let t = run_tokens(s);
-        t.windows(2).any(|w| w == ["cargo", "test"])
-            && has_pair(&t, "--manifest-path", "cairn-gui/Cargo.toml")
-            && has_pair(&t, "-p", package)
+    any_db_command(workflow, |_, cmd| {
+        is_cargo_test(cmd)
+            && has_pair(cmd, "--manifest-path", "cairn-gui/Cargo.toml")
+            && has_pair(cmd, "-p", package)
     })
 }
 
 /// The root workspace is cargo-tested whole (no `--manifest-path` pointing elsewhere).
 fn root_workspace_is_tested(workflow: &str) -> bool {
-    db_steps(workflow).iter().any(|s| {
-        let t = run_tokens(s);
-        t.windows(2).any(|w| w == ["cargo", "test"])
-            && t.contains(&"--workspace")
-            && !t.contains(&"--manifest-path")
+    any_db_command(workflow, |_, cmd| {
+        is_cargo_test(cmd) && cmd.contains(&"--workspace") && !cmd.contains(&"--manifest-path")
     })
 }
 
-/// The matcher's pytest suite runs from `matcher/`.
+/// The matcher's pytest suite runs from `matcher/` (`uv run … pytest` or a bare `pytest`).
 fn matcher_is_tested(workflow: &str) -> bool {
-    db_steps(workflow).iter().any(|s| {
-        has_pair(&tokens(s), "working-directory:", "matcher") && run_tokens(s).contains(&"pytest")
+    any_db_command(workflow, |step, cmd| {
+        runs_in_matcher(step)
+            && (cmd.starts_with(&["uv", "run"]) || cmd.starts_with(&["pytest"]))
+            && cmd.contains(&"pytest")
     })
 }
 
 /// The SQL mirrors run. The script reads PGHOST/PGUSER, not `CAIRN_TEST_PG`, so this one
 /// looks at every step of the DB job.
 fn sql_mirrors_are_run(workflow: &str) -> bool {
-    steps(&job_lines(workflow, DB_JOB))
-        .iter()
-        .any(|s| run_tokens(s).contains(&"scripts/run-db-sql-tests.sh"))
+    steps(&job_lines(workflow, DB_JOB)).iter().any(|s| {
+        run_commands(s)
+            .iter()
+            .any(|cmd| cmd.first() == Some(&"scripts/run-db-sql-tests.sh"))
+    })
 }
 
 // ---- reading the source tree ------------------------------------------------------------
 
-/// Every `.rs` / `.py` file under `dir`, recursively; missing dirs yield nothing.
-fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            source_files(&path, out);
-        } else if matches!(path.extension().and_then(|e| e.to_str()), Some("rs" | "py")) {
-            out.push(path);
-        }
-    }
+/// Is `path` this very file? It names the gate variable, so it must not count as a reader.
+fn is_this_file(path: &Path) -> bool {
+    path.ends_with("tests/db_gated_ci_steps_exist.rs")
 }
 
-/// Does any source file under `dir/src` or `dir/tests` mention the gate variable?
+/// Does any `.rs`/`.py` file under `dir/src` or `dir/tests` mention the gate variable?
+/// A crate may lack either directory; one it HAS that cannot be read panics (shared walker).
 fn reads_gate_var(dir: &Path) -> bool {
-    let mut files = Vec::new();
-    source_files(&dir.join("src"), &mut files);
-    source_files(&dir.join("tests"), &mut files);
-    files.iter().any(|f| read(f).contains(GATE_VAR))
+    let roots: Vec<PathBuf> = ["src", "tests"]
+        .iter()
+        .map(|d| dir.join(d))
+        .filter(|d| d.is_dir())
+        .collect();
+    source_files(&roots, &["target", ".venv", "__pycache__"], &["rs", "py"])
+        .iter()
+        .filter(|f| !is_this_file(f))
+        .any(|f| read_source(f).contains(GATE_VAR))
 }
 
-/// The quoted strings of the `members = [ … ]` array in a workspace manifest.
+/// The quoted strings of the `members = [ … ]` array in a workspace manifest. `#` comments
+/// are dropped first: left in, `"a", # note` would glue the note onto the next member, which
+/// would then name no directory and silently leave the set. A glob is refused for the same
+/// reason — it names no single directory.
 fn workspace_members(manifest: &str) -> Vec<String> {
-    let body = manifest
+    let uncommented: String = manifest
+        .lines()
+        .map(|l| l.split('#').next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let body = uncommented
         .split("members = [")
         .nth(1)
         .and_then(|rest| rest.split(']').next())
         .expect("a `members = [` array");
-    body.split(',')
+    let members: Vec<String> = body
+        .split(',')
         .map(|m| m.trim().trim_matches('"').to_string())
         .filter(|m| !m.is_empty())
-        .collect()
+        .collect();
+    for m in &members {
+        assert!(
+            !m.contains('*'),
+            "workspace member {m:?} is a glob; this guard needs one directory per member"
+        );
+    }
+    members
 }
 
 /// The `name = "…"` of a crate's `[package]`.
@@ -221,19 +268,24 @@ fn package_name(manifest: &str) -> String {
         .to_string()
 }
 
-/// The cairn-gui workspace's DB-gated packages, by package name.
+/// The cairn-gui workspace's DB-gated packages, by package name. Each member's manifest is
+/// read BEFORE the filter, so a member path that names no crate panics instead of vanishing.
 fn gui_db_packages() -> Vec<String> {
     let gui = repo_root().join("cairn-gui");
-    workspace_members(&read(&gui.join("Cargo.toml")))
+    workspace_members(&read_source(&gui.join("Cargo.toml")))
         .into_iter()
-        .map(|m| gui.join(m))
-        .filter(|dir| reads_gate_var(dir))
-        .map(|dir| package_name(&read(&dir.join("Cargo.toml"))))
+        .map(|m| {
+            let dir = gui.join(m);
+            let name = package_name(&read_source(&dir.join("Cargo.toml")));
+            (dir, name)
+        })
+        .filter(|(dir, _)| reads_gate_var(dir))
+        .map(|(_, name)| name)
         .collect()
 }
 
 fn the_workflow() -> String {
-    read(&repo_root().join(".github/workflows/rust.yml"))
+    read_source(&repo_root().join(".github/workflows/rust.yml"))
 }
 
 // ---- the guard ---------------------------------------------------------------------------
@@ -263,16 +315,16 @@ fn every_db_gated_gui_crate_is_tested_against_a_database() {
 
 #[test]
 fn the_root_workspace_is_tested_against_a_database() {
-    let crates = repo_root().join("crates");
-    let any_gated = fs::read_dir(&crates)
-        .unwrap()
-        .flatten()
-        .any(|e| reads_gate_var(&e.path()));
-    assert!(any_gated, "derivation found no DB-gated root crate");
+    let gated: Vec<PathBuf> = std::fs::read_dir(repo_root().join("crates"))
+        .expect("crates/ is readable")
+        .map(|e| e.expect("a readable crates/ entry").path())
+        .filter(|p| reads_gate_var(p))
+        .collect();
+    assert!(!gated.is_empty(), "derivation found no DB-gated root crate");
     assert!(
         root_workspace_is_tested(&the_workflow()),
-        "no step of rust.yml's `{DB_JOB}` job that sets {GATE_VAR} runs \
-         `cargo test --workspace` on the root tree (#656)"
+        "{gated:?} read {GATE_VAR}, but no step of rust.yml's `{DB_JOB}` job that sets \
+         {GATE_VAR} runs `cargo test --workspace` on the root tree (#656)"
     );
 }
 
@@ -291,18 +343,21 @@ fn the_matcher_db_suite_is_tested_against_a_database() {
 
 #[test]
 fn the_sql_mirrors_are_run() {
-    let mut mirrors = fs::read_dir(repo_root().join("db/tests"))
-        .unwrap()
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "sql"));
-    assert!(
-        mirrors.next().is_some(),
-        "derivation found no db/tests/*.sql"
-    );
+    let mirrors = source_files(&[repo_root().join("db/tests")], &[], &["sql"]);
+    assert!(!mirrors.is_empty(), "derivation found no db/tests/*.sql");
     assert!(
         sql_mirrors_are_run(&the_workflow()),
         "no step of rust.yml's `{DB_JOB}` job runs scripts/run-db-sql-tests.sh (#656, #212)"
     );
+}
+
+#[test]
+fn this_file_is_not_its_own_evidence() {
+    // It names GATE_VAR; were it counted, `cairn-node` would read as gated even if every
+    // real reader were gone, and the root check's derivation could never come up empty.
+    let here = repo_root().join("crates/cairn-node/tests/db_gated_ci_steps_exist.rs");
+    assert!(read_source(&here).contains(GATE_VAR));
+    assert!(is_this_file(&here));
 }
 
 // ---- the guard's own checks fail closed --------------------------------------------------
@@ -331,7 +386,9 @@ jobs:
           CAIRN_TEST_PG: host=x
         run: cargo test --locked --manifest-path cairn-gui/Cargo.toml -p cairn-gui-live -p cairn-gui-tauri
       - name: db/tests SQL mirrors
-        run: scripts/run-db-sql-tests.sh
+        run: |
+          set -euo pipefail
+          scripts/run-db-sql-tests.sh
       - name: pytest
         working-directory: matcher
         env:
@@ -392,11 +449,43 @@ fn the_same_invocations_in_another_job_do_not_count() {
 fn deleted_steps_are_caught() {
     let w = fixture()
         .replace("run: cargo test --locked --workspace", "run: echo")
-        .replace("run: scripts/run-db-sql-tests.sh", "run: echo")
+        .replace("          scripts/run-db-sql-tests.sh\n", "")
         .replace("run: uv run --extra pipeline pytest -q", "run: echo");
     assert!(!root_workspace_is_tested(&w));
     assert!(!sql_mirrors_are_run(&w));
     assert!(!matcher_is_tested(&w));
+}
+
+#[test]
+fn a_neutered_command_does_not_count() {
+    // `true # …` is a trailing comment; `echo …` prints the command instead of running it.
+    let w = fixture()
+        .replace(
+            "run: cargo test --locked --manifest-path",
+            "run: true # cargo test --manifest-path",
+        )
+        .replace(
+            "run: cargo test --locked --workspace",
+            "run: echo cargo test --workspace",
+        )
+        .replace(
+            "          scripts/run-db-sql-tests.sh",
+            "          echo scripts/run-db-sql-tests.sh",
+        )
+        .replace("run: uv run --extra pipeline pytest -q", "run: echo pytest");
+    assert!(!gui_package_is_tested(&w, "cairn-gui-live"));
+    assert!(!root_workspace_is_tested(&w));
+    assert!(!sql_mirrors_are_run(&w));
+    assert!(!matcher_is_tested(&w));
+}
+
+#[test]
+fn a_compile_only_cargo_test_does_not_count() {
+    let w = fixture()
+        .replace("--locked --workspace", "--locked --workspace --no-run")
+        .replace("-p cairn-gui-tauri", "-p cairn-gui-tauri --no-run");
+    assert!(!root_workspace_is_tested(&w));
+    assert!(!gui_package_is_tested(&w, "cairn-gui-live"));
 }
 
 #[test]
@@ -424,8 +513,14 @@ fn a_gui_tree_workspace_run_is_not_the_root_workspace() {
 
 #[test]
 fn members_and_names_are_read() {
-    let ws = "[workspace]\nmembers = [\n    \"a\",\n    \"b/c\",\n]\n";
+    let ws = "[workspace]\nmembers = [\n    \"a\", # the a crate\n    \"b/c\",\n]\n";
     assert_eq!(workspace_members(ws), ["a", "b/c"]);
     let pkg = "[package]\nname = \"cairn-gui-live\"\nversion.workspace = true\n";
     assert_eq!(package_name(pkg), "cairn-gui-live");
+}
+
+#[test]
+#[should_panic(expected = "is a glob")]
+fn a_glob_member_is_refused() {
+    workspace_members("[workspace]\nmembers = [\"tabs/*\"]\n");
 }

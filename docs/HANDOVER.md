@@ -242,7 +242,7 @@
 > R5a, #725, R4, R3, R1b, R2a, R2b-1, R2b-2, R1, the funnel) and the **eighteen traps**, each with its pin and its
 > tempting wrong fix. A slice that adds rules adds its block there, not here.
 >
-> **Open from the funnel run:** #355 · #645 · #647 · #649 · #650 · #652 · #655 · #656 · #657 (multi-event rollback
+> **Open from the funnel run:** #355 · #645 · #647 · #649 · #650 · #652 · #655 · #657 (multi-event rollback
 > untested in both trees) · #658 · #662 · #663 · #664 · #665 · #666 · #667 · #668 · #670 · #672 (identifier
 > entry) · #673 (the header shows age, not DOB) · #682 (an NFD trailing
 > accent is lost — fixed in PR #776) · #683 · #684 (`1980-3-7` misses `1980-03-07` in db/046's DOB pass — a SET gap) ·
@@ -436,7 +436,7 @@ ROADMAP has each PR (#724 → #1202), durable-rules each slice's rules. Lessons 
 Narrative: ROADMAP; its lessons live as durable-rules traps 7–18 and in memory. In short: a remedy or count sentence
 is a safety claim; "inside the transaction" is not "serialized"; a test that cannot see its own predicate proves
 nothing; a new ADR needs its `mkdocs.yml` nav line. Still open: #335 · #583 · #586 · #598 · #606 · #620 · #624 ·
-#633 · #656 · #657 · #658 · #703 · #712 · #718 · #719 · #720 · #722 · #725.
+#633 · #657 · #658 · #703 · #712 · #718 · #719 · #720 · #722 · #725.
 
 **⇒ OPEN ISSUES OLDER SESSIONS OPENED, INDEXED** (never drop an open number while condensing):
 

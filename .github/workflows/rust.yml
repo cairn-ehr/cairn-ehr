@@ -453,8 +453,8 @@ jobs:
       # complain. A guard only fires when it is invoked — so that half is closed by a test
       # that reads THIS FILE: crates/cairn-node/tests/db_gated_ci_steps_exist.rs derives
       # every DB-gated cairn-gui crate from the source tree and fails if this step stops
-      # naming it with `-p` (#656). It guards the root workspace, matcher and SQL-mirror
-      # steps below the same way.
+      # naming it with `-p` (#656). It also requires the root `cargo test --workspace` step
+      # above, and the SQL-mirror and matcher steps below, to stay in this job.
       - name: Install the WebKitGTK build dependencies (cairn-gui-tauri)
         run: |
           set -euxo pipefail
