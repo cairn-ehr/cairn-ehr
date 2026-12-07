@@ -1111,6 +1111,10 @@ log-in). Then relaunch with `--key-hold-seconds 900` (a personal workstation) an
 - [ ] nurse-b types her own credential: the act is signed by nurse-b (check with `medication-list`), and the line
       then names nurse-b.
 - [ ] *Lock*: the line clears; the next act with an empty strip says "Enter your staff ID and passphrase to sign."
+- [ ] Changed elsewhere (#1151): sign as nurse-a so the line shows, then from a second window as `boss` repudiate
+      her key (*Repudiate key*, §17) and press her next act with no passphrase: "Your signing key changed since you
+      signed in here. Nothing was signed. Enter your passphrase to sign."; the "Signed in …" line clears. Her
+      passphrase then gets the release door's own reason ("… no longer enrolled here. …").
 - [ ] The hold runs out: sign as nurse-a with `--key-hold-seconds 60`, wait past a minute with no act, and the
       "Signed in …" line goes by itself within about 10 s (the lock poll); the next empty-strip act asks for a
       credential.
