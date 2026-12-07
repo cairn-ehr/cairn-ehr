@@ -45,7 +45,8 @@ impl FunnelBackend {
     /// Takes the [`NamedAttestation`] whole and splits it only here, at the port call: the
     /// name cannot be swapped for another on the way from the session to the node.
     ///
-    /// ⚠️ Cancellation-unsafe (#649, #669): never race this against a timeout or `select!`.
+    /// ⚠️ Cancellation-unsafe (#649): never race this against a timeout or `select!`. A drop no
+    /// longer latches the search store (#669), but it can still lose a write that landed.
     pub async fn register(
         &self,
         taken: NamedAttestation,

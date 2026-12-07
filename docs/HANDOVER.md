@@ -243,7 +243,7 @@
 > tempting wrong fix. A slice that adds rules adds its block there, not here.
 >
 > **Open from the funnel run:** #355 · #645 · #647 · #649 · #650 · #652 · #655 · #656 · #657 (multi-event rollback
-> untested in both trees) · #658 · #662 · #663 · #664 · #665 · #666 · #667 · #668 · #669 · #670 · #672 (identifier
+> untested in both trees) · #658 · #662 · #663 · #664 · #665 · #666 · #667 · #668 · #670 · #672 (identifier
 > entry) · #673 (the header shows age, not DOB) · #682 (an NFD trailing
 > accent is lost — fixed in PR #776) · #683 · #684 (`1980-3-7` misses `1980-03-07` in db/046's DOB pass — a SET gap) ·
 > #685 · #686.

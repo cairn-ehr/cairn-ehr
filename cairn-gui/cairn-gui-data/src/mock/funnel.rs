@@ -222,8 +222,9 @@ impl PatientRegistration for MockData {
         // The attestation goes BACK inside the error, exactly as the live port does — and it
         // is returned WITHOUT minting a patient, so a failed registration leaves no chart. A
         // mock that dropped the attestation here would let every `--mock` test of the
-        // recovery walk pass while the real walk latched the token store, which is why #659
-        // and #660 belong to the same slice.
+        // recovery walk pass while the real walk lost its retry (#669: the store settles a
+        // dropped attestation as consumed), which is why #659 and #660 belong to the same
+        // slice.
         match self.armed_failure() {
             Some(e) => Err((e, attested)),
             None => Ok(self.register_now(&attested, name, cairn_patient_search::PatientKind::Real)),
@@ -674,7 +675,7 @@ mod tests {
     ///
     /// This is the property the one-shot exists for: a mock that dropped the `AttestedSearch`
     /// on the failing path would let every `--mock` test of the recovery walk pass while the
-    /// real walk latched the token store (#659).
+    /// real walk lost its retry (#659, #669).
     #[tokio::test]
     async fn an_armed_registration_failure_returns_the_attestation_it_was_given() {
         let data = MockData::with_fixtures();

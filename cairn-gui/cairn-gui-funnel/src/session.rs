@@ -356,9 +356,10 @@ mod tests {
     fn a_successful_registration_consumes_the_form() {
         let mut s = FunnelSession::new();
         let t = current(&mut s, &form(1, "John Smith", "1980"), 1);
-        let _taken = s.take_for_register(t).unwrap();
-        // The port consumed the attestation on success, so `Ok` carries no ATTESTATION back —
-        // only the port's own value (here 7), which `settle` passes through untouched.
+        // The port consumed the attestation on success (dropped here, as the port's future
+        // drops it), so `Ok` carries no ATTESTATION back — only the port's own value (here 7),
+        // which `settle` passes through untouched.
+        drop(s.take_for_register(t).unwrap());
         let ok: Result<u8, (&str, Restored)> = s.settle(Ok(7));
         assert_eq!(ok.unwrap(), 7);
         assert_eq!(s.take_for_register(t).unwrap_err(), TokenError::Absent);

@@ -256,7 +256,8 @@ pub async fn prompt_search_impl(
 /// Checked first, so a refused registration takes nothing from the search store and writes
 /// nothing; the search itself does not outlive the update's restart.
 ///
-/// ⚠️ Cancellation-unsafe (#649, #669): nothing may race this against a timeout or `select!`.
+/// ⚠️ Cancellation-unsafe (#649): nothing may race this against a timeout or `select!`. A drop
+/// no longer latches the search store (#669), but it can still lose a write that landed.
 pub async fn register_impl(
     state: &AppState,
     token: SearchToken,
