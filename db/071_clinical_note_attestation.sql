@@ -101,14 +101,7 @@ BEGIN
     END IF;
 
     -- (3) The payload's three keys.
-    IF jsonb_typeof(p -> 'target') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'note attestation: target must be a uuid string';
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'target')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'note attestation: target must be a valid uuid';
-    END;
+    PERFORM cairn_require_uuid(p, 'target', 'note attestation');
     -- Even length because the strict arm and the applier decode() it as bytea (db/034's rule).
     IF jsonb_typeof(p -> 'target_address') IS DISTINCT FROM 'string'
        OR (p ->> 'target_address') !~ '^[0-9a-fA-F]+$'

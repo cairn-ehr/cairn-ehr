@@ -32,14 +32,7 @@ BEGIN
         RAISE EXCEPTION 'medication dose: missing payload';
     END IF;
     -- medication_id is the thread key on BOTH verbs.
-    IF jsonb_typeof(p -> 'medication_id') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'medication dose: medication_id must be a uuid string';
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'medication_id')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'medication dose: medication_id must be a valid uuid';
-    END;
+    PERFORM cairn_require_uuid(p, 'medication_id', 'medication dose');
 
     IF p_type = 'clinical.medication-dose-change.asserted' THEN
         -- A change is a new clinical claim: it carries its provenance.
@@ -71,14 +64,7 @@ BEGIN
     ELSIF p_type = 'clinical.medication-dose-correction.asserted' THEN
         -- `corrects` names the dose event being fixed. Existence is NOT required —
         -- offline-first: the target may replicate after the correction.
-        IF jsonb_typeof(p -> 'corrects') IS DISTINCT FROM 'string' THEN
-            RAISE EXCEPTION 'medication dose-correction: corrects must be a uuid string';
-        END IF;
-        BEGIN
-            PERFORM (p ->> 'corrects')::uuid;
-        EXCEPTION WHEN others THEN
-            RAISE EXCEPTION 'medication dose-correction: corrects must be a valid uuid';
-        END;
+        PERFORM cairn_require_uuid(p, 'corrects', 'medication dose-correction');
         -- dose optional (correct-to-unknown); info_source optional (a record fix).
     END IF;
 END;

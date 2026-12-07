@@ -26,36 +26,19 @@ CREATE OR REPLACE FUNCTION cairn_check_medication_reconciliation(p_type text, b 
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
     p jsonb := b -> 'payload';
-    a text;
-    c text;
+    a uuid;
+    c uuid;
 BEGIN
     IF p IS NULL THEN
         RAISE EXCEPTION 'medication reconciliation: missing payload';
     END IF;
-    IF jsonb_typeof(p -> 'subject_a') IS DISTINCT FROM 'string'
-       OR jsonb_typeof(p -> 'subject_b') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'medication reconciliation: subject_a and subject_b must be uuid strings';
-    END IF;
-    a := p ->> 'subject_a';
-    c := p ->> 'subject_b';
-    BEGIN
-        PERFORM a::uuid;
-        PERFORM c::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'medication reconciliation: subject_a/subject_b must be valid uuids';
-    END;
-    IF a::uuid = c::uuid THEN
+    a := cairn_require_uuid(p, 'subject_a', 'medication reconciliation');
+    c := cairn_require_uuid(p, 'subject_b', 'medication reconciliation');
+    IF a = c THEN
         RAISE EXCEPTION 'medication reconciliation: self-reconcile refused (subjects must be distinct)';
     END IF;
     -- patient_id is a top-level envelope column; the floor sees the full body b.
-    IF jsonb_typeof(b -> 'patient_id') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'medication reconciliation: patient_id must be a uuid string';
-    END IF;
-    BEGIN
-        PERFORM (b ->> 'patient_id')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'medication reconciliation: patient_id must be a valid uuid';
-    END;
+    PERFORM cairn_require_uuid(b, 'patient_id', 'medication reconciliation');
     IF jsonb_typeof(p -> 'provenance') IS DISTINCT FROM 'string'
        OR length(btrim(p ->> 'provenance')) = 0 THEN
         RAISE EXCEPTION 'medication reconciliation: provenance must be a non-empty string (§4.1)';

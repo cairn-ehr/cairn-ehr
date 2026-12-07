@@ -35,14 +35,7 @@ BEGIN
         RAISE EXCEPTION 'medication assertion: missing payload';
     END IF;
     -- medication_id is the thread key on BOTH verbs.
-    IF jsonb_typeof(p -> 'medication_id') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'medication assertion: medication_id must be a uuid string';
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'medication_id')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'medication assertion: medication_id must be a valid uuid';
-    END;
+    PERFORM cairn_require_uuid(p, 'medication_id', 'medication assertion');
     -- The start verb carries the clinical floor: a non-empty term + present info_source.
     IF p_type = 'clinical.medication.asserted' THEN
         IF jsonb_typeof(p -> 'substance' -> 'term') IS DISTINCT FROM 'string'

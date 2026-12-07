@@ -93,14 +93,7 @@ BEGIN
         RAISE EXCEPTION '%: missing payload', v_verb;
     END IF;
     -- medication_id is the thread key on BOTH verbs.
-    IF jsonb_typeof(p -> 'medication_id') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION '%: medication_id must be a uuid string', v_verb;
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'medication_id')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION '%: medication_id must be a valid uuid', v_verb;
-    END;
+    PERFORM cairn_require_uuid(p, 'medication_id', v_verb);
 
     IF p_type = 'clinical.medication-withhold.asserted' THEN
         -- A W without a reason is not a clinical act anyone can act on or review.
@@ -151,11 +144,10 @@ BEGIN
             IF jsonb_typeof(v_el) IS DISTINCT FROM 'string' THEN
                 RAISE EXCEPTION 'medication release: releases must hold withhold event ids as uuid strings';
             END IF;
-            BEGIN
-                PERFORM (v_el #>> '{}')::uuid;
-            EXCEPTION WHEN others THEN
+            -- The uuid parser's own verdict, not a cast-and-catch (see cairn_require_uuid, db/001).
+            IF NOT pg_input_is_valid(v_el #>> '{}', 'uuid') THEN
                 RAISE EXCEPTION 'medication release: releases entry "%" is not a valid uuid', v_el #>> '{}';
-            END;
+            END IF;
         END LOOP;
         -- `reason` is optional: OMITTED, or a non-blank string — never null, blank or another
         -- JSON type (optional fields are omitted, never null).

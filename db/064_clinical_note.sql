@@ -207,11 +207,12 @@ BEGIN
            OR (v_ref ->> 'rel') NOT IN ('addendum-to', 'correction-of', 'transcript-of') THEN
             RAISE EXCEPTION 'note assertion: each refs entry must be {rel, event} with rel one of addendum-to, correction-of, transcript-of';
         END IF;
-        BEGIN
-            v_ref_id := (v_ref ->> 'event')::uuid;
-        EXCEPTION WHEN others THEN
+        -- The uuid parser's own verdict, not a cast-and-catch (see cairn_require_uuid, db/001).
+        -- A missing `event` is NULL here, skips this refusal, and is refused as dangling below.
+        IF NOT pg_input_is_valid(v_ref ->> 'event', 'uuid') THEN
             RAISE EXCEPTION 'note assertion: refs event must be a uuid, got %', v_ref ->> 'event';
-        END;
+        END IF;
+        v_ref_id := (v_ref ->> 'event')::uuid;
         IF v_ref_id IS NULL OR NOT EXISTS (SELECT 1 FROM event_log WHERE event_id = v_ref_id) THEN
             RAISE EXCEPTION 'note assertion: refs event % is not held on this node (a dangling reference)', v_ref ->> 'event';
         END IF;

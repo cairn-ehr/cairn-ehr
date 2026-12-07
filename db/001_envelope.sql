@@ -601,6 +601,49 @@ END;
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_uuid_or_raise(text, text, text) FROM PUBLIC;
 
+-- A REQUIRED uuid field out of an event PAYLOAD, or one of two legible refusals (#115).
+--
+-- WHY IT EXISTS. Every structural floor check (cairn_check_*) that names another chart, thread
+-- or event by uuid used to hand-copy the same block: refuse "<key> must be a uuid string" when
+-- the JSON value is missing or not a string, then refuse "<key> must be a valid uuid" when the
+-- string does not parse. Nineteen copies meant a fix to one never reached the others. This is
+-- that block, once; a floor check calls it per field: `PERFORM cairn_require_uuid(p, 'subject',
+-- 'dispute assertion (§5.7)')`. The door label is the message prefix, so a spec citation rides
+-- inside it.
+--
+-- WHY NOT cairn_uuid_or_raise ABOVE. That one guards the ENVELOPE doors and its wording ("is
+-- missing from the event", a characterised glimpse) is pinned by the node-plane tests. These
+-- two sentences are the floor checks' own, pinned by theirs (db/tests/071, medication_*.rs).
+-- Most call sites kept them verbatim. The wording changed in three ways, and no test pins
+-- the old text: the combined subject_a/subject_b refusals (db/018, db/033) became one refusal
+-- per field, naming the bad one; the identity doors' trailing "(§5.7)" moved into the door
+-- label; and db/048 no longer echoes the bad subject_id value back.
+--
+-- WHY pg_input_is_valid AND NOT THE OLD CAST-AND-CATCH. The copies did `PERFORM (p ->> k)::uuid`
+-- inside `EXCEPTION WHEN others`. pg_input_is_valid asks the SAME parser, so the accepted set is
+-- unchanged (braces and unhyphenated spellings still pass; no event that applied before is now
+-- refused, which would split the federation). But it opens no subtransaction per field, and it
+-- cannot relabel an unrelated internal error as "must be a valid uuid" the way `WHEN others` did.
+--
+-- Not STRICT, for cairn_uuid_or_raise's reason: a NULL payload must reach the named refusal,
+-- not vanish into a NULL return. Returns the parsed uuid so a caller may keep it.
+CREATE OR REPLACE FUNCTION cairn_require_uuid(p JSONB, p_key TEXT, p_door TEXT)
+RETURNS UUID
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF jsonb_typeof(p -> p_key) IS DISTINCT FROM 'string' THEN
+        RAISE EXCEPTION '%: % must be a uuid string', p_door, p_key;
+    END IF;
+    IF NOT pg_input_is_valid(p ->> p_key, 'uuid') THEN
+        RAISE EXCEPTION '%: % must be a valid uuid', p_door, p_key;
+    END IF;
+    RETURN (p ->> p_key)::uuid;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_require_uuid(jsonb, text, text) FROM PUBLIC;
+
 -- A non-negative HLC, or a LEGIBLE P0001 refusal (#621). The companion of cairn_node_hlc_merge
 -- below: that one MOVES the clock, this one refuses a clock that cannot be true.
 --

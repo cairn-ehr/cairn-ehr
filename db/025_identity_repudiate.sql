@@ -57,14 +57,7 @@ BEGIN
     -- subject: present, string, valid uuid (the chart that carried the false name). No
     -- cross-existence check — a repudiation may arrive before or independently of the chart
     -- it names (offline-first, set-union), like the C3/C4 identity overlays.
-    IF jsonb_typeof(p -> 'subject') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'repudiation assertion: subject must be a uuid string (§5.7)';
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'subject')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'repudiation assertion: subject must be a valid uuid (§5.7)';
-    END;
+    PERFORM cairn_require_uuid(p, 'subject', 'repudiation assertion (§5.7)');
     -- value: the exact known-false name string. Present + non-empty — a repudiation that
     -- names no value would strike nothing (or, worse, be ambiguous). Opaque to the core
     -- (any script/culture); it is matched to the retained set by exact equality (§5.5(a)).

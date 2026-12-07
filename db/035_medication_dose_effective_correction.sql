@@ -52,14 +52,7 @@ BEGIN
     IF p IS NULL THEN
         RAISE EXCEPTION 'medication dose: missing payload';
     END IF;
-    IF jsonb_typeof(p -> 'medication_id') IS DISTINCT FROM 'string' THEN
-        RAISE EXCEPTION 'medication dose: medication_id must be a uuid string';
-    END IF;
-    BEGIN
-        PERFORM (p ->> 'medication_id')::uuid;
-    EXCEPTION WHEN others THEN
-        RAISE EXCEPTION 'medication dose: medication_id must be a valid uuid';
-    END;
+    PERFORM cairn_require_uuid(p, 'medication_id', 'medication dose');
 
     IF p_type = 'clinical.medication-dose-change.asserted' THEN
         IF jsonb_typeof(p -> 'info_source') IS DISTINCT FROM 'string'
@@ -74,14 +67,7 @@ BEGIN
             RAISE EXCEPTION 'medication dose-change: must carry a dose, an effective date, or a reason (principle 4 floor)';
         END IF;
     ELSIF p_type = 'clinical.medication-dose-correction.asserted' THEN
-        IF jsonb_typeof(p -> 'corrects') IS DISTINCT FROM 'string' THEN
-            RAISE EXCEPTION 'medication dose-correction: corrects must be a uuid string';
-        END IF;
-        BEGIN
-            PERFORM (p ->> 'corrects')::uuid;
-        EXCEPTION WHEN others THEN
-            RAISE EXCEPTION 'medication dose-correction: corrects must be a valid uuid';
-        END;
+        PERFORM cairn_require_uuid(p, 'corrects', 'medication dose-correction');
         -- `strike`, if present, is a JSON array over the closed group set.
         --
         -- `(g IN (...)) IS NOT TRUE`, never `g NOT IN (...)` (#346). A JSON null element gives
