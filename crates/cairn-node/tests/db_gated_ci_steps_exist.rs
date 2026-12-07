@@ -176,10 +176,20 @@ fn gui_package_is_tested(workflow: &str, package: &str) -> bool {
     })
 }
 
-/// The root workspace is cargo-tested whole (no `--manifest-path` pointing elsewhere).
-fn root_workspace_is_tested(workflow: &str) -> bool {
+/// Does `cmd` leave `package` out with `--exclude package` or `--exclude=package`?
+fn excludes(cmd: &[&str], package: &str) -> bool {
+    has_pair(cmd, "--exclude", package) || cmd.contains(&format!("--exclude={package}").as_str())
+}
+
+/// The root workspace is cargo-tested (no `--manifest-path` pointing elsewhere) without
+/// `--exclude`-ing `package` — so one step can satisfy every root crate, but not by
+/// quietly dropping one of them.
+fn root_package_is_tested(workflow: &str, package: &str) -> bool {
     any_db_command(workflow, |_, cmd| {
-        is_cargo_test(cmd) && cmd.contains(&"--workspace") && !cmd.contains(&"--manifest-path")
+        is_cargo_test(cmd)
+            && cmd.contains(&"--workspace")
+            && !cmd.contains(&"--manifest-path")
+            && !excludes(cmd, package)
     })
 }
 
@@ -234,7 +244,8 @@ fn workspace_members(manifest: &str) -> Vec<String> {
         .collect::<Vec<_>>()
         .join("\n");
     let body = uncommented
-        .split("members = [")
+        // At a line start, so a `default-members = [` line can never be read instead.
+        .split("\nmembers = [")
         .nth(1)
         .and_then(|rest| rest.split(']').next())
         .expect("a `members = [` array");
@@ -314,18 +325,34 @@ fn every_db_gated_gui_crate_is_tested_against_a_database() {
 }
 
 #[test]
-fn the_root_workspace_is_tested_against_a_database() {
-    let gated: Vec<PathBuf> = std::fs::read_dir(repo_root().join("crates"))
+fn every_db_gated_root_crate_is_tested_against_a_database() {
+    let root = repo_root();
+    // Listed from crates/ rather than from `members`, so a gated crate nobody added to the
+    // root workspace is caught too: `--workspace` would never reach it.
+    let gated: Vec<String> = std::fs::read_dir(root.join("crates"))
         .expect("crates/ is readable")
         .map(|e| e.expect("a readable crates/ entry").path())
-        .filter(|p| reads_gate_var(p))
+        .filter(|p| p.join("Cargo.toml").is_file() && reads_gate_var(p))
+        .map(|p| format!("crates/{}", p.file_name().unwrap().to_string_lossy()))
         .collect();
     assert!(!gated.is_empty(), "derivation found no DB-gated root crate");
-    assert!(
-        root_workspace_is_tested(&the_workflow()),
-        "{gated:?} read {GATE_VAR}, but no step of rust.yml's `{DB_JOB}` job that sets \
-         {GATE_VAR} runs `cargo test --workspace` on the root tree (#656)"
-    );
+
+    let members = workspace_members(&read_source(&root.join("Cargo.toml")));
+    let workflow = the_workflow();
+    for dir in &gated {
+        assert!(
+            members.contains(dir),
+            "{dir} reads {GATE_VAR} but is not a root workspace member, so \
+             `cargo test --workspace` never runs it (#656)"
+        );
+        let package = package_name(&read_source(&root.join(dir).join("Cargo.toml")));
+        assert!(
+            root_package_is_tested(&workflow, &package),
+            "{package} reads {GATE_VAR}, but no step of rust.yml's `{DB_JOB}` job that sets \
+             {GATE_VAR} runs `cargo test --workspace` on the root tree without excluding it \
+             (#656)"
+        );
+    }
 }
 
 #[test]
@@ -403,7 +430,7 @@ fn the_fixture_passes_every_check() {
     let w = fixture();
     assert!(gui_package_is_tested(&w, "cairn-gui-live"));
     assert!(gui_package_is_tested(&w, "cairn-gui-tauri"));
-    assert!(root_workspace_is_tested(&w));
+    assert!(root_package_is_tested(&w, "cairn-sync"));
     assert!(matcher_is_tested(&w));
     assert!(sql_mirrors_are_run(&w));
 }
@@ -440,7 +467,7 @@ fn the_same_invocations_in_another_job_do_not_count() {
     // with PostgreSQL, so none of it counts.
     let w = fixture().replace("  test:\n", "  elsewhere:\n");
     assert!(!gui_package_is_tested(&w, "cairn-gui-live"));
-    assert!(!root_workspace_is_tested(&w));
+    assert!(!root_package_is_tested(&w, "cairn-sync"));
     assert!(!matcher_is_tested(&w));
     assert!(!sql_mirrors_are_run(&w));
 }
@@ -451,7 +478,7 @@ fn deleted_steps_are_caught() {
         .replace("run: cargo test --locked --workspace", "run: echo")
         .replace("          scripts/run-db-sql-tests.sh\n", "")
         .replace("run: uv run --extra pipeline pytest -q", "run: echo");
-    assert!(!root_workspace_is_tested(&w));
+    assert!(!root_package_is_tested(&w, "cairn-sync"));
     assert!(!sql_mirrors_are_run(&w));
     assert!(!matcher_is_tested(&w));
 }
@@ -474,9 +501,30 @@ fn a_neutered_command_does_not_count() {
         )
         .replace("run: uv run --extra pipeline pytest -q", "run: echo pytest");
     assert!(!gui_package_is_tested(&w, "cairn-gui-live"));
-    assert!(!root_workspace_is_tested(&w));
+    assert!(!root_package_is_tested(&w, "cairn-sync"));
     assert!(!sql_mirrors_are_run(&w));
     assert!(!matcher_is_tested(&w));
+}
+
+#[test]
+fn a_crate_hidden_behind_a_trailing_comment_is_caught() {
+    // Without the comment stripping, `#`, `-p`, `cairn-gui-tauri` would be tokens of the
+    // command and the pair would match.
+    let w = fixture().replace(" -p cairn-gui-tauri", " # -p cairn-gui-tauri");
+    assert!(gui_package_is_tested(&w, "cairn-gui-live"));
+    assert!(!gui_package_is_tested(&w, "cairn-gui-tauri"));
+}
+
+#[test]
+fn an_excluded_root_crate_is_caught() {
+    for flag in ["--exclude cairn-sync", "--exclude=cairn-sync"] {
+        let w = fixture().replace(
+            "--locked --workspace",
+            &format!("--locked --workspace {flag}"),
+        );
+        assert!(!root_package_is_tested(&w, "cairn-sync"), "{flag}");
+        assert!(root_package_is_tested(&w, "cairn-node"), "{flag}");
+    }
 }
 
 #[test]
@@ -484,7 +532,7 @@ fn a_compile_only_cargo_test_does_not_count() {
     let w = fixture()
         .replace("--locked --workspace", "--locked --workspace --no-run")
         .replace("-p cairn-gui-tauri", "-p cairn-gui-tauri --no-run");
-    assert!(!root_workspace_is_tested(&w));
+    assert!(!root_package_is_tested(&w, "cairn-sync"));
     assert!(!gui_package_is_tested(&w, "cairn-gui-live"));
 }
 
@@ -508,12 +556,12 @@ fn a_gui_tree_workspace_run_is_not_the_root_workspace() {
         "run: cargo test --locked --workspace",
         "run: cargo test --locked --manifest-path cairn-gui/Cargo.toml --workspace",
     );
-    assert!(!root_workspace_is_tested(&w));
+    assert!(!root_package_is_tested(&w, "cairn-sync"));
 }
 
 #[test]
 fn members_and_names_are_read() {
-    let ws = "[workspace]\nmembers = [\n    \"a\", # the a crate\n    \"b/c\",\n]\n";
+    let ws = "[workspace]\ndefault-members = [\"z\"]\nmembers = [\n    \"a\", # the a crate\n    \"b/c\",\n]\n";
     assert_eq!(workspace_members(ws), ["a", "b/c"]);
     let pkg = "[package]\nname = \"cairn-gui-live\"\nversion.workspace = true\n";
     assert_eq!(package_name(pkg), "cairn-gui-live");
