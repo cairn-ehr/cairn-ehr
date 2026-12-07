@@ -450,7 +450,11 @@ mod semantic_tests {
         assert_eq!(list.label, LINKED_CHARTS_LABEL);
         for (i, line) in lines.iter().enumerate() {
             let item = &node.fields[at(&format!("linked-chart-{i}")).expect("a member line")];
-            assert_eq!((item.role, &item.label), (Role::ListItem, line));
+            // A fixed message, never the line: a member line carries a name and a date of birth.
+            assert!(
+                item.role == Role::ListItem && &item.label == line,
+                "member line {i} is announced as given"
+            );
         }
         assert!(at("linked-chart-1") < at("chart-incomplete"));
         assert!(at("linked-charts-error").is_none());

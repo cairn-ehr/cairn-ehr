@@ -268,9 +268,11 @@ fn the_panes_member_lines_and_member_warning_are_announced() {
         true,
     ))]));
     let node = tab_of(&read).semantics(&ctx);
-    assert_eq!(
-        label(&node, "linked-chart-0"),
-        Some(read.members[0].text.clone())
+    // Fixed words on failure, never the line itself (a member line carries a name and a date of
+    // birth; see the note in the member-line tests above).
+    assert!(
+        label(&node, "linked-chart-0").as_deref() == Some(read.members[0].text.as_str()),
+        "the member line is announced as the window draws it"
     );
     let words = cairn_gui_tab_medications::LINKED_CHARTS_LABEL;
     assert_eq!(label(&node, "linked-charts"), Some(words.to_string()));
