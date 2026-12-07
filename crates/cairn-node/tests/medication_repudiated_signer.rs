@@ -17,7 +17,7 @@ use cairn_event::generate_key;
 use cairn_medication_view::VouchState;
 use cairn_node::db;
 use cairn_node::medication::read::list_patient_medications;
-use cairn_node::medication::signoff::sign_off_medication_list;
+use cairn_node::medication::signoff::{sign_off_medication_list, ChartsShown};
 use cairn_node::medication::{assert_medication, AssertMedicationInput, AttestParams};
 use cairn_node::node_key::NodeKey;
 use common::{cs, medication_setup as setup};
@@ -110,7 +110,7 @@ async fn a_repudiated_keys_sign_off_counts_as_unsigned_until_someone_signs_again
         "origin-a",
         &impostor,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .unwrap();
@@ -148,7 +148,7 @@ async fn a_repudiated_keys_sign_off_counts_as_unsigned_until_someone_signs_again
         "origin-a",
         &colleague,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .unwrap();

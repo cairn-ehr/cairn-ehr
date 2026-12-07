@@ -412,7 +412,7 @@ pub async fn sign_off_impl(
             patient,
             // What the webview displayed — the orchestrator re-compares it against its own
             // first read, so the authoritative check is against the screen itself.
-            Some(&shown),
+            cairn_node::medication::signoff::ChartsShown::Displayed(&shown),
         )
         .await
         .map_err(|e| node_failure(&db.explain(e)))?;

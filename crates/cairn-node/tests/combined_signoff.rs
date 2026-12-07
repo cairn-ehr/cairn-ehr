@@ -21,7 +21,7 @@ use cairn_event::SigningKey;
 use cairn_medication_view::ChartSet;
 use cairn_node::db;
 use cairn_node::medication::read::list_patient_medications;
-use cairn_node::medication::signoff::sign_off_medication_list;
+use cairn_node::medication::signoff::{sign_off_medication_list, ChartsShown};
 use cairn_node::medication::{assert_medication, AssertMedicationInput, AttestParams};
 use cairn_node::node_key::NodeKey;
 use common::{
@@ -133,7 +133,7 @@ async fn a_combined_sign_off_attests_each_thread_under_its_own_chart() {
         "origin-a",
         &params(&hsk, &hkid),
         a,
-        Some(&shown),
+        ChartsShown::Displayed(&shown),
     )
     .await
     .unwrap();
@@ -198,7 +198,7 @@ async fn a_group_spanning_two_linked_charts_signs_each_thread_on_its_own_chart()
         "origin-a",
         &params(&hsk, &hkid),
         b,
-        Some(&list.charts),
+        ChartsShown::Displayed(&list.charts),
     )
     .await
     .unwrap();
@@ -242,7 +242,7 @@ async fn a_sign_off_is_refused_when_the_chart_set_changed() {
         "origin-a",
         &params(&hsk, &hkid),
         a,
-        Some(&shown),
+        ChartsShown::Displayed(&shown),
     )
     .await
     .unwrap_err();
@@ -278,7 +278,7 @@ async fn a_sign_off_is_refused_when_an_unlink_shrank_the_set() {
         "origin-a",
         &params(&hsk, &hkid),
         a,
-        Some(&shown),
+        ChartsShown::Displayed(&shown),
     )
     .await
     .unwrap_err();
@@ -305,7 +305,7 @@ async fn an_unlinked_chart_signs_with_its_displayed_set_of_one() {
         "origin-a",
         &params(&hsk, &hkid),
         a,
-        Some(&ChartSet::single(a)),
+        ChartsShown::Displayed(&ChartSet::single(a)),
     )
     .await
     .unwrap();
@@ -315,7 +315,8 @@ async fn an_unlinked_chart_signs_with_its_displayed_set_of_one() {
 }
 
 /// The CLI shows no list before signing, so it has no displayed set to compare and passes
-/// `None`: it signs the set it finds, and the outcome says which set that was.
+/// `ChartsShown::NoListShown`: it signs the set it finds, and the outcome says which set that
+/// was.
 #[tokio::test]
 async fn the_cli_form_signs_the_set_it_finds() {
     let Some((_guard, mut c, (sk, kid, hsk, hkid))) = open().await else {
@@ -332,7 +333,7 @@ async fn the_cli_form_signs_the_set_it_finds() {
         "origin-a",
         &params(&hsk, &hkid),
         a,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .unwrap();

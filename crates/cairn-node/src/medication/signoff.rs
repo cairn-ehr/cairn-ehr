@@ -67,6 +67,23 @@ pub enum StoppedLine {
     NotSigned,
 }
 
+/// Which chart set, if any, the clinician was looking at when they signed (ADR-0076
+/// decision 3) — the last argument of `sign_off_medication_list`.
+///
+/// Not an `Option<&ChartSet>` (#696): a bare `None` at a call site reads as "the default",
+/// and a new surface copying it would silently skip the on-screen compare and sign a set
+/// nobody reviewed. Each variant makes the caller say out loud which case it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChartsShown<'a> {
+    /// The surface rendered a list over this chart set (the `PatientMedicationList::charts`
+    /// it showed). The gesture is refused if the set has changed since. Every surface that
+    /// shows a list passes this.
+    Displayed(&'a ChartSet),
+    /// The surface showed no list before signing — the CLI verb. There is nothing to hold
+    /// the gesture to, so it signs the set it finds and reports it in `SignOffOutcome::charts`.
+    NoListShown,
+}
+
 /// What one sign-off gesture did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignOffOutcome {
@@ -166,7 +183,7 @@ pub struct SignOffOutcome {
 /// - **A changed chart set refuses the whole gesture**, and nothing is ever WRITTEN once it
 ///   does. The clinician vouched for the list they SAW; a link that landed while it was on
 ///   screen adds another chart's drugs they never reviewed, and an unlink removes lines
-///   they did. `displayed` is the set that was on screen, compared against the first read —
+///   they did. `shown` names the set that was on screen, compared against the first read —
 ///   that half runs before any HLC is minted. The first read is ALSO compared against the
 ///   second, catching a link landing between them; that half runs AFTER minting (HLCs are
 ///   minted once, up front, to size the mint before the transaction opens — see below), so
@@ -174,12 +191,12 @@ pub struct SignOffOutcome {
 ///   is written: the per-line transactions that would write an attestation do not open
 ///   until after both compares have passed.
 ///
-/// `displayed: None` skips ONLY the on-screen compare, and exists for the CLI verb, which
-/// shows no list before signing and so has no displayed set to hold the gesture to — it
-/// signs the set it finds, reported in `SignOffOutcome::charts`. `None` is NOT the default
-/// for a surface that shows a list: there, passing `None` would silently sign a set the
-/// clinician may never have seen, which is exactly the substitution decision 3 forbids.
-/// Such a surface passes the `PatientMedicationList::charts` it rendered.
+/// `ChartsShown::NoListShown` skips ONLY the on-screen compare, and exists for the CLI verb,
+/// which shows no list before signing and so has no displayed set to hold the gesture to — it
+/// signs the set it finds, reported in `SignOffOutcome::charts`. It is NOT for a surface that
+/// shows a list: there it would silently sign a set the clinician may never have seen, which
+/// is exactly the substitution decision 3 forbids. Such a surface passes
+/// `ChartsShown::Displayed` with the `PatientMedicationList::charts` it rendered.
 ///
 /// # A defect on one line never invalidates another (ADR-0060, #339)
 ///
@@ -249,7 +266,7 @@ pub async fn sign_off_medication_list(
     node_origin: &str,
     params: &AttestParams<'_>,
     patient: Uuid,
-    displayed: Option<&ChartSet>,
+    shown: ChartsShown<'_>,
 ) -> anyhow::Result<SignOffOutcome> {
     // The node holds custody of every sealed body it writes, attestations included
     // (ADR-0052). Verified ahead of the transaction so an unprovisioned node is refused
@@ -265,8 +282,11 @@ pub async fn sign_off_medication_list(
     // Checked FIRST — before the empty-list early return and before any HLC is minted — so
     // a refused gesture has advanced no node state and reported nothing about a set nobody
     // was shown.
-    if let Some(shown) = displayed {
-        ensure_same_charts(shown, &first_read.charts, "while this list was on screen")?;
+    match shown {
+        ChartsShown::Displayed(set) => {
+            ensure_same_charts(set, &first_read.charts, "while this list was on screen")?
+        }
+        ChartsShown::NoListShown => {}
     }
 
     // Lines that need a signature but are not safe to sign: reaching a chart outside the set

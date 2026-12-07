@@ -25,7 +25,9 @@ mod common;
 
 use cairn_event::SigningKey;
 use cairn_node::db;
-use cairn_node::medication::signoff::{sign_off_medication_list, SignOffOutcome, StoppedLine};
+use cairn_node::medication::signoff::{
+    sign_off_medication_list, ChartsShown, SignOffOutcome, StoppedLine,
+};
 use cairn_node::medication::{assert_medication, AssertMedicationInput, AttestParams};
 use cairn_node::node_key::NodeKey;
 use common::{attestation_count, cs, medication_setup as setup};
@@ -148,7 +150,7 @@ async fn sign_off_with_switch_on_line_2(
         "origin-a",
         &params,
         patient,
-        None,
+        ChartsShown::NoListShown,
     )
     .await
     .expect("a sign-off that signed a line reports it, never an Err");

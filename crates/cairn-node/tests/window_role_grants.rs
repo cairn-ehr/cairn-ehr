@@ -35,7 +35,7 @@ use cairn_node::chart_link::{
 };
 use cairn_node::db;
 use cairn_node::medication::read::list_patient_medications;
-use cairn_node::medication::signoff::sign_off_medication_list;
+use cairn_node::medication::signoff::{sign_off_medication_list, ChartsShown};
 use cairn_node::medication::{
     assert_medication, cease_medication, release_medication_holds, withhold_medication,
     AssertMedicationInput, AttestParams, AuthorParams, CeaseMedicationInput,
@@ -409,7 +409,7 @@ async fn the_windows_medication_writes_run_under_its_own_login() {
         ORIGIN,
         &attest,
         patient,
-        Some(&shown),
+        ChartsShown::Displayed(&shown),
     )
     .await;
     assert_not_denied("medication::signoff::sign_off_medication_list", &r);
