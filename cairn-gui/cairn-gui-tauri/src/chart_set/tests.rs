@@ -281,6 +281,13 @@ fn a_failed_identity_read_keeps_the_list_and_says_so() {
         "the lost trust states are named, not only the names: {warning}"
     );
     assert!(warning.contains("connection reset"), "{warning}");
+    // #691 review: with no header line to lead with a tag, the rows' "chart B" would point at
+    // nothing — so the warning keys each tag to its chart's id.
+    let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(0xB));
+    assert!(
+        warning.contains(&format!("chart A is {a}, chart B is {b}")),
+        "{warning}"
+    );
 }
 
 /// The medications tab's announced contract over a pane: the list, plus the member lines and

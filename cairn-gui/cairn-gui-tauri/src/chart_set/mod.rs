@@ -362,8 +362,9 @@ pub fn chart_pane(
             Some(format!(
                 "The linked charts' names, dates of birth and identity states could not be read \
                  — this list covers {} charts, and whether any of them is under review is \
-                 unknown: {e}",
-                list.charts.members().len()
+                 unknown: {e}. The lines below name the charts as: {}.",
+                list.charts.members().len(),
+                tag_key(&list.charts)
             )),
         ),
     };
@@ -447,6 +448,17 @@ pub fn chart_pane(
         // Read by the caller (`med_list_impl`), after this pure assembly.
         band: None,
     }
+}
+
+/// `chart A is <id>, chart B is <id>`: the key to the rows' source tags (#691) when there are
+/// no header lines to lead with them — without it a row's "chart B" would name no folder. Pure.
+fn tag_key(charts: &ChartSet) -> String {
+    charts
+        .members()
+        .iter()
+        .filter_map(|id| chart_tag(charts, id).map(|tag| format!("chart {tag} is {id}")))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The member lines for a chart set, or none when it is not linked.
