@@ -408,8 +408,8 @@ impl TokenStore {
     /// to re-search because the database hiccuped. Its token is unchanged, so the form's held
     /// handle stays valid.
     ///
-    /// It settles the in-flight registration either way, so the clerk's next click is not
-    /// refused as [`TokenError::RegistrationInFlight`] forever.
+    /// It settles the in-flight registration either way, so the clerk's next click is neither
+    /// refused as [`TokenError::RegistrationInFlight`] nor made to search again.
     ///
     /// **Restores only onto the generation it was taken from**, and that guard is not
     /// cosmetic — there are two distinct ways the form can move on underneath a registration
@@ -533,12 +533,13 @@ impl TokenStore {
     ) -> Result<T, (E, Restored)> {
         match outcome {
             Ok(value) => {
-                self.commit();
+                self.consume();
                 Ok(value)
             }
             // The chart may exist (#815): settled as a success, the attestation dropped.
-            Err((error, _spent)) if error.may_have_written() => {
-                self.commit();
+            Err((error, spent)) if error.may_have_written() => {
+                drop(spent); // first, so `consume` sees this flight as ended
+                self.consume();
                 Err((error, Restored::Consumed))
             }
             // `restore` settles the in-flight registration whether or not it keeps the
@@ -546,6 +547,25 @@ impl TokenStore {
             // `settle` that leaves the store latched.
             Err((error, attested)) => Err((error, self.restore(attested))),
         }
+    }
+
+    /// [`TokenStore::commit`] for `settle`'s two consumed arms, minus releasing a flight that
+    /// is still ALIVE.
+    ///
+    /// In those arms the caller's own attestation is already gone, so a live flight cannot be
+    /// theirs: their registration was settled as abandoned by some `take` while they waited for
+    /// the lock, and a LATER registration has started since. Releasing that one's latch would
+    /// let a third click run beside it. Its own settle, or its own abandonment, ends it.
+    /// Pinned by `a_late_settle_does_not_release_a_later_registration_in_flight`.
+    fn consume(&mut self) {
+        if self
+            .in_flight
+            .as_ref()
+            .is_some_and(|f| f.strong_count() == 0)
+        {
+            self.in_flight = None;
+        }
+        self.invalidate();
     }
 
     /// The form was edited: whatever is held no longer describes it.
@@ -989,8 +1009,8 @@ mod tests {
 
     /// A success settles the store, so the NEXT registration is not refused.
     ///
-    /// Without `settle`, the ergonomic `map_err(|(e, _)| e)?` leaves `in_flight` set and every
-    /// later `take` returns `RegistrationInFlight` — for the rest of the window's life.
+    /// Without `settle`, the next `take` finds the flight abandoned and settles it itself (#669)
+    /// — invalidating the search the clerk ran for the NEXT patient, so they must search again.
     #[test]
     fn settling_a_success_leaves_the_store_ready_for_the_next_registration() {
         let mut store = TokenStore::new();
@@ -1008,8 +1028,8 @@ mod tests {
         let second = store.record(query("Bilal Osei"), list_of(1)).unwrap();
         assert!(
             store.take(second).is_ok(),
-            "a settled success must not latch the store: every later registration is refused \
-             forever otherwise"
+            "a settled success must leave the store ready: the next patient's search must be \
+             redeemable without searching again"
         );
     }
 
@@ -1117,9 +1137,9 @@ mod tests {
     /// THE BUG #659 IS ACTUALLY ABOUT: the clerk edits while the registration is in flight.
     ///
     /// `discard` bumps the generation and deliberately leaves `in_flight` set, so the restore
-    /// is correctly refused as superseded — but the store must still be SETTLED, or editing
-    /// the form (the clerk's own recovery gesture) latches it shut and nothing short of
-    /// rebuilding the `TokenStore` recovers.
+    /// is correctly refused as superseded — but the store must still be SETTLED, or the search
+    /// the clerk runs after editing (their own recovery gesture) is not redeemable. (Before
+    /// #669 it latched the store shut until the window was rebuilt.)
     #[test]
     fn settling_a_failure_the_clerk_has_already_edited_past_still_unlatches_the_store() {
         let mut store = TokenStore::new();
@@ -1232,5 +1252,34 @@ mod tests {
         );
         drop(retaken);
         assert_eq!(store.take(mid_flight), Err(TokenError::Absent));
+    }
+
+    /// A settle that arrives LATE must not release a LATER registration's latch.
+    ///
+    /// Once registration A's attestation is gone, the next `take` settles A as abandoned and a
+    /// fresh search can start registration B — all before A's own caller gets the lock back to
+    /// `settle(Ok)` (a contended lock queues them ahead of it). That settle carries no
+    /// attestation, so it cannot say whose flight it ends; clearing B's latch would let a third
+    /// click run beside B. A flight that is still alive is never A's: A's attestation was
+    /// consumed by the port.
+    #[test]
+    fn a_late_settle_does_not_release_a_later_registration_in_flight() {
+        let mut store = TokenStore::new();
+        let a = store.record(query("Dana Okafor"), list_of(1)).unwrap();
+        drop(store.take(a).unwrap()); // the port consumed A's attestation and returned Ok
+        assert_eq!(store.take(a), Err(TokenError::Absent)); // a racing click settles A as abandoned
+        let b = store.record(query("Dana Okafor"), list_of(1)).unwrap();
+        let _b_in_flight = store.take(b).expect("B starts after A was settled");
+
+        let settled: Result<u8, (&str, Restored)> =
+            store.settle(Ok::<u8, (&str, AttestedSearch)>(7)); // A's caller, late
+        assert_eq!(settled.ok(), Some(7));
+
+        let c = store.record(query("Dana Okafor"), list_of(1)).unwrap();
+        assert_eq!(
+            store.take(c),
+            Err(TokenError::RegistrationInFlight),
+            "B is still being saved; A's late settle must not have released B's latch"
+        );
     }
 }

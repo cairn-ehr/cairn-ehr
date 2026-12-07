@@ -3543,8 +3543,8 @@ unlink_view_tests.rs,unlink_offer_tests.rs}`, the `unlink.js` field-name drift g
   wording in `funnel/rows.rs`). A refusal (`P0001`, `DeliberateRefusal`) is not an outage; the remainder is #655.
 - **`TokenStore::settle` ends a `take`**; a success INVALIDATES; `discard` does NOT clear `in_flight`. **A dropped
   attestation is settled as consumed by the next `take` (#669 — the latch is a `Weak` to the taken value, never a
-  clearing `Drop`, which would reopen the success-path gap before `settle`); `register` is still
-  cancellation-unsafe (#649): never race it against a timeout or `select!`.** The step-3 trigger is advisory, never a gate.
+  clearing `Drop`, which would reopen the success-path gap before `settle`); `register` is still cancellation-unsafe
+  (#649): never race it against a timeout or `select!`.** The step-3 trigger is advisory, never a gate.
 - **Nothing provisions an actor on a write path** (`enrolment_is_never_a_write_side_effect.rs` — **when it goes red,
   do not add your call site to `ALLOWED`**). `resolve_matcher_actor` still enrols (#663); a SUPERSEDED key's class is
   undecided (#666, then #664). **`init` must not `?` its enrolment.**

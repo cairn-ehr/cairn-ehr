@@ -78,12 +78,11 @@ pub struct NoteRef {
 /// **Building it showed that to be wrong, and the reason is the token store's shape.**
 /// `restore` and `commit` are the two ends of every `take`; a caller that does neither has its
 /// dropped attestation settled as consumed by the next `take` (#669), costing the clerk a fresh
-/// search. After a refusal `commit` would
-/// be a lie (nothing was created), so `restore` is the only truthful end — and it is also the
-/// right one, because the clerk's next act is to EDIT the form, and editing calls `discard`,
-/// which destroys the doomed attestation on a new generation. A clerk who instead clicks
-/// Register again meets the same legible refusal, which is honest. So both arms restore; only
-/// the sentence on screen differs.
+/// search. After a refusal `commit` would be a lie (nothing was created), so `restore` is the
+/// only truthful end — and it is also the right one, because the clerk's next act is to EDIT the
+/// form, and editing calls `discard`, which destroys the doomed attestation on a new generation.
+/// A clerk who instead clicks Register again meets the same legible refusal, which is honest. So
+/// both arms restore; only the sentence on screen differs.
 ///
 /// **`OutcomeUnknown` is the one exception, and it does not restore** (#815): `restore` would
 /// make the second chart one press away. `TokenStore::settle` settles it as a success, asking

@@ -144,7 +144,8 @@ fn shipped_code_settles_a_registration_rather_than_destructuring_past_it() {
          commits on `Ok`, restores on `Err`, and returns the `Restored` so the window can tell \
          \"press Register again\" from \"wait for the next search\". Discarding the attestation \
          here throws away the retry: the next `take` settles it as consumed (#669), so a plain \
-         outage the clerk could have retried with one press costs them a fresh search (#659). If a caller genuinely needs `commit`/`restore` directly, call them by name — \
+         outage the clerk could have retried with one press costs them a fresh search (#659). \
+         If a caller genuinely needs `commit`/`restore` directly, call them by name — \
          that is a deliberate, reviewable act; this idiom is not.",
         offenders.join("\n")
     );
