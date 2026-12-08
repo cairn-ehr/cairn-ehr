@@ -96,6 +96,47 @@ async fn med_chart_db_the_check_reads_the_allergies_live() {
     assert!(now.reason_needed, "{now:?}");
 }
 
+/// #1150: while the drug allergies were never asked, the editor's check says so, in the list's
+/// own words (#1138 item 4) — else it reads exactly like a line checked clean, and the editor and
+/// the list disagree about one line. "No known allergies" and a recorded entry both drop it.
+#[tokio::test]
+async fn med_chart_db_the_check_says_drug_allergies_not_yet_asked() {
+    let Some((_guard, owner, state, chart, _)) = supervised_note().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let patient = chart.to_string();
+    let check = || async {
+        med_line_check_impl(
+            &state,
+            &patient,
+            std::slice::from_ref(&patient),
+            "amox".into(),
+            vec![amox_part(Uuid::from_u128(0xA40C_5011))],
+        )
+        .await
+    };
+    let says_not_asked =
+        |v: &LineCheckView| v.notes.iter().any(|n| n == DRUG_ALLERGIES_NOT_YET_ASKED);
+    let never_asked = check().await;
+    assert!(says_not_asked(&never_asked), "{never_asked:?}");
+    assert!(!never_asked.reason_needed, "a quiet note, never a warning");
+    crate::allergies::allergy_none_impl(
+        &state,
+        &patient,
+        vec![patient.clone()],
+        "all",
+        credential("bea"),
+    )
+    .await
+    .unwrap();
+    let none_known = check().await;
+    assert!(!says_not_asked(&none_known), "{none_known:?}");
+    drug_allergy(&owner, &state, chart, "penicillin", None).await;
+    let entries = check().await;
+    assert!(!says_not_asked(&entries), "{entries:?}");
+}
+
 /// Review Focus 5: no drug list. The search says so, never an error (charting the line uncoded is
 /// walked in `med_list_signed_db_tests.rs`).
 #[tokio::test]
