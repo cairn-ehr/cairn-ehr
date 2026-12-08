@@ -111,6 +111,10 @@ pub(crate) fn discard_key_refused(refusal: &KeyRefusal) -> ErrorView {
         KeyRefusal::NeedCredential => {
             "Enter your staff ID and passphrase to discard this draft.".to_string()
         }
+        KeyRefusal::HeldKeyCannotSign => "The key this terminal was holding for you can no longer \
+             be used. Enter your staff ID and passphrase to discard this draft, or to learn why \
+             you cannot."
+            .to_string(),
         KeyRefusal::NotForClinicalActs => {
             "A superuser cannot discard a clinical draft. Enter your own staff ID.".to_string()
         }

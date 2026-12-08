@@ -119,6 +119,14 @@ pub fn decide(
 pub enum KeyRefusal {
     /// No credential was typed and no key is held.
     NeedCredential,
+    /// This terminal held a key that can no longer sign: re-keyed or repudiated at another
+    /// terminal, or past the site's limit for an unconfirmed key. It was wiped on this use instead
+    /// of signing (`AppState::held_if_still_current`). Its own sentence explains why the "Signed
+    /// in for the next act" line just vanished (#1151). It promises nothing about the passphrase:
+    /// a re-keyed person's passphrase signs with the new key, and otherwise the release door says
+    /// which. It asks for the staff ID too: a held key may have signed with the ID box empty, and
+    /// with nobody named in who's here the box stays empty after this refusal.
+    HeldKeyCannotSign,
     /// The passphrase did not match `staff_id` (as typed); `retry_after` is the back-off before the
     /// next try, if any. The sentence names the ID: a prefilled one is who's here's, so a passer-by's
     /// own passphrase is a counted guess against that person, and must say so (#1138 item 2).
@@ -163,6 +171,12 @@ impl KeyRefusal {
     pub fn sentence(&self) -> String {
         match self {
             KeyRefusal::NeedCredential => "Enter your staff ID and passphrase to sign.".into(),
+            KeyRefusal::HeldKeyCannotSign => {
+                "The key you signed in with here can no longer sign. Nothing was signed. Enter \
+                 your staff ID and passphrase to sign with your current key, or to learn why you \
+                 cannot."
+                    .into()
+            }
             KeyRefusal::Wrong {
                 staff_id,
                 retry_after,
