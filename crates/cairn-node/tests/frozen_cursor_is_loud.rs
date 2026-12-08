@@ -71,15 +71,16 @@ fn a_healthy_cycle_reports_no_freeze() {
 // ---------------------------------------------------------------------------
 // The reason line the FROZEN line points at, for the local-fault arm (#629).
 //
-// Three of the four freeze paths print their reason from code other tests already reach
-// (`pen_or_freeze`, the substitution lookup). The fourth — a transient or unexpected
-// LOCAL fault while applying — printed it from an inline `eprintln!` that no test saw:
-// `node_pull_deterministic_refusal.rs::a_local_fault_still_freezes_the_cursor` asserts the
-// freeze, the pen and the cursor, not stderr. Deleting that line left `FROZEN … the cause
-// above this line` pointing at nothing, with the whole tree green — and it is the only
-// thing that separates `40001` (retries fine) from `53100` (disk full) from a dropped
-// connection. So the sentence is now a pure function pinned here, and a source guard
-// pins that the pull loop actually prints it.
+// Every freeze path prints its reason just before the FROZEN line, but no test captures
+// `pull_into`'s stderr, so none of those reason lines is observed by a test. This section
+// closes the gap for the most consequential of them: a transient or unexpected LOCAL fault
+// while applying. `node_pull_deterministic_refusal.rs::a_local_fault_still_freezes_the_cursor`
+// asserts the freeze, the pen and the cursor, not stderr, so deleting the line left
+// `FROZEN … the cause above this line` pointing at nothing with the whole tree green. That
+// line is the only thing that separates `40001` (retries fine) from `53100` (disk full) from
+// a dropped connection. So the sentence is now a pure function pinned here, and a source
+// guard pins that the local-fault arm actually prints it. The other three paths' reason
+// lines (pen at quota, pen write failed, substitution lookup failed) are #1353.
 // ---------------------------------------------------------------------------
 
 /// The operator carries the seq to `cairn-node quarantine`, and it must match the seq the
@@ -111,26 +112,62 @@ fn a_local_fault_says_it_is_freezing_not_skipping() {
     );
 }
 
+/// Source text as CODE only: comments dropped (whole-line and trailing `// …`) and every
+/// whitespace character removed. So a commented-out call cannot stand in for a live one,
+/// and rustfmt reflowing the call across lines cannot break the guard below. The same idea
+/// as `db_errors_stay_legible.rs`'s `flattened_code`.
+fn code_without_whitespace(text: &str) -> String {
+    text.lines()
+        .map(|line| line.split("//").next().unwrap_or(line))
+        .flat_map(str::split_whitespace)
+        .collect()
+}
+
+/// The arm of `pull_into` that freezes on a LOCAL fault, as flattened code: from its
+/// `Ok(_)=>{` — the first one after the deterministic-refusal arm, which is its only
+/// sibling on that `match` — up to the `break;` that ends it.
+fn local_fault_arm(code: &str) -> &str {
+    let deterministic = code
+        .find("Ok(_)ifdeterministic_apply_failure(")
+        .expect("the deterministic-refusal arm that precedes the local-fault arm");
+    let start = deterministic
+        + code[deterministic..]
+            .find("Ok(_)=>{")
+            .expect("the local-fault `Ok(_) => {` arm after it");
+    let end = start + code[start..].find("break;").expect("the arm's `break;`");
+    &code[start..end]
+}
+
 /// The source guard. A pure function proves the sentence; it does not prove anything prints
 /// it. Deleting the call in `pull_into`'s local-fault arm — the regression #629 describes —
-/// must turn this red, so the guard pins that the loop prints the line, exactly once, and
-/// that the same arm then records the freeze (the FROZEN line points UP at it).
+/// must turn this red, and so must moving it to another arm or commenting it out. So the
+/// guard reads THAT arm and pins that it prints the line and then records the freeze (the
+/// FROZEN line, printed later by `run`, points UP at it).
 #[test]
-fn the_pull_loop_prints_the_local_fault_line_before_it_freezes() {
-    let src = include_str!("../src/sync.rs");
-    let call = "eprintln!(\"{}\", local_fault_freeze_line(seq,";
-    assert_eq!(
-        src.matches(call).count(),
-        1,
-        "the local-fault arm of `pull_into` must print `local_fault_freeze_line` — without it \
-         the FROZEN line's \"cause above this line\" points at nothing"
-    );
-    let printed_at = src.find(call).unwrap();
-    let freeze_after = src[printed_at..]
-        .find("stats.frozen = Some(seq);")
-        .expect("the local-fault arm records its freeze after printing why");
+fn the_local_fault_arm_prints_its_reason_before_it_freezes() {
+    let code = code_without_whitespace(include_str!("../src/sync.rs"));
+    let arm = local_fault_arm(&code);
+    let printed = arm.find("eprintln!(\"{}\",local_fault_freeze_line(seq,");
+    let frozen = arm.find("stats.frozen=Some(seq);");
     assert!(
-        !src[printed_at..printed_at + freeze_after].contains("break;"),
-        "the reason must be printed in the same arm that freezes, before it breaks out"
+        printed.is_some(),
+        "the local-fault arm of `pull_into` must print `local_fault_freeze_line` — without it \
+         the FROZEN line's \"cause above this line\" points at nothing. The arm: {arm}"
     );
+    assert!(
+        frozen > printed,
+        "…and print it before it records the freeze. The arm: {arm}"
+    );
+}
+
+/// [`code_without_whitespace`] keeps code, drops comments, and survives reflow — the two
+/// bypasses the guard above depends on it closing.
+#[test]
+fn a_commented_out_call_cannot_satisfy_the_guard() {
+    let call = "eprintln!(\"{}\",local_fault_freeze_line(seq,";
+    let commented = "    // eprintln!(\"{}\", local_fault_freeze_line(seq, &cause));";
+    assert!(!code_without_whitespace(commented).contains(call));
+    let reflowed =
+        "    eprintln!(\n        \"{}\",\n        local_fault_freeze_line(seq, &cause)\n    );";
+    assert!(code_without_whitespace(reflowed).contains(call));
 }
