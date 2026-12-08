@@ -3600,11 +3600,11 @@ its test's header or ROADMAP; this keeps the rule, the pin and the tempting wron
 11. **⇒ `restore` EXITS 3 FOR AN INCOMPLETE RECOVERY; A TEST EXPECTING 1 IS THE BUG (#594, ADR-0071).** Exit 1 =
     BLOCKED, checked FIRST. **Wrong fixes:** `success()` for a torn medium; a wrong recovery code exiting 1 (its end
     state is the no-registry state, 3); "simplifying" `past_chain_break` to the medium's clinical total (M8). The
-    precedence's ONE test is `restore_cli_surface.rs::without_the_flag_a_piped_restore_still_inherits_no_custody`
-    — never weaken it to `!success()`; `restore_exit_vocabulary.rs` pins the value,
+    precedence's ONE test is `restore_cli_surface.rs::an_export_from_a_newer_node_fails_and_failed_outranks_incomplete`
+    (a newer-format bundle; since #611 a no-tty run is refused in the pre-flight and never reaches the verdict) —
+    never weaken it to `!success()`; `restore_exit_vocabulary.rs` pins the value,
     `exit_incomplete_matches_cairn_nodes_restore` the agreement. ⚠️ **Write `Some(n)`, never `!status.success()`.**
-    ⚠️ An ACKED pen row counts in `penned` and `requeue` will not clear it; do not subtract it. Residuals **#611**,
-    **#616**.
+    ⚠️ An ACKED pen row counts in `penned` and `requeue` will not clear it; do not subtract it. Residual **#616**.
 12. **⇒ THE SUBSTITUTION REFUSAL HAS ONE HOME (`cairn_refuse_substitution`, db/053), AND A DOOR CALLS IT.** `IS
     DISTINCT FROM` ("cannot tell" is a refusal); a fourth inline copy is #608's `<>` fail-open returning
     (`substitution_guard_is_single_source.rs`). db/005/db/020 read under `GET DIAGNOSTICS`; **db/009 reads

@@ -175,8 +175,8 @@ impl Unrestored {
     /// `local_state_failure` *before* it ever builds this struct, so a blocked ceremony that also
     /// left records behind exits **1**. That is not an exception to the rule; it is the precedence
     /// this whole slice establishes (see the module doc above), and it is pinned end to end by
-    /// `restore_cli_surface.rs::without_the_flag_a_piped_restore_still_inherits_no_custody` — the
-    /// one run that carries both verdicts at once.
+    /// `restore_cli_surface.rs::an_export_from_a_newer_node_fails_and_failed_outranks_incomplete`
+    /// — the one run that carries both verdicts at once.
     pub fn is_complete(&self) -> bool {
         self.past_chain_break == 0
             && self.unknown_plane == 0

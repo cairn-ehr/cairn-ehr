@@ -1380,9 +1380,10 @@ fn warn_no_custody_key_installed(cause: &str, remedy: &str) {
 /// WHY THE RETRY EXISTS AT ALL. This prompt is past the point of no return: a failed unseal
 /// does not stop the run, which goes on to `finalize_identity` and fences the restore door
 /// (`local_node` written, a second restore into this database refused — since #554 slice 2d
-/// the fence comes LAST, but it still comes). A single mistyped character therefore used to cost the node its custody key outright,
-/// with the only remaining option — restore again from the same medium into a DIFFERENT
-/// fresh database, accepting a second superseding identity — stated nowhere.
+/// the fence comes LAST, but it still comes). A single mistyped character therefore used to
+/// cost the node its custody key outright, with the only remaining option — restore again
+/// from the same medium into a DIFFERENT fresh database, accepting a second superseding
+/// identity — stated nowhere.
 ///
 /// `ask` is injected rather than calling `rpassword` directly for one reason: so the retry
 /// BUDGET is testable without a tty. It takes the 1-based attempt number so a caller can
