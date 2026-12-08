@@ -2,9 +2,9 @@
 //!
 //! `late_custody_guards.rs` (#584) and `substitution_guard_covers_every_writer.rs` (#619) both read
 //! function bodies out of `pg_proc` (see [`FUNCTION_BODY_SQL`]) and ask what the CODE does while
-//! ignoring what the comments say. That needs one comment stripper. A stripper written twice is the drift #608 was
-//! made of — one invariant spelled in two places, wrong in both at once — so it was moved here,
-//! unchanged, the moment a second guard needed it.
+//! ignoring what the comments say. That needs one comment stripper. A stripper written twice is
+//! the drift #608 was made of — one invariant spelled in two places, wrong in both at once — so it
+//! was moved here, unchanged, the moment a second guard needed it.
 //!
 //! Include with `#[path = "common/sql_text.rs"] mod sql_text;`.
 //!

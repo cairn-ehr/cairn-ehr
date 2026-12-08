@@ -23,8 +23,8 @@
 //! # Honest residuals
 //!
 //! * It reads a function's OWN body — `prosrc`, or the deparsed `prosqlbody` of a `BEGIN ATOMIC`
-//!   SQL function, whose `prosrc` is empty (#622). A write through a helper, a `MERGE`, or a dynamic `EXECUTE
-//!   format(...)` is not recognised. None exists; review a new one by hand.
+//!   SQL function, whose `prosrc` is empty (#622). A write through a helper, a `MERGE`, or a
+//!   dynamic `EXECUTE format(...)` is not recognised. None exists; review a new one by hand.
 //! * It covers the two EVENT logs, `event_log` and `node_event`. The actor registry's `actor_event`
 //!   has the same silent-discard shape at db/052's door — that is #569, open, and widening this rule
 //!   to it would fail today and pull #569 into #619.
