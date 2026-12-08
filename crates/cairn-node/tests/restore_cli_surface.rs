@@ -35,6 +35,7 @@
 //! out of a `init`/`seal-key` banner. The subject of this file is `restore`, and that is the
 //! only command spawned.
 
+use cairn_node::restore::recovery_code::a_terminal_can_answer;
 use cairn_node::{db, localstate};
 
 mod common;
@@ -42,9 +43,9 @@ mod common;
 #[path = "common/restore_kit.rs"]
 mod restore_kit;
 use restore_kit::{
-    a_recovery_code, an_op_passphrase, author_sealed_clinical_event, capture, cs, medication_rows,
-    medium_with_export, old_recovery_code_file, provisioned_clinic, restore_cli, twin_of,
-    wipe_to_a_fresh_dr_machine, Authored, ExportCustody,
+    a_recovery_code, an_op_passphrase, author_sealed_clinical_event, capture, cs,
+    fixture_unwrap_secret, medication_rows, medium_with_export, old_recovery_code_file,
+    provisioned_clinic, restore_cli, twin_of, wipe_to_a_fresh_dr_machine, Authored, ExportCustody,
 };
 
 // ---------------------------------------------------------------------------
@@ -275,24 +276,34 @@ async fn a_supplied_code_with_no_export_warns_that_it_is_inert() {
     );
 }
 
-/// **WITHOUT the flag, a piped restore still cannot read the prompt — and this is what #572
-/// was filed about.** Pinned because the issue asks for it in as many words: *"whatever is
-/// decided, the current behaviour deserves a test that drives the real binary. There is none."*
+/// **WITHOUT the flag and with no terminal, a restore that would have to ASK for the old recovery
+/// code is refused BEFORE IT SPENDS ANYTHING** (#611) — and says why, in words.
 ///
-/// It is also the anti-vacuity proof for every test above. If this one ever passes the way the
-/// headline test does, then `--old-recovery-code-file` is not what made the difference and the
-/// suite has stopped measuring the thing it claims to measure.
+/// This is what #572 was filed about, and it is still the anti-vacuity proof for every test
+/// above: same medium, same export, same pipes, one flag apart. If this run ever restores the way
+/// the headline test does, `--old-recovery-code-file` is not what made the difference.
 ///
-/// The degradation itself is correct and must not be "fixed": local-state is OPTIONAL, the
-/// events are the load-bearing copy, and a prompt that cannot be read is not a reason to throw
-/// away a restore that otherwise succeeded. What was wrong was that there was no way to take
-/// the remedy it names.
+/// What #611 changed is WHERE and HOW it stops. It used to run the whole ceremony first —
+/// federation plane, clinical plane, a freshly minted identity — then fail at the prompt with
+/// `Device not configured (os error 6)`, a raw errno naming neither the cause nor the remedy,
+/// leaving a database that would refuse a second restore. Now the missing answer is noticed in
+/// the pre-flight, beside ADR-0069's own code-file read, where stopping still costs nothing. The
+/// last assertion is the point: the SAME database takes the corrected re-run.
+///
+/// Exit stays **1**: the export is present and was not applied, which ADR-0071 already reads as
+/// FAILED for this exact path.
 #[tokio::test]
-async fn without_the_flag_a_piped_restore_still_inherits_no_custody() {
+async fn without_the_flag_and_no_terminal_a_restore_is_refused_before_it_spends_anything() {
     let Some(base) = cs() else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
     };
+    // `restore_cli` does not detach a controlling terminal, so from an interactive shell the
+    // binary CAN ask — and would sit waiting for a code nobody types. CI has no terminal.
+    if a_terminal_can_answer() {
+        eprintln!("skipped: this process has a controlling terminal; the no-tty case needs none");
+        return;
+    }
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
 
@@ -301,7 +312,7 @@ async fn without_the_flag_a_piped_restore_still_inherits_no_custody() {
     let dir = tempfile::tempdir().unwrap();
 
     let (sk, kid) = provisioned_clinic(&c).await;
-    let Authored { event_id, .. } = author_sealed_clinical_event(&c, &sk, &kid).await;
+    let Authored { event_id, twin, .. } = author_sealed_clinical_event(&c, &sk, &kid).await;
     let medium = medium_with_export(
         &c,
         &sk,
@@ -316,51 +327,158 @@ async fn without_the_flag_a_piped_restore_still_inherits_no_custody() {
     wipe_to_a_fresh_dr_machine(&c).await;
     let new_key = dir.path().join("restored.key");
 
-    // The same medium, the same export, the same piped streams — and NO flag. The correct
-    // code is not even offered, because there is no way to offer it.
     let out = restore_cli(&base, &new_key, &medium, None);
-
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
 
-    // **#594/ADR-0071 PRECEDENCE PIN — and it lands on the opposite side from its sibling above.**
-    // Exit **1 (FAILED)**, not 3. With no flag and no tty, `rpassword` cannot even ASK, so
-    // `unseal_local_state_with_retries` returns `Err` and `local_state_failure` is set — unlike
-    // a WRONG code, which is `Ok(None)` and degrades honestly. The two look identical from the
-    // outside (no custody either way) and are reported differently on purpose: a wrong code is a
-    // recovery that finished short, and an unaskable prompt is a ceremony that never ran.
-    //
-    // This run ALSO has INCOMPLETE causes — no registry, every clinical record left on the
-    // medium — so it is the one place the ORDER of the two verdicts is observable end to end.
-    // Mutation M7 (the verdict block moved above the `local_state_failure` check) turns this
-    // into a 3 and nothing else in the workspace notices.
     assert_eq!(
         out.status.code(),
         Some(1),
-        "a restore whose export could not be OPENED at all must exit 1 (FAILED), not 3: FAILED \
-         outranks INCOMPLETE, and a ceremony that never ran is not a recovery that fell short; \
-         stdout:\n{stdout}\nstderr:\n{stderr}"
+        "an export that cannot be opened is a FAILED restore (ADR-0071); stdout:\n{stdout}\n\
+         stderr:\n{stderr}"
     );
-    // **ANTI-VACUITY FOR THE PRECEDENCE ITSELF (PR #612 review).** The assertion above only pins
-    // an ORDER if this run genuinely has an INCOMPLETE cause for FAILED to outrank. That was true
-    // by construction and asserted nowhere, so a later fixture simplification — a federation-only
-    // medium, say — would keep this test green on `Some(1)` while quietly leaving the workspace
-    // with NO coverage of the order at all. M7 would then survive. Pin the losing verdict too.
     assert!(
-        stderr.contains("NO actor registry"),
-        "anti-vacuity: FAILED can only be shown to OUTRANK INCOMPLETE on a run that HAS an \
-         incomplete cause — this one must have no registry, so every clinical record is left on \
-         the medium. Without this, the `Some(1)` above is compatible with a clean restore and \
-         pins nothing; stderr:\n{stderr}"
+        stderr.contains("--old-recovery-code-file"),
+        "the refusal must name the flag that fixes it; stderr:\n{stderr}"
     );
-    // The custody never arrived, so the body cannot open. This is the contrast that makes the
-    // headline test meaningful: same inputs, same pipes, one flag apart.
+    assert!(
+        !stderr.contains("os error"),
+        "a raw errno is what #611 replaced; stderr:\n{stderr}"
+    );
+    // NOTHING WAS SPENT. No identity minted, no key written — so the remedy is a plain re-run,
+    // not "a DIFFERENT, freshly-created database".
+    assert!(
+        cairn_node::identity::load_local_opt(&c)
+            .await
+            .unwrap()
+            .is_none(),
+        "a pre-flight refusal must leave the database un-enrolled; stdout:\n{stdout}"
+    );
+    assert!(
+        !new_key.exists(),
+        "a pre-flight refusal must not mint the new key"
+    );
     assert_eq!(
         twin_of(&c, &event_id).await,
         None,
-        "without the recovery code the export never opened, so no sealed body can be read — \
-         if this is ever readable, the headline test is not proving what it claims"
+        "nothing was restored, so no body can be read"
     );
+
+    // …and the corrected re-run goes into the SAME database and brings the body back.
+    let code_file = old_recovery_code_file(dir.path(), &code);
+    let rerun = restore_cli(&base, &new_key, &medium, Some(&code_file));
+    assert!(
+        rerun.status.success(),
+        "the re-run the refusal names must work in the same database; stderr:\n{}",
+        String::from_utf8_lossy(&rerun.stderr)
+    );
+    assert_eq!(
+        twin_of(&c, &event_id).await.as_deref(),
+        Some(twin.as_str()),
+        "the re-run must inherit custody and open the sealed body"
+    );
+}
+
+/// **#594/ADR-0071 PRECEDENCE PIN: FAILED (1) outranks INCOMPLETE (3), end to end.**
+///
+/// Until #611 this pin rode the no-tty run above, whose prompt could not be read deep inside the
+/// ceremony. That run now stops in the pre-flight and never reaches the verdict, so the pin needs
+/// another route to the same `local_state_failure`: an export whose sealed bundle is from a
+/// NEWER node. The correct code opens it, and `from_cbor` then refuses it — loudly, on purpose,
+/// because silently dropping an unknown slot could drop key material. That is ADR-0071's
+/// *"bundle could not be applied"* row, exit 1.
+///
+/// This run ALSO has INCOMPLETE causes — no registry was installed, so every clinical record is
+/// left on the medium — which is what makes the ORDER of the two verdicts observable. Mutation M7
+/// (the verdict block moved above the `local_state_failure` check) turns this into a 3.
+#[tokio::test]
+async fn an_export_from_a_newer_node_fails_and_failed_outranks_incomplete() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let c = db::connect_and_load_schema(&base).await.unwrap();
+
+    let op = an_op_passphrase(7);
+    let code = a_recovery_code(7);
+    let dir = tempfile::tempdir().unwrap();
+
+    let (sk, kid) = provisioned_clinic(&c).await;
+    let Authored { event_id, .. } = author_sealed_clinical_event(&c, &sk, &kid).await;
+    let medium = capture(&c, &sk, &kid, dir.path()).await;
+    write_newer_format_export_beside(&c, &sk, &medium, &op, &code).await;
+
+    wipe_to_a_fresh_dr_machine(&c).await;
+    let new_key = dir.path().join("restored.key");
+    let code_file = old_recovery_code_file(dir.path(), &code);
+
+    let out = restore_cli(&base, &new_key, &medium, Some(&code_file));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "a bundle that opened and could not be applied must exit 1 (FAILED), not 3: FAILED \
+         outranks INCOMPLETE; stdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    // The route is the one claimed, not some other exit-1 `?`.
+    assert!(
+        stderr.contains("exceeds supported"),
+        "the failure must be the newer-bundle refusal; stderr:\n{stderr}"
+    );
+    // ANTI-VACUITY (PR #612 review): the `Some(1)` above pins an ORDER only if this run really
+    // has an INCOMPLETE cause for FAILED to outrank.
+    assert!(
+        stderr.contains("NO actor registry"),
+        "anti-vacuity: this run must also leave every clinical record behind; stderr:\n{stderr}"
+    );
+    assert_eq!(
+        twin_of(&c, &event_id).await,
+        None,
+        "the custody never arrived, so the body cannot open"
+    );
+}
+
+/// Seal, beside `medium`, a local-state export that the correct `code` OPENS but whose bundle
+/// claims a format version newer than this build supports.
+///
+/// Built from this node's real bundle with only `version` bumped, through the same
+/// `establish_lsk` / `seal_local_state` / `serialize_container` the `backup` path uses — so the
+/// ONLY thing wrong with it is the one thing under test.
+async fn write_newer_format_export_beside(
+    c: &tokio_postgres::Client,
+    sk: &cairn_event::SigningKey,
+    medium: &std::path::Path,
+    op: &str,
+    code: &str,
+) {
+    let secret = fixture_unwrap_secret(sk);
+    let bundle = localstate::read_local_state(c, Some(&secret))
+        .await
+        .unwrap();
+    let mut value: ciborium::Value =
+        ciborium::from_reader(localstate::to_cbor(&bundle).as_slice()).unwrap();
+    let fields = value
+        .as_map_mut()
+        .expect("a LocalState bundle is a CBOR map");
+    let version = fields
+        .iter_mut()
+        .find(|(k, _)| k.as_text() == Some("version"))
+        .map(|(_, v)| v)
+        .expect("every bundle carries a version");
+    *version = ciborium::Value::from(localstate::SUPPORTED_LOCAL_STATE_VERSION + 1);
+    let mut newer = Vec::new();
+    ciborium::into_writer(&value, &mut newer).unwrap();
+
+    let wraps = localstate::establish_lsk(op, code).unwrap();
+    let sealed = localstate::seal_local_state(&wraps, op, &newer).unwrap();
+    std::fs::write(
+        localstate::localstate_path_for(medium),
+        localstate::serialize_container(&sealed),
+    )
+    .unwrap();
 }
 
 /// **#570 item 1, the loudest bail: a restore that could not offer ONE record must exit

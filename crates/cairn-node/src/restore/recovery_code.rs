@@ -129,6 +129,62 @@ pub fn recovery_code_attempts(supplied: bool) -> usize {
     }
 }
 
+/// Can this process ask a human for a secret? (#611)
+///
+/// Probes the exact thing `rpassword::prompt_password` opens — `/dev/tty`, NOT stdin. The two
+/// differ in the case that matters: `echo … | cairn-node restore` from an interactive shell has a
+/// piped stdin and still prompts on the terminal, so keying this on `stdin().is_terminal()` would
+/// refuse a run that works. A cron job, a CI runner or `setsid` has no controlling terminal, and
+/// there the open fails with `ENXIO` — the `Device not configured (os error 6)` #611 was about.
+///
+/// Elsewhere than Unix the prompt reads the console, and stdin is the honest stand-in.
+pub fn a_terminal_can_answer() -> bool {
+    #[cfg(unix)]
+    {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/tty")
+            .is_ok()
+    }
+    #[cfg(not(unix))]
+    {
+        use std::io::IsTerminal;
+        std::io::stdin().is_terminal()
+    }
+}
+
+/// The refusal a restore gives, in its pre-flight, when it would have to ASK for the OLD node's
+/// recovery code and there is nobody to ask: a local-state export sits beside the medium, no
+/// `--old-recovery-code-file` was given, and [`a_terminal_can_answer`] says no. (#611)
+///
+/// **Why it is checked BEFORE anything runs.** The prompt itself sits deep in the ceremony, after
+/// the new key is minted and both planes are applied; a prompt that cannot be read there fails a
+/// restore that has already spent an identity, and leaves a database that refuses a second
+/// restore. The answer to *"will anyone be able to type the code?"* is known at the start, so it
+/// is asked at the start, beside ADR-0069's own read of the code file — where stopping costs
+/// nothing and the remedy is a plain re-run.
+///
+/// **Why it names a way out for a LOST code.** Refusing is right for the common case (a drill
+/// that forgot the flag), but an unattended operator who no longer HAS the old code would
+/// otherwise be stuck. Moving the export aside is the honest door: the restore then runs from
+/// the medium alone and reports, in its own words, what it left behind.
+///
+/// Pure, so the wording is testable without a tty, a database or a spawned binary.
+pub fn no_terminal_refusal(export_path: &Path) -> String {
+    format!(
+        "a local-state export sits at {}, and opening it needs the OLD node's recovery code — \
+         but no --old-recovery-code-file was given and there is no terminal to ask for it on \
+         (this run is not attended). Refusing BEFORE restoring anything: nothing has been \
+         written, no key minted, and this same database can be used again. Either re-run with \
+         --old-recovery-code-file <PATH> (a file holding that code), or re-run attended at a \
+         terminal. If that code is LOST, move the export aside and run restore again: it will \
+         restore what it can from the medium alone and report what it left behind — but without \
+         the export it cannot inherit the dead node's custody.",
+        export_path.display()
+    )
+}
+
 /// The warning printed when a freshly-minted recovery code lands on a stream no human is reading.
 ///
 /// **This REPORTS an exposure. It does not prevent one, and the wording must never suggest it
