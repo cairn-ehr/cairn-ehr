@@ -77,6 +77,8 @@
 //!    names the ceremony on a node where a key IS registered.
 //! 6. **Stop the door projecting a late key** (delete db/020's late-custody call) → arm 1 phase two,
 //!    on the chart assertion. (Recorded in ADR-0070's plan, Task 7.)
+//! 7. **Drop the `event_deferred` read after a release** (the pre-#607 silence) → arm 8: no line
+//!    tells the operator the released record is not on the chart.
 //!
 //! Arm 7 (a custody read that fails) is deliberately NOT listed: it pins an end-to-end property that
 //! more than one layer enforces, so no single Rust-side break is observable there — see its doc.

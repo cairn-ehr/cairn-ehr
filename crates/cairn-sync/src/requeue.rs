@@ -480,17 +480,18 @@ pub fn released_despite_pen_key_note(digest: &[u8], fault: WrappedDekFault) -> S
 /// The release is correct — the event is in the log and custody is settled — but a deferred event
 /// is powerless: the door deliberately does not project it (ADR-0070 decision 1), and only
 /// re-adjudication (`cairn_readjudicate_deferred`, db/043) can. Without this line `requeue` exits
-/// 0 and says nothing about a record that is not on the chart. Not `cairn-node reproject`: its
-/// replay filter skips a deferred event too, so it would change nothing.
+/// 0 and says nothing about a record that is not on the chart. Not `cairn-node reproject`:
+/// `cairn_reproject`'s replay skips a deferred event, and the re-adjudication its connect runs
+/// first is the same pass `cairn-node deferred` runs — which also shows the adjudication error.
 ///
 /// Names the EVENT ID as well as the pen digest: `cairn-node deferred` lists event ids, never
 /// content addresses, so the digest alone would leave the operator unable to find the entry.
 pub fn released_still_deferred_note(digest: &[u8], event_id: &str) -> String {
     format!(
         "requeue: {} released, but its event {event_id} is still DEFERRED, so it is NOT on the \
-         chart yet — re-adjudication projects it once whatever it waits for is here. \
-         `cairn-node deferred` lists it with any adjudication error (that command re-adjudicates \
-         first, so an event it no longer lists has been projected).",
+         chart yet — re-adjudication projects it if and when it passes. `cairn-node deferred` \
+         lists it with any adjudication error (that command re-adjudicates first, so an event it \
+         no longer lists has been promoted).",
         prefix(&hex::encode(digest))
     )
 }
@@ -1007,8 +1008,8 @@ mod tests {
     }
 
     /// #607: a released row whose event is still DEFERRED is not on the chart, and the line says
-    /// so and where to look — `cairn-node deferred`, never `reproject` (whose replay filter skips
-    /// a deferred event too, so it would change nothing).
+    /// so and where to look — `cairn-node deferred`, never `reproject` (whose replay skips a
+    /// deferred event; only the re-adjudication pass both commands run on connect can promote it).
     #[test]
     fn a_still_deferred_release_names_where_to_look() {
         let digest: Vec<u8> = (0..34u8).collect();
@@ -1021,7 +1022,14 @@ mod tests {
         );
         assert!(m.contains("NOT on the chart"), "{m}");
         assert!(m.contains("`cairn-node deferred`"), "{m}");
-        assert!(!m.contains("reproject"), "reproject cannot help here: {m}");
+        assert!(
+            !m.contains("reproject"),
+            "reproject's replay skips a deferred event, so it is not the place to look: {m}"
+        );
+        assert!(
+            !m.contains("projected)"),
+            "dropping off the list means PROMOTED, not projected (db/043 heal-safe caveat): {m}"
+        );
     }
 
     /// A failed marker read says the row WAS released and the question went unanswered — never
