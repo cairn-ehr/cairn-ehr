@@ -15,6 +15,7 @@ use super::*;
 use crate::allergies::{allergy_record_impl, EntryInput};
 use crate::commands::med_list_impl;
 use crate::med_chart::{med_line_check_impl, LineCheckView, NEEDS_A_REASON};
+use crate::med_list_judge::DRUG_ALLERGIES_NOT_YET_ASKED;
 use crate::med_list_sign::MedListSigned;
 use crate::notes::review::db_tests::credential;
 use cairn_node::allergy::read::list_patient_allergies;
@@ -281,11 +282,19 @@ async fn a_lowered_threshold_warns_on_an_adverse_effect() {
     let record = codeine_adverse_effect(&owner, &state, chart).await;
     let v = check_codeine(&state, chart).await;
     assert!(!v.reason_needed && v.warning_notes.is_empty(), "{v:?}");
-    assert_eq!(v.notes.len(), 1, "{v:?}");
+    // An adverse effect is no drug allergy, so drug allergies still read "not yet asked" (#1150):
+    // the adverse-effect note, then the list's note saying so.
+    assert_eq!(v.notes.len(), 2, "{v:?}");
+    assert_eq!(v.notes[1], DRUG_ALLERGIES_NOT_YET_ASKED, "{v:?}");
 
     set_threshold(&owner, Some("adverse-effect")).await;
     let v = check_codeine(&state, chart).await;
-    assert!(v.reason_needed && v.notes.is_empty(), "{v:?}");
+    assert!(v.reason_needed, "{v:?}");
+    assert_eq!(
+        v.notes,
+        [DRUG_ALLERGIES_NOT_YET_ASKED],
+        "never a warning: {v:?}"
+    );
     assert_eq!(v.warning_notes.len(), 1, "{v:?}");
     let bare = tick_seen(
         &state,

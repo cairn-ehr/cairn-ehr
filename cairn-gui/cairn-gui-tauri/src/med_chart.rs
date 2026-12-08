@@ -31,6 +31,8 @@ use cairn_node::medication::line::{read_directions, Directions};
 use uuid::Uuid;
 // Names this file's tests read through `super::*` (from before the helpers moved out).
 #[cfg(test)]
+use crate::med_list_judge::DRUG_ALLERGIES_NOT_YET_ASKED;
+#[cfg(test)]
 use crate::{
     allergy_check::check_lines, med_chart_write::charted_input, med_line_sign::fresh_allergies,
 };
