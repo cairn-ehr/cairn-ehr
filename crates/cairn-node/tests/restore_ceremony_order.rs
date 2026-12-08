@@ -210,3 +210,42 @@ fn a_missing_registry_and_a_missing_key_get_different_remedies() {
          the obvious remedy fails leaves an operator with nothing to do."
     );
 }
+
+/// **The registry precondition is asked ONCE, by the code that acts on it** (#617).
+///
+/// `apply_clinical_plane` reads `actor_event` to decide whether any record may be offered to
+/// the apply door, and reports its answer as `skipped_no_registry`. The restore arm used to
+/// run the identical query a second time, bare, to choose its WARNING — two homes for one
+/// fact, and the second one's failure reached a mid-disaster operator as a raw driver error
+/// with none of the "this is a LOCAL fault" diagnosis its twin carries. The arm must read the
+/// report instead, so the warning and the admission decision cannot disagree.
+#[test]
+fn the_restore_arm_reads_the_registry_answer_from_the_report() {
+    let main_rs = repo_root().join("crates/cairn-node/src/main.rs");
+    let text = std::fs::read_to_string(&main_rs).expect("reading main.rs");
+    let restore_arm = text
+        .split("Cmd::Restore {")
+        .nth(1)
+        .expect("main.rs must have a Cmd::Restore arm");
+
+    assert!(
+        !restore_arm.contains("FROM actor_event"),
+        "the restore arm queries `actor_event` itself. `apply_clinical_plane` already asks \
+         that question — with a legible LOCAL-fault error — and reports the answer as \
+         `skipped_no_registry`; key the registry WARNING on that field instead (#617)."
+    );
+    let registry_warning = restore_arm
+        .find("NO actor registry")
+        .expect("the restore arm must warn when the registry is missing");
+    // The nearest `if` above the warning text is the condition that prints it.
+    let before = &restore_arm[..registry_warning];
+    let condition_at = before
+        .rfind("if ")
+        .expect("the warning must be conditional");
+    let condition = &before[condition_at..];
+    assert!(
+        condition.starts_with("if clinical.skipped_no_registry"),
+        "the missing-registry WARNING must be keyed on `clinical.skipped_no_registry` — the \
+         one answer the admission decision itself used."
+    );
+}

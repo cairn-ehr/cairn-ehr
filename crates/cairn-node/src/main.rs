@@ -4466,14 +4466,13 @@ async fn run() -> anyhow::Result<()> {
                     None
                 }
             };
-            //    And the registry is a SEPARATE precondition with a separate failure. Asked of
-            //    the database rather than inferred from the report, because "the rows are
-            //    there" is the fact the apply door actually depends on — whether this run put
-            //    them there, a previous interrupted one did, or they were never carried.
-            let registry_present: bool = db
-                .query_one("SELECT EXISTS(SELECT 1 FROM actor_event)", &[])
-                .await?
-                .get(0);
+            //    The registry is a SEPARATE precondition with a separate failure, and it is
+            //    NOT asked here: `apply_clinical_plane` asks the database itself (whether this
+            //    run put the rows there, a previous interrupted one did, or they were never
+            //    carried) and reports its answer as `skipped_no_registry`. One query, one
+            //    answer — a second copy here once let the WARNING and the admission decision
+            //    read the same fact twice, and its failure reached the operator undiagnosed
+            //    (#617).
 
             // The accounting, not just the records: `restore` reports BOTH how many records
             // this medium could not be trusted for AND how many were merely duplicates, and
@@ -4501,35 +4500,6 @@ async fn run() -> anyhow::Result<()> {
             let clinical = if clinical_records.is_empty() {
                 Default::default()
             } else {
-                //    TWO preconditions, TWO remedies, and they are not the same remedy — which
-                //    is the whole of #554 review finding 4. Custody alone can be recovered
-                //    later: the bytes and the key are both held in the pen, so a `requeue`
-                //    genuinely completes the restore. The REGISTRY cannot: `finalize_identity`
-                //    runs a few lines below and writes `local_node`, which closes
-                //    `restore_actor_registry`'s first fence permanently, so nothing after this
-                //    point can ever install it — and every penned record would then fail
-                //    requeue forever on an unenrolled signer. Printing the custody remedy for
-                //    a missing registry is a false promise made to someone mid-disaster.
-                if !registry_present {
-                    eprintln!(
-                        "WARNING: this node has NO actor registry, so the apply door will \
-                         refuse every clinical record as authored by an unenrolled signer. \
-                         The registry rides the local-state export beside the medium.\n\
-                         \x20   `cairn-sync requeue` will NOT fix this: `finalize_identity` \
-                         runs at the end of this restore and permanently closes the registry \
-                         door. Recover the export and RESTORE AGAIN, from this same medium, \
-                         into a FRESHLY CREATED database. A second superseding identity is \
-                         auditable and expected."
-                    );
-                } else if restore_secret.is_none() {
-                    eprintln!(
-                        "WARNING: no custody key is installed, so every clinical record that \
-                         carries one will be PENNED rather than admitted — with its key kept \
-                         beside it. Recover the local-state export and run `cairn-sync \
-                         requeue --key <this node's key>` to complete the restore without \
-                         redoing it."
-                    );
-                }
                 cairn_node::restore::clinical::apply_clinical_plane(
                     &db,
                     clinical_records,
@@ -4537,6 +4507,34 @@ async fn run() -> anyhow::Result<()> {
                 )
                 .await?
             };
+            //    TWO preconditions, TWO remedies, and they are not the same remedy — which is
+            //    the whole of #554 review finding 4. Custody alone can be recovered later: the
+            //    bytes and the key are both held in the pen, so a `requeue` genuinely completes
+            //    the restore. The REGISTRY cannot: `finalize_identity` runs a few lines below
+            //    and writes `local_node`, which closes `restore_actor_registry`'s first fence
+            //    permanently, so nothing after this point can ever install it. Printing the
+            //    custody remedy for a missing registry is a false promise made to someone
+            //    mid-disaster. Both are printed BEFORE `finalize_identity`, while they are true.
+            if clinical.skipped_no_registry {
+                eprintln!(
+                    "WARNING: this node has NO actor registry, so not one clinical record was \
+                     offered to the apply door — each would have been refused as authored by \
+                     an unenrolled signer. The registry rides the local-state export beside \
+                     the medium.\n\
+                     \x20   `cairn-sync requeue` will NOT fix this: `finalize_identity` runs at \
+                     the end of this restore and permanently closes the registry door. Recover \
+                     the export and RESTORE AGAIN, from this same medium, into a \
+                     FRESHLY CREATED database. A second superseding identity is auditable and \
+                     expected."
+                );
+            } else if !clinical_records.is_empty() && restore_secret.is_none() {
+                eprintln!(
+                    "WARNING: no custody key is installed, so every clinical record that \
+                     carries one was PENNED rather than admitted — with its key kept beside it. \
+                     Recover the local-state export and run `cairn-sync requeue --key <this \
+                     node's key>` to complete the restore without redoing it."
+                );
+            }
 
             // 8. Mint the NEW identity — LAST, so everything above ran inside the un-enrolled
             //    fence and a failure there left a database that is still restorable.
