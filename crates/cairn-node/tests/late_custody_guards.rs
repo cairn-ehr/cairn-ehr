@@ -12,8 +12,9 @@
 //!
 //! # Honest residual
 //!
-//! Both read a function's OWN body (`pg_proc.prosrc`). An applier that reads custody only through a
-//! helper it calls is invisible to rule 1. Every custody reader today calls `cairn_clear_payload`
+//! Both read a function's OWN body (`pg_proc.prosrc`, or the deparsed `prosqlbody` of a
+//! `BEGIN ATOMIC` SQL function — #622). An applier that reads custody only through a helper it
+//! calls is invisible to rule 1. Every custody reader today calls `cairn_clear_payload`
 //! directly in its own body, which is what the positive control asserts.
 //!
 //! Rule 2 matches literal text, so it recognises `INSERT INTO event_clear` and
@@ -35,7 +36,7 @@
 #[path = "common/sql_text.rs"]
 mod sql_text;
 
-use sql_text::normalised;
+use sql_text::{normalised, public_sql_function_bodies, FUNCTION_BODY_SQL};
 
 use cairn_node::db;
 
@@ -128,15 +129,18 @@ async fn every_custody_reading_applier_is_heal_safe() {
     // resolve to a `(event_log)` function, and a dropped row is a row this rule never checked.
     let rows = c
         .query(
-            "SELECT r.event_type, r.apply_fn, r.heal_safe, p.prosrc \
-               FROM cairn_projection_apply r \
-               LEFT JOIN pg_proc p ON p.oid = to_regprocedure(r.apply_fn || '(event_log)')",
+            format!(
+                "SELECT r.event_type, r.apply_fn, r.heal_safe, {FUNCTION_BODY_SQL} \
+                   FROM cairn_projection_apply r \
+                   LEFT JOIN pg_proc p ON p.oid = to_regprocedure(r.apply_fn || '(event_log)')"
+            )
+            .as_str(),
             &[],
         )
         .await
         .unwrap();
 
-    // Every registry row must resolve to a function (a NULL prosrc means the LEFT JOIN found
+    // Every registry row must resolve to a function (a NULL body means the LEFT JOIN found
     // none), or the rule below would pass over it unseen.
     let unresolved: Vec<(String, String)> = rows
         .iter()
@@ -188,13 +192,7 @@ async fn every_custody_writer_projects_a_late_key() {
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
     let rows = c
-        .query(
-            "SELECT p.proname, p.prosrc FROM pg_proc p \
-               JOIN pg_namespace n ON n.oid = p.pronamespace \
-               JOIN pg_language l ON l.oid = p.prolang \
-              WHERE n.nspname = 'public' AND l.lanname IN ('plpgsql', 'sql')",
-            &[],
-        )
+        .query(public_sql_function_bodies().as_str(), &[])
         .await
         .unwrap();
 
@@ -218,4 +216,40 @@ async fn every_custody_writer_projects_a_late_key() {
              through it would leave the chart empty (#584)"
         );
     }
+}
+
+/// #622 — rule 2 must see a `LANGUAGE sql BEGIN ATOMIC` custody writer, whose body lives in
+/// `prosqlbody` with an EMPTY `prosrc`. Created inside a transaction and rolled back, so the shared
+/// test database is untouched.
+#[tokio::test]
+async fn an_atomic_sql_body_custody_writer_is_seen() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let tx = c.transaction().await.unwrap();
+    tx.batch_execute(
+        "CREATE FUNCTION zz_622_atomic_custody_writer() RETURNS void LANGUAGE sql \
+         BEGIN ATOMIC INSERT INTO event_clear (event_id, body, twin) \
+         VALUES (gen_random_uuid(), '{}'::jsonb, ''); END",
+    )
+    .await
+    .unwrap();
+    let rows = tx
+        .query(public_sql_function_bodies().as_str(), &[])
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+
+    let probe = rows
+        .iter()
+        .find(|r| r.get::<_, &str>(0) == "zz_622_atomic_custody_writer")
+        .expect("the catalogue query must list the atomic function");
+    assert!(
+        writes_custody(probe.get::<_, &str>(1)),
+        "an atomic-body INSERT into event_clear is invisible to rule 2; body read: {:?}",
+        probe.get::<_, &str>(1)
+    );
 }
