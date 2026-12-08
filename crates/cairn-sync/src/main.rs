@@ -4660,12 +4660,21 @@ fn do_requeue(
                 );
                 // #607: released is not "on the chart". A deferred event is powerless until
                 // re-adjudication promotes it, and the door deliberately did not project it
-                // (ADR-0070 decision 1) — say so rather than exit 0 in silence. The row is
-                // already counted released, so a failure here reports it as such.
-                if event_still_deferred(client, &address)
-                    .map_err(|e| interrupted(digest, &counts, legible_db_error(&e)))?
-                {
-                    eprintln!("{}", requeue::released_still_deferred_note(digest));
+                // (ADR-0070 decision 1) — say so rather than exit 0 in silence.
+                //
+                // A failed read does NOT stop the run (#607 review): the row is already released
+                // and counted, and the interruption report would call its outcome undecided. The
+                // read only feeds a message, so the message says it went unanswered instead.
+                match deferred_event_id(client, &address) {
+                    Ok(Some(event_id)) => eprintln!(
+                        "{}",
+                        requeue::released_still_deferred_note(digest, &event_id)
+                    ),
+                    Ok(None) => {}
+                    Err(e) => eprintln!(
+                        "{}",
+                        requeue::deferred_probe_failed_note(digest, &legible_db_error(&e))
+                    ),
                 }
             }
             // THIS NODE'S OWN DATABASE failed, and no verdict about these bytes exists
@@ -4817,20 +4826,21 @@ fn pen_row_exists(client: &mut postgres::Client, digest: &[u8]) -> Result<bool, 
         .get(0))
 }
 
-/// Does the event at this content address still carry an `event_deferred` marker (#607)? Read only
-/// after a release, to tell the operator a released record is not on the chart yet. `cairn_node`
-/// holds SELECT on both tables (db/043 grants `event_deferred`).
-fn event_still_deferred(
+/// The event id at this content address if it still carries an `event_deferred` marker (#607),
+/// else `None`. Read only after a release, to tell the operator a released record is not on the
+/// chart yet — by the id `cairn-node deferred` lists. `cairn_node` holds SELECT on both tables
+/// (db/043 grants `event_deferred`).
+fn deferred_event_id(
     client: &mut postgres::Client,
     content_address: &[u8],
-) -> Result<bool, postgres::Error> {
+) -> Result<Option<String>, postgres::Error> {
     Ok(client
-        .query_one(
-            "SELECT EXISTS (SELECT 1 FROM event_deferred d JOIN event_log e USING (event_id) \
-              WHERE e.content_address = $1)",
+        .query_opt(
+            "SELECT d.event_id::text FROM event_deferred d JOIN event_log e USING (event_id) \
+              WHERE e.content_address = $1",
             &[&content_address],
         )?
-        .get(0))
+        .map(|r| r.get(0)))
 }
 
 /// Release a pen row through `cairn_release_pen_row` (`db/052`): deleted unless it carries a wrapped

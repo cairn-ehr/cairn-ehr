@@ -668,18 +668,16 @@ async fn a_release_whose_event_is_still_deferred_says_it_is_not_on_the_chart() {
         "…and admits the event without custody"
     );
 
-    let marked = c
-        .execute(
+    let event_id: String = c
+        .query_one(
             "INSERT INTO event_deferred (event_id, event_type) \
-             SELECT event_id, event_type FROM event_log WHERE content_address = $1",
+             SELECT event_id, event_type FROM event_log WHERE content_address = $1 \
+             RETURNING event_id::text",
             &[&record.digest],
         )
         .await
-        .expect("mark the admitted event deferred");
-    assert_eq!(
-        marked, 1,
-        "exactly this record's event must carry the marker"
-    );
+        .expect("mark exactly this record's admitted event deferred")
+        .get(0);
     register_unwrap_key(&c, &sk).await;
 
     let (code, stdout, stderr) = run_requeue(&base, &key_path);
@@ -701,6 +699,10 @@ async fn a_release_whose_event_is_still_deferred_says_it_is_not_on_the_chart() {
     assert!(
         line.contains(&hex::encode(&record.digest)[..16]),
         "the line names this record: {line}"
+    );
+    assert!(
+        line.contains(&event_id),
+        "…by the event id `cairn-node deferred` lists, too: {line}"
     );
     assert!(
         line.contains("`cairn-node deferred`"),
