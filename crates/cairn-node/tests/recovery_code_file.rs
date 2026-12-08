@@ -171,7 +171,7 @@ fn the_no_terminal_refusal_names_the_cause_the_remedy_and_what_it_cost() {
         "it must say this run spent nothing, so the operator knows a re-run costs nothing: {text}"
     );
     assert!(
-        lowered.contains("move") && lowered.contains("aside"),
+        lowered.contains("export aside"),
         "it must name the way out for a LOST code, or an unattended operator without the code is \
          simply stuck: {text}"
     );
