@@ -125,6 +125,11 @@ pub(super) struct RetainedNames {
 /// "unknown", "ed", "site1" and count what db/046 refuses; left out entirely (the first version
 /// of this read), the exact John Doe scored zero while every plain "Ed …" scored one (review of
 /// #678). So it goes to `RetainedNames::callsigns`, for `callsign_typed_whole`.
+///
+/// Which names those are is read from `cairn_placeholder_name_uses()`, the ONE set db/046's two
+/// guards read (#640) — not a literal here, so a placeholder use added there cannot be split and
+/// counted as an ordinary name by this read. Pinned by the matcher's
+/// `test_placeholder_uses_sync.py`.
 pub(super) async fn read_retained_names<C: GenericClient + Sync>(
     client: &C,
     ids: &[Uuid],
@@ -134,7 +139,7 @@ pub(super) async fn read_retained_names<C: GenericClient + Sync>(
     // any cluster (#775) — see db/046's "ONE CASE MAPPING" note.
     let sql = "SELECT patient_id::text AS patient_id, \
                       lower(normalize(value, NFC) COLLATE pg_unicode_fast) AS value, \
-                      use_key = 'callsign' AS is_callsign \
+                      use_key = ANY (cairn_placeholder_name_uses()) AS is_callsign \
                FROM patient_name \
                WHERE patient_id = ANY($1::text[]::uuid[])";
     let mut out = RetainedNames::default();
