@@ -525,9 +525,11 @@ async fn public_cannot_execute_the_supervision_doors() {
 ///
 /// Why stronger here: both write projections — `cairn_project_late_custody(uuid)` dispatches the
 /// heal-safe appliers over an arbitrary stored event id, through
-/// `cairn_projection_dispatch_heal_safe(event_log)`. Every legitimate caller (the two SECURITY
-/// DEFINER doors, the owner-only re-adjudication pass in db/043, the sibling replay in db/037)
-/// already runs as the owner, so no runtime role needs a grant. A future "let the daemon heal a
+/// `cairn_projection_dispatch_heal_safe(event_log)`. Every legitimate caller already RUNS as the
+/// owner: the two SECURITY DEFINER doors, the re-adjudication pass in db/043 (a definer that
+/// `cairn_node` may call since #912 — the role reaches the dispatch only through it), and the
+/// sibling replay in db/037 (reached through the shred definer). So no runtime role needs a
+/// grant on the helpers themselves. A future "let the daemon heal a
 /// chart" `GRANT … TO cairn_node` would hand that role a dispatch outside any door and outside the
 /// substitution guard — the write-contract bypass spike 0002 C1–C5 proved the floor closes.
 /// Today a grant would still fail closed one layer down (both are SECURITY INVOKER and the
