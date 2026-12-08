@@ -94,14 +94,20 @@ async fn med_chart_db_the_check_reads_the_allergies_live() {
     )
     .await;
     assert!(now.reason_needed, "{now:?}");
+    // #1150: a recorded drug allergy alone means they were asked.
+    assert!(
+        !now.notes.iter().any(|n| n == DRUG_ALLERGIES_NOT_YET_ASKED),
+        "{now:?}"
+    );
 }
 
 /// #1150: while the drug allergies were never asked, the editor's check says so, in the list's
 /// own words (#1138 item 4) — else it reads exactly like a line checked clean, and the editor and
-/// the list disagree about one line. "No known allergies" and a recorded entry both drop it.
+/// the list disagree about one line. "No known allergies" drops it (a recorded entry: the live
+/// test above).
 #[tokio::test]
 async fn med_chart_db_the_check_says_drug_allergies_not_yet_asked() {
-    let Some((_guard, owner, state, chart, _)) = supervised_note().await else {
+    let Some((_guard, _owner, state, chart, _)) = supervised_note().await else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
     };
@@ -132,9 +138,6 @@ async fn med_chart_db_the_check_says_drug_allergies_not_yet_asked() {
     .unwrap();
     let none_known = check().await;
     assert!(!says_not_asked(&none_known), "{none_known:?}");
-    drug_allergy(&owner, &state, chart, "penicillin", None).await;
-    let entries = check().await;
-    assert!(!says_not_asked(&entries), "{entries:?}");
 }
 
 /// Review Focus 5: no drug list. The search says so, never an error (charting the line uncoded is
