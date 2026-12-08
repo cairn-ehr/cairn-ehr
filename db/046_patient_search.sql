@@ -79,6 +79,31 @@
 -- now emits reach the caller.
 BEGIN;
 
+-- The §5.4 PLACEHOLDER name-use set: the `use` facets (folded to `patient_name.use_key`, db/012)
+-- that mark a name as system-generated rather than evidence of identity. Today that is only
+-- `callsign`, the John Doe display name minted by `cairn-event::john_doe::CALLSIGN_USE`.
+--
+-- ONE function, read by BOTH guards in cairn_search_candidates below (#640) — the
+-- `cairn_node_roles()` shape (db/007, ADR-0074), so the two cannot disagree. It is the SQL mirror
+-- of the matcher's `PLACEHOLDER_NAME_USES`, and it is a SET for the matcher's reason: a future
+-- placeholder kind joins by adding one member. A member missing here is the UNSAFE direction —
+-- names carrying it fragment into parts and prefix-match, so one typed word surfaces every chart
+-- carrying it. `matcher/tests/test_placeholder_uses_sync.py` pins this array to the Python set
+-- (and that set to the Rust constant), so drift fails CI.
+--
+-- IMMUTABLE and argument-free, so the planner folds the call to a constant array; the parts
+-- branch's guard then still references only `pn` and stays a one-time filter (see there).
+CREATE OR REPLACE FUNCTION cairn_placeholder_name_uses()
+RETURNS TEXT[] LANGUAGE sql IMMUTABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT ARRAY['callsign'];
+$$;
+-- cairn_search_candidates is SECURITY INVOKER, and constant-folding runs the call as the
+-- invoker, so its caller needs EXECUTE here too — the same grant it holds on the search.
+REVOKE EXECUTE ON FUNCTION cairn_placeholder_name_uses() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_placeholder_name_uses() TO cairn_agent;
+
 CREATE OR REPLACE FUNCTION cairn_search_candidates(
     p_name_tokens text[],
     p_birth_date  text,
@@ -195,8 +220,8 @@ AS $$
     --
     -- Callsigns ARE included here — in the WHOLE-token source only, unlike in the matcher
     -- (which excludes them via `use_key <> ALL(...)`). The parts source and the prefix arm
-    -- below each carry their own `pn.use_key <> 'callsign'` guard and exclude them; see
-    -- those guards for why. Both stances are right: a callsign is not evidence of identity,
+    -- below each carry their own `cairn_placeholder_name_uses()` guard and exclude them;
+    -- see those guards for why. Both stances are right: a callsign is not evidence of identity,
     -- so it must not feed the scorer, and it must not let one typed fragment surface every
     -- John Doe on the node — but a clerk must still be able to find the John Doe in front
     -- of them by typing the callsign back in full, which only the whole-token source needs
@@ -254,7 +279,7 @@ AS $$
               FROM regexp_split_to_table(lower(normalize(pn.value, NFC) COLLATE pg_unicode_fast),
                                          '[^[:alnum:]]+') AS p
              WHERE length(p) > 1
-               AND pn.use_key <> 'callsign'
+               AND pn.use_key <> ALL (cairn_placeholder_name_uses())
                -- SKIP THIS WHOLE BRANCH FOR A VALUE THAT CARRIES NO PUNCTUATION (#639) — the
                -- second `regexp_split_to_table` per `patient_name` row was the single biggest
                -- cost in pass 3, and for most rows it produces nothing the whole-token source
@@ -266,7 +291,7 @@ AS $$
                -- scan and gate the whole `Function Scan` behind a one-time filter:
                --
                --     ->  Result
-               --           One-Time Filter: ((pn.use_key <> 'callsign') AND (lower(...) ~ ...))
+               --           One-Time Filter: ((pn.use_key <> ALL ('{callsign}'::text[])) AND (lower(...) ~ ...))
                --           ->  Function Scan on regexp_split_to_table p
                --
                -- The split is then never executed for a skipped row. An edit that makes this
@@ -379,7 +404,7 @@ AS $$
         -- findable), `a_two_character_cjk_prefix_finds_the_chart` (the CJK gesture works) and
         -- `a_two_byte_latin_prefix_is_still_gated` (the Latin case did not loosen).
         --
-        -- `pn.use_key <> 'callsign'` here too, and this half is NOT in the slice-1b design
+        -- The placeholder-use guard here too, and this half is NOT in the slice-1b design
         -- doc — it surfaced only when this arm was run against the existing test suite.
         -- Without it, the parts source's own callsign guard above stops a callsign's PARTS
         -- from being projected, but the whole-token source above still projects the intact
@@ -390,7 +415,7 @@ AS $$
         -- the callsign in full still finds it, because the equality arm above carries no
         -- such restriction. Pinned by `a_stored_callsign_is_not_fragmented_into_common_parts`
         -- (which predates this arm but caught the regression the moment this arm landed).
-        OR (pn.use_key <> 'callsign'
+        OR (pn.use_key <> ALL (cairn_placeholder_name_uses())
             AND octet_length(q.qt) >= 3
             AND starts_with(toks.tok, q.qt))
      WHERE toks.tok <> ''

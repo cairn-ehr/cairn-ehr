@@ -65,3 +65,47 @@ def test_python_callsign_use_constant_matches_the_rust_literal():
 def test_placeholder_uses_param_is_the_sorted_set():
     # The bound-array form psycopg passes to `use_key <> ALL(%s)` must stay derived from the set.
     assert PLACEHOLDER_USES_PARAM == sorted(PLACEHOLDER_NAME_USES)
+
+
+# --- The SQL side: db/046's patient-search guards (issue #640) ------------------------------
+#
+# `cairn_search_candidates` excludes placeholder names from its PARTS source and its PREFIX arm,
+# so one typed word ("unknown") cannot surface every John Doe chart on the node. Those guards
+# read `cairn_placeholder_name_uses()`, the SQL mirror of this same set. A use added here but
+# not there lets names carrying it fragment and prefix-match again — the hazard the guards
+# exist to close, through the one door nothing else watched. So pin the SQL set to this one.
+
+_DB_046 = Path(__file__).resolve().parents[2] / "db" / "046_patient_search.sql"
+_SQL_USES_RE = re.compile(r"FUNCTION cairn_placeholder_name_uses\(\).*?ARRAY\[([^\]]*)\]", re.DOTALL)
+_SQL_GUARD = "use_key <> ALL (cairn_placeholder_name_uses())"
+
+
+def _db_046_code() -> str:
+    """db/046 with `--` comments stripped, so prose quoting the old literal cannot match."""
+    if not _DB_046.is_file():
+        pytest.skip(f"SQL source absent ({_DB_046}) — standalone matcher checkout")
+    text = _DB_046.read_text(encoding="utf-8")
+    return "\n".join(line.split("--", 1)[0] for line in text.splitlines())
+
+
+def test_sql_placeholder_set_matches_the_python_set():
+    m = _SQL_USES_RE.search(_db_046_code())
+    assert m is not None, (
+        f"could not find `cairn_placeholder_name_uses()` returning an ARRAY[...] in {_DB_046}; "
+        f"it was renamed or reshaped — update this guard."
+    )
+    sql_uses = set(re.findall(r"'([^']*)'", m.group(1)))
+    assert sql_uses == set(PLACEHOLDER_NAME_USES), (
+        f"db/046 cairn_placeholder_name_uses()={sql_uses!r} has drifted from "
+        f"PLACEHOLDER_NAME_USES={set(PLACEHOLDER_NAME_USES)!r} — mirror the change into the SQL."
+    )
+
+
+def test_db_046_guards_read_the_set_not_a_literal():
+    code = _db_046_code()
+    # A guard written as `use_key <> 'x'` would bypass the set pinned above.
+    assert not re.search(r"use_key\s*<>\s*'", code), (
+        f"db/046 compares use_key to a bare literal; write the guard as `{_SQL_GUARD}`."
+    )
+    # Both guards (parts source + prefix arm) read the set.
+    assert code.count(_SQL_GUARD) == 2
