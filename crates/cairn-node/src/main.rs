@@ -4228,7 +4228,8 @@ async fn run() -> anyhow::Result<()> {
                 ),
                 Provenance::NoMarker => eprintln!(
                     "WARNING: this medium carries NO usable self-marker. Either a \
-                     legacy/pre-enrollment CAIRNB2 backup (no marker was ever written), \
+                     legacy CAIRNB1 or pre-enrollment CAIRNB2 backup (no marker was ever \
+                     written), \
                      or a CAIRNB3 medium whose chain could not attest an id (no signed \
                      segment binds to a genesis also on the medium — e.g. an entirely \
                      unsigned capture); restore DOES consult per-segment \
@@ -4597,7 +4598,7 @@ async fn run() -> anyhow::Result<()> {
             if counts.clinical > 0 {
                 // The block's wording and conditions live in one pure, unit-tested function
                 // (#599) — including the §6.2 disk-cost note, which no binary-level test can
-                // reach without a medium of more than 10 000 penned records.
+                // reach without a pen past the sync quota (10 000 records or 64 MiB).
                 for line in cairn_node::restore::clinical::restore_summary_lines(
                     &clinical,
                     counts.clinical,

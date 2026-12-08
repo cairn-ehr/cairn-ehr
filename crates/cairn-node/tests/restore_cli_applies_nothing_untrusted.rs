@@ -235,10 +235,9 @@ async fn a_restore_applies_the_verified_prefix_and_not_one_record_past_a_chain_b
 fn legacy_media() -> [(&'static str, Vec<u8>); 2] {
     let (sk, kid, genesis) = a_legacy_genesis();
     let node_id = hex::encode(cairn_event::event_address(&genesis));
-    let marker = cairn_medium::build_self_attestation(&sk, &kid, &node_id, &[genesis.clone()]);
-    let b2 =
-        cairn_medium::serialize_container(Some(&SelfMarker::Signed(marker)), &[genesis.clone()])
-            .unwrap();
+    let events = std::slice::from_ref(&genesis);
+    let marker = cairn_medium::build_self_attestation(&sk, &kid, &node_id, events);
+    let b2 = cairn_medium::serialize_container(Some(&SelfMarker::Signed(marker)), events).unwrap();
     let frame_len = u32::try_from(genesis.len()).expect("a genesis fits a frame");
     let b1 = [
         cairn_medium::MEDIUM_MAGIC_V1,
