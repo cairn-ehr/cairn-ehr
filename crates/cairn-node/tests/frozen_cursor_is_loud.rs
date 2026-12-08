@@ -124,8 +124,8 @@ fn code_without_whitespace(text: &str) -> String {
 }
 
 /// The arm of `pull_into` that freezes on a LOCAL fault, as flattened code: from its
-/// `Ok(_)=>{` — the first one after the deterministic-refusal arm, which is its only
-/// sibling on that `match` — up to the `break;` that ends it.
+/// `Ok(_)=>{` — the first one after the deterministic-refusal arm, the only other `Ok(_)`
+/// arm on that `match` — up to the `break;` that ends it.
 fn local_fault_arm(code: &str) -> &str {
     let deterministic = code
         .find("Ok(_)ifdeterministic_apply_failure(")
