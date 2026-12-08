@@ -223,10 +223,16 @@ fn a_missing_registry_and_a_missing_key_get_different_remedies() {
 fn the_restore_arm_reads_the_registry_answer_from_the_report() {
     let main_rs = repo_root().join("crates/cairn-node/src/main.rs");
     let text = std::fs::read_to_string(&main_rs).expect("reading main.rs");
-    let restore_arm = text
+    let from_restore = text
         .split("Cmd::Restore {")
         .nth(1)
         .expect("main.rs must have a Cmd::Restore arm");
+    // Cut at the NEXT match arm: the negative check below must forbid the query in the restore
+    // arm only, not in every command `main.rs` defines after it.
+    let restore_arm = from_restore
+        .split("\n        Cmd::")
+        .next()
+        .expect("split always yields a first piece");
 
     assert!(
         !restore_arm.contains("FROM actor_event"),
