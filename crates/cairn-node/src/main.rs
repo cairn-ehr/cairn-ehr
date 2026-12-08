@@ -1377,11 +1377,13 @@ fn warn_no_custody_key_installed(cause: &str, remedy: &str) {
 /// Ask for the dead node's recovery code and unseal `sealed` with it, re-prompting up to
 /// `attempts` times.
 ///
-/// WHY THE RETRY EXISTS AT ALL. This prompt lands AFTER `finalize_identity` has fenced the
-/// restore door: `local_node` is written and a second restore into this database is refused.
-/// A single mistyped character therefore used to cost the node its custody key outright,
-/// with the only remaining option — restore again from the same medium into a DIFFERENT
-/// fresh database, accepting a second superseding identity — stated nowhere.
+/// WHY THE RETRY EXISTS AT ALL. This prompt is past the point of no return: a failed unseal
+/// does not stop the run, which goes on to `finalize_identity` and fences the restore door
+/// (`local_node` written, a second restore into this database refused — since #554 slice 2d
+/// the fence comes LAST, but it still comes). A single mistyped character therefore used to
+/// cost the node its custody key outright, with the only remaining option — restore again
+/// from the same medium into a DIFFERENT fresh database, accepting a second superseding
+/// identity — stated nowhere.
 ///
 /// `ask` is injected rather than calling `rpassword` directly for one reason: so the retry
 /// BUDGET is testable without a tty. It takes the 1-based attempt number so a caller can
@@ -1390,9 +1392,11 @@ fn warn_no_custody_key_installed(cause: &str, remedy: &str) {
 /// The three outcomes are deliberately distinct:
 /// - `Ok(Some(plaintext))` — a code worked; the loop stops immediately.
 /// - `Ok(None)` — the budget is spent. Every code was wrong; the export itself is fine.
-/// - `Err(..)` — the PROMPT could not be read at all (the scripted / non-tty case). Not a
-///   wrong guess, so it propagates at once: re-asking a prompt nothing can answer would
-///   spin the same error three times and tell the operator nothing new.
+/// - `Err(..)` — the PROMPT could not be read at all. Not a wrong guess, so it propagates at
+///   once: re-asking a prompt nothing can answer would spin the same error three times and
+///   tell the operator nothing new. (A run with NO terminal never gets here since #611 — the
+///   restore pre-flight refuses it first; this arm is what is left for a terminal that opened
+///   and then could not be read.)
 fn unseal_local_state_with_retries(
     sealed: &cairn_node::localstate::SealedLocalState,
     attempts: usize,
@@ -1955,6 +1959,8 @@ enum Cmd {
         /// Read the OLD node's recovery code from this file instead of prompting for it, so a
         /// disaster-recovery drill can be scripted (#572, ADR-0069). The file's contents are
         /// the code; a trailing newline is fine, and `/dev/stdin` or a named pipe works.
+        /// Without it, a run with no terminal over a medium that has an export beside it is
+        /// refused before anything is restored (#611).
         ///
         /// A path rather than a flag value or an environment variable, deliberately: this is
         /// the one RETAINED off-node secret, and a path keeps it off the process table, out of
@@ -4051,6 +4057,24 @@ async fn run() -> anyhow::Result<()> {
                 )?),
                 None => None,
             };
+            //    #611. With a parseable export present and no code file, the unseal will have to
+            //    ASK — and whether anyone can answer is known now, for free. Asked late, an
+            //    unanswerable prompt did not stop the run: it went on to mint an identity and
+            //    fence the database, with a raw errno (`Device not configured (os error 6)`) for
+            //    its only explanation. An export that does not PARSE is left alone: it degrades
+            //    before any prompt (see `apply_local_state_export`), so nothing needs asking.
+            let export_will_prompt = export_bytes
+                .as_deref()
+                .is_some_and(|b| cairn_node::localstate::parse_container(b).is_ok());
+            if export_will_prompt
+                && supplied_code.is_none()
+                && !cairn_node::restore::recovery_code::a_terminal_can_answer()
+            {
+                anyhow::bail!(
+                    "{}",
+                    cairn_node::restore::recovery_code::no_terminal_refusal(&export_path)
+                );
+            }
             //    A supplied code with NO export beside the medium is inert. Warn rather than
             //    fail: nothing is wrong with such a restore, and refusing one would break the
             //    legitimate case of a drill script pointed at a federation-only medium. But a
@@ -4701,7 +4725,8 @@ async fn run() -> anyhow::Result<()> {
             // TWO verdicts, and the ORDER between them is the contract (#594, ADR-0071):
             //
             //   1. FAILED (exit 1) — the ceremony was BLOCKED: the recovery code could not be
-            //      READ at all (no flag, no tty), the bundle could not be DECODED, or recovered
+            //      READ at all (a terminal that failed mid-read — NO terminal is refused in the
+            //      pre-flight since #611), the bundle could not be DECODED, or recovered
             //      key material could not be INSTALLED. ⚠️ NOT a wrong code and NOT a corrupt
             //      export — `apply_local_state_export` returns `Ok(None)` for those, and they
             //      land on 3 (or on 0, if the medium carried no clinical records to leave

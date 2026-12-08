@@ -129,6 +129,68 @@ pub fn recovery_code_attempts(supplied: bool) -> usize {
     }
 }
 
+/// Can this process ask a human for a secret? (#611)
+///
+/// Probes the exact thing `rpassword::prompt_password` opens — `/dev/tty`, NOT stdin. The two
+/// differ in the case that matters: `echo … | cairn-node restore` from an interactive shell has a
+/// piped stdin and still prompts on the terminal, so keying this on `stdin().is_terminal()` would
+/// refuse a run that works. A cron job, a CI runner or `setsid` has no controlling terminal, and
+/// there the open fails with `ENXIO` — the `Device not configured (os error 6)` #611 was about.
+///
+/// Elsewhere than Unix the prompt reads the console, and stdin is the honest stand-in.
+pub fn a_terminal_can_answer() -> bool {
+    #[cfg(unix)]
+    {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/tty")
+            .is_ok()
+    }
+    #[cfg(not(unix))]
+    {
+        use std::io::IsTerminal;
+        std::io::stdin().is_terminal()
+    }
+}
+
+/// The refusal a restore gives, in its pre-flight, when it would have to ASK for the OLD node's
+/// recovery code and there is nobody to ask: a local-state export sits beside the medium, no
+/// `--old-recovery-code-file` was given, and [`a_terminal_can_answer`] says no. (#611)
+///
+/// **Why it is checked BEFORE anything runs.** The prompt itself sits mid-ceremony, after the new
+/// key is minted and the federation plane applied, and a prompt that cannot be read there does
+/// not stop the run: it carries on to `finalize_identity`, so the unanswerable prompt costs an
+/// identity and a database that refuses a second restore. The answer to *"will anyone be able to
+/// type the code?"* is known at the start, so it is asked at the start, beside ADR-0069's own
+/// read of the code file — where this run has written nothing and touched no database.
+///
+/// **It vouches for THIS run only.** The pre-flight never opens the database, so the text claims
+/// nothing about whether an EARLIER run already enrolled it; step 3's own check says that.
+///
+/// **Why it names the cost of the way out for a LOST code.** Moving the export aside is the only
+/// door for an operator who no longer has the code, and it is far costlier than it looks: the
+/// export also carries the actor registry, so without it NO clinical record is restored — and
+/// that run then enrolls the database. Saying only "custody is not inherited" would read as
+/// "my charts come back, some bodies stay locked".
+///
+/// Pure, so the wording is testable without a tty, a database or a spawned binary.
+pub fn no_terminal_refusal(export_path: &Path) -> String {
+    format!(
+        "a local-state export sits at {}, and opening it needs the OLD node's recovery code — \
+         but no --old-recovery-code-file was given and this process has no controlling terminal \
+         to ask on (cron, CI, a service, or `ssh` without `-t`). Refusing before restoring \
+         anything: this run has written no file and has not touched the database. Re-run with \
+         --old-recovery-code-file <PATH> (a file holding that code), or from a terminal (`ssh -t` \
+         if remote). If that code is LOST, know what the alternative costs before taking it: \
+         moving the export aside lets restore run from the medium alone, but the export also \
+         carries the actor registry, so NO clinical record is restored — only the node's \
+         federation identity — and that database is then enrolled. Keep the export: if the code \
+         turns up, restore again from the same medium into a freshly created database.",
+        export_path.display()
+    )
+}
+
 /// The warning printed when a freshly-minted recovery code lands on a stream no human is reading.
 ///
 /// **This REPORTS an exposure. It does not prevent one, and the wording must never suggest it

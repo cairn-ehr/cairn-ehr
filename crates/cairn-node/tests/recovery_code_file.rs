@@ -14,8 +14,8 @@
 //! `docs/spec/decisions/0069-the-restore-takes-its-recovery-code-from-a-file.md` for its ADR.
 
 use cairn_node::restore::recovery_code::{
-    minted_code_exposure_warning, read_recovery_code_file, recovery_code_attempts,
-    RecoveryCodeError, RECOVERY_CODE_ATTEMPTS,
+    minted_code_exposure_warning, no_terminal_refusal, read_recovery_code_file,
+    recovery_code_attempts, RecoveryCodeError, RECOVERY_CODE_ATTEMPTS,
 };
 
 /// Write `contents` to a scratch file and hand back the directory guard alongside the path.
@@ -143,4 +143,51 @@ fn the_exposure_warning_reports_rather_than_reassures() {
             "the warning must not claim to have prevented anything ({reassurance:?}): {text}"
         );
     }
+}
+
+/// #611 — the refusal a restore gives when it would need to ASK for the old recovery code and has
+/// nobody to ask. It used to surface as `Device not configured (os error 6)`: a raw errno that
+/// named neither the cause, nor the remedy, nor the fact that nothing had been spent yet — and
+/// that line is what a cron log's tail carries and what a person pastes into a search box.
+#[test]
+fn the_no_terminal_refusal_names_the_cause_the_remedy_and_what_it_cost() {
+    let export = std::path::Path::new("/media/offsite/kit.cairnb.localstate");
+    let text = no_terminal_refusal(export);
+    let lowered = text.to_lowercase();
+    assert!(
+        text.contains("--old-recovery-code-file"),
+        "it must name the flag that fixes it: {text}"
+    );
+    assert!(
+        text.contains(&export.display().to_string()),
+        "it must name the export it needed the code for: {text}"
+    );
+    assert!(
+        lowered.contains("recovery code") && lowered.contains("terminal"),
+        "it must name the cause — a code to ask for, and no terminal to ask on: {text}"
+    );
+    assert!(
+        lowered.contains("written no file") && lowered.contains("not touched the database"),
+        "it must say this run spent nothing, so the operator knows a re-run costs nothing: {text}"
+    );
+    assert!(
+        lowered.contains("export aside"),
+        "it must name the way out for a LOST code, or an unattended operator without the code is \
+         simply stuck: {text}"
+    );
+    assert!(
+        text.contains("NO clinical record"),
+        "…and what that way out COSTS — without the export there is no actor registry, so no \
+         chart comes back. \"Custody is not inherited\" alone reads as \"some bodies stay \
+         locked\": {text}"
+    );
+    assert!(
+        lowered.contains("ssh"),
+        "an operator at `ssh host cairn-node restore` IS attended and has no controlling \
+         terminal; the remedy must reach them: {text}"
+    );
+    assert!(
+        !lowered.contains("os error"),
+        "the errno is what this replaces: {text}"
+    );
 }
