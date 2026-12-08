@@ -10,6 +10,20 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #276 — THE PROJECTION REGISTRY IS CHECKED, NOT COUNTED — do not undo.**
+- **No pinned `cairn_projection_apply` row count any more.** `projection_registry.rs`'s
+  `registry_is_exactly_what_the_migrations_declare` parses every registration INSERT in `db::SCHEMA` (the product
+  loader's own list) and asserts the live registry is exactly that set of `(event_type, apply_fn)` pairs. A new
+  projection slice registers its rows and bumps nothing. Retiring a registration means removing its INSERT row AND
+  deleting it for upgraded nodes (db/047 is the precedent). **Tempting wrong fix:** reinstate a count "because it is
+  simpler"; a count misses a swapped row and taxes every slice in two files. A registration written in a new shape
+  (not `('type', 'fn', ...)` rows before `ON CONFLICT`) is not parsed, and the test fails: extend
+  `declared_registrations`, do not loosen the comparison.
+- **Same-type siblings write disjoint tables.** `same_type_siblings_write_disjoint_tables` (and section 1 of
+  `db/tests/039`) refuse two apply fns of one event_type sharing a projection table: db/039's set-based replay runs
+  one fn over all events before the next. A table shared across types is fine. That siblings never READ each other's
+  output is still a review item.
+
 **⇒ #1305 / #1295 / #1270 / #1265 / #1267 — REATTRIBUTION SLICE 5b-2: WHAT THE CHARTS' READERS SEE (db/098;
 db/093, db/097 in place; ADR-0125) — do not undo.**
 - **"Counts" and "uncounted" each have ONE definition, in db/093 section 4.**
@@ -1513,7 +1527,8 @@ Every allergy slice 3 rule below still holds; the pick's door is a db/076 door l
   **Tempting wrong fixes:** add `route` / `charted_as` columns to `medication_statement` or its views "since every
   reader wants them"; fold the charting row into `medication_coding` (one fact, one home). A new reader joins the table,
   as `read_charting` does. Pins: `medication_charting_projection.rs::a_shred_removes_the_charting_row`,
-  `a_reprojection_rebuilds_it`; both `cairn_projection_apply` counts (38 / 40).
+  `a_reprojection_rebuilds_it`; the projection registry check (a count until #276, now
+  `registry_is_exactly_what_the_migrations_declare`).
 - **The directions are read, never guessed** (`line::read_directions`). A field is filled only when one reading is
   certain: two of a kind (strengths too), a comma decimal, or any unread token outside the duration words and the
   `HARMLESS` allow-list leave it `None` and the tokens in `unread`; a number after a form word is a strength, and no
@@ -2912,7 +2927,8 @@ which reader asks which question: `docs/superpowers/plans/2026-11-01-slice-2-act
   `COALESCE` the old reason into `medication_cessation` (still loses a reasoned earlier stop and a sibling's);
   reading the two parts in two statements. (#863 and #864 are fixed: the block above.) Pins: `tests/medication_stop_reasons.rs` (incl.
   `a_line_kept_current_by_a_sibling_still_shows_the_stopped_threads_reasons`), `other_reasons_drop_the_shown_one_and_repeats_only`, the
-  renderers' unit tests, `registry_row_count_is_pinned` (30) and db/tests/039 (32).
+  renderers' unit tests, and the projection registry check (`registry_is_exactly_what_the_migrations_declare`
+  since #276).
 - **A CLI stop of one thread says when the line still reads current (#859)** — `medication-cease` re-reads the line
   AFTER the stop (`still_current_note`) and names its threads with no stop: under latest-effective-wins (db/033)
   only an unstopped thread's dose can keep a line current. They are read from the whole group

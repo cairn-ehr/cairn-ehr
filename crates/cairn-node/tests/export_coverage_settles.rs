@@ -45,7 +45,7 @@ const PARK_KEY: i64 = 560_560_560;
 
 /// Remove the parking probe, if present. Called at test START (the #583 reset-at-start rule) and
 /// before asserting, so a failure never leaves a row in the projection registry
-/// `projection_registry.rs` pins at an exact count.
+/// `projection_registry.rs` checks against the exact set the migrations declare.
 async fn remove_parking_probe(c: &Client) {
     c.batch_execute(
         "DELETE FROM cairn_projection_apply WHERE apply_fn = 'cairn_test_park_one_event'; \

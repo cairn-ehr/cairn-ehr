@@ -3,7 +3,9 @@ use tokio_postgres::{Client, NoTls};
 
 // A slice (not a fixed-size array) so appending a migration is a one-line change
 // — the hand-counted length annotation bought nothing and taxed every migration.
-const SCHEMA: &[(&str, &str)] = &[
+/// The product loader's migrations, `(name, sql)`, in load order. Public so guard tests
+/// derive what the schema declares from the very list the node loads (#276).
+pub const SCHEMA: &[(&str, &str)] = &[
     ("001_envelope", include_str!("../../../db/001_envelope.sql")),
     (
         "002_projection",
