@@ -76,7 +76,9 @@ def test_placeholder_uses_param_is_the_sorted_set():
 # exist to close, through the one door nothing else watched. So pin the SQL set to this one.
 
 _DB_046 = Path(__file__).resolve().parents[2] / "db" / "046_patient_search.sql"
-_SQL_USES_RE = re.compile(r"FUNCTION cairn_placeholder_name_uses\(\).*?ARRAY\[([^\]]*)\]", re.DOTALL)
+_SQL_USES_RE = re.compile(
+    r"FUNCTION cairn_placeholder_name_uses\(\).*?ARRAY\[([^\]]*)\]", re.DOTALL
+)
 _SQL_GUARD = "use_key <> ALL (cairn_placeholder_name_uses())"
 
 
