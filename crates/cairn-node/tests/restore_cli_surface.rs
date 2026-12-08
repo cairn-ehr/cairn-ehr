@@ -283,9 +283,9 @@ async fn a_supplied_code_with_no_export_warns_that_it_is_inert() {
 /// above: same medium, same export, same pipes, one flag apart. If this run ever restores the way
 /// the headline test does, `--old-recovery-code-file` is not what made the difference.
 ///
-/// What #611 changed is WHERE and HOW it stops. It used to run the whole ceremony first —
-/// federation plane, clinical plane, a freshly minted identity — then fail at the prompt with
-/// `Device not configured (os error 6)`, a raw errno naming neither the cause nor the remedy,
+/// What #611 changed is WHERE and HOW it stops. It used to mint the new key and apply the
+/// federation plane, fail at the prompt, and then carry on to `finalize_identity` — exiting with
+/// `Device not configured (os error 6)`, a raw errno naming neither the cause nor the remedy, and
 /// leaving a database that would refuse a second restore. Now the missing answer is noticed in
 /// the pre-flight, beside ADR-0069's own code-file read, where stopping still costs nothing. The
 /// last assertion is the point: the SAME database takes the corrected re-run.
@@ -376,6 +376,48 @@ async fn without_the_flag_and_no_terminal_a_restore_is_refused_before_it_spends_
         twin_of(&c, &event_id).await.as_deref(),
         Some(twin.as_str()),
         "the re-run must inherit custody and open the sealed body"
+    );
+}
+
+/// The #611 pre-flight refuses only a run that would really have to ASK. An export that does not
+/// even parse degrades before any prompt (`apply_local_state_export`'s first branch), so with no
+/// terminal and no flag it must still be let through to that honest degradation — refusing it
+/// would demand a code that could never have been used.
+#[tokio::test]
+async fn an_unparseable_export_with_no_terminal_is_not_refused_for_want_of_a_code() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    if a_terminal_can_answer() {
+        eprintln!("skipped: this process has a controlling terminal; the no-tty case needs none");
+        return;
+    }
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let c = db::connect_and_load_schema(&base).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+
+    let (sk, kid) = provisioned_clinic(&c).await;
+    author_sealed_clinical_event(&c, &sk, &kid).await;
+    let medium = capture(&c, &sk, &kid, dir.path()).await;
+    // Bit-rot all the way through: not even the CAIRNL1 frame survives.
+    std::fs::write(localstate::localstate_path_for(&medium), b"not a container").unwrap();
+
+    wipe_to_a_fresh_dr_machine(&c).await;
+    let new_key = dir.path().join("restored.key");
+
+    let out = restore_cli(&base, &new_key, &medium, None);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+
+    assert!(
+        !stderr.contains("no controlling terminal"),
+        "an export that cannot be parsed needs no code, so its absence must not refuse the run; \
+         stderr:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("could not be parsed"),
+        "the run must reach the corrupt-export degradation it was let through for; \
+         stderr:\n{stderr}"
     );
 }
 

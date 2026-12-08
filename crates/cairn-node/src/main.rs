@@ -1377,9 +1377,10 @@ fn warn_no_custody_key_installed(cause: &str, remedy: &str) {
 /// Ask for the dead node's recovery code and unseal `sealed` with it, re-prompting up to
 /// `attempts` times.
 ///
-/// WHY THE RETRY EXISTS AT ALL. This prompt lands AFTER `finalize_identity` has fenced the
-/// restore door: `local_node` is written and a second restore into this database is refused.
-/// A single mistyped character therefore used to cost the node its custody key outright,
+/// WHY THE RETRY EXISTS AT ALL. This prompt is past the point of no return: a failed unseal
+/// does not stop the run, which goes on to `finalize_identity` and fences the restore door
+/// (`local_node` written, a second restore into this database refused — since #554 slice 2d
+/// the fence comes LAST, but it still comes). A single mistyped character therefore used to cost the node its custody key outright,
 /// with the only remaining option — restore again from the same medium into a DIFFERENT
 /// fresh database, accepting a second superseding identity — stated nowhere.
 ///
@@ -4055,11 +4056,16 @@ async fn run() -> anyhow::Result<()> {
                 )?),
                 None => None,
             };
-            //    #611. With an export present and no code file, the unseal will have to ASK — and
-            //    whether anyone can answer is known now, for free. Asked late, an unanswerable
-            //    prompt failed a restore that had already minted an identity, with a raw errno
-            //    (`Device not configured (os error 6)`) for its only explanation.
-            if export_bytes.is_some()
+            //    #611. With a parseable export present and no code file, the unseal will have to
+            //    ASK — and whether anyone can answer is known now, for free. Asked late, an
+            //    unanswerable prompt did not stop the run: it went on to mint an identity and
+            //    fence the database, with a raw errno (`Device not configured (os error 6)`) for
+            //    its only explanation. An export that does not PARSE is left alone: it degrades
+            //    before any prompt (see `apply_local_state_export`), so nothing needs asking.
+            let export_will_prompt = export_bytes
+                .as_deref()
+                .is_some_and(|b| cairn_node::localstate::parse_container(b).is_ok());
+            if export_will_prompt
                 && supplied_code.is_none()
                 && !cairn_node::restore::recovery_code::a_terminal_can_answer()
             {

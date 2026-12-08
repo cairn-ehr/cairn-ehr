@@ -167,14 +167,24 @@ fn the_no_terminal_refusal_names_the_cause_the_remedy_and_what_it_cost() {
         "it must name the cause — a code to ask for, and no terminal to ask on: {text}"
     );
     assert!(
-        lowered.contains("nothing"),
-        "it must say nothing was restored or written, so the operator knows a re-run is free: \
-         {text}"
+        lowered.contains("written no file") && lowered.contains("not touched the database"),
+        "it must say this run spent nothing, so the operator knows a re-run costs nothing: {text}"
     );
     assert!(
         lowered.contains("move") && lowered.contains("aside"),
-        "it must name the honest way out for a LOST code (restore from events alone), or an \
-         unattended operator without the code is simply stuck: {text}"
+        "it must name the way out for a LOST code, or an unattended operator without the code is \
+         simply stuck: {text}"
+    );
+    assert!(
+        text.contains("NO clinical record"),
+        "…and what that way out COSTS — without the export there is no actor registry, so no \
+         chart comes back. \"Custody is not inherited\" alone reads as \"some bodies stay \
+         locked\": {text}"
+    );
+    assert!(
+        lowered.contains("ssh"),
+        "an operator at `ssh host cairn-node restore` IS attended and has no controlling \
+         terminal; the remedy must reach them: {text}"
     );
     assert!(
         !lowered.contains("os error"),
