@@ -493,6 +493,95 @@ pub fn deferred_notice(deferred: usize) -> Option<String> {
     ))
 }
 
+/// The clinical block of `cairn-node restore`'s stdout summary, one entry per printed line.
+/// **Pure.** `main.rs` prints these verbatim, so what the operator reads is testable without
+/// a database or a medium big enough to trip the quota (#599).
+///
+/// Three distinct outcomes (applied / already present / refused), each named separately,
+/// because "restored" covering all three is exactly the true-in-part sentence this whole
+/// programme keeps finding (#554 slice 2d). Every NOTE after the first line is conditional.
+///
+/// - `on_medium` — the medium's clinical record total (`plane_counts(..).clinical`).
+/// - `gated_out` — records past the last verified chain link (`PlaneRecords::gated_out`): the
+///   same field `backup::untrusted_clinical_notice` reads, so the tail note here prints exactly
+///   when that early WARNING did.
+pub fn restore_summary_lines(
+    report: &ClinicalRestoreReport,
+    on_medium: usize,
+    gated_out: usize,
+) -> Vec<String> {
+    let mut lines = vec![format!(
+        "clinical records: {} applied, {} already present, {} refused (of {on_medium} on the \
+         medium)",
+        report.applied,
+        report.already_present,
+        report.penned(),
+    )];
+    for (reason, n) in &report.refusals {
+        lines.push(format!("  refused — {reason}: {n}"));
+    }
+    // #614 — a record this build cannot CLASSIFY is IN the log and is counted above as
+    // `applied`, which it honestly is. Saying only that left an operator reading "N applied" at
+    // exit 0 and finding those charts empty months later. See ADR-0072.
+    lines.extend(deferred_notice(report.deferred));
+    // An acked row is an operator's recorded decision that those bytes will never enter the
+    // record, and `do_requeue` skips them — so the pen's usual "requeue completes the restore"
+    // promise below is not true of these, and saying so here is cheaper than letting someone
+    // discover it at the pen.
+    if report.penned_but_acked > 0 {
+        lines.push(format!(
+            "  NOTE: {} of those held record(s) were ALREADY ACKED in this pen — a recorded \
+             decision that they will never enter the record. `cairn-sync requeue` deliberately \
+             skips them; un-ack them first if that decision no longer stands.",
+            report.penned_but_acked
+        ));
+    }
+    // An all-zero clinical line is otherwise indistinguishable from a medium that held
+    // nothing, and the two have opposite remedies.
+    if report.skipped_no_registry {
+        lines.push(
+            "  NOTE: NOT ONE record was offered to the apply door — this node has no actor \
+             registry, so every one would have been refused as authored by an unenrolled signer \
+             (see the WARNING above). The clinical plane is still entirely on this medium and \
+             still restorable: recover the local-state export and restore again, from this same \
+             medium, into a FRESHLY CREATED database."
+                .into(),
+        );
+    }
+    // Repeated here, not only in the early WARNING: an operator reading just the tail of a long
+    // restore must still see that part of this medium could not be trusted, rather than a clean
+    // summary whose numbers quietly disagree. Same discipline as the torn-tail note.
+    if gated_out > 0 {
+        lines.push(format!(
+            "  NOTE: {gated_out} of those {on_medium} were past this medium's last verified chain \
+             link and were never offered to the door (see the WARNING above)"
+        ));
+    }
+    if report.penned() > 0 {
+        lines.push(format!(
+            "  those {} record(s) are HELD in the quarantine pen with their custody ({} KiB): \
+             inspect with `cairn-sync quarantine`, and once the cause is fixed `cairn-sync \
+             requeue` completes the restore without redoing it — exiting 3, and naming the \
+             cause, for any record it still could not release",
+            report.penned(),
+            report.penned_bytes / 1024
+        ));
+        // "Unbounded" must not mean "unreported" (design §6.2). The per-peer quota does not
+        // apply to a restore (db/052) — it bounds a hostile peer and a restore has none — so
+        // the operator gets the disk cost instead of a silent drop.
+        if report.exceeds_ordinary_quota() {
+            lines.push(
+                "  NOTE: that pen is larger than the per-peer quota a sync link would have been \
+                 allowed. That is deliberate — a restore is not bounded, because the bytes it \
+                 would refuse are bytes this node is about to lose permanently — but the disk \
+                 is really spent."
+                    .into(),
+            );
+        }
+    }
+    lines
+}
+
 /// Did the custody this restore presented actually land for `content_address`?
 ///
 /// Asked of the DATABASE rather than inferred from the door's return, because the door
@@ -676,6 +765,94 @@ mod tests {
             "the byte bound must fire independently — a few hundred large events reach it \
              long before the row cap"
         );
+    }
+
+    /// The §6.2 disk-cost note PRINTS iff `exceeds_ordinary_quota()` (#599). Its sibling above
+    /// pins the predicate; this pins that the operator is actually told. Deleting the note,
+    /// or gating it on anything else, reddens here — driving the binary would need a medium
+    /// with more than 10 000 penned records.
+    #[test]
+    fn the_disk_cost_note_prints_iff_the_pen_exceeds_the_ordinary_quota() {
+        let has_note = |r: &ClinicalRestoreReport| {
+            restore_summary_lines(r, r.penned(), 0)
+                .iter()
+                .any(|l| l.contains("larger than the per-peer quota"))
+        };
+        let mut at_bound = ClinicalRestoreReport::default();
+        at_bound.refusals.insert("x".into(), ORDINARY_QUOTA_ROWS);
+        at_bound.penned_bytes = ORDINARY_QUOTA_BYTES;
+        assert!(!at_bound.exceeds_ordinary_quota(), "premise: AT the bound");
+        assert!(
+            !has_note(&at_bound),
+            "a pen at the quota is not over it — no note"
+        );
+
+        let mut rows = at_bound.clone();
+        rows.refusals.insert("x".into(), ORDINARY_QUOTA_ROWS + 1);
+        let mut bytes = at_bound.clone();
+        bytes.penned_bytes = ORDINARY_QUOTA_BYTES + 1;
+        for (label, r) in [("row", rows), ("byte", bytes)] {
+            assert!(
+                r.exceeds_ordinary_quota(),
+                "premise: over the {label} bound"
+            );
+            assert!(
+                has_note(&r),
+                "the {label} bound must print the disk-cost note"
+            );
+        }
+    }
+
+    /// The summary's other conditional lines, each present iff its cause is (#599): one
+    /// source for the wording that `restore_cli_*` tests otherwise match against the binary.
+    #[test]
+    fn each_conditional_summary_line_prints_iff_its_cause_holds() {
+        let has = |r: &ClinicalRestoreReport, gated: usize, needle: &str| {
+            restore_summary_lines(r, 7, gated)
+                .iter()
+                .any(|l| l.contains(needle))
+        };
+        let clean = ClinicalRestoreReport {
+            applied: 7,
+            ..Default::default()
+        };
+        let lines = restore_summary_lines(&clean, 7, 0);
+        assert_eq!(
+            lines,
+            vec!["clinical records: 7 applied, 0 already present, 0 refused (of 7 on the medium)"],
+            "a clean restore is ONE line — every NOTE below is conditional"
+        );
+
+        let mut penned = clean.clone();
+        penned.refusals.insert("bad".into(), 2);
+        penned.penned_but_acked = 1;
+        penned.penned_bytes = 4096;
+        assert!(has(&penned, 0, "  refused — bad: 2"));
+        assert!(has(
+            &penned,
+            0,
+            "HELD in the quarantine pen with their custody (4 KiB)"
+        ));
+        assert!(has(
+            &penned,
+            0,
+            "1 of those held record(s) were ALREADY ACKED"
+        ));
+        assert!(has(
+            &clean,
+            3,
+            "3 of those 7 were past this medium's last verified"
+        ));
+        let skipped = ClinicalRestoreReport {
+            skipped_no_registry: true,
+            ..Default::default()
+        };
+        assert!(has(&skipped, 0, "NOT ONE record was offered"));
+        let deferred = ClinicalRestoreReport {
+            deferred: 2,
+            ..Default::default()
+        };
+        assert!(has(&deferred, 0, "2 record(s) now in this node's log"));
     }
 
     /// `penned` counts across every reason, not just the first.
