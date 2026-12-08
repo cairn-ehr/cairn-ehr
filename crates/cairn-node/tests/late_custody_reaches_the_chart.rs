@@ -123,7 +123,7 @@ async fn a_late_key_runs_the_heal_safe_appliers_once_and_never_again() {
     let keys = fresh_node(&c).await;
     // Build BOTH fixtures BEFORE installing the probe: a panic between install and remove would
     // otherwise leave two extra rows in cairn_projection_apply, which projection_registry.rs
-    // pins at an exact count.
+    // checks against the exact set the migrations declare.
     let e = sealed_assert(
         &keys,
         Uuid::now_v7(),

@@ -217,7 +217,7 @@ pub async fn conflict_flags(c: &Client, medication_id: Uuid) -> i64 {
 /// one from [`install_raising_probe`], which reuses the same names so this one function cleans
 /// either. Called at test START (a predecessor that panicked may have left them — the #583
 /// reset-at-start rule) and BEFORE asserting, so a failed assertion never leaves extra rows in a
-/// registry `projection_registry.rs` pins at an exact count.
+/// registry `projection_registry.rs` checks against the exact set the migrations declare.
 pub async fn remove_probe(c: &Client) {
     c.batch_execute(
         "DELETE FROM cairn_projection_apply \
