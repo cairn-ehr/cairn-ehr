@@ -22,7 +22,8 @@
 //!
 //! # Honest residuals
 //!
-//! * It reads a function's OWN body. A write through a helper, a `MERGE`, or a dynamic `EXECUTE
+//! * It reads a function's OWN body — `prosrc`, or the deparsed `prosqlbody` of a `BEGIN ATOMIC`
+//!   SQL function, whose `prosrc` is empty (#622). A write through a helper, a `MERGE`, or a dynamic `EXECUTE
 //!   format(...)` is not recognised. None exists; review a new one by hand.
 //! * It covers the two EVENT logs, `event_log` and `node_event`. The actor registry's `actor_event`
 //!   has the same silent-discard shape at db/052's door — that is #569, open, and widening this rule
@@ -34,7 +35,7 @@
 mod sql_text;
 
 use cairn_node::db;
-use sql_text::normalised;
+use sql_text::{normalised, public_sql_function_bodies};
 
 /// The test database, or `None` when `$CAIRN_TEST_PG` is unset — the repo-wide self-skip,
 /// policed by `tests/db_gate_actually_ran.rs`.
@@ -102,13 +103,7 @@ async fn every_event_log_writer_refuses_a_substitution() {
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
     let rows = c
-        .query(
-            "SELECT p.proname, p.prosrc FROM pg_proc p \
-               JOIN pg_namespace n ON n.oid = p.pronamespace \
-               JOIN pg_language l ON l.oid = p.prolang \
-              WHERE n.nspname = 'public' AND l.lanname IN ('plpgsql', 'sql')",
-            &[],
-        )
+        .query(public_sql_function_bodies().as_str(), &[])
         .await
         .unwrap();
 
@@ -143,5 +138,41 @@ async fn every_event_log_writer_refuses_a_substitution() {
         "these functions write an event log but never call cairn_refuse_substitution, so a \
          second, different event under a held id vanishes behind ON CONFLICT DO NOTHING (#619): \
          {unguarded:?}"
+    );
+}
+
+/// #622 — a `LANGUAGE sql BEGIN ATOMIC` function keeps its body in `prosqlbody` and leaves
+/// `prosrc` EMPTY, so a guard reading only `prosrc` would never see such a writer. Create one
+/// inside a transaction, check the catalogue query hands the guard a body it recognises as a
+/// write, and roll back so the shared test database is untouched.
+#[tokio::test]
+async fn an_atomic_sql_body_writer_is_seen() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let tx = c.transaction().await.unwrap();
+    tx.batch_execute(
+        "CREATE FUNCTION zz_622_atomic_writer() RETURNS void LANGUAGE sql \
+         BEGIN ATOMIC INSERT INTO node_event (node_event_id) VALUES (gen_random_uuid()); END",
+    )
+    .await
+    .unwrap();
+    let rows = tx
+        .query(public_sql_function_bodies().as_str(), &[])
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+
+    let probe = rows
+        .iter()
+        .find(|r| r.get::<_, &str>(0) == "zz_622_atomic_writer")
+        .expect("the catalogue query must list the atomic function");
+    assert!(
+        writes_an_event_log(probe.get::<_, &str>(1)),
+        "an atomic-body INSERT into node_event is invisible to the guard; body read: {:?}",
+        probe.get::<_, &str>(1)
     );
 }
