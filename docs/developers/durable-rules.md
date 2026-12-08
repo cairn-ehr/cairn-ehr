@@ -10,6 +10,20 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #276 — THE PROJECTION REGISTRY IS CHECKED, NOT COUNTED — do not undo.**
+- **No pinned `cairn_projection_apply` row count any more.** `projection_registry.rs`'s
+  `registry_is_exactly_what_the_migrations_declare` parses every registration INSERT in `db::SCHEMA` (the product
+  loader's own list) and asserts the live registry is exactly that set of `(event_type, apply_fn)` pairs. A new
+  projection slice registers its rows and bumps nothing. Retiring a registration means removing its INSERT row AND
+  deleting it for upgraded nodes (db/047 is the precedent). **Tempting wrong fix:** reinstate a count "because it is
+  simpler"; a count misses a swapped row and taxes every slice in two files. A registration written in a new shape
+  (not `('type', 'fn', ...)` rows before `ON CONFLICT`) is not parsed, and the test fails: extend
+  `declared_registrations`, do not loosen the comparison.
+- **Same-type siblings write disjoint tables.** `same_type_siblings_write_disjoint_tables` (and section 1 of
+  `db/tests/039`) refuse two apply fns of one event_type sharing a projection table: db/039's set-based replay runs
+  one fn over all events before the next. A table shared across types is fine. That siblings never READ each other's
+  output is still a review item.
+
 **⇒ #1305 / #1295 / #1270 / #1265 / #1267 — REATTRIBUTION SLICE 5b-2: WHAT THE CHARTS' READERS SEE (db/098;
 db/093, db/097 in place; ADR-0125) — do not undo.**
 - **"Counts" and "uncounted" each have ONE definition, in db/093 section 4.**
