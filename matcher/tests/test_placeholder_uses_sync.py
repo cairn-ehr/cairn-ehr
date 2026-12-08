@@ -13,8 +13,10 @@ The drift is SAFETY-RELEVANT and asymmetric:
 So the load-bearing invariant is: *every placeholder use Rust emits must be in the Python
 set.* This test reads the Rust constant from source and asserts exactly that, so a rename or
 addition on the Rust side that is not mirrored here fails CI instead of silently shipping a
-false-merge hazard. It is a pure test (reads a file, no DB, no psycopg); it self-skips only
-when the Rust source is absent (a standalone/vendored matcher checkout).
+false-merge hazard. The patient search's SQL mirror of the set (db/046, and the Rust ranker that
+reads it) is pinned the same way at the foot of this file (issue #640). These are pure tests
+(they read source files, no DB, no psycopg); each self-skips only when the source it reads is
+absent (a standalone/vendored matcher checkout).
 """
 
 import re
@@ -80,6 +82,9 @@ _SQL_USES_RE = re.compile(
     r"FUNCTION cairn_placeholder_name_uses\(\).*?ARRAY\[([^\]]*)\]", re.DOTALL
 )
 _SQL_GUARD = "use_key <> ALL (cairn_placeholder_name_uses())"
+_RUST_SEARCH_RANK = (
+    _DB_046.parents[1] / "crates" / "cairn-node" / "src" / "patient" / "search_rank.rs"
+)
 
 
 def _db_046_code() -> str:
@@ -111,3 +116,14 @@ def test_db_046_guards_read_the_set_not_a_literal():
     )
     # Both guards (parts source + prefix arm) read the set.
     assert code.count(_SQL_GUARD) == 2
+
+
+def test_the_search_ranker_reads_the_set_not_a_literal():
+    # The ranker sorts each candidate's names into "callsign" (matched only whole) and ordinary
+    # (split into parts and prefixes), mirroring db/046's two guards. A literal there is a third
+    # hand copy: a new placeholder use would be excluded by db/046 and still counted by the rank.
+    if not _RUST_SEARCH_RANK.is_file():
+        pytest.skip(f"Rust source absent ({_RUST_SEARCH_RANK}) — standalone matcher checkout")
+    assert "use_key = ANY (cairn_placeholder_name_uses())" in _RUST_SEARCH_RANK.read_text(
+        encoding="utf-8"
+    ), f"{_RUST_SEARCH_RANK} no longer reads cairn_placeholder_name_uses() for `is_callsign`."

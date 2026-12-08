@@ -83,13 +83,15 @@ BEGIN;
 -- that mark a name as system-generated rather than evidence of identity. Today that is only
 -- `callsign`, the John Doe display name minted by `cairn-event::john_doe::CALLSIGN_USE`.
 --
--- ONE function, read by BOTH guards in cairn_search_candidates below (#640) — the
--- `cairn_node_roles()` shape (db/007, ADR-0074), so the two cannot disagree. It is the SQL mirror
--- of the matcher's `PLACEHOLDER_NAME_USES`, and it is a SET for the matcher's reason: a future
--- placeholder kind joins by adding one member. A member missing here is the UNSAFE direction —
--- names carrying it fragment into parts and prefix-match, so one typed word surfaces every chart
--- carrying it. `matcher/tests/test_placeholder_uses_sync.py` pins this array to the Python set
--- (and that set to the Rust constant), so drift fails CI.
+-- ONE function, read by BOTH guards in cairn_search_candidates below and by the ranking's own
+-- name read (`read_retained_names`, cairn-node `patient/search_rank.rs`) (#640) — the
+-- `cairn_node_roles()` shape (db/007, ADR-0074), so the three cannot disagree. It is the SQL
+-- mirror of the matcher's `PLACEHOLDER_NAME_USES`, and it is a SET for the matcher's reason: a
+-- future placeholder kind joins by adding one member. A member missing here is the UNSAFE
+-- direction — names carrying it fragment into parts and prefix-match, so one typed word surfaces
+-- every chart carrying it. `matcher/tests/test_placeholder_uses_sync.py` pins this array to the
+-- Python set (and that set to the Rust constant), and pins all three readers to this function,
+-- so drift fails CI.
 --
 -- IMMUTABLE and argument-free, so the planner folds the call to a constant array; the parts
 -- branch's guard then still references only `pn` and stays a one-time filter (see there).
@@ -100,7 +102,8 @@ AS $$
     SELECT ARRAY['callsign'];
 $$;
 -- cairn_search_candidates is SECURITY INVOKER, and constant-folding runs the call as the
--- invoker, so its caller needs EXECUTE here too — the same grant it holds on the search.
+-- invoker, so its caller needs EXECUTE here too — the same grant it holds on the search. The
+-- ranking's read runs on that same connection straight after the search, so it is covered too.
 REVOKE EXECUTE ON FUNCTION cairn_placeholder_name_uses() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cairn_placeholder_name_uses() TO cairn_agent;
 
