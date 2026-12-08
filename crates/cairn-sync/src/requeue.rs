@@ -37,7 +37,8 @@
 //! log without it, the apply door projects that event itself (ADR-0070), so there is no heal step
 //! for this command to report. The ONE exception is an event still carrying an `event_deferred`
 //! marker: the door lands its key and deliberately leaves its chart to re-adjudication, which
-//! projects it through the same dispatch. `cairn-node deferred` is where that state is visible.
+//! projects it through the same dispatch. `cairn-node deferred` is where that state is visible,
+//! and `requeue` names it on one line per such release ([`released_still_deferred_note`], #607).
 //!
 //! **How a row that truly is unopenable ever leaves the pen**, since the rule alone would hold it
 //! forever: `db/021`'s `acked` flag, which it describes as *"a recorded human decision, never an
@@ -470,6 +471,22 @@ pub fn released_despite_pen_key_note(digest: &[u8], fault: WrappedDekFault) -> S
     format!(
         "requeue: {} released — custody for its event was already settled here, although this \
          row's own penned key {what}. Nothing was lost.",
+        prefix(&hex::encode(digest))
+    )
+}
+
+/// One line for a released row whose event still carries an `event_deferred` marker (#607).
+///
+/// The release is correct — the event is in the log and custody is settled — but a deferred event
+/// is powerless: the door deliberately does not project it (ADR-0070 decision 1), and only
+/// re-adjudication (`cairn_readjudicate_deferred`, db/043) can. Without this line `requeue` exits
+/// 0 and says nothing about a record that is not on the chart. Not `cairn-node reproject`: its
+/// replay filter skips a deferred event too, so it would change nothing.
+pub fn released_still_deferred_note(digest: &[u8]) -> String {
+    format!(
+        "requeue: {} released, but its event is still DEFERRED, so it is NOT on the chart yet — \
+         re-adjudication projects it once whatever it waits for is here. `cairn-node deferred` \
+         lists it, with any adjudication error.",
         prefix(&hex::encode(digest))
     )
 }
@@ -970,6 +987,19 @@ mod tests {
             "names the floor that refused: {m}"
         );
         assert!(!m.contains("gone"), "the row is NOT gone: {m}");
+    }
+
+    /// #607: a released row whose event is still DEFERRED is not on the chart, and the line says
+    /// so and where to look — `cairn-node deferred`, never `reproject` (whose replay filter skips
+    /// a deferred event too, so it would change nothing).
+    #[test]
+    fn a_still_deferred_release_names_where_to_look() {
+        let digest: Vec<u8> = (0..34u8).collect();
+        let m = released_still_deferred_note(&digest);
+        assert!(m.contains(&hex::encode(&digest)[..16]), "{m}");
+        assert!(m.contains("NOT on the chart"), "{m}");
+        assert!(m.contains("`cairn-node deferred`"), "{m}");
+        assert!(!m.contains("reproject"), "reproject cannot help here: {m}");
     }
 
     fn sample_counts() -> RequeueCounts {

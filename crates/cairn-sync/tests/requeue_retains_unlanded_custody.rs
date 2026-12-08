@@ -217,6 +217,10 @@ async fn an_unregistered_unwrap_key_keeps_the_pen_row_and_the_fix_reaches_the_ch
         !stderr.contains("reproject"),
         "no heal instruction for a record that needs none\nstderr: {stderr}"
     );
+    assert!(
+        !stderr.contains("NOT on the chart"),
+        "a projected record must not be reported missing from the chart (#607)\nstderr: {stderr}"
+    );
 
     // An empty pen stays a complete run.
     let (code, stdout, stderr) = run_requeue(&base, &key_path);
@@ -617,5 +621,89 @@ async fn a_custody_read_that_fails_stops_the_run_and_keeps_the_key() {
     assert_eq!(
         kept, record.dek_wrapped,
         "and it still holds the key, byte for byte"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Arm 8 — a released row whose event is still deferred says it is not on the chart (#607)
+// ---------------------------------------------------------------------------
+
+/// **A key that lands on a DEFERRED event releases the row — and says the chart does not have it.**
+///
+/// ADR-0070 decision 1 deliberately leaves a deferred event's chart to re-adjudication: the door
+/// lands its key and projects nothing. That is right, but before #607 `requeue` then exited 0 with
+/// nothing on stderr, so a record missing from the chart was visible only to someone who thought to
+/// run `cairn-node deferred`.
+///
+/// Phase one is arm 1's: no registered unwrap key, so the event is admitted WITHOUT custody and the
+/// row is kept. The event is then marked deferred by hand — the one fixture shortcut, standing in
+/// for a type this node cannot classify or a target that has not arrived; `requeue` never runs the
+/// re-adjudication pass, so the marker survives the run. With the key registered, the second run
+/// releases the row with its key, the chart stays empty, and ONE line names this record and where
+/// to look.
+///
+/// Mutation: drop the `event_deferred` read in `do_requeue` → this arm fails on the missing line.
+/// Its negative half — a non-deferred release prints no such line — is pinned in arm 1 phase two.
+#[tokio::test]
+async fn a_release_whose_event_is_still_deferred_says_it_is_not_on_the_chart() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+
+    let (_dir, key_path, sk, record) = dead_node_with_a_penned_record(&mut c).await;
+    pen(&c, &record, Some(&record.dek_wrapped)).await;
+    c.execute("DELETE FROM node_unwrap_key", &[])
+        .await
+        .expect("un-register this node's custody key");
+    let (code, _stdout, stderr) = run_requeue(&base, &key_path);
+    assert_eq!(
+        code, EXIT_INCOMPLETE,
+        "phase one keeps the row\nstderr: {stderr}"
+    );
+    assert!(
+        event_survived(&c, &record).await,
+        "…and admits the event without custody"
+    );
+
+    let marked = c
+        .execute(
+            "INSERT INTO event_deferred (event_id, event_type) \
+             SELECT event_id, event_type FROM event_log WHERE content_address = $1",
+            &[&record.digest],
+        )
+        .await
+        .expect("mark the admitted event deferred");
+    assert_eq!(
+        marked, 1,
+        "exactly this record's event must carry the marker"
+    );
+    register_unwrap_key(&c, &sk).await;
+
+    let (code, stdout, stderr) = run_requeue(&base, &key_path);
+    let m = metrics(&stdout, &stderr);
+    assert_eq!(m["released_with_custody"], 1, "the key lands: {m}");
+    assert_eq!(pen_rows(&c).await, 0, "the row is released");
+    assert_eq!(
+        code, 0,
+        "the pen is empty — the deferred event is re-adjudication's work, not the pen's\nstderr: \
+         {stderr}"
+    );
+    assert_eq!(
+        medication_rows(&c).await,
+        0,
+        "the door must not project a deferred event (ADR-0070 decision 1)"
+    );
+
+    let line = stderr_line_with(&stderr, "NOT on the chart");
+    assert!(
+        line.contains(&hex::encode(&record.digest)[..16]),
+        "the line names this record: {line}"
+    );
+    assert!(
+        line.contains("`cairn-node deferred`"),
+        "…and where its state is visible: {line}"
     );
 }

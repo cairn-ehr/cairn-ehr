@@ -4658,6 +4658,15 @@ fn do_requeue(
                     "requeue: released {} through the apply door",
                     hex_prefix(digest)
                 );
+                // #607: released is not "on the chart". A deferred event is powerless until
+                // re-adjudication promotes it, and the door deliberately did not project it
+                // (ADR-0070 decision 1) — say so rather than exit 0 in silence. The row is
+                // already counted released, so a failure here reports it as such.
+                if event_still_deferred(client, &address)
+                    .map_err(|e| interrupted(digest, &counts, legible_db_error(&e)))?
+                {
+                    eprintln!("{}", requeue::released_still_deferred_note(digest));
+                }
             }
             // THIS NODE'S OWN DATABASE failed, and no verdict about these bytes exists
             // (issue #480). `apply_signed` returns `ApplyError` for two entirely different
@@ -4804,6 +4813,22 @@ fn pen_row_exists(client: &mut postgres::Client, digest: &[u8]) -> Result<bool, 
         .query_one(
             "SELECT EXISTS (SELECT 1 FROM sync_quarantine WHERE content_digest = $1)",
             &[&digest],
+        )?
+        .get(0))
+}
+
+/// Does the event at this content address still carry an `event_deferred` marker (#607)? Read only
+/// after a release, to tell the operator a released record is not on the chart yet. `cairn_node`
+/// holds SELECT on both tables (db/043 grants `event_deferred`).
+fn event_still_deferred(
+    client: &mut postgres::Client,
+    content_address: &[u8],
+) -> Result<bool, postgres::Error> {
+    Ok(client
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM event_deferred d JOIN event_log e USING (event_id) \
+              WHERE e.content_address = $1)",
+            &[&content_address],
         )?
         .get(0))
 }
