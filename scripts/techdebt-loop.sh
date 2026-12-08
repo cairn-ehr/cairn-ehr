@@ -65,8 +65,11 @@ parse_reset_epoch() {
 
 # is_rate_limited TRANSCRIPT — did this session die because the subscription
 # usage window is exhausted? Matches both known CLI phrasings defensively.
+# The prose form names the window OR the model ("hit your Fable limit"), so
+# any word(s) between "hit your" and "limit" count — a closed list missed
+# the per-model form and stopped a run as two "crashes" (2026-12-08).
 is_rate_limited() {
-  grep -qiE "usage limit reached\||hit your (session|usage|5-hour|weekly) limit" \
+  grep -qiE "usage limit reached\||hit your [[:alnum:] -]+ limit" \
     "$1" 2>/dev/null
 }
 
