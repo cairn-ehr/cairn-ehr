@@ -545,6 +545,11 @@ fail_cycle() {
 main() {
   parse_args "$@"
   require_cmds claude gh jq git
+  # Workers bill the operator's claude.ai subscription. An editor's environment
+  # can carry ANTHROPIC_API_KEY, which `claude -p` prefers over the login; when
+  # that key's credit ran out every worker died in ~5 s ("Credit balance is
+  # too low", 2026-12-08 and 2026-12-10) and the run stopped as two crashes.
+  unset ANTHROPIC_API_KEY
   # Always operate from the repo root, wherever the script was called from.
   cd "$(cd "$(dirname "$0")/.." && pwd)" || die "cannot cd to repo root"
   mkdir -p "$LOOP_HOME"
