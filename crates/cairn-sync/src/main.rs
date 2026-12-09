@@ -4904,15 +4904,22 @@ fn connect_checked(conn: &str) -> R<postgres::Client> {
 /// read-only `quarantine`: the version gate must not block an operator listing the pen
 /// during exactly that outage (issue #109 review — a pure SELECT over sync_quarantine
 /// needs no `cairn_pgx`).
-///
-/// It also probes the newest functions the apply path calls — db/052's
-/// `cairn_custody_state` and `cairn_release_pen_row` (issue #587). Only `init` replays
-/// migrations, so a sync-only database last loaded by an older build lacks them, and
-/// `requeue`/`pull` would otherwise fail with a raw 42883 framed as a local database
-/// fault. Kept out of `connect_checked` for the same reason as the pgx floor.
 fn connect_checked_apply(conn: &str) -> R<postgres::Client> {
     let mut client = connect_checked(conn)?;
     assert_pgx_floor(&mut client)?;
+    Ok(client)
+}
+
+/// Refuse, naming the `init` remedy, when db/052's pen doors are missing (issue #587).
+///
+/// `pull`/`run`/`requeue` call `cairn_custody_state` and `cairn_release_pen_row`. Only
+/// `init` replays migrations, so a sync-only database last loaded by an older build lacks
+/// them, and those commands would otherwise fail with a raw 42883 framed as a local
+/// database fault. `pull` and `requeue` refuse on it; `run` only warns, because it also
+/// serves. NOT folded into `connect_checked_apply`: `serve` and the blob writers never
+/// touch these functions, and refusing them would take a node off the air for no reason
+/// (availability first).
+fn assert_restore_doors(client: &mut postgres::Client) -> R<()> {
     let ok: bool = client
         .query_one(
             "SELECT to_regprocedure('cairn_custody_state(bytea)') IS NOT NULL
@@ -4922,18 +4929,19 @@ fn connect_checked_apply(conn: &str) -> R<postgres::Client> {
         .get(0);
     if !ok {
         return Err(
-            "this database predates the restore-door schema (db/052) this binary's apply \
-             commands require — run `cairn-sync init --conn <same URI>` (idempotent) to \
+            "this database predates the restore-door schema (db/052) that pull, run and \
+             requeue require — run `cairn-sync init --conn <same URI>` (idempotent) to \
              apply the migrations, then retry"
                 .into(),
         );
     }
-    Ok(client)
+    Ok(())
 }
 
 fn cmd_requeue(conn: &str, metrics: bool, key_path: &str, unwrap_key_path: Option<&str>) -> R<()> {
     // Requeue re-applies through the in-DB door, so it needs a current cairn_pgx.
     let mut client = connect_checked_apply(conn)?;
+    assert_restore_doors(&mut client)?;
     // The node's custody key, so a penned SEALED event releases WITH its DEK (#554 slice 2d).
     //
     // ⚠️ BEST-EFFORT, AND DELIBERATELY UNLIKE `cmd_pull` — #554 review finding 3. An earlier
@@ -5158,6 +5166,7 @@ fn cmd_pull(
     unwrap_key_path: Option<&str>,
 ) -> R<()> {
     let mut client = connect_checked_apply(conn)?;
+    assert_restore_doors(&mut client)?;
     // Load this node's signing key so the pull presents an unwrap cert and gains
     // custody of any sealed events it replicates (ADR-0052 custody sidecar).
     let (sk, _kid) = load_or_create_key(key_path)?;
@@ -5517,6 +5526,11 @@ fn cmd_run(
     // Refuses to start on a divergence, on a restored node, or on a corrupt key file;
     // warns loudly on the pre-ADR-0066 fallback (issue #503).
     let mut client = connect_checked_apply(conn)?;
+    // `run` also SERVES, so a pre-db/052 schema warns rather than refuses: refusing would
+    // take this node off the air for peers, while its pull half fails safe each cycle.
+    if let Err(e) = assert_restore_doors(&mut client) {
+        eprintln!("WARNING: {e} (serving continues; pen releases fail until then)");
+    }
     let custody = Arc::new(unwrap_key::resolve_at_startup(
         &mut client,
         key_path,
@@ -13075,47 +13089,45 @@ mod quarantine_tests {
     /// Issue #587: `pull`/`requeue` call db/052's `cairn_custody_state` and
     /// `cairn_release_pen_row`. A sync-only database last loaded by an older build (never
     /// re-`init`-ed) lacks them, and used to fail with a raw 42883 framed as a local
-    /// database fault. `connect_checked_apply` must instead refuse up front and name the
-    /// one-command remedy — while read-only `connect_checked` (the `quarantine` listing)
-    /// stays usable.
+    /// database fault. `assert_restore_doors` must instead refuse up front and name the
+    /// one-command remedy — while `connect_checked_apply` (which `serve` and the blob
+    /// writers use, and which never call these functions) stays usable.
     #[test]
-    fn connect_checked_apply_fails_legibly_on_pre_052_schema() {
+    fn assert_restore_doors_fails_legibly_on_pre_052_schema() {
         let Some(base) = cs() else {
             eprintln!("skipped: set CAIRN_TEST_PG");
             return;
         };
         let mut c = locked_client(&base);
 
-        // RENAME, not drop (same reason as the db/036 probe above): renaming back is an
-        // exact restore. The IF EXISTS drop clears a leftover from an earlier panicked run.
-        c.batch_execute(
-            "DROP FUNCTION IF EXISTS cairn_release_pen_row_pre052_probe(bytea);
-             ALTER FUNCTION cairn_release_pen_row(bytea)
-                 RENAME TO cairn_release_pen_row_pre052_probe;",
-        )
-        .unwrap();
-        let err = match connect_checked_apply(&base) {
-            Ok(_) => panic!("connect_checked_apply must refuse a pre-db/052 schema"),
-            Err(e) => e.to_string(),
-        };
-        assert!(
-            connect_checked(&base).is_ok(),
-            "read-only connect_checked must NOT gate on db/052"
-        );
+        for func in ["cairn_custody_state", "cairn_release_pen_row"] {
+            // RENAME, not drop (same reason as the db/036 probe above): renaming back is an
+            // exact restore. The IF EXISTS drop clears a leftover from a panicked run.
+            c.batch_execute(&format!(
+                "DROP FUNCTION IF EXISTS {func}_pre052_probe(bytea);
+                 ALTER FUNCTION {func}(bytea) RENAME TO {func}_pre052_probe;"
+            ))
+            .unwrap();
+            let mut apply = match connect_checked_apply(&base) {
+                Ok(client) => client,
+                Err(e) => panic!("connect_checked_apply must NOT gate on db/052, got: {e}"),
+            };
+            let refused = assert_restore_doors(&mut apply).map_err(|e| e.to_string());
 
-        c.batch_execute(
-            "ALTER FUNCTION cairn_release_pen_row_pre052_probe(bytea)
-                 RENAME TO cairn_release_pen_row;",
-        )
-        .unwrap();
-        assert!(
-            err.contains("cairn-sync init") && err.contains("db/052"),
-            "error must name the missing migration and the remedy, got: {err}"
-        );
-        assert!(
-            connect_checked_apply(&base).is_ok(),
-            "schema restored, probe passes"
-        );
+            c.batch_execute(&format!(
+                "ALTER FUNCTION {func}_pre052_probe(bytea) RENAME TO {func};"
+            ))
+            .unwrap();
+            let err = refused.expect_err("assert_restore_doors must refuse without db/052");
+            assert!(
+                err.contains("cairn-sync init") && err.contains("db/052"),
+                "{func} missing: error must name the migration and the remedy, got: {err}"
+            );
+            assert!(
+                assert_restore_doors(&mut apply).is_ok(),
+                "schema restored, probe passes"
+            );
+        }
     }
 
     /// The loaded cairn_pgx on the test rig satisfies the ADR-0040 wire-format floor —
