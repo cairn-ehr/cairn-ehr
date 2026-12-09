@@ -4228,7 +4228,8 @@ async fn run() -> anyhow::Result<()> {
                 ),
                 Provenance::NoMarker => eprintln!(
                     "WARNING: this medium carries NO usable self-marker. Either a \
-                     legacy/pre-enrollment CAIRNB2 backup (no marker was ever written), \
+                     legacy CAIRNB1 or pre-enrollment CAIRNB2 backup (no marker was ever \
+                     written), \
                      or a CAIRNB3 medium whose chain could not attest an id (no signed \
                      segment binds to a genesis also on the medium — e.g. an entirely \
                      unsigned capture); restore DOES consult per-segment \
@@ -4595,86 +4596,15 @@ async fn run() -> anyhow::Result<()> {
             // separately, because "restored" covering all three is exactly the
             // true-in-part sentence this whole programme keeps finding.
             if counts.clinical > 0 {
-                println!(
-                    "clinical records: {} applied, {} already present, {} refused (of {} on \
-                     the medium)",
-                    clinical.applied,
-                    clinical.already_present,
-                    clinical.penned(),
-                    counts.clinical
-                );
-                for (reason, n) in &clinical.refusals {
-                    println!("  refused — {reason}: {n}");
-                }
-                // #614 — a record this build cannot CLASSIFY is IN the log and is counted above
-                // as `applied`, which it honestly is. Saying only that left an operator reading
-                // "N applied" at exit 0 and finding those charts empty months later. The verdict
-                // is right (ADR-0071's rule is about the log, and an upgrade heals this with
-                // nothing left on the medium); the silence was not. See ADR-0072.
-                if let Some(line) =
-                    cairn_node::restore::clinical::deferred_notice(clinical.deferred)
-                {
+                // The block's wording and conditions live in one pure, unit-tested function
+                // (#599) — including the §6.2 disk-cost note, which no binary-level test can
+                // reach without a pen past the sync quota (10 000 records or 64 MiB).
+                for line in cairn_node::restore::clinical::restore_summary_lines(
+                    &clinical,
+                    counts.clinical,
+                    clinical_plane.gated_out,
+                ) {
                     println!("{line}");
-                }
-                // Repeated at the tail for the same reason the untrusted note is: an
-                // all-zero clinical line is otherwise indistinguishable from a medium that
-                // held nothing, and the two have opposite remedies. Without this the reader
-                // of a long restore's last screen sees "0 applied, 0 refused" and no cause.
-                // An acked row is an operator's recorded decision that those bytes will
-                // never enter the record, and `do_requeue` skips them — so the pen's usual
-                // "requeue completes the restore" promise below is not true of these, and
-                // saying so here is cheaper than letting someone discover it at the pen.
-                if clinical.penned_but_acked > 0 {
-                    println!(
-                        "  NOTE: {} of those held record(s) were ALREADY ACKED in this pen — \
-                         a recorded decision that they will never enter the record. \
-                         `cairn-sync requeue` deliberately skips them; un-ack them first if \
-                         that decision no longer stands.",
-                        clinical.penned_but_acked
-                    );
-                }
-                if clinical.skipped_no_registry {
-                    println!(
-                        "  NOTE: NOT ONE record was offered to the apply door — this node \
-                         has no actor registry, so every one would have been refused as \
-                         authored by an unenrolled signer (see the WARNING above). The \
-                         clinical plane is still entirely on this medium and still \
-                         restorable: recover the local-state export and restore again, from \
-                         this same medium, into a FRESHLY CREATED database."
-                    );
-                }
-                // Repeated here, not only in the WARNING far above: an operator reading just
-                // the tail of a long restore must still see that part of this medium could
-                // not be trusted, rather than a clean summary whose numbers quietly disagree.
-                // Same discipline the torn-tail note follows, and for the same reason.
-                if untrusted_notice.is_some() {
-                    println!(
-                        "  NOTE: {} of those {} were past this medium's last verified chain \
-                         link and were never offered to the door (see the WARNING above)",
-                        clinical_plane.gated_out, counts.clinical
-                    );
-                }
-                if clinical.penned() > 0 {
-                    println!(
-                        "  those {} record(s) are HELD in the quarantine pen with their \
-                         custody ({} KiB): inspect with `cairn-sync quarantine`, and once \
-                         the cause is fixed `cairn-sync requeue` completes the restore \
-                         without redoing it — exiting 3, and naming the cause, for any record \
-                         it still could not release",
-                        clinical.penned(),
-                        clinical.penned_bytes / 1024
-                    );
-                    // "Unbounded" must not mean "unreported". The per-peer quota does not
-                    // apply to a restore (db/052) — it bounds a hostile peer and a restore
-                    // has none — so the operator gets the disk cost instead of a silent drop.
-                    if clinical.exceeds_ordinary_quota() {
-                        println!(
-                            "  NOTE: that pen is larger than the per-peer quota a sync link \
-                             would have been allowed. That is deliberate — a restore is not \
-                             bounded, because the bytes it would refuse are bytes this node \
-                             is about to lose permanently — but the disk is really spent."
-                        );
-                    }
                 }
             } else if matches!(image, cairn_node::medium::MediumImage::Legacy(_)) {
                 // A LEGACY medium, named rather than reported as a silent zero. Same bytes

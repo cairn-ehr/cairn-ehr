@@ -264,7 +264,7 @@
 >   Residuals #551 · #589 · #590 · #591 · #592 (#553 fixed in PR #774). **#527/#562's triage note is false**; the real
 >   fix is **#575** (the minted recovery code reaches stderr). A retry after a crashed restore must move the installed
 >   `<key>.unwrap` aside first (#596).
-> - **Open decisions (none a patch):** #575 · #611 · #613 · #620. **Restore residuals:** #617 · #596–#599. **PR #601's
+> - **Open decisions (none a patch):** #575 · #611 · #613 · #620. **Restore residuals:** #617 · #596–#598. **PR #601's
 >   wave:** #605 · #606 · #607 · #609 · #610. **Node plane:** #268 · #301 (both `loop:needs-human`). **From
 >   #619/#621:** #622 · #624 · #625 · #628 · #629 · #631 · #632 · #633 · #634. (Fixed by the 2026-10-12/13 cloud
 >   passes: #602 · #603 · #604 · #608 · #616 · #569 · #626.) **Search:** #636 · #637 (the materialised token table —
