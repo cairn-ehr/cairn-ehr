@@ -75,8 +75,11 @@ t_setup
 printf 'Claude AI usage limit reached|1753900000\n' > "$T_TMP/a"
 printf "You've hit your session limit. resets 4pm\n" > "$T_TMP/b"
 printf 'normal transcript text\n' > "$T_TMP/c"
+# Verbatim from a 2026-12-08 worker that died mid-cycle: a per-MODEL limit.
+printf "You've hit your Fable limit · resets Dec 12 at 7am (Australia/Sydney).\n" > "$T_TMP/d"
 t_assert_ok  "is_rate_limited matches epoch form" is_rate_limited "$T_TMP/a"
 t_assert_ok  "is_rate_limited matches prose form" is_rate_limited "$T_TMP/b"
+t_assert_ok  "is_rate_limited matches a per-model limit" is_rate_limited "$T_TMP/d"
 t_assert_fail "is_rate_limited ignores normal text" is_rate_limited "$T_TMP/c"
 t_teardown
 
