@@ -98,13 +98,12 @@ async fn remove_crash(c: &Client) {
 /// first, failed run then leaves an identity behind, and the database can no longer be restored
 /// into.
 ///
-/// Three runs, because that is what an operator meets today. Attempt 1 crashes mid-apply.
-/// Attempt 2 is the retry the crash message invites, and the pre-flight refuses it: attempt 1
-/// installed the dead node's custody key, and `restore` will not run over an existing one. The
-/// operator moves that leftover aside, as the refusal says, and attempt 3 completes. (That the crash
-/// message itself does not mention the leftover is #596.) Attempt 3 also exercises design test 9's
-/// resume path, which the design asks this test to run "with 9": the registry attempt 1 installed
-/// is found present and only the remainder is inserted.
+/// Three runs. Attempt 1 crashes mid-apply, and its message names the custody key it installed
+/// (#596). Attempt 2 retries without moving that key, and the pre-flight refuses it: `restore`
+/// will not run over an existing unwrap key. The operator moves the leftover aside, as both
+/// messages say, and attempt 3 completes. Attempt 3 also exercises design test 9's resume path,
+/// which the design asks this test to run "with 9": the registry attempt 1 installed is found
+/// present and only the remainder is inserted.
 #[tokio::test]
 async fn a_restore_that_crashes_mid_apply_mints_no_identity_and_restores_again_in_place() {
     let Some(base) = cs() else {
@@ -170,6 +169,13 @@ async fn a_restore_that_crashes_mid_apply_mints_no_identity_and_restores_again_i
         !in_event_log(&c, &chart.event_id).await,
         "anti-vacuity: the chart itself really was not applied"
     );
+    // #596: the retry this message invites is refused while attempt 1's custody key sits at
+    // `<key>.unwrap`, so the message must name that file — "restore again" alone is a detour.
+    let leftover = keystore::unwrap_key_path_for(&key);
+    assert!(
+        stderr.contains(&leftover.display().to_string()),
+        "the crash message must name the custody key a retry has to move aside; stderr:\n{stderr}"
+    );
     // THE ASSERTION. No identity was minted, so this database is still a restore target.
     assert_eq!(
         identities(&c).await,
@@ -178,8 +184,8 @@ async fn a_restore_that_crashes_mid_apply_mints_no_identity_and_restores_again_i
          the whole restore stays inside the un-enrolled fence; stderr:\n{stderr}"
     );
 
-    // ATTEMPT 2 — the retry the crash message invites, over the key attempt 1 installed.
-    let leftover = keystore::unwrap_key_path_for(&key);
+    // ATTEMPT 2 — a retry that skips the move the crash message names, over the key attempt 1
+    // installed: the pre-flight is the backstop.
     assert!(
         leftover.exists(),
         "anti-vacuity: attempt 1 got as far as installing custody before the clinical apply"
