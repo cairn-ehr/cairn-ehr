@@ -300,10 +300,11 @@ the rules that still bite.
   · #518 · #520 · #521; *breakage hid from a gate three ways* → `scripts/run-db-gated-tests.sh`.
 - **DR 2a + 2b — the medium format and the transport seam (08-31 / 09-02; `cairn-medium`, `cairn-wire`; #101 item 1
   only):** `CAIRNB3`; `Transport` as the one seam; `wire_pins.rs` golden bytes. Open: #531 · #532 · #534 · #535 · #536
-  · #537 · #538 · #556 (**fixed in PR #779**; the sync-wire half is #778) · #557 · #558 · #559 · #560 · #561 · #562 ·
-  #563. **#511 — the custody newtypes (09-04; opens #541, #543, #544, #545):** `Secret32`/`PublicKey32` (trap 5).
-  **The closing-keyword guard (09-04; reopens #101, #115, #434, #441, #468, #500, #534):** GitHub closes on ADJACENCY;
-  `scripts/check_closing_keywords.py`. Residual **#444**, #547, #548.
+  · #537 · #538 · #556 (**fixed in PR #779**; the sync-wire half is #778) · #557 · #558 · #559 (**fixed in PR
+  #1380**; residuals #1378 · #1379) · #560 · #561 · #562 · #563. **#511 — the custody newtypes (09-04; opens #541,
+  #543, #544, #545):** `Secret32`/`PublicKey32` (trap 5). **The closing-keyword guard (09-04; reopens #101, #115,
+  #434, #441, #468, #500, #534):** GitHub closes on ADJACENCY; `scripts/check_closing_keywords.py`. Residual
+  **#444**, #547, #548.
 - **DR slice 2c — the medium carries the clinical record (09-06; `db/051`; closes
   [#524](https://github.com/cairn-ehr/cairn-ehr/issues/524), #500 as titled — its READ half became #554 — and
   [#523](https://github.com/cairn-ehr/cairn-ehr/issues/523), whose merge also closed #182, #404, #430, #431 and #441 —
