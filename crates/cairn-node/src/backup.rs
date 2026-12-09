@@ -873,8 +873,42 @@ pub fn describe_health(now_unix: i64, health: &Option<BackupHealth>) -> String {
 /// sidecar can only UNDER-claim; it can never cause data loss, because the load-bearing
 /// guarantee lives in the self-verifying medium, not here.
 pub fn read_health(path: &Path) -> Option<BackupHealth> {
-    let bytes = std::fs::read(path).ok()?;
-    serde_json::from_slice(&bytes).ok()
+    match read_health_classified(path) {
+        HealthRead::Present(health) => Some(health),
+        HealthRead::Absent | HealthRead::Unreadable(_) => None,
+    }
+}
+
+/// What reading the backup-health sidecar established (#559 item 2).
+///
+/// [`read_health`] folds "no file" and "a file that could not be used" into one `None`. That
+/// is `status`'s documented fail-safe reading: it can only under-claim a backup. It is the
+/// wrong one wherever the caller goes on to DIAGNOSE: `verify-backup` told an operator that
+/// "no export has EVER recorded coverage" — with a remedy that refuses — over a sidecar that
+/// merely could not be read, and the export ceremony called a permissions error "an ordering
+/// bug". The same absent / present / unreadable split `main.rs` draws for the `.lsk` escrow
+/// and the export.
+#[derive(Debug, PartialEq)]
+pub enum HealthRead {
+    /// No file at the path (`NotFound`, and nothing else). Legitimate: no backup has run.
+    Absent,
+    /// A parsed sidecar.
+    Present(BackupHealth),
+    /// A file is (or may be) there and could not be used. Carries the reason, worded to
+    /// follow the words "the backup health at" and the sidecar's path.
+    Unreadable(String),
+}
+
+/// Read the backup-health sidecar, keeping apart the three answers [`HealthRead`] names.
+pub fn read_health_classified(path: &Path) -> HealthRead {
+    match std::fs::read(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => HealthRead::Absent,
+        Err(e) => HealthRead::Unreadable(format!("could not be read: {e}")),
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(health) => HealthRead::Present(health),
+            Err(e) => HealthRead::Unreadable(format!("is not readable backup-health JSON: {e}")),
+        },
+    }
 }
 
 /// Does the `medium_path` a health sidecar recorded actually name `from` — the medium
@@ -2080,6 +2114,51 @@ mod tests {
             None,
             "a corrupt sidecar must fail safe to None"
         );
+    }
+
+    /// #559 item 2: absent, present and present-but-unreadable are three answers. `read_health`
+    /// folds the last into `None`, which is right for `status` and wrong for `verify-backup`,
+    /// whose "no export has EVER recorded coverage" is then said of a file that merely could
+    /// not be read.
+    #[test]
+    fn read_health_classified_tells_the_three_states_apart() {
+        let dir = tempdir().unwrap();
+        let p = dir.path().join("backup-status.json");
+        assert_eq!(read_health_classified(&p), HealthRead::Absent);
+
+        std::fs::write(&p, b"{ this is not valid json").unwrap();
+        match read_health_classified(&p) {
+            HealthRead::Unreadable(why) => assert!(
+                why.starts_with("is not readable backup-health JSON"),
+                "the reason must say the file was read and did not parse: {why}"
+            ),
+            other => panic!("a malformed sidecar is unreadable, never absent: {other:?}"),
+        }
+
+        // A directory at the path: a read error that is NOT `NotFound`, on every platform.
+        let as_dir = dir.path().join("a-directory");
+        std::fs::create_dir(&as_dir).unwrap();
+        match read_health_classified(&as_dir) {
+            HealthRead::Unreadable(why) => assert!(
+                why.starts_with("could not be read"),
+                "the reason must say the read itself failed: {why}"
+            ),
+            other => panic!("a failed read is unreadable, never absent: {other:?}"),
+        }
+
+        let h = BackupHealth {
+            version: 2,
+            last_backup_unix: 1,
+            medium_path: "/mnt/x".into(),
+            medium_bytes: 1,
+            node_events: 1,
+            clinical_events: 0,
+            clinical_watermark: None,
+            export_covers_seq: None,
+            extra: Default::default(),
+        };
+        write_health(&p, &h).unwrap();
+        assert_eq!(read_health_classified(&p), HealthRead::Present(h));
     }
 
     // -----------------------------------------------------------------------

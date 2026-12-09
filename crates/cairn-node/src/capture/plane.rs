@@ -16,6 +16,7 @@
 //! an interleaved `IDENTITY` commit, a torn tail, an attestation signed over a corrupt read.
 //! A defect here silently loses patient records.
 
+use anyhow::Context;
 use tokio_postgres::Client;
 
 use cairn_event::SigningKey;
@@ -646,11 +647,32 @@ fn append_as_segment(
     // signature this node cannot verify right now, BEFORE a byte reaches the buffer, and
     // leaves the medium byte-identical when it refuses. Using the crate's own door rather
     // than an open-coded check keeps one definition of the refusal.
-    verify_and_append_segment(medium, &segment)?;
+    //
+    // The context is what turns that refusal's "source seq N" into a row an operator can
+    // look up: the medium crate knows the number, only this one knows the table (#559).
+    verify_and_append_segment(medium, &segment).with_context(|| seq_source_note(plane))?;
 
     cursor.prev_commitment = segment_commitment(&segment.records);
     cursor.index += 1;
     Ok(segment.records.len())
+}
+
+/// PURE. Which table's `seq` column a record's `source_seq` is, for `plane` — said once, as
+/// the context on a refused append, so a refusal naming "source seq 97" names a row.
+///
+/// Must agree with [`read_plane_page`], which is where each plane's rows actually come from.
+fn seq_source_note(plane: Plane) -> String {
+    let column = match plane {
+        Plane::Clinical => "`event_log.seq`",
+        Plane::Node => "`node_event.seq`",
+        // Unreachable — `capture_plane` refuses an unknown plane before any append — and
+        // answered honestly rather than with a guessed table.
+        Plane::Unknown(_) => "a table this build does not know",
+    };
+    format!(
+        "appending to the {plane:?} plane of the medium (a source seq there is {column} in \
+         this node's database)"
+    )
 }
 
 /// One page of whichever plane is being captured. The single place the plane tag is turned
@@ -678,6 +700,14 @@ async fn read_plane_page(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #559 item 4: a refused segment names its bad record by `source_seq`, and that number
+    /// means nothing until the operator knows WHICH table's `seq` it is.
+    #[test]
+    fn a_refused_append_says_which_table_the_seq_belongs_to() {
+        assert!(seq_source_note(Plane::Clinical).contains("`event_log.seq`"));
+        assert!(seq_source_note(Plane::Node).contains("`node_event.seq`"));
+    }
 
     /// `read_plane_page`'s `Plane::Unknown` arm cannot be reached through [`capture_plane`],
     /// which refuses an unknown plane before its loop starts (`tests/capture_loop.rs` pins
