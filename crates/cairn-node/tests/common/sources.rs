@@ -223,8 +223,8 @@ fn strip_line_comment(line: &str) -> &str {
 ///
 /// Only the gated module's BODY is skipped, never "everything after the first test gate". The
 /// guards that used to cut at the first `#[cfg(test)] mod` went blind to most of
-/// `crates/cairn-node/src/main.rs`, whose first gated module sits ~250 lines into ~6 500 with
-/// `main()` and the restore arm below it.
+/// `crates/cairn-node/src/main.rs`, which has an early test module with `main()` and the restore
+/// arm below it.
 ///
 /// A gate may be followed by further attributes (`#[pg_schema]`) before the `mod` item. A file
 /// module (`mod tests;`) is skipped as one line; `mod tests { … }` is skipped to its closing brace,

@@ -37,7 +37,7 @@
 //!
 //! Every line outside the BODY of a test-gated `mod` — `sources::production_rust_lines`, shared
 //! with `unwrap_secret_is_not_derived.rs` and `pen_rows_leave_through_one_door.rs`. The local copy
-//! this replaced cut each file at its FIRST gated module, which left ~96% of
+//! this replaced cut each file at its FIRST gated module, which left most of
 //! `cairn-node/src/main.rs` (`main()` included) unscanned (#586). This is a regression net against
 //! an accidental re-coupling, not a defence against deliberate concealment.
 
@@ -189,8 +189,8 @@ fn the_matcher_counts_call_sites_and_not_comments_or_test_fixtures() {
     );
 
     // #586: production code AFTER an early test module is still production. In
-    // `cairn-node/src/main.rs` the first gated module sits ~250 lines into ~6 500, with `main()`
-    // below it — a first-gate cut left all of that unscanned.
+    // `cairn-node/src/main.rs` an early gated module sits above `main()` — a first-gate cut left
+    // all of that unscanned.
     let after_an_early_test_mod = concat!(
         "#[cfg(test)]\n",
         "mod early_tests {\n",

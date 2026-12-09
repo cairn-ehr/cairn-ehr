@@ -26,7 +26,7 @@
 //! breaks, so a statement split over two lines is still found.
 //!
 //! ⚠️ **Only the gated module is skipped, never "everything after the first test gate".** In
-//! `crates/cairn-node/src/main.rs` the first `#[cfg(test)] mod` is line ~253 of ~6 500 — `main()`
+//! `crates/cairn-node/src/main.rs` the first `#[cfg(test)] mod` sits early in the file — `main()`
 //! and the whole restore arm come after it (PR #582 review). The skipping is
 //! `sources::production_rust_lines`, shared since #586 with the two guards that had the gap. A
 //! module's extent is found by counting braces on comment-stripped lines, which a string literal

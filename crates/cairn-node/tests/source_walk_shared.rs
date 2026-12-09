@@ -215,7 +215,7 @@ fn repo_root_is_the_repository_root() {
 
 /// `production_rust_lines` skips a test module's BODY and nothing else (#586).
 ///
-/// The guards that used to cut a file at its first `#[cfg(test)] mod` scanned only ~4% of
+/// The guards that used to cut a file at its first `#[cfg(test)] mod` scanned only the top of
 /// `cairn-node/src/main.rs`. Every shape below is one a guard sees in the tree: a braced module
 /// with nested braces, a file module (`mod tests;`), a pgrx gate with a further attribute, a `pub
 /// mod`, and a gate on a non-module item (which must skip nothing).

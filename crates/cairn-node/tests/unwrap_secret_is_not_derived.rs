@@ -43,7 +43,7 @@
 //! The production/test split is `sources::production_rust_lines`, shared with
 //! `secret32_conversions_are_named.rs` and `pen_rows_leave_through_one_door.rs`. The local
 //! copy it replaced cut each file at its FIRST gated module, and in
-//! `crates/cairn-node/src/main.rs` that left `main()` and ~96% of the file unscanned. Both
+//! `crates/cairn-node/src/main.rs` that left `main()` and most of the file unscanned. Both
 //! gate spellings — `#[cfg(test)]` and pgrx's `#[cfg(any(test, feature = "pg_test"))]` —
 //! are recognised there; see `the_pgrx_test_gate_is_recognised_as_a_test_tail` below for
 //! why dropping the second would push someone to blanket-exempt the in-DB extension via
@@ -358,7 +358,7 @@ fn the_matcher_exempts_the_declaration_and_test_fixtures_but_not_a_real_call() {
     );
 
     // #586: and a real call AFTER an early test module — the shape of `cairn-node/src/main.rs`,
-    // whose first gated module sits ~250 lines into ~6 500 with `main()` below it.
+    // which has an early gated module with `main()` below it.
     let production_after_an_early_test_mod = concat!(
         "#[cfg(test)]\n",
         "pub(crate) mod early_tests {\n",
