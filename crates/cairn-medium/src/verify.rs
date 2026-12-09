@@ -121,12 +121,21 @@ fn refuse_unverifiable_records(seg: &Segment) -> Result<(), BackupError> {
             .collect::<Vec<_>>(),
     );
     if let Some(bad) = report.first_bad {
+        // NAME, NEVER COUNT (`chain.rs`), and a name that points somewhere else is no better
+        // than a count (#559 item 4). `bad` is an ordinal inside a segment that is being
+        // refused and so never exists anywhere; `source_seq` is the capturing node's own
+        // `seq` for the event — the one handle that leads an operator to the damaged row.
         return Err(BackupError::Encode(format!(
-            "refusing to write {:?} segment {}: its record {} fails signature verification \
-             ({} of {} intact). A segment attestation commits to the CONTENT ADDRESS of \
-             whatever it is given, so signing this would produce a genuinely valid \
-             attestation over corrupt bytes — a segment that reports itself intact forever",
-            seg.plane, seg.index, bad, report.intact, report.total
+            "refusing to write {:?} segment {}: the event at source seq {} fails signature \
+             verification ({} of the {} records offered are intact). The damage is in the \
+             SOURCE these bytes were read from, not on the medium: nothing was written, and \
+             the medium is exactly as the last successful write left it. Every later write \
+             will stop at this same event until its source bytes verify again; an intact \
+             copy is held by any peer, or any other medium, that has this event. (A segment \
+             attestation commits to the CONTENT ADDRESS of whatever it is given, so signing \
+             this would produce a genuinely valid attestation over corrupt bytes — a segment \
+             that reports itself intact forever.)",
+            seg.plane, seg.index, seg.records[bad].source_seq, report.intact, report.total
         )));
     }
     Ok(())
@@ -243,6 +252,47 @@ mod tests {
             medium.len(),
             before,
             "a refused append must leave the medium byte-identical"
+        );
+    }
+
+    /// #559 item 4: the refusal must NAME the bad record by its `source_seq` — the row the
+    /// operator can go and look at. Its ordinal inside a segment that is never written points
+    /// nowhere (`chain.rs`: "NAME, NEVER COUNT").
+    #[test]
+    fn the_refusal_names_the_bad_record_by_its_source_seq() {
+        use crate::segment::{Plane, Segment};
+        let k = sk();
+        let record_at = |source_seq: i64| crate::record::MediumRecord {
+            signed_bytes: enroll(&k, "n"),
+            attestation: None,
+            attester_key: None,
+            dek_wrapped: None,
+            source_seq,
+        };
+        // The bad record sits SECOND, at a seq far from its ordinal, so a message that
+        // printed the ordinal (1) could not pass for one that printed the seq.
+        let mut bad = record_at(4711);
+        let mid = bad.signed_bytes.len() / 2;
+        bad.signed_bytes[mid] ^= 0xff;
+        let seg = Segment {
+            plane: Plane::Clinical,
+            index: 9,
+            prev_commitment: String::new(),
+            self_node_id_hex: "abcd".into(),
+            attestation: None,
+            records: vec![record_at(40), bad],
+        };
+
+        let err = serialize_and_verify_v3(std::slice::from_ref(&seg))
+            .expect_err("a corrupt record must be refused");
+        let msg = err.to_string();
+        assert!(
+            msg.contains("source seq 4711"),
+            "the refusal must name the row, not an ordinal: {msg}"
+        );
+        assert!(
+            msg.contains("nothing was written"),
+            "and say the medium is untouched, so the operator knows what is still safe: {msg}"
         );
     }
 }

@@ -760,17 +760,103 @@ async fn verify_backup_refuses_when_clinical_events_have_no_export_at_all() {
 /// Run `verify-backup` over `medium` with no database. `--key` names a path in the same
 /// fresh directory, so there is no health sidecar beside it for the command to read.
 fn verify_offline(medium: &[u8]) -> std::process::Output {
+    verify_offline_beside(medium, None).0
+}
+
+/// [`verify_offline`], optionally with `health_sidecar` written as the `backup-status.json`
+/// beside `--key`. Also returns that sidecar's path, for a test to look for in the output.
+fn verify_offline_beside(
+    medium: &[u8],
+    health_sidecar: Option<&[u8]>,
+) -> (std::process::Output, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cairn.medium");
     std::fs::write(&path, medium).unwrap();
-    std::process::Command::new(env!("CARGO_BIN_EXE_cairn-node"))
+    let sidecar = backup::health_path_for(&dir.path().join("node.key"));
+    if let Some(bytes) = health_sidecar {
+        std::fs::write(&sidecar, bytes).unwrap();
+    }
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_cairn-node"))
         .args(["--conn", "postgresql://unused", "--key"])
         .arg(dir.path().join("node.key"))
         .args(["verify-backup", "--from"])
         .arg(&path)
         .stdin(std::process::Stdio::null())
         .output()
-        .unwrap()
+        .unwrap();
+    (out, sidecar)
+}
+
+/// One genuinely signed record, for a fixture medium. The key signs for itself
+/// (`signer_key_id` is its own public half), which is all the medium's signature check needs.
+fn a_signed_record() -> MediumRecord {
+    let (sk, _) = cairn_event::generate_key().unwrap();
+    let kid = hex::encode(sk.verifying_key().to_bytes());
+    let body = common::body_from_spec(
+        uuid::Uuid::now_v7(),
+        &kid,
+        common::EventSpec {
+            patient: uuid::Uuid::now_v7(),
+            event_type: "note.added",
+            schema_version: "1",
+            payload: serde_json::json!({}),
+            plaintext_twin: Some("a fixture record".into()),
+            wall: 1,
+        },
+    );
+    MediumRecord {
+        signed_bytes: cairn_event::sign(&body, &sk).unwrap().signed_bytes,
+        attestation: None,
+        attester_key: None,
+        dek_wrapped: None,
+        source_seq: 1,
+    }
+}
+
+/// #559 item 2, and its PR #588 consequence. A `backup-status.json` that is THERE and cannot
+/// be read used to count as "no sidecar": over a medium with clinical content that printed
+/// "no export has EVER recorded coverage" (and a remedy that refuses), and over one without
+/// it the command exited 0. Neither named the fault. It is now refused, by path, before the
+/// clinical verdict.
+#[test]
+fn verify_backup_refuses_an_unreadable_health_sidecar_by_name() {
+    // One federation-plane record and nothing clinical: the medium that used to exit 0.
+    let record = a_signed_record();
+    let medium = serialize_v3(&[Segment {
+        plane: Plane::Node,
+        index: 0,
+        prev_commitment: String::new(),
+        // An untrusted hint on an unsigned segment; any well-formed id will do.
+        self_node_id_hex: hex::encode(cairn_event::event_address(&record.signed_bytes)),
+        attestation: None,
+        records: vec![record],
+    }])
+    .unwrap();
+
+    // ANTI-VACUITY: with NO sidecar this medium passes, so the refusal below is about the
+    // sidecar and nothing else.
+    let (clean, _) = verify_offline_beside(&medium, None);
+    assert!(
+        clean.status.success(),
+        "the fixture medium must verify clean with no sidecar; stderr:\n{}",
+        String::from_utf8_lossy(&clean.stderr)
+    );
+
+    let (out, sidecar) = verify_offline_beside(&medium, Some(b"{ this is not valid json"));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "an unreadable sidecar must FAIL the health check; stderr:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("backup COVERAGE-UNKNOWN")
+            && stderr.contains(&sidecar.display().to_string()),
+        "the refusal must name the sidecar that could not be read: {stderr}"
+    );
+    assert!(
+        !stderr.contains("EVER recorded") && !stderr.contains("establish-local-state-key"),
+        "and must not send the operator to the escrow, which nothing here faulted: {stderr}"
+    );
 }
 
 /// A medium holding nothing at all is internally consistent — every check over zero records
@@ -802,38 +888,17 @@ fn verify_backup_refuses_a_medium_that_holds_nothing_as_empty() {
 /// to establish the node's identity from.
 #[test]
 fn verify_backup_refuses_clinical_content_with_no_federation_plane_as_incomplete() {
-    // One genuinely signed clinical-plane record. The key signs for itself (`signer_key_id`
-    // is its own public half), which is all the medium's signature check needs.
-    let (sk, _) = cairn_event::generate_key().unwrap();
-    let kid = hex::encode(sk.verifying_key().to_bytes());
-    let body = common::body_from_spec(
-        uuid::Uuid::now_v7(),
-        &kid,
-        common::EventSpec {
-            patient: uuid::Uuid::now_v7(),
-            event_type: "note.added",
-            schema_version: "1",
-            payload: serde_json::json!({}),
-            plaintext_twin: Some("a clinical-plane fixture record".into()),
-            wall: 1,
-        },
-    );
-    let signed = cairn_event::sign(&body, &sk).unwrap().signed_bytes;
+    // One genuinely signed clinical-plane record.
+    let record = a_signed_record();
     let clinical_only = Segment {
         plane: Plane::Clinical,
         index: 0,
         prev_commitment: String::new(),
         // Any well-formed id will do (an event address is just a convenient one): on an
         // UNSIGNED segment this field is an untrusted hint that nothing checks.
-        self_node_id_hex: hex::encode(cairn_event::event_address(&signed)),
+        self_node_id_hex: hex::encode(cairn_event::event_address(&record.signed_bytes)),
         attestation: None,
-        records: vec![MediumRecord {
-            signed_bytes: signed,
-            attestation: None,
-            attester_key: None,
-            dek_wrapped: None,
-            source_seq: 1,
-        }],
+        records: vec![record],
     };
 
     let out = verify_offline(&serialize_v3(&[clinical_only]).unwrap());
