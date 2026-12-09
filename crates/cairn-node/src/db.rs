@@ -686,7 +686,7 @@ static WARNINGS_SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 /// lenient custody arms admit a sealed event WITHOUT custody, raise one, and return OK — so
 /// it can never be seen in a statement's result. Before #585 nothing read notices at all and
 /// every one of them went nowhere; this count is the observable half of the fix (the other
-/// is the stderr line [`report_notice`] prints).
+/// is the stderr line `report_notice` prints).
 pub fn warnings_seen() -> u64 {
     WARNINGS_SEEN.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -694,7 +694,9 @@ pub fn warnings_seen() -> u64 {
 /// Report one notice a connection received: a WARNING is counted and logged with the
 /// connection's label; anything milder is dropped, because the schema replay every connect
 /// runs emits a NOTICE per `CREATE … IF NOT EXISTS` it skips, and logging those would bury
-/// the three WARNINGs the floor actually raises (`grep 'RAISE WARNING' db/`).
+/// the WARNINGs that matter: the floor's own (`grep 'RAISE WARNING' db/`). The server raises
+/// a few itself too — a `ROLLBACK` with no transaction open, which `replay_wait`'s lock-timeout
+/// retry sends, is one — and those are logged and counted as well: rare, and true.
 fn report_notice(label: &str, notice: &tokio_postgres::error::DbError) {
     if notice.parsed_severity() != Some(tokio_postgres::error::Severity::Warning) {
         return;
@@ -871,7 +873,8 @@ where
     // healthy node logs nothing here and the line is never noise.
     //
     // The task drives the connection message by message rather than `.await`ing it, because
-    // the `Future` impl throws every server notice away (#585): that is how db/020's
+    // the `Future` impl hands every server notice to the `log` crate, which nothing in this
+    // tree initialises, so in practice it threw them away (#585): that is how db/020's
     // admit-without-custody WARNINGs reached nobody. Each notice is handed to
     // [`report_notice`] here, BEFORE the messages behind it are routed to the client, so a
     // WARNING is counted by the time the statement that raised it returns. Ending is the same
