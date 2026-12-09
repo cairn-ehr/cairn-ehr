@@ -931,10 +931,11 @@ fn refuse_init_over_a_registered_custody_key(
 ///
 /// WHY NOT COMPARE CONTENTS INSTEAD. A legitimate retry — the first attempt failed, the
 /// operator points a second one at a fresh database — genuinely re-encounters this file,
-/// sealed under the FIRST attempt's recovery code, which this run does not have. So there is
-/// no content check that separates "my own half-finished attempt" from "another node's live
-/// custody", and a check that guessed would be worse than none. Existence is the honest
-/// question; the operator, who knows which case they are in, answers it with one `mv`.
+/// written by the FIRST attempt: sealed under that attempt's recovery code, which this run does
+/// not have, or in plaintext under `--insecure-plaintext` (#596). So there is no content check
+/// that separates "my own half-finished attempt" from "another node's live custody", and a
+/// check that guessed would be worse than none. Existence is the honest question; the
+/// operator, who knows which case they are in, answers it with one `mv`.
 ///
 /// Called at the TOP of the restore arm, before the medium is even read, so the refusal
 /// costs nothing and lands before a single byte is written.
@@ -947,11 +948,46 @@ fn refuse_restore_beside_a_live_unwrap_key(path: &std::path::Path) -> anyhow::Re
          already runs a node, that file is THAT node's custody key, and replacing it would \
          permanently orphan every sealed clinical body it holds (ADR-0066): restore with a \
          different `--key` path instead. If it is the leftover of an earlier attempt at THIS \
-         restore, move it aside and re-run — it is sealed under the recovery code that \
-         attempt printed, which this run cannot reproduce, so it cannot be reused.",
+         restore, move it aside — keep it, do not delete it — and re-run: when the export \
+         beside the medium opens, the re-run installs the same custody key again.",
         path.display()
     );
     Ok(())
+}
+
+/// Add the one step a retry needs to a clinical-apply failure: move the custody key this
+/// attempt installed aside (#596).
+///
+/// The clinical apply's LOCAL-fault message says the same medium and export "restore again once
+/// the cause is fixed" — true of the database, but the retry is refused by
+/// [`refuse_restore_beside_a_live_unwrap_key`] while `<key>.unwrap` exists. That message lives in
+/// `restore::clinical`, which does not know the key path, so the restore arm adds it here.
+///
+/// Three answers, three messages:
+/// * **present** — it can only be THIS attempt's key: the pre-flight refused to start beside any
+///   earlier one. Name it, and say to keep it: until a re-run's export opens, it is a copy of the
+///   dead node's custody key.
+/// * **absent** — custody was never installed; the error passes through unchanged rather than
+///   naming a file that is not there.
+/// * **unknown** (the existence check itself failed — likely on the same failing machine) — say
+///   so with the check's own error, and make the move conditional, rather than claim a key this
+///   attempt may never have written.
+fn name_leftover_unwrap_key(e: anyhow::Error, unwrap_path: &std::path::Path) -> anyhow::Error {
+    let path = unwrap_path.display();
+    let step = match custody_file_exists(unwrap_path) {
+        Ok(false) => return e,
+        Ok(true) => format!(
+            "Before re-running, move aside {path} — the custody key this attempt installed. Keep \
+             it, do not delete it: the re-run refuses to start while it is there, and installs \
+             the same key again when the export beside the medium opens."
+        ),
+        Err(check) => format!(
+            "Whether this attempt installed a custody key at {path} could not be checked \
+             ({check:#}). If it did, move that file aside (keep it) before re-running: the \
+             re-run refuses to start while it is there."
+        ),
+    };
+    anyhow::anyhow!("{e:#}\n\n{step}")
 }
 
 /// Resolve this node's unwrap secret for `establish-unwrap-key`: load the existing file if
@@ -4522,7 +4558,8 @@ async fn run() -> anyhow::Result<()> {
                     clinical_records,
                     restore_secret.as_ref(),
                 )
-                .await?
+                .await
+                .map_err(|e| name_leftover_unwrap_key(e, &unwrap_path))?
             };
             //    And a re-capture that straddled a custody change leaves two DIFFERENT
             //    records at one position. The derivation leaves those visible for a caller to
@@ -7799,6 +7836,82 @@ mod tests {
         assert!(
             unwrap.exists(),
             "the check must not have touched the file it is protecting"
+        );
+    }
+
+    #[test]
+    fn the_leftover_remedy_claims_no_sealing_it_cannot_know_about() {
+        // #596: under `--insecure-plaintext` the leftover is NOT sealed and no recovery code was
+        // printed, so a refusal saying it is sealed under "the recovery code that attempt printed"
+        // is false for every scripted drill. The remedy must hold in both modes.
+        let dir = tempfile::tempdir().unwrap();
+        let unwrap = cairn_node::keystore::unwrap_key_path_for(&dir.path().join("node.key"));
+        cairn_node::keystore::generate_unwrap_plaintext(&unwrap).unwrap();
+        let msg = refuse_restore_beside_a_live_unwrap_key(&unwrap)
+            .expect_err("a leftover still blocks the restore")
+            .to_string();
+        assert!(
+            msg.contains("leftover of an earlier attempt") && msg.contains("move it aside"),
+            "the leftover case and its remedy are still named: {msg}"
+        );
+        assert!(
+            !msg.contains("sealed under") && !msg.contains("recovery code"),
+            "no claim about how the leftover was written — it may be plaintext: {msg}"
+        );
+    }
+
+    #[test]
+    fn a_clinical_fault_names_the_custody_key_a_retry_must_move_aside() {
+        // #596: attempt 1 installed `<key>.unwrap` before the clinical apply failed, and the
+        // retry's pre-flight refuses to run beside it. "Restore again" alone is a detour.
+        let dir = tempfile::tempdir().unwrap();
+        let unwrap = cairn_node::keystore::unwrap_key_path_for(&dir.path().join("node.key"));
+        cairn_node::keystore::generate_unwrap_plaintext(&unwrap).unwrap();
+        let msg = format!(
+            "{:#}",
+            name_leftover_unwrap_key(anyhow::anyhow!("the disk filled"), &unwrap)
+        );
+        assert!(msg.contains("the disk filled"), "the cause is kept: {msg}");
+        assert!(
+            msg.contains(&unwrap.display().to_string()) && msg.contains("move"),
+            "the leftover is named with its remedy: {msg}"
+        );
+    }
+
+    #[test]
+    fn a_clinical_fault_before_custody_was_installed_names_no_file() {
+        // Positive control: when no key was installed there is nothing to move, and naming a file
+        // that is not there would send the operator hunting for it.
+        let dir = tempfile::tempdir().unwrap();
+        let unwrap = dir.path().join("node.key.unwrap");
+        let msg = format!(
+            "{:#}",
+            name_leftover_unwrap_key(anyhow::anyhow!("the disk filled"), &unwrap)
+        );
+        assert_eq!(msg, "the disk filled");
+    }
+
+    #[test]
+    fn a_clinical_fault_whose_key_check_fails_claims_no_installed_key() {
+        // The existence check can itself fail on the same failing machine. Then the message must
+        // not assert "the custody key this attempt installed" — it may never have been written —
+        // and must carry the check's own error. A path UNDER a regular file fails with ENOTDIR.
+        let dir = tempfile::tempdir().unwrap();
+        let not_a_dir = dir.path().join("plain-file");
+        std::fs::write(&not_a_dir, b"x").unwrap();
+        let unwrap = not_a_dir.join("node.key.unwrap");
+        let msg = format!(
+            "{:#}",
+            name_leftover_unwrap_key(anyhow::anyhow!("the disk filled"), &unwrap)
+        );
+        assert!(msg.contains("the disk filled"), "the cause is kept: {msg}");
+        assert!(
+            msg.contains(&unwrap.display().to_string()) && msg.contains("could not be checked"),
+            "the uncertainty is stated, naming the path: {msg}"
+        );
+        assert!(
+            !msg.contains("this attempt installed."),
+            "no claim that a key was installed: {msg}"
         );
     }
 
