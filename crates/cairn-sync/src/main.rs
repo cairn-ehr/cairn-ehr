@@ -2129,10 +2129,38 @@ fn connect_db(conn: &str) -> R<postgres::Client> {
 /// vanished silently is probed only after two idle hours, and a query sent to it waits for
 /// the OS (~15 min on Linux). A source guard (`keepalive_tests`) keeps every connect on it.
 /// A bad string is the library's own `Error`, as `Client::connect` returned before.
+///
+/// Every WARNING the server raises on the connection is printed to stderr (#585).
 fn db_config(conn: &str) -> Result<postgres::Config, postgres::Error> {
+    db_config_reporting(conn, |line| eprintln!("{line}"))
+}
+
+/// [`db_config`] with the WARNING line handed to `report` instead of stderr — the seam the
+/// #585 test observes, so what it pins is the wiring `db_config` really uses.
+///
+/// Why a WARNING must be read at all: db/020's lenient custody arms admit a sealed event
+/// WITHOUT custody, raise one, and return OK, so it never shows in a statement's result.
+/// `postgres::Client`'s default handler sends notices to the `log` crate, which nothing in
+/// this binary initialises — before #585 every one of them went nowhere. Anything milder than
+/// WARNING is dropped: the schema replay emits a NOTICE per `CREATE … IF NOT EXISTS` it skips.
+fn db_config_reporting(
+    conn: &str,
+    report: impl Fn(String) + Send + Sync + 'static,
+) -> Result<postgres::Config, postgres::Error> {
     let mut cfg: tokio_postgres::Config = conn.parse()?;
     cairn_db_keepalive::detect_dead_peers(&mut cfg);
-    Ok(postgres::Config::from(cfg))
+    // The database name is the connection's context; never the string, which can carry a password.
+    let db = cfg.get_dbname().unwrap_or("<no dbname>").to_string();
+    let mut cfg = postgres::Config::from(cfg);
+    cfg.notice_callback(move |notice| {
+        if notice.parsed_severity() == Some(tokio_postgres::error::Severity::Warning) {
+            report(format!(
+                "cairn-sync: database {db} raised a WARNING: {}",
+                notice.message()
+            ));
+        }
+    });
+    Ok(cfg)
 }
 
 fn load_schema(client: &mut postgres::Client) -> R<()> {
@@ -8760,6 +8788,38 @@ mod schema_load_diagnosis_tests {
         assert!(
             err.to_lowercase().contains("refused") || err.contains("os error"),
             "\u{2026}and name the errno, which is the half `Display` drops: {err}"
+        );
+    }
+
+    /// #585: a `RAISE WARNING` must reach the operator, and nothing milder may. db/020's
+    /// lenient custody arms admit a sealed event WITHOUT custody, raise a WARNING and return
+    /// OK — before this, `postgres::Client`'s default notice handler sent it to a `log` crate
+    /// nothing initialises. The sink here stands in for stderr; the wiring under test is the
+    /// one `db_config` itself uses, so a dropped callback reddens this.
+    #[test]
+    fn a_warning_reaches_the_sink_and_a_notice_does_not() {
+        let Some(conn) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let tx = std::sync::Mutex::new(tx);
+        let mut c = db_config_reporting(&conn, move |line| {
+            tx.lock().unwrap().send(line).unwrap();
+        })
+        .and_then(|cfg| cfg.connect(postgres::NoTls))
+        .unwrap();
+
+        c.batch_execute(
+            "DO $$ BEGIN RAISE NOTICE 'cairn #585 notice'; RAISE WARNING 'cairn #585 warning'; END $$;",
+        )
+        .expect("neither a NOTICE nor a WARNING fails the statement");
+
+        let lines: Vec<String> = rx.try_iter().collect();
+        assert_eq!(lines.len(), 1, "only the WARNING is reported: {lines:?}");
+        assert!(
+            lines[0].contains("WARNING") && lines[0].contains("cairn #585 warning"),
+            "the line says what kind and what was raised: {lines:?}"
         );
     }
 }
