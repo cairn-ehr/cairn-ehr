@@ -33,12 +33,13 @@
 //! has twice hidden a real defect behind a green guard), and for why staying out of
 //! `common/mod.rs` keeps this file's helpers out of `identity_scaffolding_shared.rs`'s derivation.
 //!
-//! ## Known limitation, stated in the same terms as its sibling
+//! ## What counts as production text
 //!
-//! `cfg_test_tail_start` finds the FIRST `#[cfg(test)] mod` in a file, not a trailing one, so
-//! production code placed AFTER a mid-file test module would go unscanned. Rust convention (which
-//! this repo follows throughout `crates/*/src`) puts the test module last. This is a regression
-//! net against an accidental re-coupling, not a defence against deliberate concealment.
+//! Every line outside the BODY of a test-gated `mod` — `sources::production_rust_lines`, shared
+//! with `unwrap_secret_is_not_derived.rs` and `pen_rows_leave_through_one_door.rs`. The local copy
+//! this replaced cut each file at its FIRST gated module, which left ~96% of
+//! `cairn-node/src/main.rs` (`main()` included) unscanned (#586). This is a regression net against
+//! an accidental re-coupling, not a defence against deliberate concealment.
 
 #[path = "common/sources.rs"]
 mod sources;
@@ -48,41 +49,6 @@ use std::path::Path;
 /// The conversion this guard counts. Written once so the matcher, the failure message and the
 /// module header cannot drift apart from one another.
 const NEEDLE: &str = "Secret32::from_bytes(";
-
-/// True iff this line is a test-module gate. Deliberately narrow — it matches `cfg(test)` and
-/// `cfg(any(test, …))`, the two shapes this repository actually uses, including the pgrx
-/// `#[cfg(any(test, feature = "pg_test"))]` form. An exotic gate is NOT recognised, which fails
-/// in the LOUD direction: such a file's test tail would be scanned as production and this guard
-/// would redden, prompting a human to widen this function rather than reach for the inventory.
-fn is_a_test_gate_attribute(line: &str) -> bool {
-    let t = line.trim_start();
-    t.starts_with("#[cfg(test)]")
-        || t.starts_with("#[cfg(any(test,")
-        || t.starts_with("#[cfg(any(test ,")
-}
-
-/// The line index where the first test-gated `mod` block begins, if the file has one.
-///
-/// Same idiom as `unwrap_secret_is_not_derived.rs`'s function of the same name: a `src/` file's
-/// unit tests conventionally live in a same-file tail, so production code and test fixtures share
-/// one file and must be told apart by more than "which file". A gate attribute may be followed by
-/// further attributes (`#[pg_schema]`) before the `mod` item itself, so the first non-attribute,
-/// non-blank line after the gate is what decides.
-fn cfg_test_tail_start(lines: &[&str]) -> Option<usize> {
-    let item_line = |from: usize| -> Option<usize> {
-        (from..lines.len()).find(|&i| {
-            let t = lines[i].trim_start();
-            !t.is_empty() && !t.starts_with('#')
-        })
-    };
-    lines.iter().enumerate().find_map(|(i, line)| {
-        if !is_a_test_gate_attribute(line) {
-            return None;
-        }
-        let item = item_line(i + 1)?;
-        lines[item].trim_start().starts_with("mod ").then_some(i)
-    })
-}
 
 /// Everything before the first `//` on the line.
 ///
@@ -104,8 +70,7 @@ fn strip_comment_tail(line: &str) -> &str {
 /// silently under-counting — the direction that hides a site.
 fn production_conversions(text: &str) -> usize {
     let lines: Vec<&str> = text.lines().collect();
-    let tail_start = cfg_test_tail_start(&lines).unwrap_or(lines.len());
-    lines[..tail_start]
+    sources::production_rust_lines(&lines)
         .iter()
         .map(|line| strip_comment_tail(line).matches(NEEDLE).count())
         .sum()
@@ -221,6 +186,25 @@ fn the_matcher_counts_call_sites_and_not_comments_or_test_fixtures() {
         production_conversions(above_the_gate),
         1,
         "a production conversion must still be counted in a file that also has a test gate"
+    );
+
+    // #586: production code AFTER an early test module is still production. In
+    // `cairn-node/src/main.rs` the first gated module sits ~250 lines into ~6 500, with `main()`
+    // below it — a first-gate cut left all of that unscanned.
+    let after_an_early_test_mod = concat!(
+        "#[cfg(test)]\n",
+        "mod early_tests {\n",
+        "    fn t() { if x { let _ = Secret32::from_bytes(a); } }\n",
+        "}\n",
+        "pub fn ships() { let _ = Secret32::from_bytes(b); }\n",
+        "#[cfg(test)]\n",
+        "mod file_module;\n",
+        "pub fn also_ships() { let _ = Secret32::from_bytes(c); }\n",
+    );
+    assert_eq!(
+        production_conversions(after_an_early_test_mod),
+        2,
+        "only the test module's BODY is skipped — both conversions after it are production"
     );
 }
 

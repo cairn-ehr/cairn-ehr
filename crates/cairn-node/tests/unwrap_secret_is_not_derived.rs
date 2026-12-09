@@ -33,21 +33,22 @@
 //! and this guard's own policy is "test sources may call it freely" — but a raw
 //! `text.contains("derive_unwrap_secret")` cannot tell either apart from a real
 //! production call site, and would flag `seal.rs` itself on every run. So a "call"
-//! here means: outside any trailing `#[cfg(test)]` module, and not the `fn
+//! here means: outside the body of any test-gated `mod`, and not the `fn
 //! derive_unwrap_secret(` declaration line itself (same declaration-vs-call idiom
 //! `identity_scaffolding_shared.rs`'s `locally_declared` already uses one directory
 //! over — a definition can never be written in the shape of a call).
 //!
-//! ## Known limitation: production code after a MID-FILE `#[cfg(test)]` module
+//! ## Only the test module's BODY is skipped (#586)
 //!
-//! Despite its name, `cfg_test_tail_start` finds the FIRST `#[cfg(test)] mod` in the
-//! file, not a trailing one — production code placed AFTER it would go unscanned. Rust
-//! convention (which this repo follows throughout `crates/*/src`) puts the test module
-//! last, so nothing in this tree is shaped that way today, which is exactly why nothing
-//! would have noticed if it were. This is a gap in a REGRESSION NET for an accidental
-//! re-coupling, not a defence against deliberate concealment —
-//! `no_drugref_dependency.rs`'s own `strip_rust_cfg_test_tail` states the identical gap,
-//! in the identical terms, for the identical reason.
+//! The production/test split is `sources::production_rust_lines`, shared with
+//! `secret32_conversions_are_named.rs` and `pen_rows_leave_through_one_door.rs`. The local
+//! copy it replaced cut each file at its FIRST gated module, and in
+//! `crates/cairn-node/src/main.rs` that left `main()` and ~96% of the file unscanned. Both
+//! gate spellings — `#[cfg(test)]` and pgrx's `#[cfg(any(test, feature = "pg_test"))]` —
+//! are recognised there; see `the_pgrx_test_gate_is_recognised_as_a_test_tail` below for
+//! why dropping the second would push someone to blanket-exempt the in-DB extension via
+//! [`ALLOWED`]. This is a REGRESSION NET for an accidental re-coupling, not a defence
+//! against deliberate concealment.
 
 #[path = "common/sources.rs"]
 mod sources;
@@ -66,59 +67,6 @@ fn is_the_declaration_line(line: &str) -> bool {
         None => line,
     };
     line.starts_with("fn derive_unwrap_secret(")
-}
-
-/// True iff `line` is an attribute that gates the item below it on `test` — the boundary
-/// between a file's production text and its same-file unit-test tail.
-///
-/// **Two spellings, and BOTH are needed.** The plain `#[cfg(test)]` covers every crate under
-/// `crates/`. The pgrx extension gates its tests as
-/// `#[cfg(any(test, feature = "pg_test"))]` instead, because pgrx runs them inside a live
-/// Postgres behind a feature flag. That spelling only became relevant when the sweep widened
-/// past the Cargo workspace to every shipping tree (`sources::PRODUCTION_TREES`) — and the
-/// two changes have to land together. Widening the sweep alone would read
-/// `extensions/cairn_pgx/src/lib.rs`'s TEST call to `derive_unwrap_secret` as production and
-/// redden this guard on correct code; and the tempting fix for that red — adding the file to
-/// [`ALLOWED`] — would blanket-exempt the entire in-DB extension, destroying exactly the
-/// line-level scoping this guard exists to have.
-///
-/// Deliberately narrow: it matches `cfg(test)` and `cfg(any(test, …))`, the two shapes this
-/// repository actually uses. An exotic gate (`cfg(all(...))`, a nested `any` in another
-/// position) is NOT recognised, which fails in the LOUD direction — such a file's test tail
-/// would be scanned as production and the guard would redden, prompting a human to widen this
-/// function rather than reach for the allow-list.
-fn is_a_test_gate_attribute(line: &str) -> bool {
-    let t = line.trim_start();
-    t.starts_with("#[cfg(test)]")
-        || t.starts_with("#[cfg(any(test,")
-        || t.starts_with("#[cfg(any(test ,")
-}
-
-/// The line index where the FIRST test-gated `mod` block begins, if the file has one
-/// — not necessarily a trailing one; see the module header's "Known limitation" for
-/// what that means for production code placed after it. Same idiom as
-/// `no_drugref_dependency.rs`'s `strip_rust_cfg_test_tail` (that file's doc explains the
-/// convention: a `src/` file's unit tests conventionally live in a same-file tail, so
-/// production code and test fixtures share one file and must be told apart by more than
-/// "which file"). Scoped locally rather than shared, because this guard's need — find
-/// the boundary once — is narrower than that file's, which also blanks comments and
-/// string literals for an unrelated check.
-fn cfg_test_tail_start(lines: &[&str]) -> Option<usize> {
-    let item_line = |from: usize| -> Option<usize> {
-        (from..lines.len()).find(|&i| {
-            let t = lines[i].trim_start();
-            !t.is_empty() && !t.starts_with('#')
-        })
-    };
-    lines.iter().enumerate().find_map(|(i, line)| {
-        if !is_a_test_gate_attribute(line) {
-            return None;
-        }
-        let item = item_line(i + 1)?;
-        let t = lines[item].trim_start();
-        (t.starts_with("mod ") || t.starts_with("pub mod ") || t.starts_with("pub(crate) mod "))
-            .then_some(i)
-    })
 }
 
 /// Strips a same-line `//` comment tail (covers `//`, `///`, and `//!` alike — all three
@@ -145,15 +93,14 @@ fn strip_comment_tail(line: &str) -> &str {
     }
 }
 
-/// Does this file's PRODUCTION text — excluding any trailing `#[cfg(test)]` module,
+/// Does this file's PRODUCTION text — excluding the body of any test-gated `mod`,
 /// excluding same-line comments, and excluding `derive_unwrap_secret`'s own declaration
 /// line — contain a real call to it? This is the file-level predicate the guard actually
 /// means by "calls `derive_unwrap_secret`": naming it in your own signature, in a doc
 /// comment, or in your own test fixtures, is not that.
 fn calls_derive_unwrap_secret(text: &str) -> bool {
     let lines: Vec<&str> = text.lines().collect();
-    let tail_start = cfg_test_tail_start(&lines).unwrap_or(lines.len());
-    lines[..tail_start].iter().any(|line| {
+    sources::production_rust_lines(&lines).iter().any(|line| {
         let code = strip_comment_tail(line);
         code.contains("derive_unwrap_secret") && !is_the_declaration_line(code)
     })
@@ -193,9 +140,9 @@ const ALLOWED: &[(&str, &str)] = &[
 /// `extensions/cairn_pgx/src/lib.rs` gates its tests as `#[cfg(any(test, feature =
 /// "pg_test"))]` and legitimately calls `derive_unwrap_secret` inside one. Before the sweep
 /// widened past the Cargo workspace that file was simply invisible; now it is scanned, and
-/// only `is_a_test_gate_attribute` keeps its test tail out of the production text. This pins
-/// that, so nobody "simplifies" the matcher back to a bare `#[cfg(test)]` and then reaches for
-/// ALLOWED to silence the red — which would exempt the whole in-DB extension.
+/// only `sources::is_a_test_gate_attribute` keeps its test module out of the production text.
+/// This pins that, so nobody "simplifies" the matcher back to a bare `#[cfg(test)]` and then
+/// reaches for ALLOWED to silence the red — which would exempt the whole in-DB extension.
 #[test]
 fn the_pgrx_test_gate_is_recognised_as_a_test_tail() {
     let pgrx_shaped = concat!(
@@ -394,7 +341,7 @@ fn the_matcher_exempts_the_declaration_and_test_fixtures_but_not_a_real_call() {
     // though the tail ITSELF also mentions the function as a fixture — the matcher must
     // not treat "the tail names it too" as license to ignore the production call that
     // precedes it. (The reverse case — production code placed AFTER a `#[cfg(test)]
-    // mod` — is a known, separately-documented gap; see the module header.)
+    // mod` — is pinned just below.)
     let production_before_tail = concat!(
         "pub fn sneaky(seed: &[u8; 32]) -> Zeroizing<[u8; 32]> {\n",
         "    derive_unwrap_secret(seed)\n",
@@ -408,6 +355,23 @@ fn the_matcher_exempts_the_declaration_and_test_fixtures_but_not_a_real_call() {
         calls_derive_unwrap_secret(production_before_tail),
         "a real call site BEFORE the cfg(test) tail must still be caught even though the \
          tail itself also mentions the function"
+    );
+
+    // #586: and a real call AFTER an early test module — the shape of `cairn-node/src/main.rs`,
+    // whose first gated module sits ~250 lines into ~6 500 with `main()` below it.
+    let production_after_an_early_test_mod = concat!(
+        "#[cfg(test)]\n",
+        "pub(crate) mod early_tests {\n",
+        "    fn t() { if x { let _ = derive_unwrap_secret(&seed_fixture(1)); } }\n",
+        "}\n",
+        "pub fn sneaky(seed: &[u8; 32]) -> Zeroizing<[u8; 32]> {\n",
+        "    derive_unwrap_secret(seed)\n",
+        "}\n",
+    );
+    assert!(
+        calls_derive_unwrap_secret(production_after_an_early_test_mod),
+        "a real call site AFTER an early cfg(test) module must still be caught — only the \
+         module's body is test code"
     );
 }
 

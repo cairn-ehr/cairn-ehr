@@ -25,11 +25,12 @@
 //! same reason. The match is on the normalised text `delete from sync_quarantine`, across line
 //! breaks, so a statement split over two lines is still found.
 //!
-//! ⚠️ **Only the gated module is skipped, never "everything after the first test gate".** The
-//! sibling guards this was modelled on stop at the first `#[cfg(test)] mod` in a file, and in
-//! `crates/cairn-node/src/main.rs` that is line ~253 of ~6 500 — `main()` and the whole restore arm
-//! come after it (PR #582 review). A module's extent is found by counting braces on comment-stripped
-//! lines, which a string literal holding an unbalanced brace could fool; the positive controls in
+//! ⚠️ **Only the gated module is skipped, never "everything after the first test gate".** In
+//! `crates/cairn-node/src/main.rs` the first `#[cfg(test)] mod` is line ~253 of ~6 500 — `main()`
+//! and the whole restore arm come after it (PR #582 review). The skipping is
+//! `sources::production_rust_lines`, shared since #586 with the two guards that had the gap. A
+//! module's extent is found by counting braces on comment-stripped lines, which a string literal
+//! holding an unbalanced brace could fool; the positive controls in
 //! `only_the_release_door_deletes_pen_rows` fail loudly if production code this guard must see ever
 //! goes missing from what it scans.
 //!
@@ -52,69 +53,12 @@ const ALLOWED: &[(&str, &str)] = &[(
 /// The statement this guard looks for, in normalised form (lower case, single spaces).
 const NEEDLE: &str = "delete from sync_quarantine";
 
-/// True iff this line opens a test module's gate (`#[cfg(test)]` or `#[cfg(any(test, …))]`).
-fn is_a_test_gate_attribute(line: &str) -> bool {
-    let t = line.trim_start();
-    t.starts_with("#[cfg(test)]")
-        || t.starts_with("#[cfg(any(test,")
-        || t.starts_with("#[cfg(any(test ,")
-}
-
 /// Everything before a comment marker on the line.
 fn strip_comment<'a>(line: &'a str, marker: &str) -> &'a str {
     match line.find(marker) {
         Some(i) => &line[..i],
         None => line,
     }
-}
-
-/// The lines of a Rust file that are NOT inside a `#[cfg(test)]`-gated `mod`.
-///
-/// A gate may be followed by further attributes before the `mod` item. `mod tests;` (a module in
-/// its own file) is skipped as one line; `mod tests { … }` is skipped to its closing brace, found by
-/// counting braces on comment-stripped lines.
-fn production_rust_lines<'a>(lines: &[&'a str]) -> Vec<&'a str> {
-    let mut kept = Vec::new();
-    let mut i = 0;
-    while i < lines.len() {
-        if is_a_test_gate_attribute(lines[i]) {
-            let mut item = i + 1;
-            while item < lines.len() && {
-                let t = lines[item].trim_start();
-                t.is_empty() || t.starts_with('#')
-            } {
-                item += 1;
-            }
-            if item < lines.len() && lines[item].trim_start().starts_with("mod ") {
-                if strip_comment(lines[item], "//").trim_end().ends_with(';') {
-                    i = item + 1;
-                    continue;
-                }
-                let (mut depth, mut opened, mut end) = (0i64, false, item);
-                while end < lines.len() {
-                    for ch in strip_comment(lines[end], "//").chars() {
-                        match ch {
-                            '{' => {
-                                depth += 1;
-                                opened = true;
-                            }
-                            '}' => depth -= 1,
-                            _ => {}
-                        }
-                    }
-                    end += 1;
-                    if opened && depth <= 0 {
-                        break;
-                    }
-                }
-                i = end;
-                continue;
-            }
-        }
-        kept.push(lines[i]);
-        i += 1;
-    }
-    kept
 }
 
 /// The PRODUCTION text of a file, comments removed, as one normalised string.
@@ -127,7 +71,7 @@ fn production_text(path_display: &str, text: &str) -> String {
     let (scanned, marker) = if path_display.ends_with(".sql") {
         (lines, "--")
     } else {
-        (production_rust_lines(&lines), "//")
+        (sources::production_rust_lines(&lines), "//")
     };
     scanned
         .iter()
