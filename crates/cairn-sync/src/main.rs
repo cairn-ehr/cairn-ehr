@@ -4904,9 +4904,30 @@ fn connect_checked(conn: &str) -> R<postgres::Client> {
 /// read-only `quarantine`: the version gate must not block an operator listing the pen
 /// during exactly that outage (issue #109 review — a pure SELECT over sync_quarantine
 /// needs no `cairn_pgx`).
+///
+/// It also probes the newest functions the apply path calls — db/052's
+/// `cairn_custody_state` and `cairn_release_pen_row` (issue #587). Only `init` replays
+/// migrations, so a sync-only database last loaded by an older build lacks them, and
+/// `requeue`/`pull` would otherwise fail with a raw 42883 framed as a local database
+/// fault. Kept out of `connect_checked` for the same reason as the pgx floor.
 fn connect_checked_apply(conn: &str) -> R<postgres::Client> {
     let mut client = connect_checked(conn)?;
     assert_pgx_floor(&mut client)?;
+    let ok: bool = client
+        .query_one(
+            "SELECT to_regprocedure('cairn_custody_state(bytea)') IS NOT NULL
+                AND to_regprocedure('cairn_release_pen_row(bytea)') IS NOT NULL",
+            &[],
+        )?
+        .get(0);
+    if !ok {
+        return Err(
+            "this database predates the restore-door schema (db/052) this binary's apply \
+             commands require — run `cairn-sync init --conn <same URI>` (idempotent) to \
+             apply the migrations, then retry"
+                .into(),
+        );
+    }
     Ok(client)
 }
 
@@ -13047,6 +13068,52 @@ mod quarantine_tests {
             .unwrap();
         assert!(
             connect_checked(&base).is_ok(),
+            "schema restored, probe passes"
+        );
+    }
+
+    /// Issue #587: `pull`/`requeue` call db/052's `cairn_custody_state` and
+    /// `cairn_release_pen_row`. A sync-only database last loaded by an older build (never
+    /// re-`init`-ed) lacks them, and used to fail with a raw 42883 framed as a local
+    /// database fault. `connect_checked_apply` must instead refuse up front and name the
+    /// one-command remedy — while read-only `connect_checked` (the `quarantine` listing)
+    /// stays usable.
+    #[test]
+    fn connect_checked_apply_fails_legibly_on_pre_052_schema() {
+        let Some(base) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let mut c = locked_client(&base);
+
+        // RENAME, not drop (same reason as the db/036 probe above): renaming back is an
+        // exact restore. The IF EXISTS drop clears a leftover from an earlier panicked run.
+        c.batch_execute(
+            "DROP FUNCTION IF EXISTS cairn_release_pen_row_pre052_probe(bytea);
+             ALTER FUNCTION cairn_release_pen_row(bytea)
+                 RENAME TO cairn_release_pen_row_pre052_probe;",
+        )
+        .unwrap();
+        let err = match connect_checked_apply(&base) {
+            Ok(_) => panic!("connect_checked_apply must refuse a pre-db/052 schema"),
+            Err(e) => e.to_string(),
+        };
+        assert!(
+            connect_checked(&base).is_ok(),
+            "read-only connect_checked must NOT gate on db/052"
+        );
+
+        c.batch_execute(
+            "ALTER FUNCTION cairn_release_pen_row_pre052_probe(bytea)
+                 RENAME TO cairn_release_pen_row;",
+        )
+        .unwrap();
+        assert!(
+            err.contains("cairn-sync init") && err.contains("db/052"),
+            "error must name the missing migration and the remedy, got: {err}"
+        );
+        assert!(
+            connect_checked_apply(&base).is_ok(),
             "schema restored, probe passes"
         );
     }
