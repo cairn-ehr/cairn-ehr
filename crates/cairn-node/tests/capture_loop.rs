@@ -182,6 +182,16 @@ async fn event_log_rows(c: &Client) -> i64 {
         .get(0)
 }
 
+/// `MAX(seq)` of one plane's OWN table (`event_log` or `node_event`) — the independent
+/// authority a per-plane watermark is checked against. The table name is a literal chosen by
+/// the test, never input, so interpolating it is safe.
+async fn max_seq(c: &Client, table: &str) -> i64 {
+    c.query_one(&format!("SELECT MAX(seq) FROM {table}"), &[])
+        .await
+        .unwrap()
+        .get(0)
+}
+
 /// Flip a byte in one already-landed event's `signed_bytes`, modelling a CORRUPT READ — a
 /// torn page, a failing disk, a bug in the capture query. Returns the corrupted bytes.
 ///
@@ -575,6 +585,15 @@ async fn both_planes_share_one_chain_and_keep_separate_watermarks() {
     let clinical_bytes = author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
     let signer = Some((&cl.sk, cl.kid.as_str()));
 
+    // The two planes number their rows from two INDEPENDENT identity sequences, and the
+    // suites sharing this database truncate without `RESTART IDENTITY`, so the two maxima
+    // can coincide by accident. The per-plane check at the end of this test says nothing
+    // when they do, so make them differ rather than hope: one more clinical event moves
+    // only `event_log`.
+    if max_seq(&cl.db, "event_log").await == max_seq(&cl.db, "node_event").await {
+        author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+    }
+
     let node = capture::capture_plane(&cl.db, &mut medium, Plane::Node, signer, &cl.id, 500)
         .await
         .unwrap();
@@ -625,6 +644,33 @@ async fn both_planes_share_one_chain_and_keep_separate_watermarks() {
     );
     assert_eq!(node_again.watermark, node.watermark);
     assert_eq!(clinical_again.watermark, clinical.watermark);
+
+    // THE PROPERTY THE TEST IS NAMED FOR, stated directly (#561). With both planes on the
+    // medium, each plane's watermark must be the highest seq of ITS OWN table. A `watermark`
+    // that ignored its plane argument would answer `max` over both for both, so with the two
+    // maxima different it cannot satisfy both of these.
+    //
+    // The assertions above already catch that defect, but only sideways and by a different
+    // line depending on which sequence happens to be ahead (checked by mutation, both
+    // orders): `clinical.records_appended > 0` when `node_event` leads, the
+    // `node_again.watermark` equality when `event_log` does. These two say it outright.
+    let node_max = max_seq(&cl.db, "node_event").await;
+    let clinical_max = max_seq(&cl.db, "event_log").await;
+    assert_ne!(
+        node_max, clinical_max,
+        "anti-vacuity: equal maxima would let a plane-blind watermark pass both checks below"
+    );
+    assert_eq!(
+        node_again.watermark,
+        Some(node_max),
+        "the node plane's watermark is the highest node_event seq, whatever the clinical \
+         plane holds"
+    );
+    assert_eq!(
+        clinical_again.watermark,
+        Some(clinical_max),
+        "and the clinical plane's is the highest event_log seq"
+    );
 }
 
 /// **The gap hazard, and the reason this slice exists in miniature.**
@@ -821,6 +867,88 @@ async fn an_unfillable_hole_appends_nothing_and_is_reported_not_retried() {
     assert_eq!(again.unfilled_gaps, done.unfilled_gaps);
 }
 
+/// **A medium whose watermark is AHEAD of the log must still capture what the log writes
+/// next.** This is the restored-then-reused medium: a node restored from an older copy (or
+/// re-`init`ed) numbers its new events from a lower seq than the medium already claims. The
+/// tail pass resumes from the watermark and so can never see them — the interior-gap
+/// backfill is the only thing between that node and silent loss on every later backup.
+///
+/// `an_unfillable_hole_appends_nothing_and_is_reported_not_retried` stops at an unchanged
+/// database; this one authors the event afterwards and asserts it is carried (#561).
+#[tokio::test]
+async fn an_event_landing_below_a_watermark_ahead_of_the_log_is_still_captured() {
+    let Some(cl) = clinic().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+    let rows = capture::read_clinical_page(&cl.db, 0, 500).await.unwrap();
+    let highest = rows.last().unwrap();
+
+    // Every real row (so the floor probe has nothing to find), plus one phantom record far
+    // enough above the log that the event authored below lands well under it.
+    let phantom_seq = highest.seq + 1_000;
+    let mut phantom = capture::to_medium_record(highest);
+    phantom.source_seq = phantom_seq;
+    let mut records: Vec<MediumRecord> = rows.iter().map(capture::to_medium_record).collect();
+    records.push(phantom);
+    let seg = Segment {
+        plane: Plane::Clinical,
+        index: 0,
+        prev_commitment: String::new(),
+        self_node_id_hex: cl.id.clone(),
+        attestation: None,
+        records,
+    };
+    let mut medium = serialize_v3(&[seg]).unwrap();
+
+    let rows_before = event_log_rows(&cl.db).await;
+    let bytes = author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+    let newly_authored = event_log_rows(&cl.db).await - rows_before;
+    let log_max = max_seq(&cl.db, "event_log").await;
+    assert!(
+        newly_authored > 0 && log_max < phantom_seq,
+        "anti-vacuity: the new rows must exist and sit BELOW the medium's watermark \
+         ({newly_authored} new, log max {log_max}, watermark {phantom_seq})"
+    );
+
+    let done = capture::capture_plane(
+        &cl.db,
+        &mut medium,
+        Plane::Clinical,
+        Some((&cl.sk, &cl.kid)),
+        &cl.id,
+        500,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        done.records_appended as i64, newly_authored,
+        "every row written below the watermark must be captured by the backfill"
+    );
+    let image = parse_any(&medium).unwrap();
+    assert_eq!(
+        clinical_records(&image)
+            .iter()
+            .filter(|r| r.signed_bytes == bytes)
+            .count(),
+        1,
+        "and the event is on the medium exactly once, byte for byte"
+    );
+    assert_eq!(
+        done.watermark,
+        Some(phantom_seq),
+        "the watermark did not move, so it was the backfill that carried the event, not the \
+         tail pass"
+    );
+    assert_eq!(
+        done.unfilled_gaps.last(),
+        Some(&(log_max, phantom_seq)),
+        "and the hole that is still reported now starts ABOVE the new event"
+    );
+}
+
 /// **The same hazard AT THE FLOOR, which the first fix did not reach.**
 ///
 /// `seq_gaps` reports holes BETWEEN records the medium holds, and says so in its own doc
@@ -906,6 +1034,12 @@ async fn a_capture_backfills_the_hole_at_the_floor() {
     let report = chain_report(as_v3(&image));
     assert!(report.chain_intact(), "{:?}", report.faults);
 }
+
+// The budget test below has `MAX_GAP_PROBES_PER_CAPTURE` on BOTH sides of its assertion, so
+// alone it would stay green if the constant were raised to a million — and the bounded-work
+// property it exists for would be gone. This is the ceiling it lacks, checked at compile
+// time (#561). 256 is four times today's 64: room to tune, not room to unbound.
+const _: () = assert!(capture::MAX_GAP_PROBES_PER_CAPTURE <= 256);
 
 /// **The probe budget is bounded, so a capture cannot slow down with the medium's age.**
 ///
@@ -1048,14 +1182,19 @@ async fn a_corrupt_read_is_refused_before_it_can_be_signed_onto_the_medium() {
 }
 
 /// **Property 5, the other half.** What this loop cannot legitimately do, it REFUSES by name — it never
-/// silently does nothing. Two such cases, checked together because they share one remedy
+/// silently does nothing. Three such cases, checked together because they share one remedy
 /// shape (tell the operator what is wrong and leave the medium untouched):
 ///
 ///   - a CAIRNB1/CAIRNB2 medium, which has no segments to append to at all. Silently
 ///     returning `records_appended: 0` here would report a successful backup of a medium
 ///     that gained nothing — exactly the composite untruth #500 is about;
 ///   - a `page_events` below 1, which cannot make progress and would otherwise spin an
-///     unattended nightly backup forever.
+///     unattended nightly backup forever;
+///   - a plane this build cannot name. `Plane::Unknown` only ever arrives by READING a newer
+///     Cairn's medium; authoring a segment under it would write records no build can route.
+///
+/// The fourth refusal — a medium whose verified chain stops short of the file — needs a
+/// damaged medium to stage and has its own test below.
 #[tokio::test]
 async fn a_capture_refuses_what_it_cannot_do_rather_than_silently_doing_nothing() {
     let Some(cl) = clinic().await else {
@@ -1101,5 +1240,114 @@ async fn a_capture_refuses_what_it_cannot_do_rather_than_silently_doing_nothing(
     assert!(
         format!("{err:#}").contains("page_events"),
         "the refusal must name the parameter at fault: {err:#}"
+    );
+
+    // An unknown plane, on BOTH the signed and the unsigned path: the signed one is also
+    // debug-asserted inside `build_segment_attestation`, the unsigned one is refused only
+    // here.
+    for signer in [Some((&cl.sk, cl.kid.as_str())), None] {
+        let mut medium = serialize_v3(&[]).unwrap();
+        let before = medium.clone();
+        let err = capture::capture_plane(
+            &cl.db,
+            &mut medium,
+            Plane::Unknown(200),
+            signer,
+            &cl.id,
+            500,
+        )
+        .await
+        .expect_err("this build cannot author a segment for a plane it cannot name");
+        assert!(
+            // The whole phrase, not just the tag: `read_plane_page` has its own unknown-plane
+            // error further in, and matching that one would let this pass with the up-front
+            // refusal deleted.
+            format!("{err:#}").contains("refusing to capture into an unknown plane tag 200"),
+            "the refusal must come from the door and name the tag: {err:#}"
+        );
+        assert_eq!(medium, before, "and the medium is left byte-identical");
+    }
+}
+
+/// **The chain-reach guard.** `capture_plane` appends only to a medium whose VERIFIED chain
+/// reaches the end of the file. A complete segment that fails to verify mid-file (not a torn
+/// tail — that one is cut and re-captured) leaves the chain's tail BEHIND the file's: a
+/// segment appended there would declare an index that does not match its position, could
+/// never verify, and every later backup would re-capture the same records and append
+/// another. The guard's own comment names the result — *"a damaged medium would grow without
+/// bound while reporting a healthy-looking capture"* — and nothing pinned it (#561).
+#[tokio::test]
+async fn a_capture_refuses_a_medium_whose_verified_chain_stops_short_of_the_file() {
+    let Some(cl) = clinic().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    for _ in 0..2 {
+        author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+    }
+
+    // A real medium of at least two segments. Unsigned, so the only thing binding one
+    // segment to the next is its `prev_commitment` — the link broken below.
+    let mut sound = serialize_v3(&[]).unwrap();
+    capture::capture_plane(&cl.db, &mut sound, Plane::Clinical, None, &cl.id, 2)
+        .await
+        .unwrap();
+    let mut segments = image_segments(&parse_any(&sound).unwrap()).to_vec();
+    assert!(
+        segments.len() >= 2,
+        "anti-vacuity: need a segment with a predecessor to break away from, got {}",
+        segments.len()
+    );
+
+    // Point the LAST segment at the wrong predecessor: a well-formed commitment (its own
+    // records'), just not the one the segment before it has. The section stays COMPLETE.
+    let last = segments.last_mut().unwrap();
+    last.prev_commitment = cairn_medium::segment_commitment(&last.records);
+    let mut medium = serialize_v3(&segments).unwrap();
+    {
+        let image = parse_any(&medium).unwrap();
+        let v3 = as_v3(&image);
+        assert!(
+            !v3.truncated_tail,
+            "anti-vacuity: this must be a COMPLETE unverifiable segment, not a torn tail — \
+             a torn tail is repaired, never refused"
+        );
+        assert_eq!(
+            chain_report(v3).verified_through,
+            Some(segments.len() - 2),
+            "anti-vacuity: the chain must stop one segment short of the file"
+        );
+    }
+
+    // Something new to capture, so that without the guard this run WOULD append.
+    author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+    let before = medium.clone();
+    let err = capture::capture_plane(
+        &cl.db,
+        &mut medium,
+        Plane::Clinical,
+        Some((&cl.sk, &cl.kid)),
+        &cl.id,
+        500,
+    )
+    .await
+    .expect_err("appending behind an unverified segment must be refused");
+
+    let text = format!("{err:#}");
+    assert!(
+        text.contains(&format!(
+            "verified chain stops at segment {} of {}",
+            segments.len() - 1,
+            segments.len()
+        )),
+        "the refusal must say where the chain stops: {text}"
+    );
+    assert!(
+        text.contains("start a NEW medium"),
+        "and name the remedy — appending cannot repair this medium: {text}"
+    );
+    assert_eq!(
+        medium, before,
+        "a refused capture leaves the medium byte-identical"
     );
 }

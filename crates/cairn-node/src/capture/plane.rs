@@ -673,3 +673,35 @@ async fn read_plane_page(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `read_plane_page`'s `Plane::Unknown` arm cannot be reached through [`capture_plane`],
+    /// which refuses an unknown plane before its loop starts (`tests/capture_loop.rs` pins
+    /// that refusal). So the arm is pinned here, directly: a plane this build has no table
+    /// for must be answered with an error — never a panic on an unattended node, and never
+    /// an empty page, which the capture loop would read as "nothing new to capture".
+    ///
+    /// DB-gated only because the signature needs a live `Client`. The arm returns before
+    /// any query is sent, so this takes a bare connection with no schema load and no serial
+    /// guard — the same reasoning `medication/sealed_submit_tests.rs` gives.
+    #[tokio::test]
+    async fn an_unknown_plane_has_no_page_source() {
+        let Some(base) = std::env::var("CAIRN_TEST_PG").ok() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let client = crate::db::connect(&base).await.unwrap();
+
+        let err = read_plane_page(&client, Plane::Unknown(200), 0, 1)
+            .await
+            .expect_err("there is no table to read an unknown plane from");
+
+        assert!(
+            format!("{err:#}").contains("no page source exists for unknown plane tag 200"),
+            "the refusal must name the tag: {err:#}"
+        );
+    }
+}

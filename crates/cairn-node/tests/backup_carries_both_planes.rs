@@ -929,6 +929,55 @@ async fn a_cairnb3_medium_belonging_to_another_node_is_refused_not_continued() {
     );
 }
 
+/// **A refusal leaves an EXISTING health record exactly as it was (#561).**
+///
+/// Every refusal test above asserts `read_health(..).is_none()` — from a start with no sidecar
+/// at all, which only shows a refusal does not CREATE one. The case that matters on a real
+/// node is the other one: last night's backup succeeded, tonight's is refused, and `status`
+/// and `verify-backup` must go on reporting last night's — not a record of a backup that did
+/// not happen. Staged with a swapped stick: a peer's medium now sits at the backed-up path.
+#[tokio::test]
+async fn a_refused_backup_leaves_the_last_good_health_record_byte_identical() {
+    let Some(cl) = clinic().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+    backup::backup_to(
+        &cl.db,
+        &cl.medium(),
+        &cl.health(),
+        1_700_000_000,
+        Some((&cl.sk, &cl.kid)),
+    )
+    .await
+    .expect("the first backup succeeds and records its health");
+    let health_before = std::fs::read(cl.health())
+        .expect("anti-vacuity: a successful backup must have written the sidecar");
+
+    // Tonight: new work to back up, a later clock, and the wrong stick in the slot.
+    author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+    let (peer_medium, _) = a_peers_cairnb3_medium();
+    std::fs::write(cl.medium(), &peer_medium).unwrap();
+
+    backup::backup_to(
+        &cl.db,
+        &cl.medium(),
+        &cl.health(),
+        1_700_086_400,
+        Some((&cl.sk, &cl.kid)),
+    )
+    .await
+    .expect_err("appending to another node's medium is refused");
+
+    assert_eq!(
+        std::fs::read(cl.health()).unwrap(),
+        health_before,
+        "the sidecar must be BYTE-identical after a refusal — it still describes the last \
+         backup that genuinely succeeded, timestamp included"
+    );
+}
+
 /// The other half, and the reason the test above cannot be satisfied by a guard that refuses
 /// everything: **our OWN medium is still continued.** A guard that broke the nightly path
 /// would be reverted within a day, so the allow direction is pinned beside the refusal.

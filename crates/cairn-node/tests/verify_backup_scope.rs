@@ -26,7 +26,10 @@
 //! refusal, because pinning only the refusal would let a future change re-couple them
 //! without any test noticing.
 
-use cairn_medium::{parse_any, MediumImage, MediumV3};
+use cairn_medium::{
+    chain_report, parse_any, serialize_v3, watermark, MediumImage, MediumRecord, MediumV3, Plane,
+    Segment,
+};
 use cairn_node::backup::{self, kit_verdict, KitVerdict};
 
 // Shared scaffolding (`submit_registration` — #345 needs the first event on a chart to be
@@ -499,6 +502,20 @@ async fn clinical_watermark_of_a_real_medium_matches_the_true_max_seq() {
     };
     author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
 
+    // `MAX(seq)` of one plane's own table. The name is a literal chosen here, never input.
+    async fn max_seq(c: &tokio_postgres::Client, table: &str) -> i64 {
+        c.query_one(&format!("SELECT MAX(seq) FROM {table}"), &[])
+            .await
+            .unwrap()
+            .get(0)
+    }
+    // The two planes number their rows from independent sequences that can coincide by
+    // accident, and a watermark that ignored its plane argument is invisible exactly then
+    // (#561). One more clinical event moves only `event_log`, so they differ for certain.
+    if max_seq(&cl.db, "event_log").await == max_seq(&cl.db, "node_event").await {
+        author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+    }
+
     let health_path = backup::health_path_for(&cl.key());
     backup::backup_to(
         &cl.db,
@@ -510,14 +527,26 @@ async fn clinical_watermark_of_a_real_medium_matches_the_true_max_seq() {
     .await
     .expect("the backup ceremony succeeds");
 
-    let true_max: i64 = cl
-        .db
-        .query_one("SELECT MAX(seq) FROM event_log", &[])
-        .await
-        .unwrap()
-        .get(0);
+    let true_max = max_seq(&cl.db, "event_log").await;
+    let node_max = max_seq(&cl.db, "node_event").await;
+    assert_ne!(
+        true_max, node_max,
+        "anti-vacuity: equal maxima would let a plane-blind watermark pass both checks below"
+    );
     let image = parse_any(&std::fs::read(cl.medium()).unwrap()).unwrap();
     assert_eq!(backup::clinical_watermark_of(&image), Some(true_max));
+
+    // And the NODE plane of the same medium answers with its own table's max. Checking only
+    // the clinical side catches a plane-blind `watermark` in one order of the two maxima
+    // (it answers the larger for both planes); checking both catches it in either.
+    let MediumImage::V3(v3) = &image else {
+        panic!("`backup` writes a CAIRNB3 medium");
+    };
+    assert_eq!(
+        watermark(v3, &chain_report(v3), Plane::Node),
+        Some(node_max),
+        "the node plane's watermark is the highest node_event seq, not the medium's highest"
+    );
 }
 
 /// Fix round 1, Important 1, end to end: the reviewer's two-drive rotation. One signing key,
@@ -718,6 +747,108 @@ async fn verify_backup_refuses_when_clinical_events_have_no_export_at_all() {
     assert!(
         stderr.contains("INCOMPLETE"),
         "the refusal must be reachable and distinct from the STALE case: {stderr}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// #561: two refusals `verify-backup` makes before it looks at any export. Both are wired only
+// in `main.rs`, and neither was driven by a test while their four siblings (UNSOUND, export
+// INCOMPLETE, STALE, COVERAGE-UNKNOWN) were. Both are DB-free: the command is offline, so a
+// dummy `--conn` satisfies clap (as in `cli_localstate.rs`) and these run everywhere.
+// ---------------------------------------------------------------------------
+
+/// Run `verify-backup` over `medium` with no database. `--key` names a path in the same
+/// fresh directory, so there is no health sidecar beside it for the command to read.
+fn verify_offline(medium: &[u8]) -> std::process::Output {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cairn.medium");
+    std::fs::write(&path, medium).unwrap();
+    std::process::Command::new(env!("CARGO_BIN_EXE_cairn-node"))
+        .args(["--conn", "postgresql://unused", "--key"])
+        .arg(dir.path().join("node.key"))
+        .args(["verify-backup", "--from"])
+        .arg(&path)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
+}
+
+/// A medium holding nothing at all is internally consistent — every check over zero records
+/// passes — and restores nothing. `backup` against a database that was never `init`ed writes
+/// exactly this, and the health check must not go green over it (#502 item 2).
+#[test]
+fn verify_backup_refuses_a_medium_that_holds_nothing_as_empty() {
+    let out = verify_offline(&serialize_v3(&[]).unwrap());
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "an empty medium must FAIL the health check; stdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("backup EMPTY"),
+        "the refusal must say the medium is empty, not that it is damaged: {stderr}"
+    );
+    assert!(
+        !stdout.contains("OK"),
+        "and no all-clear line may be printed over it: {stdout}"
+    );
+}
+
+/// The neighbouring case, which must NOT share that message: zero federation-plane events
+/// but clinical content. "There is nothing to back up yet" would be false for it — the
+/// medium holds a patient record that restore cannot bring back, because there is no genesis
+/// to establish the node's identity from.
+#[test]
+fn verify_backup_refuses_clinical_content_with_no_federation_plane_as_incomplete() {
+    // One genuinely signed clinical-plane record. The key signs for itself (`signer_key_id`
+    // is its own public half), which is all the medium's signature check needs.
+    let (sk, _) = cairn_event::generate_key().unwrap();
+    let kid = hex::encode(sk.verifying_key().to_bytes());
+    let body = common::body_from_spec(
+        uuid::Uuid::now_v7(),
+        &kid,
+        common::EventSpec {
+            patient: uuid::Uuid::now_v7(),
+            event_type: "note.added",
+            schema_version: "1",
+            payload: serde_json::json!({}),
+            plaintext_twin: Some("a clinical-plane fixture record".into()),
+            wall: 1,
+        },
+    );
+    let signed = cairn_event::sign(&body, &sk).unwrap().signed_bytes;
+    let clinical_only = Segment {
+        plane: Plane::Clinical,
+        index: 0,
+        prev_commitment: String::new(),
+        self_node_id_hex: hex::encode(cairn_event::event_address(&signed)),
+        attestation: None,
+        records: vec![MediumRecord {
+            signed_bytes: signed,
+            attestation: None,
+            attester_key: None,
+            dek_wrapped: None,
+            source_seq: 1,
+        }],
+    };
+
+    let out = verify_offline(&serialize_v3(&[clinical_only]).unwrap());
+
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "a medium with no federation plane must FAIL the health check; stderr:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("backup INCOMPLETE")
+            && stderr.contains("zero federation-plane events but 1 clinical event(s)"),
+        "the refusal must say what the medium DOES hold: {stderr}"
+    );
+    assert!(
+        !stderr.contains("backup EMPTY"),
+        "and must not call a medium holding a patient record empty: {stderr}"
     );
 }
 
