@@ -256,7 +256,7 @@ fn a_straddled_duplicate_is_advisory_and_never_refuses() {
         "worded for a check that has applied nothing: {advisory}"
     );
     // #597: not every copy WOULD be applied — a different body under the same event id is
-    // refused and penned (design test 16b), so no outcome may be promised.
+    // refused and penned (`restore_one_event_id_one_body.rs`), so no outcome may be promised.
     assert!(
         !advisory.contains("applied") && !advisory.contains("apply all"),
         "no outcome claim, past or future: {advisory}"

@@ -247,7 +247,8 @@ fn summary_line(facts: &ClinicalPlaneFacts<'_>, newest: Option<i64>, short: bool
 /// The straddled-duplicate finding, worded for a check that has applied nothing. Like `restore`'s
 /// [`super::straddled_duplicate_notice`] it promises no outcome: a copy whose custody cannot be
 /// opened is penned before the door, and the door refuses a different body under an id it
-/// already holds (#597, design test 16b).
+/// already holds (#597; pinned by
+/// `restore_one_event_id_one_body.rs::a_different_body_under_the_same_event_id_is_refused_as_a_substitution`).
 ///
 /// It names "the node that wrote this medium", never "this node": `restore`'s untrusted-records
 /// notice sends an operator to run `verify-backup` against another drive, and that happens on a
@@ -263,9 +264,10 @@ fn straddled_advisory(accounting: &PlaneRecords) -> Option<String> {
          these differ — typically a capture that straddled an unwrap-key rotation or a \
          crypto-shred, so the copies disagree about CUSTODY. A restore would take each copy on \
          its own: any copy whose custody it cannot open is held in the pen before the apply \
-         door sees it, and the door decides the rest — it is idempotent, refuses custody for an \
-         already-shredded target (so nothing erased can come back), and refuses a different \
-         body under an event id it already holds. This does not fail the check, but review these \
+         door sees it, and the door decides the rest — it is idempotent, admits a copy for an \
+         already-shredded target WITHOUT its custody (so nothing erased can come back), and \
+         refuses a different body under an event id it already holds. This does not fail the \
+         check, but review these \
          positions: only you can tell which capture reflects what the node that wrote this \
          medium actually held.",
         super::describe_positions(&repeated)
