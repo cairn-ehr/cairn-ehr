@@ -1,6 +1,7 @@
 //! #208/ADR-0057 — the cairn_projection_apply registry: registration is the wiring.
 //! DB-gated on $CAIRN_TEST_PG, serialized via db::test_serial_guard.
 use cairn_node::db;
+use std::collections::BTreeSet;
 
 fn cs() -> Option<String> {
     std::env::var("CAIRN_TEST_PG").ok()
@@ -38,26 +39,68 @@ async fn dispatcher_is_the_only_event_log_insert_trigger() {
     );
 }
 
-/// Registry membership pinned (product loader — no spike db/008): 30 rows
-/// (25 + db/048's two #232 sensitivity rows — `sensitivity.grade.asserted` →
-/// `sensitivity_assertion_apply` and `sensitivity.grade-withdrawal.asserted` →
-/// `sensitivity_withdrawal_apply` — + db/059's two ADR-0081 rows,
-/// `medication_withhold_apply` and `medication_withhold_release_apply`), + db/060's #857 row
-/// `medication_cessation_reason_apply` = 30, + db/064's ADR-0041 row `clinical_note_apply` = 31, + db/068's ADR-0089 row `clinical_note_discard_apply` = 32, + db/071's ADR-0092 row
-/// `clinical_note_attestation_apply` = 33, + db/074's two allergy rows `clinical_allergy_apply`
-/// and `clinical_allergy_none_apply` = 35, + db/075's two allergy-overlay rows
-/// `clinical_allergy_challenge_apply` and `clinical_allergy_retraction_apply` = 37, + db/077's
-/// charting row `medication_charting_apply` = 38, + db/079's set-aside row `medication_set_aside_apply` = 39,
-/// + db/080's restore row `medication_restore_apply` = 40, + db/080 §2's check row
-/// `medication_set_aside_checked_apply` = 41, + db/082's given row `medication_given_apply` = 42,
-/// + db/082 §2's strike row `medication_given_retraction_apply` = 43, + db/091's reattribution
-/// row `event_reattribution_apply` = 44, + db/093's countersign row
-/// `reattribution_countersign_apply` = 45, + db/093's withdraw row `reattribution_withdraw_apply`
-/// = 46.
-/// A new projection slice bumps this AND db/tests/039_projection_registry_test.sql
-/// (the #212 two-places discipline; a missed bump fails CI, not drifts).
+/// Every `(event_type, apply_fn)` pair that the `INSERT INTO cairn_projection_apply`
+/// statements in one migration's text declare.
+///
+/// Every registration in db/*.sql has the same shape — a column list, then `VALUES`
+/// rows that each open with `('<event_type>', '<apply_fn>', ARRAY[...], ...)`, then an
+/// `ON CONFLICT` arm. So: cut each statement at `ON CONFLICT`, split it at `(`, and keep
+/// every piece that starts with two quoted words separated by a comma. The column list
+/// `(event_type, apply_fn, ...)` starts unquoted and is skipped. If a future migration
+/// registers in some other shape this finds nothing for it, and the set comparison in
+/// `registry_is_exactly_what_the_migrations_declare` fails loudly rather than passing.
+fn declared_registrations(sql: &str) -> Vec<(String, String)> {
+    let mut pairs = Vec::new();
+    for statement in sql.split("INSERT INTO cairn_projection_apply").skip(1) {
+        let values = statement.split("ON CONFLICT").next().unwrap_or("");
+        for row in values.split('(').skip(1) {
+            // "'type', 'fn',\n ARRAY[..." splits on quotes into ["", "type", ", ", "fn", ...].
+            let parts: Vec<&str> = row.split('\'').collect();
+            if parts.len() >= 4 && parts[0].trim().is_empty() && parts[2].trim() == "," {
+                pairs.push((parts[1].to_string(), parts[3].to_string()));
+            }
+        }
+    }
+    pairs
+}
+
+/// The parser above, pinned on the two shapes the migrations use (one row; several rows
+/// with multi-line ARRAY lists) — DB-free, so a parser defect shows up without Postgres.
+#[test]
+fn declared_registrations_reads_every_values_row() {
+    let sql = "INSERT INTO cairn_projection_apply AS r (event_type, apply_fn, projection_tables, run_order, heal_safe)
+VALUES ('a.one', 'one_apply', ARRAY['t1'], 10, TRUE)
+ON CONFLICT (event_type, apply_fn) DO UPDATE SET run_order = EXCLUDED.run_order;
+INSERT INTO cairn_projection_apply AS r (event_type, apply_fn, projection_tables, run_order, heal_safe) VALUES
+    ('b.two',   'two_apply',
+     ARRAY['t2', 't3'], 10, TRUE),
+    ('b.three', 'two_apply', ARRAY['t2'], 20, FALSE)
+ON CONFLICT (event_type, apply_fn) DO NOTHING;
+INSERT INTO other_table (x) VALUES ('not', 'this');";
+    let pairs = declared_registrations(sql);
+    let expected: Vec<(String, String)> = [
+        ("a.one", "one_apply"),
+        ("b.two", "two_apply"),
+        ("b.three", "two_apply"),
+    ]
+    .iter()
+    .map(|(t, f)| (t.to_string(), f.to_string()))
+    .collect();
+    assert_eq!(pairs, expected);
+}
+
+/// Registry membership, DERIVED rather than hand-counted (#276): the live registry holds
+/// exactly the `(event_type, apply_fn)` pairs the product loader's own migrations
+/// (`db::SCHEMA` — no spike db/008) declare, no more and no fewer. This replaced a pinned
+/// row count that every projection slice had to bump in two files (#212); a set is a
+/// stronger check than a count, and registering is now the whole job.
+///
+/// What it catches: a registration that never lands, a stray row no migration declares,
+/// and a later migration DELETEing a row an earlier one still declares. Retiring a
+/// registration therefore means removing its INSERT row AND (for already-upgraded nodes)
+/// deleting it — db/047's retirement of `patient.created` is the worked precedent.
 #[tokio::test]
-async fn registry_row_count_is_pinned() {
+async fn registry_is_exactly_what_the_migrations_declare() {
     let Some(base) = cs() else { return };
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
@@ -67,12 +110,91 @@ async fn registry_row_count_is_pinned() {
     )
     .await
     .unwrap();
-    let n: i64 = c
-        .query_one("SELECT count(*) FROM cairn_projection_apply", &[])
+    let declared: BTreeSet<(String, String)> = db::SCHEMA
+        .iter()
+        .flat_map(|(_, sql)| declared_registrations(sql))
+        .collect();
+    let live: BTreeSet<(String, String)> = c
+        .query(
+            "SELECT event_type, apply_fn FROM cairn_projection_apply",
+            &[],
+        )
         .await
         .unwrap()
-        .get(0);
-    assert_eq!(n, 46, "cairn_projection_apply row count drifted");
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+    assert_eq!(
+        live, declared,
+        "the live cairn_projection_apply registry differs from the registrations the \
+         migrations declare (left = live, right = declared)"
+    );
+}
+
+/// The registry rows of the same event_type whose projection_tables overlap, one row per
+/// (event_type, first fn, second fn, shared table). Empty is the rule.
+const SIBLINGS_SHARING_A_TABLE: &str = "
+    SELECT a.event_type, a.apply_fn, b.apply_fn, t.tbl
+    FROM cairn_projection_apply a
+    JOIN cairn_projection_apply b
+      ON b.event_type = a.event_type AND b.apply_fn > a.apply_fn
+    CROSS JOIN LATERAL unnest(a.projection_tables) AS t(tbl)
+    WHERE t.tbl = ANY (b.projection_tables)
+    ORDER BY 1, 2, 3, 4";
+
+fn sibling_overlaps(rows: &[tokio_postgres::Row]) -> Vec<String> {
+    rows.iter()
+        .map(|r| {
+            let (ty, f1, f2, tbl): (String, String, String, String) =
+                (r.get(0), r.get(1), r.get(2), r.get(3));
+            format!("{ty}: {f1} and {f2} both write {tbl}")
+        })
+        .collect()
+}
+
+/// ADR-0057's sibling disjointness, structural (#276): no two apply fns registered for the
+/// SAME event_type share a projection table. db/039's set-based replay runs one fn over ALL
+/// events before the next fn — licensed only because same-type siblings write disjoint
+/// tables (and never read each other's output, which stays a review item: SQL-body
+/// analysis is not worth automating). Two siblings writing one table would make the
+/// rebuilt result depend on that interleaving. A shared table ACROSS event types is fine
+/// (`medication_patient_conflict_flag` is one) — each type's replay is a separate pass.
+///
+/// The check also proves it bites: an overlapping sibling registered inside a rolled-back
+/// transaction must be reported.
+#[tokio::test]
+async fn same_type_siblings_write_disjoint_tables() {
+    let Some(base) = cs() else { return };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+
+    let live = sibling_overlaps(&c.query(SIBLINGS_SHARING_A_TABLE, &[]).await.unwrap());
+    assert!(
+        live.is_empty(),
+        "same-type apply fns share a projection table: {live:?}"
+    );
+
+    let tx = c.transaction().await.unwrap();
+    // A real fn, a classified type, a real table — so the registry's own validation
+    // accepts it, and only the disjointness check can object.
+    tx.execute(
+        "INSERT INTO cairn_projection_apply \
+         (event_type, apply_fn, projection_tables, run_order, heal_safe) \
+         VALUES ('patient.amended', 'patient_name_apply', ARRAY['patient_chart'], 99, true)",
+        &[],
+    )
+    .await
+    .unwrap();
+    let seeded = sibling_overlaps(&tx.query(SIBLINGS_SHARING_A_TABLE, &[]).await.unwrap());
+    tx.rollback().await.unwrap();
+    assert_eq!(
+        seeded,
+        vec![
+            "patient.amended: patient_chart_apply and patient_name_apply both write patient_chart"
+                .to_string()
+        ],
+        "the disjointness check missed a seeded overlap"
+    );
 }
 
 /// A registry row naming an apply fn that does not exist with the (event_log)

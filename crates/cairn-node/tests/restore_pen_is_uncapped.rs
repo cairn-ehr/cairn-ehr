@@ -193,7 +193,8 @@ async fn a_restore_pens_every_refusal_past_the_sync_quota_with_its_key() {
     assert!(
         report.exceeds_ordinary_quota(),
         "and 'unbounded' must not mean 'unreported' — the summary's disk-cost note keys on this \
-         (that the note itself prints is not pinned at CLI level: #599)"
+         (that the note itself prints is pinned by `restore::clinical`'s unit test \
+         `the_disk_cost_note_prints_iff_the_pen_exceeds_the_ordinary_quota`, #599)"
     );
 }
 

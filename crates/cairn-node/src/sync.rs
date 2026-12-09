@@ -396,6 +396,21 @@ pub fn frozen_cursor_line(peer: &str, seq: i64) -> String {
     )
 }
 
+/// The REASON line for the local-fault freeze in `pull_into` — the line
+/// [`frozen_cursor_line`]'s "the cause above this line" points at. **Pure**, for the same
+/// reason that one is: `pull_into` writes to stderr, so the sentence is pinned by
+/// `tests/frozen_cursor_is_loud.rs` with no database and no peer (#629).
+///
+/// `cause` is the already-legible database error (SQLSTATE + message, or the dropped
+/// connection). It is the whole point of the line: it alone separates `40001` (retries
+/// fine) from `53100` (disk full) from `42501` (a missing grant).
+pub fn local_fault_freeze_line(seq: i64, cause: &str) -> String {
+    format!(
+        "pull: transient/unexpected error applying node_event at seq {seq}: {cause} \
+         — freezing (not skipped past)"
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Length-prefixed framing over an async stream — a thin async I/O wrapper over
 // the shared cairn_event::framing length discipline (#212; cairn-sync's sync
@@ -1191,11 +1206,7 @@ pub async fn pull_into(
                     // every event intact. #621's wedge was unfixable because the cause lived in
                     // the peer's bytes and nothing was penned, so there was no remedy at all.
                     // Locality of the remedy, not transience, is the line this arm draws.
-                    eprintln!(
-                        "pull: transient/unexpected error applying node_event at seq {seq}: {} \
-                         — freezing (not skipped past)",
-                        legible_db_error(&e)
-                    );
+                    eprintln!("{}", local_fault_freeze_line(seq, &legible_db_error(&e)));
                     stats.frozen = Some(seq);
                     break;
                 }

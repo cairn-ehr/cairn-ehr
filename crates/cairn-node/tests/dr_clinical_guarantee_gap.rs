@@ -1399,8 +1399,8 @@ fn constructs_literal_of(line: &str, needle: &str) -> bool {
 /// The enclosing block is tracked by COLUMN-0 `impl` lines opening it and a COLUMN-0 `}` closing
 /// it, which is how rustfmt lays out every file in this tree. A nested or indented `impl` would
 /// not be seen. That fails in the QUIET direction, so it is stated here rather than left to be
-/// discovered — the same disclosure `cfg_test_tail_start`'s siblings make about mid-file test
-/// modules.
+/// discovered — the same disclosure `no_drugref_dependency.rs`'s `strip_rust_cfg_test_tail` makes
+/// about mid-file test modules.
 fn producer_lines(text: &str) -> Vec<(usize, String)> {
     let mut out = Vec::new();
     let mut inside_local_state_impl = false;

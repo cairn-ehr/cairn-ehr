@@ -263,8 +263,8 @@
 >   notices. **`verify-backup` (#567)** fails `backup SHORT` only on evidence; operators run it AFTER `backup`.
 >   Residuals #551 · #589 · #590 · #591 · #592 (#553 fixed in PR #774). **#527/#562's triage note is false**; the real
 >   fix is **#575** (the minted recovery code reaches stderr). A retry after a crashed restore must move the installed
->   `<key>.unwrap` aside first (#596).
-> - **Open decisions (none a patch):** #575 · #611 · #613 · #620. **Restore residuals:** #617 · #596–#599. **PR #601's
+>   `<key>.unwrap` aside first; the clinical-apply error names it (#596), three later exits do not yet (#1367).
+> - **Open decisions (none a patch):** #575 · #611 · #613 · #620. **Restore residuals:** #617 · #1367. **PR #601's
 >   wave:** #605 · #606 · #607 · #609 · #610. **Node plane:** #268 · #301 (both `loop:needs-human`). **From
 >   #619/#621:** #622 · #624 · #625 · #628 · #629 · #631 · #632 · #633 · #634. (Fixed by the 2026-10-12/13 cloud
 >   passes: #602 · #603 · #604 · #608 · #616 · #569 · #626.) **Search:** #636 · #637 (the materialised token table —
@@ -435,7 +435,7 @@ ROADMAP has each PR (#724 → #1202), durable-rules each slice's rules. Lessons 
 ### 2026-08-20 → 10-03 — restore, node plane, doors, search, funnel UI 2a–2c, #671, repair path R1–R3
 Narrative: ROADMAP; its lessons live as durable-rules traps 7–18 and in memory. In short: a remedy or count sentence
 is a safety claim; "inside the transaction" is not "serialized"; a test that cannot see its own predicate proves
-nothing; a new ADR needs its `mkdocs.yml` nav line. Still open: #335 · #583 · #586 · #598 · #606 · #620 · #624 ·
+nothing; a new ADR needs its `mkdocs.yml` nav line. Still open: #335 · #583 · #586 · #606 · #620 · #624 ·
 #633 · #657 · #658 · #703 · #712 · #718 · #719 · #720 · #722 · #725.
 
 **⇒ OPEN ISSUES OLDER SESSIONS OPENED, INDEXED** (never drop an open number while condensing):

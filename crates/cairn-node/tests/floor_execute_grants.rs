@@ -62,11 +62,13 @@
 //!
 //! # What this guard does NOT claim
 //!
-//! It says almost nothing about which non-`PUBLIC` roles hold `EXECUTE`. The one exception is
-//! `the_declared_twin_provenance_read_surface_still_works`, added with the fourth family: two
-//! of those functions need a paired `GRANT … TO cairn_agent` to keep a declared read surface
-//! working, so that grant IS asserted, in the positive direction. Everything below is about
-//! the other, negative direction. `cairn_node` and
+//! It says almost nothing about which non-`PUBLIC` roles hold `EXECUTE`. There are two
+//! exceptions. `the_declared_twin_provenance_read_surface_still_works`, added with the fourth
+//! family: two of those functions need a paired `GRANT … TO cairn_agent` to keep a declared read
+//! surface working, so that grant IS asserted, in the positive direction. And
+//! `no_role_but_the_owner_can_execute_the_late_custody_helpers` (#609), which for those two
+//! projection-dispatching helpers asserts that NO role but the owner holds `EXECUTE`. Every other
+//! family is checked for `PUBLIC` only. `cairn_node` and
 //! `cairn_agent` reach the dispatched validators and the appliers from *inside* the
 //! `SECURITY DEFINER` doors, which run as the schema owner; the two registry triggers are
 //! reached differently again, by `BEFORE INSERT` triggers during migration replay, where
@@ -117,11 +119,18 @@ use common::{cs, NOT_EXTENSION_OWNED, REPO_SCHEMAS};
 /// `membership` is a fragment rather than a name pattern because the two families are
 /// identified in genuinely different ways — see [`CHECK_FAMILY`] and [`APPLY_FAMILY`].
 fn public_execute(membership: &str) -> String {
+    execute_held_by(membership, "a.grantee = 0")
+}
+
+/// [`public_execute`]'s query with the grantee predicate (over the `aclexplode` alias `a` and the
+/// `pg_proc` alias `p`) left open, so the PUBLIC-only families and the owner-only one (#609) share
+/// one statement of the NULL-`proacl`-is-permissive rule rather than two that could drift.
+fn execute_held_by(membership: &str, grantee: &str) -> String {
     format!(
         "SELECT p.oid::regprocedure::text,
                 (p.proacl IS NULL
                  OR EXISTS (SELECT 1 FROM aclexplode(p.proacl) a
-                             WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'))
+                             WHERE ({grantee}) AND a.privilege_type = 'EXECUTE'))
            FROM pg_proc p
            JOIN pg_namespace n ON n.oid = p.pronamespace
           WHERE {REPO_SCHEMAS}
@@ -231,13 +240,26 @@ const TWIN_HELPER_FNS_TODAY: usize = 4;
 /// failure prose — the alternative is two near-identical 30-line bodies where a fix applied to
 /// one silently misses the other.
 async fn assert_public_cannot_execute(membership: &str, floor: usize, family: &str, fix: &str) {
+    assert_nobody_matching_executes(&public_execute(membership), "PUBLIC", floor, family, fix)
+        .await;
+}
+
+/// The shared body: run `query` (an [`execute_held_by`] statement), check the floor, and fail
+/// naming every function `who` can execute.
+async fn assert_nobody_matching_executes(
+    query: &str,
+    who: &str,
+    floor: usize,
+    family: &str,
+    fix: &str,
+) {
     let Some(base) = cs() else { return };
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
     let c = cairn_node::db::connect_and_load_schema(&base)
         .await
         .unwrap();
 
-    let rows = c.query(&public_execute(membership), &[]).await.unwrap();
+    let rows = c.query(query, &[]).await.unwrap();
     assert!(
         rows.len() >= floor,
         "expected at least the schema's {floor} {family} functions, found {} — has the \
@@ -253,7 +275,7 @@ async fn assert_public_cannot_execute(membership: &str, floor: usize, family: &s
 
     assert!(
         offenders.is_empty(),
-        "PUBLIC can EXECUTE these {family} functions (#382):\n{}\n{fix}",
+        "{who} can EXECUTE these {family} functions (#382):\n{}\n{fix}",
         offenders.join("\n")
     );
 }
@@ -493,6 +515,40 @@ async fn public_cannot_execute_the_supervision_doors() {
         "supervision door",
         "Fix: `REVOKE EXECUTE ON FUNCTION <name>(<args>) FROM PUBLIC;` in the grants block at \
          the end of db/072_supervision.sql.",
+    )
+    .await;
+}
+
+/// The two late-custody helpers (db/005, ADR-0070), named because a family of two has no
+/// registry to read (#609). Unlike every family above, this asserts the STRONGER posture: not
+/// only PUBLIC but every role except the owner is without EXECUTE.
+///
+/// Why stronger here: both write projections — `cairn_project_late_custody(uuid)` dispatches the
+/// heal-safe appliers over an arbitrary stored event id, through
+/// `cairn_projection_dispatch_heal_safe(event_log)`. Every legitimate caller already RUNS as the
+/// owner: the two SECURITY DEFINER doors (`submit_event`, granted to `cairn_agent`;
+/// `apply_remote_event`, granted to `cairn_node`), the re-adjudication pass in db/043 (a definer
+/// `cairn_node` may call since #912), and the sibling replay in db/037 (reached through the shred
+/// definer). Runtime roles reach the dispatch only THROUGH those definers, so no runtime role
+/// needs a grant on the helpers themselves. A future "let the daemon heal a
+/// chart" `GRANT … TO cairn_node` would hand that role a dispatch outside any door and outside the
+/// substitution guard — the write-contract bypass spike 0002 C1–C5 proved the floor closes.
+/// Today a grant would still fail closed one layer down (both are SECURITY INVOKER and the
+/// appliers are revoked), but that is luck of layering, not a pinned rule.
+#[tokio::test]
+async fn no_role_but_the_owner_can_execute_the_late_custody_helpers() {
+    assert_nobody_matching_executes(
+        &execute_held_by(
+            "p.proname IN ('cairn_projection_dispatch_heal_safe', 'cairn_project_late_custody')",
+            "a.grantee <> p.proowner",
+        ),
+        "a non-owner role (or PUBLIC)",
+        2,
+        "late-custody helper",
+        "Fix: these write projections and every caller runs as the owner, so they take \
+         `REVOKE EXECUTE … FROM PUBLIC` (db/005_submit.sql) and NO grant to any runtime role. \
+         Remove the GRANT rather than widening this test. On a long-lived dev DB a deleted GRANT \
+         line does not revoke the privilege already held — REVOKE it by hand.",
     )
     .await;
 }

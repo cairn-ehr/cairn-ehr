@@ -174,9 +174,10 @@ pub(crate) struct Judged {
     pub offers: Vec<DelabelOffer>,
 }
 
-/// The muted note on every draft line while the drug allergies, as read, are "not yet asked"
-/// (#1138 item 4). With nothing recorded, the check finds nothing, and a line with no tag reads exactly like
-/// a line checked clean. The strip's own words, so the two say the same thing.
+/// The muted note on every draft line, and on the one-line editor's check (`fresh_check`, #1150),
+/// while the drug allergies, as read, are "not yet asked" (#1138 item 4). With nothing recorded,
+/// the check finds nothing, and a line with no tag reads exactly like a line checked clean. The
+/// strip's own words, so the two say the same thing.
 pub(crate) const DRUG_ALLERGIES_NOT_YET_ASKED: &str = "Drug allergies not yet asked: not checked";
 
 /// Judge every line of `fresh`. `use_allergies`: the allergies were read over the set on screen
@@ -325,7 +326,10 @@ async fn check_all(
 /// as READ, are not yet asked. `None`: they were not read (the linked charts changed), so the line
 /// already says "could not be read" and claiming "not yet asked" would be false. Only a note: the
 /// tick and reason rules already read the status itself (`default_tick` refuses a default tick).
-fn noting_not_yet_asked(mut check: LineCheck, drug_allergies: Option<&ListStatus>) -> LineCheck {
+pub(crate) fn noting_not_yet_asked(
+    mut check: LineCheck,
+    drug_allergies: Option<&ListStatus>,
+) -> LineCheck {
     if drug_allergies == Some(&ListStatus::NotYetAsked) {
         check.notes.push(DRUG_ALLERGIES_NOT_YET_ASKED.into());
     }

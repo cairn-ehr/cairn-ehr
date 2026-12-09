@@ -25,114 +25,21 @@ use cairn_node::node_key::NodeKey;
 use tokio_postgres::Client;
 use uuid::Uuid;
 
-use cairn_event::seal::{seal_event_payload, seal_stub_twin, Secret32};
-use cairn_event::{sign, EventBody, SigningKey};
+use cairn_event::seal::Secret32;
+use cairn_event::SigningKey;
 use cairn_node::restore::clinical::{apply_clinical_plane, RESTORE_PEER_SENTINEL};
 use cairn_node::{backup, db, identity};
 
 mod common;
-
-fn cs() -> Option<String> {
-    std::env::var("CAIRN_TEST_PG").ok()
-}
-
-/// A provisioned solo clinic, exactly as `dr_clinical_guarantee_gap.rs` builds one: node
-/// identity, an enrolled actor, and a registered unwrap key derived from the DEVICE key.
-async fn provisioned_clinic(c: &Client) -> (SigningKey, String) {
-    db::reset_node_federation_tables(c).await.unwrap();
-    let (sk, kid, _sk_human, _kid_human) = common::medication_setup(c).await;
-    identity::provision(c, &sk, &kid, "solo-clinic", "127.0.0.1:7931")
-        .await
-        .unwrap();
-    (sk, kid)
-}
-
-/// Submit ONE real born-sealed clinical event through the STRICT door, and return its id,
-/// its signed bytes, and the twin text the restore must be able to read back in clear.
-///
-/// A production-door body, never a hand-built row: the `event_dek` custody these tests read
-/// has to be what the real writer produces, or the restore is being tested against a fixture
-/// rather than against the system.
-async fn author_sealed_clinical_event(
-    c: &Client,
-    sk: &SigningKey,
-    kid: &str,
-) -> (String, Vec<u8>, String) {
-    let patient = Uuid::now_v7();
-    common::submit_registration(c, sk, kid, patient, 0).await;
-
-    let hlc = db::next_hlc(c, "test-node").await.unwrap();
-    let event_id = Uuid::now_v7().to_string();
-    let payload = serde_json::json!({
-        "medication_id": Uuid::now_v7().to_string(),
-        "substance": {"term": "amoxicillin"},
-        "info_source": "patient",
-    });
-    // The sentinel the headline test looks for on the far side of a disaster. It is a real
-    // twin string, so finding it proves the body was UNSEALED, not merely that a row exists.
-    let twin = format!("amoxicillin — asserted for {patient}");
-    let (container, dek) = seal_event_payload(&payload, &twin, &event_id).unwrap();
-    let body = EventBody {
-        event_id: event_id.clone(),
-        patient_id: patient.to_string(),
-        event_type: "clinical.medication.asserted".into(),
-        schema_version: "clinical.medication/1".into(),
-        hlc,
-        t_effective: None,
-        signer_key_id: kid.into(),
-        contributors: serde_json::json!([{"actor_id": kid, "role": "recorded"}]),
-        payload: container,
-        attachments: vec![],
-        plaintext_twin: Some(seal_stub_twin("clinical.medication.asserted")),
-        clock_grade: cairn_event::ClockGrade::SelfAsserted,
-        safety: None,
-    };
-    let signed = sign(&body, sk).unwrap();
-    c.execute(
-        "SELECT submit_event($1, NULL, NULL, $2)",
-        &[&signed.signed_bytes, &dek.as_bytes().as_slice()],
-    )
-    .await
-    .expect("a sealed body with its DEK is admitted");
-
-    // ANTI-VACUITY: the clear view really exists on the SOURCE node, so "it came back" below
-    // is a statement about the restore rather than about a body that was never readable.
-    let before: String = c
-        .query_one(
-            "SELECT twin FROM event_clear WHERE event_id = $1::text::uuid",
-            &[&event_id],
-        )
-        .await
-        .expect("the strict door writes a clear view for a sealed body")
-        .get(0);
-    assert_eq!(before, twin, "the source node can read its own chart");
-
-    (event_id, signed.signed_bytes, twin)
-}
-
-/// Put the database in the state a disaster-recovery machine is in: no clinical tier, no
-/// federation identity. The list mirrors the one `dr_clinical_guarantee_gap.rs` uses.
-async fn wipe_to_a_fresh_dr_machine(c: &Client) {
-    c.batch_execute(
-        "TRUNCATE event_log, event_dek, event_clear, erasure_shred_log, patient_chart CASCADE",
-    )
-    .await
-    .expect("wiping the clinical tier, as a fresh DR machine would have it");
-    c.batch_execute("DELETE FROM sync_quarantine")
-        .await
-        .unwrap();
-    db::reset_node_federation_tables(c).await.unwrap();
-}
-
-/// This node's registered unwrap SECRET, as a restore inherits it.
-///
-/// The fixture registers a key derived from the device signing key (`medication_setup`), so
-/// this reproduces the same derivation rather than reading a keystore file the test never
-/// wrote. **Not a widening of `derive_unwrap_secret`'s allow-list** — that guard sweeps
-/// PRODUCTION trees only, and this is a test reconstructing what the fixture already did.
-fn fixture_unwrap_secret(sk: &SigningKey) -> Secret32 {
-    cairn_event::seal::derive_unwrap_secret(&Secret32::from_bytes(sk.to_bytes()))
-}
+// The dead clinic, its sealed chart and the DR wipe live in the shared kit, ONCE (#598). A
+// private wipe here once wore the kit's name and cleared less: no `actor_event`, no
+// `node_unwrap_key`, no medication projection tables.
+#[path = "common/restore_kit.rs"]
+mod restore_kit;
+use restore_kit::{
+    author_sealed_clinical_event, capture, cs, fixture_unwrap_secret, provisioned_clinic,
+    wipe_to_a_fresh_dr_machine, Authored,
+};
 
 /// Capture a medium from the live database and hand back its clinical records, in the order
 /// a restore consumes them.
@@ -142,11 +49,7 @@ async fn capture_clinical_records(
     kid: &str,
     dir: &std::path::Path,
 ) -> Vec<cairn_medium::MediumRecord> {
-    let medium_path = dir.join("cairn.medium");
-    let health_path = dir.join("backup-status.json");
-    backup::backup_to(c, &medium_path, &health_path, 0, Some((sk, kid)))
-        .await
-        .expect("the backup ceremony succeeds");
+    let medium_path = capture(c, sk, kid, dir).await;
     let image = cairn_node::medium::parse_any(&std::fs::read(&medium_path).unwrap())
         .expect("the medium `backup_to` wrote must parse");
     let records = backup::clinical_plane_records(&image).expect("the clinical reader");
@@ -175,7 +78,12 @@ async fn a_clinical_event_restores_from_a_medium_and_its_body_opens() {
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
     let (sk, kid) = provisioned_clinic(&c).await;
-    let (event_id, clinical_bytes, twin) = author_sealed_clinical_event(&c, &sk, &kid).await;
+    let Authored {
+        event_id,
+        signed_bytes: clinical_bytes,
+        twin,
+        ..
+    } = author_sealed_clinical_event(&c, &sk, &kid).await;
 
     let tmp = tempfile::tempdir().unwrap();
     let records = capture_clinical_records(&c, &sk, &kid, tmp.path()).await;
@@ -203,7 +111,6 @@ async fn a_clinical_event_restores_from_a_medium_and_its_body_opens() {
 
     // THE DISASTER. A fresh machine: no clinical tier, no federation identity, no registry.
     wipe_to_a_fresh_dr_machine(&c).await;
-    clear_actor_registry(&c).await;
 
     // THE CEREMONY, in design §3's order and for its reasons. The custody key installs and
     // REGISTERS first, because `apply_remote_event` wraps every DEK to the registered public
@@ -313,7 +220,7 @@ async fn the_dek_handed_to_the_door_is_the_plaintext_one() {
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
     let (sk, kid) = provisioned_clinic(&c).await;
-    let (event_id, _bytes, _twin) = author_sealed_clinical_event(&c, &sk, &kid).await;
+    let event_id = author_sealed_clinical_event(&c, &sk, &kid).await.event_id;
 
     let tmp = tempfile::tempdir().unwrap();
     let records = capture_clinical_records(&c, &sk, &kid, tmp.path()).await;
@@ -361,7 +268,11 @@ async fn a_sealed_record_with_no_custody_restores_rather_than_pens() {
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
     let (sk, kid) = provisioned_clinic(&c).await;
-    let (event_id, clinical_bytes, _twin) = author_sealed_clinical_event(&c, &sk, &kid).await;
+    let Authored {
+        event_id,
+        signed_bytes: clinical_bytes,
+        ..
+    } = author_sealed_clinical_event(&c, &sk, &kid).await;
 
     let tmp = tempfile::tempdir().unwrap();
     let mut records = capture_clinical_records(&c, &sk, &kid, tmp.path()).await;
@@ -429,7 +340,9 @@ async fn with_no_custody_key_a_record_carrying_one_is_penned_with_its_key() {
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
     let (sk, kid) = provisioned_clinic(&c).await;
-    let (_event_id, clinical_bytes, _twin) = author_sealed_clinical_event(&c, &sk, &kid).await;
+    let clinical_bytes = author_sealed_clinical_event(&c, &sk, &kid)
+        .await
+        .signed_bytes;
 
     let tmp = tempfile::tempdir().unwrap();
     let records = capture_clinical_records(&c, &sk, &kid, tmp.path()).await;
@@ -500,30 +413,16 @@ async fn with_no_custody_key_a_record_carrying_one_is_penned_with_its_key() {
 
 /// Wipe only the clinical tier, leaving the node enrolled and its unwrap key registered.
 ///
-/// Distinct from [`wipe_to_a_fresh_dr_machine`] on purpose: these tests exercise the clinical
-/// APPLY in isolation, and the surrounding ceremony (un-enrolled fence, custody install,
-/// registry install, `finalize_identity` last) is `main.rs`'s and is tested against the CLI.
+/// Distinct from the kit's [`wipe_to_a_fresh_dr_machine`] on purpose: these tests exercise
+/// the clinical APPLY in isolation, and the surrounding ceremony (un-enrolled fence, custody
+/// install, registry install, `finalize_identity` last) is `main.rs`'s and is tested against
+/// the CLI.
 async fn wipe_clinical_tier_only(c: &Client) {
     c.batch_execute(
         "TRUNCATE event_log, event_dek, event_clear, erasure_shred_log, patient_chart CASCADE",
     )
     .await
     .expect("wiping the clinical tier");
-}
-
-/// Clear `actor_event`, as a freshly-installed disaster-recovery machine has it.
-///
-/// `actor_event` is append-only (db/004 refuses DELETE by trigger), so this disables that
-/// trigger for the duration. A test-fixture act, never something a node does — the door's own
-/// fence 2 is what protects a real registry, and it is pinned in the SQL mirror.
-async fn clear_actor_registry(c: &Client) {
-    c.batch_execute(
-        "ALTER TABLE actor_event DISABLE TRIGGER actor_event_no_update;
-         DELETE FROM actor_event;
-         ALTER TABLE actor_event ENABLE TRIGGER actor_event_no_update;",
-    )
-    .await
-    .unwrap();
 }
 
 /// **CUSTODY THAT DOES NOT LAND IS A REFUSAL, NOT A SUCCESS** (PR #566 review, critical 1).
@@ -553,7 +452,11 @@ async fn a_record_whose_custody_does_not_land_is_penned_not_counted_applied() {
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
     let (sk, kid) = provisioned_clinic(&c).await;
-    let (event_id, clinical_bytes, _twin) = author_sealed_clinical_event(&c, &sk, &kid).await;
+    let Authored {
+        event_id,
+        signed_bytes: clinical_bytes,
+        ..
+    } = author_sealed_clinical_event(&c, &sk, &kid).await;
 
     let tmp = tempfile::tempdir().unwrap();
     let records = capture_clinical_records(&c, &sk, &kid, tmp.path()).await;
@@ -594,7 +497,6 @@ async fn a_record_whose_custody_does_not_land_is_penned_not_counted_applied() {
         .expect("the export is readable on a live node");
 
     wipe_to_a_fresh_dr_machine(&c).await;
-    clear_actor_registry(&c).await;
 
     let keydir = tempfile::tempdir().unwrap();
     cairn_node::localstate::apply_local_state(
@@ -669,7 +571,7 @@ async fn with_no_actor_registry_the_clinical_plane_is_not_offered_at_all() {
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
     let (sk, kid) = provisioned_clinic(&c).await;
-    let (_event_id, _bytes, _twin) = author_sealed_clinical_event(&c, &sk, &kid).await;
+    let _ = author_sealed_clinical_event(&c, &sk, &kid).await;
 
     let tmp = tempfile::tempdir().unwrap();
     let records = capture_clinical_records(&c, &sk, &kid, tmp.path()).await;
@@ -677,7 +579,6 @@ async fn with_no_actor_registry_the_clinical_plane_is_not_offered_at_all() {
 
     // The disaster, WITHOUT the registry half of the export ever arriving.
     wipe_to_a_fresh_dr_machine(&c).await;
-    clear_actor_registry(&c).await;
 
     let report = apply_clinical_plane(&c, &records, Some(&secret))
         .await
@@ -732,7 +633,6 @@ async fn a_second_pass_counts_already_present_rather_than_applying_again() {
         .expect("the export is readable on a live node");
 
     wipe_to_a_fresh_dr_machine(&c).await;
-    clear_actor_registry(&c).await;
     let keydir = tempfile::tempdir().unwrap();
     cairn_node::localstate::apply_local_state(
         &c,
@@ -797,7 +697,6 @@ async fn a_pen_row_already_acked_is_counted_apart_from_an_ordinary_refusal() {
         .expect("the export is readable on a live node");
 
     wipe_to_a_fresh_dr_machine(&c).await;
-    clear_actor_registry(&c).await;
     let keydir = tempfile::tempdir().unwrap();
     cairn_node::localstate::apply_local_state(
         &c,
@@ -953,10 +852,6 @@ async fn a_restore_brings_back_a_given_and_a_struck_given_as_they_were() {
         .await
         .unwrap();
     wipe_to_a_fresh_dr_machine(&c).await;
-    c.batch_execute("TRUNCATE medication_charting, medication_given, medication_given_retraction")
-        .await
-        .unwrap();
-    clear_actor_registry(&c).await;
     let keydir = tempfile::tempdir().unwrap();
     cairn_node::localstate::apply_local_state(
         &c,

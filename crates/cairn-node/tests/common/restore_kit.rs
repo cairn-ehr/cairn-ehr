@@ -8,8 +8,8 @@
 //! had a way to make a test pass for the wrong reason: the wipe that forgot `actor_event`, the
 //! wipe that forgot `node_unwrap_key` (#593 review), the export that was not really beside the
 //! medium. A fixture with that history should exist ONCE, which is the convention `clinic_kit.rs`
-//! set for #567. (`restore_reads_the_clinical_plane.rs` still carries older private copies,
-//! including a same-named wipe that does less; #598 tracks moving it onto this kit.)
+//! set for #567. (`restore_reads_the_clinical_plane.rs` once carried older private copies,
+//! including a same-named wipe that did less; #598 moved it onto this kit.)
 //!
 //! # How a restore test uses it
 //!
@@ -73,8 +73,7 @@ pub fn a_recovery_code(lineage: u8) -> String {
 }
 
 /// A provisioned solo clinic: node identity, an enrolled device and human actor, and a
-/// registered unwrap key derived from the device key. Mirrors
-/// `restore_reads_the_clinical_plane.rs::provisioned_clinic`.
+/// registered unwrap key derived from the device key.
 pub async fn provisioned_clinic(c: &Client) -> (SigningKey, String) {
     db::reset_node_federation_tables(c).await.unwrap();
     let (sk, kid, _sk_human, _kid_human) = common::medication_setup(c).await;

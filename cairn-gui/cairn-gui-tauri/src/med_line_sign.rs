@@ -19,6 +19,7 @@ use crate::funnel::view::ErrorView;
 use crate::link::judgement_view::refused;
 use crate::med_chart::{PartArg, NAME_IT, NOT_A_LISTED_DRUG};
 use crate::med_chart_write::substance;
+use crate::med_list_judge::noting_not_yet_asked;
 use crate::state::AppState;
 use cairn_event::medication::{
     ChartedAs, Charting, Component, OverrideRef, SubstanceCoding, WarningOverride, ALLERGY_SOURCE,
@@ -26,7 +27,9 @@ use cairn_event::medication::{
 use cairn_medication_view::ChartSet;
 use cairn_node::allergy::check::{LineCheck, MedLine, MOIETY_SYSTEM};
 use cairn_node::allergy::read::PatientAllergies;
+use cairn_node::allergy::view::build_view;
 use cairn_node::medication::line::{term_to_sign, Directions};
+use chrono::Offset;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -134,7 +137,8 @@ pub(crate) fn line_under<'a>(
 }
 
 /// `lines` checked against the allergies of `patient`, read now, over the chart set the window
-/// showed (`charts`) — see [`fresh_allergies`] for the refusal and the "not checked" case.
+/// showed (`charts`) — see [`fresh_allergies`] for the refusal and the "not checked" case. Read
+/// and "not yet asked", the check carries the list's note saying so (`noting_not_yet_asked`).
 pub(crate) async fn fresh_check(
     state: &AppState,
     patient: Uuid,
@@ -155,7 +159,11 @@ pub(crate) async fn fresh_check(
         None => None,
     };
     let mut checks = check_lines(db.as_deref(), &allergies, lines).await;
-    Ok(checks.remove(&THE_LINE).unwrap_or_default())
+    let check = checks.remove(&THE_LINE).unwrap_or_default();
+    // The list's own note, from the status read as the list reads it, so the editor and the list
+    // say the same of one line (#1150). Only here: an unread list returned "could not be read" above.
+    let drug = build_view(&allergies, chrono::Local::now().offset().fix()).drug;
+    Ok(noting_not_yet_asked(check, Some(&drug)))
 }
 
 /// The allergies a fresh check uses (ruling R15). Read over the set on screen: `Some`. Read

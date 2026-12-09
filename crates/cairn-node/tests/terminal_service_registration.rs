@@ -557,7 +557,7 @@ async fn a_dropped_transaction_leaves_the_request_pending() {
             "CREATE ROLE {NO_CLOCK} NOLOGIN;
              GRANT EXECUTE ON FUNCTION cairn_registration_claim_marked(), cairn_registration_take_turn(boolean),
                  cairn_registration_settle(uuid, text, uuid, uuid, text),
-                 cairn_search_candidates(text[], text, jsonb) TO {NO_CLOCK};
+                 cairn_search_candidates(text[], text, jsonb), cairn_placeholder_name_uses() TO {NO_CLOCK};
              GRANT SELECT ON patient_identifier, patient_demographic, patient_name TO {NO_CLOCK};"
         ))
         .await

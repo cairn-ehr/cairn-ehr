@@ -834,6 +834,7 @@ fn cairn_patient_deferred_sensitivity(uuid) -> TABLE(event_id uuid, event_type t
 fn cairn_patient_safety(uuid) -> TABLE(event_id uuid, rung text, class text, severity text, event_type text, grade text, subject_kind text)
 fn cairn_patient_sealed_medication_without_custody(uuid) -> bigint
 fn cairn_person_charts(uuid) -> SETOF uuid
+fn cairn_placeholder_name_uses() -> text[]
 fn cairn_projection_dispatch() -> trigger
 fn cairn_prospective_sensitivity(uuid,uuid) -> TABLE(grade text, subject_kind text, content_address bytea)
 fn cairn_provenance_rank(text) -> integer

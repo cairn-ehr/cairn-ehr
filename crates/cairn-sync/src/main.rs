@@ -2129,10 +2129,38 @@ fn connect_db(conn: &str) -> R<postgres::Client> {
 /// vanished silently is probed only after two idle hours, and a query sent to it waits for
 /// the OS (~15 min on Linux). A source guard (`keepalive_tests`) keeps every connect on it.
 /// A bad string is the library's own `Error`, as `Client::connect` returned before.
+///
+/// Every WARNING the server raises on the connection is printed to stderr (#585).
 fn db_config(conn: &str) -> Result<postgres::Config, postgres::Error> {
+    db_config_reporting(conn, |line| eprintln!("{line}"))
+}
+
+/// [`db_config`] with the WARNING line handed to `report` instead of stderr — the seam the
+/// #585 test observes, so what it pins is the wiring `db_config` really uses.
+///
+/// Why a WARNING must be read at all: db/020's lenient custody arms admit a sealed event
+/// WITHOUT custody, raise one, and return OK, so it never shows in a statement's result.
+/// `postgres::Client`'s default handler sends notices to the `log` crate, which nothing in
+/// this binary initialises — before #585 every one of them went nowhere. Anything milder than
+/// WARNING is dropped: the schema replay emits a NOTICE per `CREATE … IF NOT EXISTS` it skips.
+fn db_config_reporting(
+    conn: &str,
+    report: impl Fn(String) + Send + Sync + 'static,
+) -> Result<postgres::Config, postgres::Error> {
     let mut cfg: tokio_postgres::Config = conn.parse()?;
     cairn_db_keepalive::detect_dead_peers(&mut cfg);
-    Ok(postgres::Config::from(cfg))
+    // The database name is the connection's context; never the string, which can carry a password.
+    let db = cfg.get_dbname().unwrap_or("<no dbname>").to_string();
+    let mut cfg = postgres::Config::from(cfg);
+    cfg.notice_callback(move |notice| {
+        if notice.parsed_severity() == Some(tokio_postgres::error::Severity::Warning) {
+            report(format!(
+                "cairn-sync: database {db} raised a WARNING: {}",
+                notice.message()
+            ));
+        }
+    });
+    Ok(cfg)
 }
 
 fn load_schema(client: &mut postgres::Client) -> R<()> {
@@ -4658,6 +4686,24 @@ fn do_requeue(
                     "requeue: released {} through the apply door",
                     hex_prefix(digest)
                 );
+                // #607: released is not "on the chart". A deferred event is powerless until
+                // re-adjudication promotes it, and the door deliberately did not project it
+                // (ADR-0070 decision 1) — say so rather than exit 0 in silence.
+                //
+                // A failed read does NOT stop the run (#607 review): the row is already released
+                // and counted, and the interruption report would call its outcome undecided. The
+                // read only feeds a message, so the message says it went unanswered instead.
+                match deferred_event_id(client, &address) {
+                    Ok(Some(event_id)) => eprintln!(
+                        "{}",
+                        requeue::released_still_deferred_note(digest, &event_id)
+                    ),
+                    Ok(None) => {}
+                    Err(e) => eprintln!(
+                        "{}",
+                        requeue::deferred_probe_failed_note(digest, &legible_db_error(&e))
+                    ),
+                }
             }
             // THIS NODE'S OWN DATABASE failed, and no verdict about these bytes exists
             // (issue #480). `apply_signed` returns `ApplyError` for two entirely different
@@ -4808,6 +4854,23 @@ fn pen_row_exists(client: &mut postgres::Client, digest: &[u8]) -> Result<bool, 
         .get(0))
 }
 
+/// The event id at this content address if it still carries an `event_deferred` marker (#607),
+/// else `None`. Read only after a release, to tell the operator a released record is not on the
+/// chart yet — by the id `cairn-node deferred` lists. `cairn_node` holds SELECT on both tables
+/// (db/043 grants `event_deferred`).
+fn deferred_event_id(
+    client: &mut postgres::Client,
+    content_address: &[u8],
+) -> Result<Option<String>, postgres::Error> {
+    Ok(client
+        .query_opt(
+            "SELECT d.event_id::text FROM event_deferred d JOIN event_log e USING (event_id) \
+              WHERE e.content_address = $1",
+            &[&content_address],
+        )?
+        .map(|r| r.get(0)))
+}
+
 /// Release a pen row through `cairn_release_pen_row` (`db/052`): deleted unless it carries a wrapped
 /// DEK whose custody has not landed. `true` when a row was deleted.
 ///
@@ -4875,9 +4938,38 @@ fn connect_checked_apply(conn: &str) -> R<postgres::Client> {
     Ok(client)
 }
 
+/// Refuse, naming the `init` remedy, when db/052's pen doors are missing (issue #587).
+///
+/// `pull`/`run`/`requeue` call `cairn_custody_state` and `cairn_release_pen_row`. Only
+/// `init` replays migrations, so a sync-only database last loaded by an older build lacks
+/// them, and those commands would otherwise fail with a raw 42883 framed as a local
+/// database fault. `pull` and `requeue` refuse on it; `run` only warns, because it also
+/// serves. NOT folded into `connect_checked_apply`: `serve` and the blob writers never
+/// touch these functions, and refusing them would take a node off the air for no reason
+/// (availability first).
+fn assert_restore_doors(client: &mut postgres::Client) -> R<()> {
+    let ok: bool = client
+        .query_one(
+            "SELECT to_regprocedure('cairn_custody_state(bytea)') IS NOT NULL
+                AND to_regprocedure('cairn_release_pen_row(bytea)') IS NOT NULL",
+            &[],
+        )?
+        .get(0);
+    if !ok {
+        return Err(
+            "this database predates the restore-door schema (db/052) that pull, run and \
+             requeue require — run `cairn-sync init --conn <same URI>` (idempotent) to \
+             apply the migrations, then retry"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
 fn cmd_requeue(conn: &str, metrics: bool, key_path: &str, unwrap_key_path: Option<&str>) -> R<()> {
     // Requeue re-applies through the in-DB door, so it needs a current cairn_pgx.
     let mut client = connect_checked_apply(conn)?;
+    assert_restore_doors(&mut client)?;
     // The node's custody key, so a penned SEALED event releases WITH its DEK (#554 slice 2d).
     //
     // ⚠️ BEST-EFFORT, AND DELIBERATELY UNLIKE `cmd_pull` — #554 review finding 3. An earlier
@@ -5102,6 +5194,7 @@ fn cmd_pull(
     unwrap_key_path: Option<&str>,
 ) -> R<()> {
     let mut client = connect_checked_apply(conn)?;
+    assert_restore_doors(&mut client)?;
     // Load this node's signing key so the pull presents an unwrap cert and gains
     // custody of any sealed events it replicates (ADR-0052 custody sidecar).
     let (sk, _kid) = load_or_create_key(key_path)?;
@@ -5461,6 +5554,11 @@ fn cmd_run(
     // Refuses to start on a divergence, on a restored node, or on a corrupt key file;
     // warns loudly on the pre-ADR-0066 fallback (issue #503).
     let mut client = connect_checked_apply(conn)?;
+    // `run` also SERVES, so a pre-db/052 schema warns rather than refuses: refusing would
+    // take this node off the air for peers, while its pull half fails safe each cycle.
+    if let Err(e) = assert_restore_doors(&mut client) {
+        eprintln!("WARNING: {e} (serving continues; pen releases fail until then)");
+    }
     let custody = Arc::new(unwrap_key::resolve_at_startup(
         &mut client,
         key_path,
@@ -8690,6 +8788,38 @@ mod schema_load_diagnosis_tests {
         assert!(
             err.to_lowercase().contains("refused") || err.contains("os error"),
             "\u{2026}and name the errno, which is the half `Display` drops: {err}"
+        );
+    }
+
+    /// #585: a `RAISE WARNING` must reach the operator, and nothing milder may. db/020's
+    /// lenient custody arms admit a sealed event WITHOUT custody, raise a WARNING and return
+    /// OK — before this, `postgres::Client`'s default notice handler sent it to a `log` crate
+    /// nothing initialises. The sink here stands in for stderr; the wiring under test is the
+    /// one `db_config` itself uses, so a dropped callback reddens this.
+    #[test]
+    fn a_warning_reaches_the_sink_and_a_notice_does_not() {
+        let Some(conn) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let tx = std::sync::Mutex::new(tx);
+        let mut c = db_config_reporting(&conn, move |line| {
+            tx.lock().unwrap().send(line).unwrap();
+        })
+        .and_then(|cfg| cfg.connect(postgres::NoTls))
+        .unwrap();
+
+        c.batch_execute(
+            "DO $$ BEGIN RAISE NOTICE 'cairn #585 notice'; RAISE WARNING 'cairn #585 warning'; END $$;",
+        )
+        .expect("neither a NOTICE nor a WARNING fails the statement");
+
+        let lines: Vec<String> = rx.try_iter().collect();
+        assert_eq!(lines.len(), 1, "only the WARNING is reported: {lines:?}");
+        assert!(
+            lines[0].contains("WARNING") && lines[0].contains("cairn #585 warning"),
+            "the line says what kind and what was raised: {lines:?}"
         );
     }
 }
@@ -13014,6 +13144,50 @@ mod quarantine_tests {
             connect_checked(&base).is_ok(),
             "schema restored, probe passes"
         );
+    }
+
+    /// Issue #587: `pull`/`requeue` call db/052's `cairn_custody_state` and
+    /// `cairn_release_pen_row`. A sync-only database last loaded by an older build (never
+    /// re-`init`-ed) lacks them, and used to fail with a raw 42883 framed as a local
+    /// database fault. `assert_restore_doors` must instead refuse up front and name the
+    /// one-command remedy — while `connect_checked_apply` (which `serve` and the blob
+    /// writers use, and which never call these functions) stays usable.
+    #[test]
+    fn assert_restore_doors_fails_legibly_on_pre_052_schema() {
+        let Some(base) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let mut c = locked_client(&base);
+
+        for func in ["cairn_custody_state", "cairn_release_pen_row"] {
+            // RENAME, not drop (same reason as the db/036 probe above): renaming back is an
+            // exact restore. The IF EXISTS drop clears a leftover from a panicked run.
+            c.batch_execute(&format!(
+                "DROP FUNCTION IF EXISTS {func}_pre052_probe(bytea);
+                 ALTER FUNCTION {func}(bytea) RENAME TO {func}_pre052_probe;"
+            ))
+            .unwrap();
+            let mut apply = match connect_checked_apply(&base) {
+                Ok(client) => client,
+                Err(e) => panic!("connect_checked_apply must NOT gate on db/052, got: {e}"),
+            };
+            let refused = assert_restore_doors(&mut apply).map_err(|e| e.to_string());
+
+            c.batch_execute(&format!(
+                "ALTER FUNCTION {func}_pre052_probe(bytea) RENAME TO {func};"
+            ))
+            .unwrap();
+            let err = refused.expect_err("assert_restore_doors must refuse without db/052");
+            assert!(
+                err.contains("cairn-sync init") && err.contains("db/052"),
+                "{func} missing: error must name the migration and the remedy, got: {err}"
+            );
+            assert!(
+                assert_restore_doors(&mut apply).is_ok(),
+                "schema restored, probe passes"
+            );
+        }
     }
 
     /// The loaded cairn_pgx on the test rig satisfies the ADR-0040 wire-format floor —

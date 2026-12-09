@@ -1,10 +1,10 @@
 //! SQL function-body text helpers for the catalogue guards — shared so two guards cannot drift.
 //!
 //! `late_custody_guards.rs` (#584) and `substitution_guard_covers_every_writer.rs` (#619) both read
-//! function bodies out of `pg_proc.prosrc` and ask what the CODE does while ignoring what the
-//! comments say. That needs one comment stripper. A stripper written twice is the drift #608 was
-//! made of — one invariant spelled in two places, wrong in both at once — so it was moved here,
-//! unchanged, the moment a second guard needed it.
+//! function bodies out of `pg_proc` (see [`FUNCTION_BODY_SQL`]) and ask what the CODE does while
+//! ignoring what the comments say. That needs one comment stripper. A stripper written twice is
+//! the drift #608 was made of — one invariant spelled in two places, wrong in both at once — so it
+//! was moved here, unchanged, the moment a second guard needed it.
 //!
 //! Include with `#[path = "common/sql_text.rs"] mod sql_text;`.
 //!
@@ -12,6 +12,24 @@
 //! `/*` inside one hides everything up to the next `*/`. No call site either guard looks for follows
 //! a comment marker inside a literal; keep it that way.
 #![allow(dead_code)] // each including suite uses a different subset
+
+/// A function's body as SQL text, for use in a query over `pg_proc p`. A `LANGUAGE sql BEGIN
+/// ATOMIC ... END` function (PostgreSQL ≥ 14) keeps its body parsed in `prosqlbody` and leaves
+/// `prosrc` EMPTY, so reading `prosrc` alone would hide exactly such a writer from the guards
+/// (#622). `pg_get_function_sqlbody` deparses that body (NULL for every other function), and
+/// `prosrc` is the body of the rest. NULL in, NULL out, so a LEFT JOIN miss stays NULL.
+pub const FUNCTION_BODY_SQL: &str = "COALESCE(pg_get_function_sqlbody(p.oid), p.prosrc)";
+
+/// The query listing every PL/pgSQL or SQL function in `public` as `(proname, body)` — the
+/// catalogue both guards scan. C and internal functions have no SQL body to read.
+pub fn public_sql_function_bodies() -> String {
+    format!(
+        "SELECT p.proname, {FUNCTION_BODY_SQL} FROM pg_proc p \
+           JOIN pg_namespace n ON n.oid = p.pronamespace \
+           JOIN pg_language l ON l.oid = p.prolang \
+          WHERE n.nspname = 'public' AND l.lanname IN ('plpgsql', 'sql')"
+    )
+}
 
 /// The body with its SQL comments removed: `--` line comments and `/* ... */` block comments.
 /// **Pure, and literal-blind.**

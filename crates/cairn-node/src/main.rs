@@ -931,10 +931,11 @@ fn refuse_init_over_a_registered_custody_key(
 ///
 /// WHY NOT COMPARE CONTENTS INSTEAD. A legitimate retry — the first attempt failed, the
 /// operator points a second one at a fresh database — genuinely re-encounters this file,
-/// sealed under the FIRST attempt's recovery code, which this run does not have. So there is
-/// no content check that separates "my own half-finished attempt" from "another node's live
-/// custody", and a check that guessed would be worse than none. Existence is the honest
-/// question; the operator, who knows which case they are in, answers it with one `mv`.
+/// written by the FIRST attempt: sealed under that attempt's recovery code, which this run does
+/// not have, or in plaintext under `--insecure-plaintext` (#596). So there is no content check
+/// that separates "my own half-finished attempt" from "another node's live custody", and a
+/// check that guessed would be worse than none. Existence is the honest question; the
+/// operator, who knows which case they are in, answers it with one `mv`.
 ///
 /// Called at the TOP of the restore arm, before the medium is even read, so the refusal
 /// costs nothing and lands before a single byte is written.
@@ -947,11 +948,46 @@ fn refuse_restore_beside_a_live_unwrap_key(path: &std::path::Path) -> anyhow::Re
          already runs a node, that file is THAT node's custody key, and replacing it would \
          permanently orphan every sealed clinical body it holds (ADR-0066): restore with a \
          different `--key` path instead. If it is the leftover of an earlier attempt at THIS \
-         restore, move it aside and re-run — it is sealed under the recovery code that \
-         attempt printed, which this run cannot reproduce, so it cannot be reused.",
+         restore, move it aside — keep it, do not delete it — and re-run: when the export \
+         beside the medium opens, the re-run installs the same custody key again.",
         path.display()
     );
     Ok(())
+}
+
+/// Add the one step a retry needs to a clinical-apply failure: move the custody key this
+/// attempt installed aside (#596).
+///
+/// The clinical apply's LOCAL-fault message says the same medium and export "restore again once
+/// the cause is fixed" — true of the database, but the retry is refused by
+/// [`refuse_restore_beside_a_live_unwrap_key`] while `<key>.unwrap` exists. That message lives in
+/// `restore::clinical`, which does not know the key path, so the restore arm adds it here.
+///
+/// Three answers, three messages:
+/// * **present** — it can only be THIS attempt's key: the pre-flight refused to start beside any
+///   earlier one. Name it, and say to keep it: until a re-run's export opens, it is a copy of the
+///   dead node's custody key.
+/// * **absent** — custody was never installed; the error passes through unchanged rather than
+///   naming a file that is not there.
+/// * **unknown** (the existence check itself failed — likely on the same failing machine) — say
+///   so with the check's own error, and make the move conditional, rather than claim a key this
+///   attempt may never have written.
+fn name_leftover_unwrap_key(e: anyhow::Error, unwrap_path: &std::path::Path) -> anyhow::Error {
+    let path = unwrap_path.display();
+    let step = match custody_file_exists(unwrap_path) {
+        Ok(false) => return e,
+        Ok(true) => format!(
+            "Before re-running, move aside {path} — the custody key this attempt installed. Keep \
+             it, do not delete it: the re-run refuses to start while it is there, and installs \
+             the same key again when the export beside the medium opens."
+        ),
+        Err(check) => format!(
+            "Whether this attempt installed a custody key at {path} could not be checked \
+             ({check:#}). If it did, move that file aside (keep it) before re-running: the \
+             re-run refuses to start while it is there."
+        ),
+    };
+    anyhow::anyhow!("{e:#}\n\n{step}")
 }
 
 /// Resolve this node's unwrap secret for `establish-unwrap-key`: load the existing file if
@@ -1377,11 +1413,13 @@ fn warn_no_custody_key_installed(cause: &str, remedy: &str) {
 /// Ask for the dead node's recovery code and unseal `sealed` with it, re-prompting up to
 /// `attempts` times.
 ///
-/// WHY THE RETRY EXISTS AT ALL. This prompt lands AFTER `finalize_identity` has fenced the
-/// restore door: `local_node` is written and a second restore into this database is refused.
-/// A single mistyped character therefore used to cost the node its custody key outright,
-/// with the only remaining option — restore again from the same medium into a DIFFERENT
-/// fresh database, accepting a second superseding identity — stated nowhere.
+/// WHY THE RETRY EXISTS AT ALL. This prompt is past the point of no return: a failed unseal
+/// does not stop the run, which goes on to `finalize_identity` and fences the restore door
+/// (`local_node` written, a second restore into this database refused — since #554 slice 2d
+/// the fence comes LAST, but it still comes). A single mistyped character therefore used to
+/// cost the node its custody key outright, with the only remaining option — restore again
+/// from the same medium into a DIFFERENT fresh database, accepting a second superseding
+/// identity — stated nowhere.
 ///
 /// `ask` is injected rather than calling `rpassword` directly for one reason: so the retry
 /// BUDGET is testable without a tty. It takes the 1-based attempt number so a caller can
@@ -1390,9 +1428,11 @@ fn warn_no_custody_key_installed(cause: &str, remedy: &str) {
 /// The three outcomes are deliberately distinct:
 /// - `Ok(Some(plaintext))` — a code worked; the loop stops immediately.
 /// - `Ok(None)` — the budget is spent. Every code was wrong; the export itself is fine.
-/// - `Err(..)` — the PROMPT could not be read at all (the scripted / non-tty case). Not a
-///   wrong guess, so it propagates at once: re-asking a prompt nothing can answer would
-///   spin the same error three times and tell the operator nothing new.
+/// - `Err(..)` — the PROMPT could not be read at all. Not a wrong guess, so it propagates at
+///   once: re-asking a prompt nothing can answer would spin the same error three times and
+///   tell the operator nothing new. (A run with NO terminal never gets here since #611 — the
+///   restore pre-flight refuses it first; this arm is what is left for a terminal that opened
+///   and then could not be read.)
 fn unseal_local_state_with_retries(
     sealed: &cairn_node::localstate::SealedLocalState,
     attempts: usize,
@@ -1955,6 +1995,8 @@ enum Cmd {
         /// Read the OLD node's recovery code from this file instead of prompting for it, so a
         /// disaster-recovery drill can be scripted (#572, ADR-0069). The file's contents are
         /// the code; a trailing newline is fine, and `/dev/stdin` or a named pipe works.
+        /// Without it, a run with no terminal over a medium that has an export beside it is
+        /// refused before anything is restored (#611).
         ///
         /// A path rather than a flag value or an environment variable, deliberately: this is
         /// the one RETAINED off-node secret, and a path keeps it off the process table, out of
@@ -4051,6 +4093,24 @@ async fn run() -> anyhow::Result<()> {
                 )?),
                 None => None,
             };
+            //    #611. With a parseable export present and no code file, the unseal will have to
+            //    ASK — and whether anyone can answer is known now, for free. Asked late, an
+            //    unanswerable prompt did not stop the run: it went on to mint an identity and
+            //    fence the database, with a raw errno (`Device not configured (os error 6)`) for
+            //    its only explanation. An export that does not PARSE is left alone: it degrades
+            //    before any prompt (see `apply_local_state_export`), so nothing needs asking.
+            let export_will_prompt = export_bytes
+                .as_deref()
+                .is_some_and(|b| cairn_node::localstate::parse_container(b).is_ok());
+            if export_will_prompt
+                && supplied_code.is_none()
+                && !cairn_node::restore::recovery_code::a_terminal_can_answer()
+            {
+                anyhow::bail!(
+                    "{}",
+                    cairn_node::restore::recovery_code::no_terminal_refusal(&export_path)
+                );
+            }
             //    A supplied code with NO export beside the medium is inert. Warn rather than
             //    fail: nothing is wrong with such a restore, and refusing one would break the
             //    legitimate case of a drill script pointed at a federation-only medium. But a
@@ -4204,7 +4264,8 @@ async fn run() -> anyhow::Result<()> {
                 ),
                 Provenance::NoMarker => eprintln!(
                     "WARNING: this medium carries NO usable self-marker. Either a \
-                     legacy/pre-enrollment CAIRNB2 backup (no marker was ever written), \
+                     legacy CAIRNB1 or pre-enrollment CAIRNB2 backup (no marker was ever \
+                     written), \
                      or a CAIRNB3 medium whose chain could not attest an id (no signed \
                      segment binds to a genesis also on the medium — e.g. an entirely \
                      unsigned capture); restore DOES consult per-segment \
@@ -4466,14 +4527,13 @@ async fn run() -> anyhow::Result<()> {
                     None
                 }
             };
-            //    And the registry is a SEPARATE precondition with a separate failure. Asked of
-            //    the database rather than inferred from the report, because "the rows are
-            //    there" is the fact the apply door actually depends on — whether this run put
-            //    them there, a previous interrupted one did, or they were never carried.
-            let registry_present: bool = db
-                .query_one("SELECT EXISTS(SELECT 1 FROM actor_event)", &[])
-                .await?
-                .get(0);
+            //    The registry is a SEPARATE precondition with a separate failure, and it is
+            //    NOT asked here: `apply_clinical_plane` asks the database itself (whether this
+            //    run put the rows there, a previous interrupted one did, or they were never
+            //    carried) and reports its answer as `skipped_no_registry`. One query, one
+            //    answer — a second copy here once let the WARNING and the admission decision
+            //    read the same fact twice, and its failure reached the operator undiagnosed
+            //    (#617).
 
             // The accounting, not just the records: `restore` reports BOTH how many records
             // this medium could not be trusted for AND how many were merely duplicates, and
@@ -4490,53 +4550,60 @@ async fn run() -> anyhow::Result<()> {
             if let Some(notice) = &untrusted_notice {
                 eprintln!("{notice}");
             }
-            //    And a re-capture that straddled a custody change leaves two DIFFERENT
-            //    records at one position. The derivation leaves those visible for a caller to
-            //    name; the serving path refuses such a page, and this path — where refusing
-            //    would lose data — says so instead of applying both in silence.
-            if let Some(notice) = cairn_node::backup::straddled_duplicate_notice(clinical_records) {
-                eprintln!("{notice}");
-            }
-
             let clinical = if clinical_records.is_empty() {
                 Default::default()
             } else {
-                //    TWO preconditions, TWO remedies, and they are not the same remedy — which
-                //    is the whole of #554 review finding 4. Custody alone can be recovered
-                //    later: the bytes and the key are both held in the pen, so a `requeue`
-                //    genuinely completes the restore. The REGISTRY cannot: `finalize_identity`
-                //    runs a few lines below and writes `local_node`, which closes
-                //    `restore_actor_registry`'s first fence permanently, so nothing after this
-                //    point can ever install it — and every penned record would then fail
-                //    requeue forever on an unenrolled signer. Printing the custody remedy for
-                //    a missing registry is a false promise made to someone mid-disaster.
-                if !registry_present {
-                    eprintln!(
-                        "WARNING: this node has NO actor registry, so the apply door will \
-                         refuse every clinical record as authored by an unenrolled signer. \
-                         The registry rides the local-state export beside the medium.\n\
-                         \x20   `cairn-sync requeue` will NOT fix this: `finalize_identity` \
-                         runs at the end of this restore and permanently closes the registry \
-                         door. Recover the export and RESTORE AGAIN, from this same medium, \
-                         into a FRESHLY CREATED database. A second superseding identity is \
-                         auditable and expected."
-                    );
-                } else if restore_secret.is_none() {
-                    eprintln!(
-                        "WARNING: no custody key is installed, so every clinical record that \
-                         carries one will be PENNED rather than admitted — with its key kept \
-                         beside it. Recover the local-state export and run `cairn-sync \
-                         requeue --key <this node's key>` to complete the restore without \
-                         redoing it."
-                    );
-                }
                 cairn_node::restore::clinical::apply_clinical_plane(
                     &db,
                     clinical_records,
                     restore_secret.as_ref(),
                 )
-                .await?
+                .await
+                .map_err(|e| name_leftover_unwrap_key(e, &unwrap_path))?
             };
+            //    And a re-capture that straddled a custody change leaves two DIFFERENT
+            //    records at one position. The derivation leaves those visible for a caller to
+            //    name; the serving path refuses such a page, and this path — where refusing
+            //    would lose data — says so instead of passing over them in silence.
+            //    AFTER the apply, never before (#597): it used to print first and claim "All of
+            //    them were applied", while the door was about to refuse a substituted body.
+            //    Skipped when no record was offered at all — the registry WARNING below says
+            //    that, and the next restore from this same medium prints this notice then.
+            if !clinical.skipped_no_registry {
+                if let Some(notice) =
+                    cairn_node::backup::straddled_duplicate_notice(clinical_records)
+                {
+                    eprintln!("{notice}");
+                }
+            }
+            //    TWO preconditions, TWO remedies, and they are not the same remedy — which is
+            //    the whole of #554 review finding 4. Custody alone can be recovered later: the
+            //    bytes and the key are both held in the pen, so a `requeue` genuinely completes
+            //    the restore. The REGISTRY cannot: `finalize_identity` runs a few lines below
+            //    and writes `local_node`, which closes `restore_actor_registry`'s first fence
+            //    permanently, so nothing after this point can ever install it. Printing the
+            //    custody remedy for a missing registry is a false promise made to someone
+            //    mid-disaster. Both are printed BEFORE `finalize_identity`, while they are true.
+            if clinical.skipped_no_registry {
+                eprintln!(
+                    "WARNING: this node has NO actor registry, so not one clinical record was \
+                     offered to the apply door — each would have been refused as authored by \
+                     an unenrolled signer. The registry rides the local-state export beside \
+                     the medium.\n\
+                     \x20   `cairn-sync requeue` will NOT fix this: `finalize_identity` runs at \
+                     the end of this restore and permanently closes the registry door. Recover \
+                     the export and RESTORE AGAIN, from this same medium, into a \
+                     FRESHLY CREATED database. A second superseding identity is auditable and \
+                     expected."
+                );
+            } else if !clinical_records.is_empty() && restore_secret.is_none() {
+                eprintln!(
+                    "WARNING: no custody key is installed, so every clinical record that \
+                     carries one was PENNED rather than admitted — with its key kept beside it. \
+                     Recover the local-state export and run `cairn-sync requeue --key <this \
+                     node's key>` to complete the restore without redoing it."
+                );
+            }
 
             // 8. Mint the NEW identity — LAST, so everything above ran inside the un-enrolled
             //    fence and a failure there left a database that is still restorable.
@@ -4573,86 +4640,15 @@ async fn run() -> anyhow::Result<()> {
             // separately, because "restored" covering all three is exactly the
             // true-in-part sentence this whole programme keeps finding.
             if counts.clinical > 0 {
-                println!(
-                    "clinical records: {} applied, {} already present, {} refused (of {} on \
-                     the medium)",
-                    clinical.applied,
-                    clinical.already_present,
-                    clinical.penned(),
-                    counts.clinical
-                );
-                for (reason, n) in &clinical.refusals {
-                    println!("  refused — {reason}: {n}");
-                }
-                // #614 — a record this build cannot CLASSIFY is IN the log and is counted above
-                // as `applied`, which it honestly is. Saying only that left an operator reading
-                // "N applied" at exit 0 and finding those charts empty months later. The verdict
-                // is right (ADR-0071's rule is about the log, and an upgrade heals this with
-                // nothing left on the medium); the silence was not. See ADR-0072.
-                if let Some(line) =
-                    cairn_node::restore::clinical::deferred_notice(clinical.deferred)
-                {
+                // The block's wording and conditions live in one pure, unit-tested function
+                // (#599) — including the §6.2 disk-cost note, which no binary-level test can
+                // reach without a pen past the sync quota (10 000 records or 64 MiB).
+                for line in cairn_node::restore::clinical::restore_summary_lines(
+                    &clinical,
+                    counts.clinical,
+                    clinical_plane.gated_out,
+                ) {
                     println!("{line}");
-                }
-                // Repeated at the tail for the same reason the untrusted note is: an
-                // all-zero clinical line is otherwise indistinguishable from a medium that
-                // held nothing, and the two have opposite remedies. Without this the reader
-                // of a long restore's last screen sees "0 applied, 0 refused" and no cause.
-                // An acked row is an operator's recorded decision that those bytes will
-                // never enter the record, and `do_requeue` skips them — so the pen's usual
-                // "requeue completes the restore" promise below is not true of these, and
-                // saying so here is cheaper than letting someone discover it at the pen.
-                if clinical.penned_but_acked > 0 {
-                    println!(
-                        "  NOTE: {} of those held record(s) were ALREADY ACKED in this pen — \
-                         a recorded decision that they will never enter the record. \
-                         `cairn-sync requeue` deliberately skips them; un-ack them first if \
-                         that decision no longer stands.",
-                        clinical.penned_but_acked
-                    );
-                }
-                if clinical.skipped_no_registry {
-                    println!(
-                        "  NOTE: NOT ONE record was offered to the apply door — this node \
-                         has no actor registry, so every one would have been refused as \
-                         authored by an unenrolled signer (see the WARNING above). The \
-                         clinical plane is still entirely on this medium and still \
-                         restorable: recover the local-state export and restore again, from \
-                         this same medium, into a FRESHLY CREATED database."
-                    );
-                }
-                // Repeated here, not only in the WARNING far above: an operator reading just
-                // the tail of a long restore must still see that part of this medium could
-                // not be trusted, rather than a clean summary whose numbers quietly disagree.
-                // Same discipline the torn-tail note follows, and for the same reason.
-                if untrusted_notice.is_some() {
-                    println!(
-                        "  NOTE: {} of those {} were past this medium's last verified chain \
-                         link and were never offered to the door (see the WARNING above)",
-                        clinical_plane.gated_out, counts.clinical
-                    );
-                }
-                if clinical.penned() > 0 {
-                    println!(
-                        "  those {} record(s) are HELD in the quarantine pen with their \
-                         custody ({} KiB): inspect with `cairn-sync quarantine`, and once \
-                         the cause is fixed `cairn-sync requeue` completes the restore \
-                         without redoing it — exiting 3, and naming the cause, for any record \
-                         it still could not release",
-                        clinical.penned(),
-                        clinical.penned_bytes / 1024
-                    );
-                    // "Unbounded" must not mean "unreported". The per-peer quota does not
-                    // apply to a restore (db/052) — it bounds a hostile peer and a restore
-                    // has none — so the operator gets the disk cost instead of a silent drop.
-                    if clinical.exceeds_ordinary_quota() {
-                        println!(
-                            "  NOTE: that pen is larger than the per-peer quota a sync link \
-                             would have been allowed. That is deliberate — a restore is not \
-                             bounded, because the bytes it would refuse are bytes this node \
-                             is about to lose permanently — but the disk is really spent."
-                        );
-                    }
                 }
             } else if matches!(image, cairn_node::medium::MediumImage::Legacy(_)) {
                 // A LEGACY medium, named rather than reported as a silent zero. Same bytes
@@ -4703,7 +4699,8 @@ async fn run() -> anyhow::Result<()> {
             // TWO verdicts, and the ORDER between them is the contract (#594, ADR-0071):
             //
             //   1. FAILED (exit 1) — the ceremony was BLOCKED: the recovery code could not be
-            //      READ at all (no flag, no tty), the bundle could not be DECODED, or recovered
+            //      READ at all (a terminal that failed mid-read — NO terminal is refused in the
+            //      pre-flight since #611), the bundle could not be DECODED, or recovered
             //      key material could not be INSTALLED. ⚠️ NOT a wrong code and NOT a corrupt
             //      export — `apply_local_state_export` returns `Ok(None)` for those, and they
             //      land on 3 (or on 0, if the medium carried no clinical records to leave
@@ -7839,6 +7836,82 @@ mod tests {
         assert!(
             unwrap.exists(),
             "the check must not have touched the file it is protecting"
+        );
+    }
+
+    #[test]
+    fn the_leftover_remedy_claims_no_sealing_it_cannot_know_about() {
+        // #596: under `--insecure-plaintext` the leftover is NOT sealed and no recovery code was
+        // printed, so a refusal saying it is sealed under "the recovery code that attempt printed"
+        // is false for every scripted drill. The remedy must hold in both modes.
+        let dir = tempfile::tempdir().unwrap();
+        let unwrap = cairn_node::keystore::unwrap_key_path_for(&dir.path().join("node.key"));
+        cairn_node::keystore::generate_unwrap_plaintext(&unwrap).unwrap();
+        let msg = refuse_restore_beside_a_live_unwrap_key(&unwrap)
+            .expect_err("a leftover still blocks the restore")
+            .to_string();
+        assert!(
+            msg.contains("leftover of an earlier attempt") && msg.contains("move it aside"),
+            "the leftover case and its remedy are still named: {msg}"
+        );
+        assert!(
+            !msg.contains("sealed under") && !msg.contains("recovery code"),
+            "no claim about how the leftover was written — it may be plaintext: {msg}"
+        );
+    }
+
+    #[test]
+    fn a_clinical_fault_names_the_custody_key_a_retry_must_move_aside() {
+        // #596: attempt 1 installed `<key>.unwrap` before the clinical apply failed, and the
+        // retry's pre-flight refuses to run beside it. "Restore again" alone is a detour.
+        let dir = tempfile::tempdir().unwrap();
+        let unwrap = cairn_node::keystore::unwrap_key_path_for(&dir.path().join("node.key"));
+        cairn_node::keystore::generate_unwrap_plaintext(&unwrap).unwrap();
+        let msg = format!(
+            "{:#}",
+            name_leftover_unwrap_key(anyhow::anyhow!("the disk filled"), &unwrap)
+        );
+        assert!(msg.contains("the disk filled"), "the cause is kept: {msg}");
+        assert!(
+            msg.contains(&unwrap.display().to_string()) && msg.contains("move"),
+            "the leftover is named with its remedy: {msg}"
+        );
+    }
+
+    #[test]
+    fn a_clinical_fault_before_custody_was_installed_names_no_file() {
+        // Positive control: when no key was installed there is nothing to move, and naming a file
+        // that is not there would send the operator hunting for it.
+        let dir = tempfile::tempdir().unwrap();
+        let unwrap = dir.path().join("node.key.unwrap");
+        let msg = format!(
+            "{:#}",
+            name_leftover_unwrap_key(anyhow::anyhow!("the disk filled"), &unwrap)
+        );
+        assert_eq!(msg, "the disk filled");
+    }
+
+    #[test]
+    fn a_clinical_fault_whose_key_check_fails_claims_no_installed_key() {
+        // The existence check can itself fail on the same failing machine. Then the message must
+        // not assert "the custody key this attempt installed" — it may never have been written —
+        // and must carry the check's own error. A path UNDER a regular file fails with ENOTDIR.
+        let dir = tempfile::tempdir().unwrap();
+        let not_a_dir = dir.path().join("plain-file");
+        std::fs::write(&not_a_dir, b"x").unwrap();
+        let unwrap = not_a_dir.join("node.key.unwrap");
+        let msg = format!(
+            "{:#}",
+            name_leftover_unwrap_key(anyhow::anyhow!("the disk filled"), &unwrap)
+        );
+        assert!(msg.contains("the disk filled"), "the cause is kept: {msg}");
+        assert!(
+            msg.contains(&unwrap.display().to_string()) && msg.contains("could not be checked"),
+            "the uncertainty is stated, naming the path: {msg}"
+        );
+        assert!(
+            !msg.contains("this attempt installed."),
+            "no claim that a key was installed: {msg}"
         );
     }
 

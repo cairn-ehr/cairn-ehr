@@ -43,7 +43,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("crates/cairn-node/src/sensitivity/readback.rs", 1, "no patient_id"),
     ("crates/cairn-node/src/sensitivity/report.rs", 2, "no patient_id"),
     ("crates/cairn-node/src/shred.rs", 1, "the tombstone's chart: cairn_effective_chart"),
-    ("crates/cairn-sync/src/main.rs", 20, "wire shipping, fingerprints, the bench's note.added chart: signed"),
+    ("crates/cairn-sync/src/main.rs", 21, "wire shipping, fingerprints, requeue's deferred-marker probe (no patient_id), the bench's note.added chart: signed"),
     ("db/001_envelope.sql", 1, "the first-event rule (#345): signed"),
     ("db/005_submit.sql", 11, "no patient_id, plus cairn_event_charts (the signed chart and every reattribution's destination) and cairn_chart_of's type check"),
     ("db/006_recall.sql", 1, "no patient_id"),

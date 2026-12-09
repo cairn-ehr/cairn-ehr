@@ -1534,8 +1534,9 @@ async fn either_half_of_a_hyphenated_surname_finds_the_chart() {
 /// The query side keeps whole words and drops single characters precisely so a John Doe callsign
 /// (`Unknown-<class>-<site>-<date>-<tail>`) cannot fragment into pieces matching every John Doe
 /// ever registered. Splitting the STORED side reintroduces that hazard from the other direction:
-/// without the `use_key <> 'callsign'` guard, a clerk typing `unknown` surfaces every John Doe on
-/// the node. A naive 1a passes every other test in this file and fails this one.
+/// without the `use_key <> ALL (cairn_placeholder_name_uses())` guard, a clerk typing `unknown`
+/// surfaces every John Doe on the node. A naive 1a passes every other test in this file and fails
+/// this one.
 #[tokio::test]
 async fn a_stored_callsign_is_not_fragmented_into_common_parts() {
     let Some(base) = cs() else {

@@ -1,9 +1,12 @@
 use crate::db_diagnosis::legible_db_error;
-use tokio_postgres::{Client, NoTls};
+use std::task::Poll;
+use tokio_postgres::{AsyncMessage, Client, NoTls};
 
 // A slice (not a fixed-size array) so appending a migration is a one-line change
 // — the hand-counted length annotation bought nothing and taxed every migration.
-const SCHEMA: &[(&str, &str)] = &[
+/// The product loader's migrations, `(name, sql)`, in load order. Public so guard tests
+/// derive what the schema declares from the very list the node loads (#276).
+pub const SCHEMA: &[(&str, &str)] = &[
     ("001_envelope", include_str!("../../../db/001_envelope.sql")),
     (
         "002_projection",
@@ -673,6 +676,35 @@ fn label_of(cfg: &tokio_postgres::Config) -> String {
     format!("{db}@{host}:{port}")
 }
 
+/// How many WARNING notices the server has sent this process, on every connection [`open`]
+/// opened (#585). Read with [`warnings_seen`].
+static WARNINGS_SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The number of WARNING notices received since the process started (#585).
+///
+/// A WARNING from the floor is a success that admitted less than it was asked to — db/020's
+/// lenient custody arms admit a sealed event WITHOUT custody, raise one, and return OK — so
+/// it can never be seen in a statement's result. Before #585 nothing read notices at all and
+/// every one of them went nowhere; this count is the observable half of the fix (the other
+/// is the stderr line `report_notice` prints).
+pub fn warnings_seen() -> u64 {
+    WARNINGS_SEEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Report one notice a connection received: a WARNING is counted and logged with the
+/// connection's label; anything milder is dropped, because the schema replay every connect
+/// runs emits a NOTICE per `CREATE … IF NOT EXISTS` it skips, and logging those would bury
+/// the WARNINGs that matter: the floor's own (`grep 'RAISE WARNING' db/`). The server raises
+/// a few itself too — a `ROLLBACK` with no transaction open, which `replay_wait`'s lock-timeout
+/// retry sends, is one — and those are logged and counted as well: rare, and true.
+fn report_notice(label: &str, notice: &tokio_postgres::error::DbError) {
+    if notice.parsed_severity() != Some(tokio_postgres::error::Severity::Warning) {
+        return;
+    }
+    WARNINGS_SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    eprintln!("db: {label} raised a WARNING: {}", notice.message());
+}
+
 /// The sentence a dying connection leaves behind. **Pure**, so the line an operator reads
 /// is pinned by `tests/db_diagnosis.rs` rather than being reachable only by killing a
 /// backend mid-session (PR #478 review, finding 11: the behaviour shipped with a tested
@@ -839,9 +871,31 @@ where
     //
     // A clean close returns `Ok(())` — it happens whenever the client is dropped — so a
     // healthy node logs nothing here and the line is never noise.
+    //
+    // The task drives the connection message by message rather than `.await`ing it, because
+    // the `Future` impl hands every server notice to the `log` crate, which nothing in this
+    // tree initialises, so in practice it threw them away (#585): that is how db/020's
+    // admit-without-custody WARNINGs reached nobody. Each notice is handed to
+    // [`report_notice`] here, BEFORE the messages behind it are routed to the client, so a
+    // WARNING is counted by the time the statement that raised it returns. Ending is the same
+    // as the `Future`'s: `None` is a clean close, an `Err` is the death logged below.
     let label = label_of(&cfg);
+    let mut connection = connection;
     let task = tokio::spawn(async move {
-        if let Err(e) = connection.await {
+        let ended = std::future::poll_fn(|cx| loop {
+            match connection.poll_message(cx) {
+                Poll::Ready(Some(Ok(AsyncMessage::Notice(notice)))) => {
+                    report_notice(&label, &notice)
+                }
+                // A LISTEN notification: nothing here subscribes, and the `Future` dropped them too.
+                Poll::Ready(Some(Ok(_))) => {}
+                Poll::Ready(Some(Err(e))) => return Poll::Ready(Err(e)),
+                Poll::Ready(None) => return Poll::Ready(Ok(())),
+                Poll::Pending => return Poll::Pending,
+            }
+        })
+        .await;
+        if let Err(e) = ended {
             eprintln!("{}", connection_ended_line(&label, &e));
         }
     });

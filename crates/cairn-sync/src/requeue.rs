@@ -37,7 +37,8 @@
 //! log without it, the apply door projects that event itself (ADR-0070), so there is no heal step
 //! for this command to report. The ONE exception is an event still carrying an `event_deferred`
 //! marker: the door lands its key and deliberately leaves its chart to re-adjudication, which
-//! projects it through the same dispatch. `cairn-node deferred` is where that state is visible.
+//! projects it through the same dispatch. `cairn-node deferred` is where that state is visible,
+//! and `requeue` names it on one line per such release ([`released_still_deferred_note`], #607).
 //!
 //! **How a row that truly is unopenable ever leaves the pen**, since the rule alone would hold it
 //! forever: `db/021`'s `acked` flag, which it describes as *"a recorded human decision, never an
@@ -470,6 +471,40 @@ pub fn released_despite_pen_key_note(digest: &[u8], fault: WrappedDekFault) -> S
     format!(
         "requeue: {} released — custody for its event was already settled here, although this \
          row's own penned key {what}. Nothing was lost.",
+        prefix(&hex::encode(digest))
+    )
+}
+
+/// One line for a released row whose event still carries an `event_deferred` marker (#607).
+///
+/// The release is correct — the event is in the log and custody is settled — but a deferred event
+/// is powerless: the door deliberately does not project it (ADR-0070 decision 1), and only
+/// re-adjudication (`cairn_readjudicate_deferred`, db/043) can. Without this line `requeue` exits
+/// 0 and says nothing about a record that is not on the chart. Not `cairn-node reproject`:
+/// `cairn_reproject`'s replay skips a deferred event, and the re-adjudication its connect runs
+/// first is the same pass `cairn-node deferred` runs — which also shows the adjudication error.
+///
+/// Names the EVENT ID as well as the pen digest: `cairn-node deferred` lists event ids, never
+/// content addresses, so the digest alone would leave the operator unable to find the entry.
+pub fn released_still_deferred_note(digest: &[u8], event_id: &str) -> String {
+    format!(
+        "requeue: {} released, but its event {event_id} is still DEFERRED, so it is NOT on the \
+         chart yet — re-adjudication projects it if and when it passes. `cairn-node deferred` \
+         lists it with any adjudication error (that command re-adjudicates first, so an event it \
+         no longer lists has been promoted).",
+        prefix(&hex::encode(digest))
+    )
+}
+
+/// One line for a released row whose deferred-marker read FAILED (#607 review).
+///
+/// The release is already done and counted, so the run carries on rather than stopping on a read
+/// that only feeds a message — stopping would report the released row as undecided, which it is
+/// not. The operator is told the question went unanswered and where to answer it by hand.
+pub fn deferred_probe_failed_note(digest: &[u8], why: &str) -> String {
+    format!(
+        "requeue: {} released, but this run could not tell whether its event is still deferred \
+         ({why}) — `cairn-node deferred` shows whether it is on the chart.",
         prefix(&hex::encode(digest))
     )
 }
@@ -970,6 +1005,44 @@ mod tests {
             "names the floor that refused: {m}"
         );
         assert!(!m.contains("gone"), "the row is NOT gone: {m}");
+    }
+
+    /// #607: a released row whose event is still DEFERRED is not on the chart, and the line says
+    /// so and where to look — `cairn-node deferred`, never `reproject` (whose replay skips a
+    /// deferred event; only the re-adjudication pass both commands run on connect can promote it).
+    #[test]
+    fn a_still_deferred_release_names_where_to_look() {
+        let digest: Vec<u8> = (0..34u8).collect();
+        let id = "0190f3c2-7a1b-7c3d-8e4f-5a6b7c8d9e0f";
+        let m = released_still_deferred_note(&digest, id);
+        assert!(m.contains(&hex::encode(&digest)[..16]), "{m}");
+        assert!(
+            m.contains(id),
+            "`cairn-node deferred` lists event ids, so the line must carry one: {m}"
+        );
+        assert!(m.contains("NOT on the chart"), "{m}");
+        assert!(m.contains("`cairn-node deferred`"), "{m}");
+        assert!(
+            !m.contains("reproject"),
+            "reproject's replay skips a deferred event, so it is not the place to look: {m}"
+        );
+        assert!(
+            !m.contains("projected)"),
+            "dropping off the list means PROMOTED, not projected (db/043 heal-safe caveat): {m}"
+        );
+    }
+
+    /// A failed marker read says the row WAS released and the question went unanswered — never
+    /// that the row's outcome is undecided (the interruption message's claim).
+    #[test]
+    fn a_failed_deferred_probe_still_reports_the_release() {
+        let digest: Vec<u8> = (0..34u8).collect();
+        let m = deferred_probe_failed_note(&digest, "[55P03] lock not available");
+        assert!(m.contains(&hex::encode(&digest)[..16]), "{m}");
+        assert!(m.contains("released"), "{m}");
+        assert!(m.contains("[55P03]"), "the cause is carried verbatim: {m}");
+        assert!(m.contains("`cairn-node deferred`"), "{m}");
+        assert!(!m.contains("undecided"), "{m}");
     }
 
     fn sample_counts() -> RequeueCounts {

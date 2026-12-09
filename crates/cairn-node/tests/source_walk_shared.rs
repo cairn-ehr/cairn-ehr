@@ -212,3 +212,72 @@ fn repo_root_is_the_repository_root() {
     }
     assert!(root.join("db").is_dir(), "db/ missing from the repo root");
 }
+
+/// `production_rust_lines` skips a test module's BODY and nothing else (#586).
+///
+/// The guards that used to cut a file at its first `#[cfg(test)] mod` scanned only the top of
+/// `cairn-node/src/main.rs`. Every shape below is one a guard sees in the tree: a braced module
+/// with nested braces, a file module (`mod tests;`), a pgrx gate with a further attribute, a `pub
+/// mod`, and a gate on a non-module item (which must skip nothing).
+#[test]
+fn production_rust_lines_skips_only_test_module_bodies() {
+    let src = concat!(
+        "fn a() {}\n",
+        "#[cfg(test)]\n",
+        "mod early {\n",
+        "    fn t() { if x { y() } } // }\n",
+        "}\n",
+        "fn b() {}\n",
+        "#[cfg(test)]\n",
+        "mod in_its_own_file;\n",
+        "fn c() {}\n",
+        "#[cfg(any(test, feature = \"pg_test\"))]\n",
+        "#[pg_schema]\n",
+        "pub mod pg {\n",
+        "    fn t() {}\n",
+        "}\n",
+        "#[cfg(test)]\n",
+        "fn test_only_helper() {}\n",
+        "fn d() {}\n",
+    );
+    let lines: Vec<&str> = src.lines().collect();
+    assert_eq!(
+        sources::production_rust_lines(&lines),
+        vec![
+            "fn a() {}",
+            "fn b() {}",
+            "fn c() {}",
+            "#[cfg(test)]",
+            "fn test_only_helper() {}",
+            "fn d() {}",
+        ]
+    );
+}
+
+/// Positive control on the real tree: the code that motivated #586 is in what the guards scan.
+/// A skipping bug that swallowed most of a file would otherwise pass every guard by finding
+/// nothing there.
+#[test]
+fn production_rust_lines_sees_main_below_an_early_test_module() {
+    let text = read_source(&repo_root().join("crates/cairn-node/src/main.rs"));
+    let lines: Vec<&str> = text.lines().collect();
+    let first_gate = lines
+        .iter()
+        .position(|l| sources::is_a_test_gate_attribute(l))
+        .expect("cairn-node/src/main.rs has a test-gated module");
+    let main_at = lines
+        .iter()
+        .position(|l| l.contains("async fn main"))
+        .expect("cairn-node/src/main.rs declares `async fn main`");
+    assert!(
+        first_gate < main_at,
+        "this control only proves something while a test module sits ABOVE `main()`"
+    );
+    assert!(
+        sources::production_rust_lines(&lines)
+            .iter()
+            .any(|l| l.contains("async fn main")),
+        "`async fn main` is production code, and the scan no longer sees it — the test-module \
+         skipping has swallowed code every guard must check"
+    );
+}

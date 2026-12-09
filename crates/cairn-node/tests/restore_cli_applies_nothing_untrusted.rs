@@ -11,12 +11,12 @@
 //!   could have been spliced in whole (2a invariant 5). This was pinned at unit level
 //!   (`plane_records`, `untrusted_clinical_notice`) and for `verify-backup`; never through the
 //!   command that actually applies records.
-//! - **Test 17a — a legacy CAIRNB2 medium is a NAMED outcome.** It has no clinical plane at all,
-//!   and the summary must say so rather than print the CAIRNB3 "carries NO clinical records" line,
-//!   whose remedy ("check the capture that wrote it") is wrong for a medium that predates the
-//!   plane. Its sibling pins that CAIRNB3 line positively, so 17a's "never says this" cannot go
-//!   quietly vacuous if the wording changes. (CAIRNB1 reaches the same `Legacy` arm and has no
-//!   fixture here: #599.)
+//! - **Test 17a — a legacy CAIRNB1/CAIRNB2 medium is a NAMED outcome.** It has no clinical plane
+//!   at all, and the summary must say so rather than print the CAIRNB3 "carries NO clinical
+//!   records" line, whose remedy ("check the capture that wrote it") is wrong for a medium that
+//!   predates the plane. Both revisions are restored, so a parser change that routes CAIRNB1
+//!   elsewhere reddens it (#599). Its sibling pins that CAIRNB3 line positively, so 17a's "never
+//!   says this" cannot go quietly vacuous if the wording changes.
 //! - **Test 17b — a plane this build cannot route is noted with its count, never applied.** The
 //!   records in it are validly signed clinical events, so "not applied" is a real claim: routed as
 //!   clinical, the door would have admitted them.
@@ -224,10 +224,32 @@ async fn a_restore_applies_the_verified_prefix_and_not_one_record_past_a_chain_b
     );
 }
 
-/// A signed CAIRNB2 medium for a node that never existed on this machine: one genesis, one
-/// verifying self-marker. Built from the production primitives, as
-/// `backup_carries_both_planes.rs::a_peers_legacy_medium` builds its own.
-fn a_signed_legacy_medium() -> Vec<u8> {
+/// The two legacy media test 17a restores, labelled, for a node that never existed on this
+/// machine: one genesis each.
+///
+/// - **CAIRNB2** — signed, with a verifying self-marker. Built from the production primitives,
+///   as `backup_carries_both_planes.rs::a_peers_legacy_medium` builds its own.
+/// - **CAIRNB1** — magic ++ `[u32 BE len][bytes]` frames and nothing else (the frozen layout
+///   `cairn-medium`'s `wire_pins.rs` pins), so no marker: a single genesis resolves without one.
+///   Hand-framed because no production code writes CAIRNB1 any more (#599).
+fn legacy_media() -> [(&'static str, Vec<u8>); 2] {
+    let (sk, kid, genesis) = a_legacy_genesis();
+    let node_id = hex::encode(cairn_event::event_address(&genesis));
+    let events = std::slice::from_ref(&genesis);
+    let marker = cairn_medium::build_self_attestation(&sk, &kid, &node_id, events);
+    let b2 = cairn_medium::serialize_container(Some(&SelfMarker::Signed(marker)), events).unwrap();
+    let frame_len = u32::try_from(genesis.len()).expect("a genesis fits a frame");
+    let b1 = [
+        cairn_medium::MEDIUM_MAGIC_V1,
+        &frame_len.to_be_bytes(),
+        &genesis,
+    ]
+    .concat();
+    [("CAIRNB2", b2), ("CAIRNB1", b1)]
+}
+
+/// One signed `node.enrolled` genesis, with the key that signed it.
+fn a_legacy_genesis() -> (cairn_event::SigningKey, String, Vec<u8>) {
     let (sk, kid) = generate_key().expect("entropy for the dead node's key");
     let genesis = EventBody {
         event_id: Uuid::now_v7().to_string(),
@@ -248,14 +270,14 @@ fn a_signed_legacy_medium() -> Vec<u8> {
         clock_grade: cairn_event::ClockGrade::SelfAsserted,
         safety: None,
     };
-    let events = vec![sign(&genesis, &sk).unwrap().signed_bytes];
-    let node_id = hex::encode(cairn_event::event_address(&events[0]));
-    let marker = cairn_medium::build_self_attestation(&sk, &kid, &node_id, &events);
-    cairn_medium::serialize_container(Some(&SelfMarker::Signed(marker)), &events).unwrap()
+    let signed = sign(&genesis, &sk).unwrap().signed_bytes;
+    (sk, kid, signed)
 }
 
-/// **Test 17a.** Mutation this kills: the `Legacy` arm deleted from the restore summary, which
-/// then falls through to the CAIRNB3 empty-plane note and its wrong remedy.
+/// **Test 17a**, over BOTH legacy revisions (#599). Mutation this kills: the `Legacy` arm
+/// deleted from the restore summary, which then falls through to the CAIRNB3 empty-plane note
+/// and its wrong remedy — and, for CAIRNB1, a parser change that routes the marker-less revision
+/// anywhere but that arm.
 #[tokio::test]
 async fn a_legacy_medium_is_named_as_predating_the_clinical_plane() {
     let Some(base) = cs() else {
@@ -264,37 +286,40 @@ async fn a_legacy_medium_is_named_as_predating_the_clinical_plane() {
     };
     let _guard = db::test_serial_guard(&base).await.unwrap();
     let c = db::connect_and_load_schema(&base).await.unwrap();
-    wipe_to_a_fresh_dr_machine(&c).await;
 
-    let dir = tempfile::tempdir().unwrap();
-    let medium = dir.path().join("legacy.medium");
-    std::fs::write(&medium, a_signed_legacy_medium()).unwrap();
+    for (revision, image) in legacy_media() {
+        // Each restore needs a fresh DR machine: the first one enrolled a new node here.
+        wipe_to_a_fresh_dr_machine(&c).await;
+        let dir = tempfile::tempdir().unwrap();
+        let medium = dir.path().join("legacy.medium");
+        std::fs::write(&medium, &image).unwrap();
 
-    let out = restore_cli(&base, &dir.path().join("restored.key"), &medium, None);
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
+        let out = restore_cli(&base, &dir.path().join("restored.key"), &medium, None);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
 
-    assert!(
-        out.status.success(),
-        "a legacy medium is a legitimate federation-only restore; stdout:\n{stdout}\n\
-         stderr:\n{stderr}"
-    );
-    assert!(
-        stdout.contains("restored 1 event(s)"),
-        "anti-vacuity: the federation plane really was restored; stdout:\n{stdout}"
-    );
-    assert!(
-        stdout.contains("predates the clinical plane")
-            && stdout.contains("they are NOT on this medium"),
-        "a legacy medium must be NAMED as predating patient data, so a clinic does not read \
-         'restored' and believe it has its charts back; stdout:\n{stdout}"
-    );
-    assert!(
-        !stdout.contains("this CAIRNB3 medium"),
-        "and must never be described as a CAIRNB3 medium whose capture came up empty — that \
-         remedy sends the operator after a capture that never had a clinical plane to write; \
-         stdout:\n{stdout}"
-    );
+        assert!(
+            out.status.success(),
+            "a legacy {revision} medium is a legitimate federation-only restore; stdout:\n\
+             {stdout}\nstderr:\n{stderr}"
+        );
+        assert!(
+            stdout.contains("restored 1 event(s)"),
+            "anti-vacuity: the {revision} federation plane really was restored; stdout:\n{stdout}"
+        );
+        assert!(
+            stdout.contains("predates the clinical plane")
+                && stdout.contains("they are NOT on this medium"),
+            "a legacy {revision} medium must be NAMED as predating patient data, so a clinic does \
+             not read 'restored' and believe it has its charts back; stdout:\n{stdout}"
+        );
+        assert!(
+            !stdout.contains("this CAIRNB3 medium"),
+            "and a {revision} medium must never be described as a CAIRNB3 medium whose capture \
+             came up empty — that remedy sends the operator after a capture that never had a \
+             clinical plane to write; stdout:\n{stdout}"
+        );
+    }
 }
 
 /// **Test 17a's other half: a CAIRNB3 medium whose clinical plane is empty is named too.**
