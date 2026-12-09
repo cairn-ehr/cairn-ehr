@@ -200,6 +200,86 @@ pub fn production_rust_files(root: &Path) -> impl Iterator<Item = PathBuf> {
     source_files(&crate_src_dirs, &["target", "tests", "benches"], &["rs"]).into_iter()
 }
 
+/// True iff this line is an attribute gating the item below it on `test`.
+///
+/// Two spellings, both used in this tree: plain `#[cfg(test)]` (every crate under `crates/`) and
+/// the pgrx `#[cfg(any(test, feature = "pg_test"))]` (`extensions/cairn_pgx`). Deliberately narrow:
+/// an exotic gate (`cfg(all(...))`) is not recognised, so its module is scanned as production and a
+/// guard reddens — the LOUD direction, prompting someone to widen this rather than an allow-list.
+pub fn is_a_test_gate_attribute(line: &str) -> bool {
+    let t = line.trim_start();
+    t.starts_with("#[cfg(test)]")
+        || t.starts_with("#[cfg(any(test,")
+        || t.starts_with("#[cfg(any(test ,")
+}
+
+/// Everything before the first `//` on the line (covers `//`, `///` and `//!`). Quote-unaware:
+/// a `//` inside a string literal cuts the line early.
+fn strip_line_comment(line: &str) -> &str {
+    line.find("//").map_or(line, |i| &line[..i])
+}
+
+/// The lines of a Rust file that are NOT inside a test-gated `mod` (#586).
+///
+/// Only the gated module's BODY is skipped, never "everything after the first test gate". The
+/// guards that used to cut at the first `#[cfg(test)] mod` went blind to most of
+/// `crates/cairn-node/src/main.rs`, which has an early test module with `main()` and the restore
+/// arm below it.
+///
+/// A gate may be followed by further attributes (`#[pg_schema]`) before the `mod` item. A file
+/// module (`mod tests;`) is skipped as one line; `mod tests { … }` is skipped to its closing brace,
+/// found by counting braces on comment-stripped lines. A string literal holding an unbalanced brace
+/// could fool that count, which is why guards pair this with positive controls (see
+/// `source_walk_shared.rs`). A gate on anything other than a `mod` (a `#[cfg(test)] fn`) skips
+/// nothing.
+pub fn production_rust_lines<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+    let mut kept = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if is_a_test_gate_attribute(lines[i]) {
+            let mut item = i + 1;
+            while item < lines.len() && {
+                let t = lines[item].trim_start();
+                t.is_empty() || t.starts_with('#')
+            } {
+                item += 1;
+            }
+            let t = lines.get(item).map_or("", |l| l.trim_start());
+            if t.starts_with("mod ")
+                || t.starts_with("pub mod ")
+                || t.starts_with("pub(crate) mod ")
+            {
+                if strip_line_comment(lines[item]).trim_end().ends_with(';') {
+                    i = item + 1;
+                    continue;
+                }
+                let (mut depth, mut opened, mut end) = (0i64, false, item);
+                while end < lines.len() {
+                    for ch in strip_line_comment(lines[end]).chars() {
+                        match ch {
+                            '{' => {
+                                depth += 1;
+                                opened = true;
+                            }
+                            '}' => depth -= 1,
+                            _ => {}
+                        }
+                    }
+                    end += 1;
+                    if opened && depth <= 0 {
+                        break;
+                    }
+                }
+                i = end;
+                continue;
+            }
+        }
+        kept.push(lines[i]);
+        i += 1;
+    }
+    kept
+}
+
 /// The repository root, derived from this crate's manifest directory.
 ///
 /// `CARGO_MANIFEST_DIR` is `crates/cairn-node`, so the root is two levels up. Canonicalized,
