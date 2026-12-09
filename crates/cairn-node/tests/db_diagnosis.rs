@@ -712,3 +712,31 @@ fn sqlstate_on_chain(e: &anyhow::Error) -> Option<String> {
             .map(|db| db.code().code().to_string())
     })
 }
+
+/// #585: a `RAISE WARNING` from the floor must not vanish. `apply_remote_event` (db/020)
+/// admits a sealed event WITHOUT custody, raises a WARNING and returns OK; with nobody
+/// reading notices that admission printed nothing and counted nothing. The connection task
+/// [`db::connect`] spawns is now the reader, so a WARNING raised on ANY connection it opened
+/// must be counted (and logged) before the statement that raised it returns.
+///
+/// The counter is process-wide and other tests in this binary may raise warnings
+/// concurrently, so the check is "went up", never "went up by exactly one": a dropped reader
+/// never counts at all, which is the mutation this pins.
+#[tokio::test]
+async fn a_warning_the_floor_raises_is_counted_not_dropped() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let c = db::connect(&base).await.unwrap();
+    let before = db::warnings_seen();
+
+    c.batch_execute("DO $$ BEGIN RAISE WARNING 'cairn #585 probe'; END $$;")
+        .await
+        .expect("a WARNING is not an error: the statement succeeds");
+
+    assert!(
+        db::warnings_seen() > before,
+        "the WARNING reached nobody: the connection task is not reading notices"
+    );
+}
