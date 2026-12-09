@@ -60,9 +60,22 @@ denied, do NOT improvise around it with different commands. Roll back
 nothing, write outcome `failed-permission` with the denied command in
 `detail`, and end your turn. The operator extends the allowlist and
 re-runs; the issue's labels must be left exactly as you found them.
-Avoid needless denials: read files and line ranges with the Read tool
-(on the worktree path), not shell pipelines — `git show <ref>:<path> | awk`
-is denied (`awk` is not allowlisted) and stopped a whole run on 2026-12-09.
+**Run no command the steps do not call for.** Every denial ends the whole
+run, so an optional extra is never worth its risk. Use the commands this
+skill names, plus plain `git`, `gh`, `cargo` and the repo scripts it names.
+No ad-hoc probes:
+- no throwaway scripts in a scratchpad — prototype a check as a test under
+  `cargo test`;
+- no exploratory `--help` runs and no optional pre-checks the steps do not
+  list — a pre-push hook already runs `check_closing_keywords.py`, and CI
+  runs the rest;
+- no pipelines through `awk`/`sed`/etc. — read files and line ranges with
+  the Read tool on the worktree path;
+- no `${…}` expansions tacked onto a command, such as an exit-code echo — the
+  harness refuses them.
+
+Three such extras each stopped a run on 2026-12-09, all on the same issue
+(#284).
 
 ## Smoke mode
 
