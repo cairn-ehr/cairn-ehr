@@ -33,6 +33,7 @@
 
 mod common;
 use cairn_node::db;
+use tokio_postgres::error::SqlState;
 
 fn cs() -> Option<String> {
     std::env::var("CAIRN_TEST_PG").ok()
@@ -49,7 +50,8 @@ async fn custody_view_does_not_widen_access() {
         return;
     };
     let _guard = db::test_serial_guard(&base).await.unwrap();
-    let c = db::connect_and_load_schema(&base).await.unwrap();
+    // `mut`: only `Client::transaction()` needs it.
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
 
     // Anti-vacuity: prove the view is readable by the privileged role FIRST, so a failure
     // below is a refusal rather than a missing object.
@@ -57,14 +59,24 @@ async fn custody_view_does_not_widen_access() {
         .await
         .expect("cairn_node may read the view");
 
+    // INSIDE A TRANSACTION, like the sibling test below and for the reason it documents: a
+    // `SET ROLE` issued in a transaction is undone by the rollback, and a `Transaction`
+    // rolls back on `Drop` — so the role switch is undone even when an assertion panics.
+    // This test used to pair a bare `SET ROLE` with a `RESET ROLE` on its last line, which
+    // a panic in between skipped (#561).
+    let mut txn = c
+        .transaction()
+        .await
+        .expect("begin the transaction that scopes the role switch");
+
     // `SET ROLE`, not `SET LOCAL ROLE` — see this file's header. Proven to have actually
     // switched (rather than warned and no-opped) before anything is asserted on top of it.
     // `batch_execute`, not `execute`, matching every sibling suite's SET ROLE idiom
     // (`claim_authority.rs`, `floor_execute_grants.rs`, `safety_read_grants.rs`, …) — `SET`
     // is a command with no result set, and `execute` exists for statements that report an
     // affected-row count, which `SET` never has.
-    c.batch_execute("SET ROLE cairn_agent").await.unwrap();
-    let current: String = c
+    txn.batch_execute("SET ROLE cairn_agent").await.unwrap();
+    let current: String = txn
         .query_one("SELECT current_user", &[])
         .await
         .unwrap()
@@ -75,28 +87,40 @@ async fn custody_view_does_not_widen_access() {
          would be asserting nothing"
     );
 
-    let denied = c
-        .query("SELECT count(*) FROM event_custody_surviving", &[])
-        .await;
-    assert!(
-        denied.is_err(),
-        "cairn_agent must NOT reach custody through the view — db/037 revoked event_dek \
-         from it, and db/051 grants SELECT on the view only to cairn_node"
-    );
+    for (door, probe_sql, why) in [
+        (
+            "the view",
+            "SELECT count(*) FROM event_custody_surviving",
+            "db/037 revoked event_dek from it, and db/051 grants SELECT on the view only \
+             to cairn_node",
+        ),
+        (
+            "the page function",
+            "SELECT count(*) FROM cairn_clinical_page(0, NULL)",
+            "db/051 grants EXECUTE only to cairn_node",
+        ),
+    ] {
+        // EACH PROBE IN ITS OWN SAVEPOINT (a nested `transaction()` is one). A refused
+        // statement aborts the transaction it runs in, and every statement after it then
+        // fails with "current transaction is aborted" — a refusal that says nothing about
+        // grants. The savepoint confines the abort to the one probe, and the SQLSTATE check
+        // proves the refusal is the privilege one rather than any error at all.
+        let probe = txn.transaction().await.unwrap();
+        let err = probe
+            .query(probe_sql, &[])
+            .await
+            .expect_err("cairn_agent must NOT reach custody");
+        assert_eq!(
+            err.code(),
+            Some(&SqlState::INSUFFICIENT_PRIVILEGE),
+            "cairn_agent must be refused at {door} for want of privilege — {why}. Got: {err}"
+        );
+        probe.rollback().await.unwrap();
+    }
 
-    let denied_fn = c
-        .query("SELECT count(*) FROM cairn_clinical_page(0, NULL)", &[])
-        .await;
-    assert!(
-        denied_fn.is_err(),
-        "cairn_agent must NOT reach custody through the page function either — db/051 \
-         grants EXECUTE only to cairn_node"
-    );
-
-    // Leave the connection as we found it: this pool connection is dropped at the end of
-    // the test either way, but a future edit that reuses `c` for something after this
-    // point should not inherit a de-privileged session role silently.
-    c.batch_execute("RESET ROLE").await.unwrap();
+    // The happy-path undo, awaited so a failure to clean up is loud. `Drop` covers every
+    // path that never reaches this line.
+    txn.rollback().await.expect("rolling back the role switch");
 }
 
 /// **The load-bearing test.** Stages the ONE scenario in which `security_invoker = true`

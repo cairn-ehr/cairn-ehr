@@ -16,6 +16,9 @@
 //! read, after recovering everything it can. Every other assertion below is unchanged — the
 //! prefix still restores and the warnings still print — which is what shows the ruling survived.
 //! See the assertion's own comment below.
+//!
+//! **#561 added the other side.** `verify-backup` refusing this same medium was untested at the
+//! CLI, so the asymmetry was pinned on one side only. Both now live here, over one fixture.
 
 use cairn_event::{sign, EventBody, Hlc, SigningKey};
 use cairn_medium::{
@@ -116,6 +119,45 @@ fn torn_v3_medium() -> Vec<u8> {
     bytes.truncate(intact + 12); // a crash partway through the second section — torn
 
     bytes
+}
+
+/// **The other side of the asymmetry (#561): `verify-backup` REFUSES the same torn medium.**
+///
+/// `restore` recovers a torn medium's prefix (the test below); `verify-backup`, the cron
+/// health check, must fail it — a nightly backup killed mid-append must never read back as
+/// sound. That refusal is wired only in `main.rs`, so only the real binary can pin it. With
+/// just the restore side tested, deleting the `backup TORN` bail would have passed the suite.
+///
+/// DB-free: the command is offline, so a dummy `--conn` satisfies clap (as in
+/// `cli_localstate.rs`) and this runs everywhere.
+#[test]
+fn verify_backup_refuses_the_torn_medium_that_restore_recovers() {
+    let dir = tempfile::tempdir().unwrap();
+    let medium_path = dir.path().join("torn.medium");
+    std::fs::write(&medium_path, torn_v3_medium()).unwrap();
+
+    let out = cairn_node()
+        .args(["--conn", "postgresql://unused", "--key"])
+        .arg(dir.path().join("node.key"))
+        .args(["verify-backup", "--from"])
+        .arg(&medium_path)
+        .output()
+        .unwrap();
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "a torn medium must FAIL the health check; stdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("backup TORN"),
+        "and the refusal must name the tear, not a generic failure; stderr:\n{stderr}"
+    );
+    assert!(
+        !stdout.contains("OK"),
+        "the tear is checked BEFORE any all-clear line can be printed; stdout:\n{stdout}"
+    );
 }
 
 /// THE test that pins the round-2 ruling itself, not merely its ingredients: `restore`

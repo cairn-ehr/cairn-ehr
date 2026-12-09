@@ -85,4 +85,54 @@ BEGIN
     ASSERT n = 0, 'after_seq must be exclusive';
 END $$;
 
+-- 5. Rows come back in ASCENDING seq order, and a limited page holds the LOWEST seqs after
+--    the cursor — not whichever rows the scan reached first (#561). Both capture loops page
+--    by "after my cursor, lowest first", and `fill_range` (capture/plane.rs) concludes that
+--    a range is permanently absent from the page that ends its walk: an unordered page under
+--    a LIMIT could hand back a high row first, and the rows below it would be skipped for
+--    the life of the medium.
+--
+--    The fixture rows above were written in seq order, so a scan with no ORDER BY would
+--    return them sorted by accident. These two are not: the first takes an explicit seq far
+--    above the sequence, the second takes the sequence's next value — a LOWER seq, written
+--    LATER.
+INSERT INTO event_log (seq, event_id, patient_id, event_type, schema_version, hlc_wall,
+                       hlc_counter, node_origin, signed_bytes, content_address,
+                       body, contributors, signer_key_id, plaintext_twin)
+OVERRIDING SYSTEM VALUE
+VALUES ((SELECT max(seq) + 100 FROM event_log),
+        '33333333-3333-7333-8333-333333333333', gen_random_uuid(), 'note.added',
+        '1', 3, 1, 'n1', '\xcc'::bytea,
+        '\x1220'::bytea || digest('\xcc'::bytea, 'sha256'),
+        '{}'::jsonb, '[]'::jsonb, 'deadbeef', 'mirror fixture');
+INSERT INTO event_log (event_id, patient_id, event_type, schema_version, hlc_wall,
+                       hlc_counter, node_origin, signed_bytes, content_address,
+                       body, contributors, signer_key_id, plaintext_twin)
+VALUES ('44444444-4444-7444-8444-444444444444', gen_random_uuid(), 'note.added',
+        '1', 4, 1, 'n1', '\xdd'::bytea,
+        '\x1220'::bytea || digest('\xdd'::bytea, 'sha256'),
+        '{}'::jsonb, '[]'::jsonb, 'deadbeef', 'mirror fixture');
+
+DO $$
+DECLARE n INT; high_seq BIGINT; late_seq BIGINT; first_after BIGINT;
+BEGIN
+    SELECT seq INTO high_seq FROM event_log
+     WHERE event_id = '33333333-3333-7333-8333-333333333333';
+    SELECT seq INTO late_seq FROM event_log
+     WHERE event_id = '44444444-4444-7444-8444-444444444444';
+    ASSERT late_seq < high_seq,
+        'fixture: the row written LATER must carry the LOWER seq, or this block proves nothing';
+
+    -- WITH ORDINALITY numbers the rows in the order the function returned them.
+    SELECT count(*) INTO n FROM (
+        SELECT seq, lag(seq) OVER (ORDER BY ordinality) AS prev
+          FROM cairn_clinical_page(0, NULL) WITH ORDINALITY
+    ) page WHERE prev IS NOT NULL AND seq <= prev;
+    ASSERT n = 0, 'the page must come back in ascending seq order';
+
+    SELECT seq INTO first_after FROM cairn_clinical_page(late_seq - 1, 1);
+    ASSERT first_after = late_seq,
+        'a limited page must hold the LOWEST seq after the cursor, not the first row scanned';
+END $$;
+
 ROLLBACK;
