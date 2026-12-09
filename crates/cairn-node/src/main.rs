@@ -932,10 +932,10 @@ fn refuse_init_over_a_registered_custody_key(
 /// WHY NOT COMPARE CONTENTS INSTEAD. A legitimate retry — the first attempt failed, the
 /// operator points a second one at a fresh database — genuinely re-encounters this file,
 /// written by the FIRST attempt: sealed under that attempt's recovery code, which this run does
-/// not have, or in plaintext under `--insecure-plaintext` (#596). So there is
-/// no content check that separates "my own half-finished attempt" from "another node's live
-/// custody", and a check that guessed would be worse than none. Existence is the honest
-/// question; the operator, who knows which case they are in, answers it with one `mv`.
+/// not have, or in plaintext under `--insecure-plaintext` (#596). So there is no content check
+/// that separates "my own half-finished attempt" from "another node's live custody", and a
+/// check that guessed would be worse than none. Existence is the honest question; the
+/// operator, who knows which case they are in, answers it with one `mv`.
 ///
 /// Called at the TOP of the restore arm, before the medium is even read, so the refusal
 /// costs nothing and lands before a single byte is written.
