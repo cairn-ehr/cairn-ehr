@@ -1649,10 +1649,10 @@ async fn seal_and_write_local_state_export(
     medium: &std::path::Path,
     key_path: &std::path::Path,
 ) -> Result<PathBuf, ExportFailure> {
-    // Every failure up to and including the write below means NO export landed — see
-    // `ExportFailure` for why that boundary is carried rather than flattened.
+    // Each `?` below names the STAGE it failed at — see `ExportFailure` for why that is
+    // carried rather than flattened into one "skipped".
     // The op-pass unwraps the LSK.
-    let op = resolve_passphrase(passphrase).map_err(ExportFailure::not_written)?;
+    let op = resolve_passphrase(passphrase).map_err(ExportFailure::not_sealed)?;
 
     // The unwrap secret comes from the KEYSTORE FILE, never the database: a DB backup that
     // could reconstruct a DEK would defeat the custody plane entirely. The same operator
@@ -1695,10 +1695,13 @@ async fn seal_and_write_local_state_export(
             cairn_node::localstate::COVERAGE_SETTLE_WAIT.as_secs()
         );
     }
+    // Fails only when the op-pass cannot unwrap the LSK (or the AEAD itself fails) — so this
+    // one, like the passphrase prompt above, is the passphrase remedy's case.
     let container = cairn_node::localstate::build_export_container(wraps, &op, &bundle)
-        .map_err(ExportFailure::not_written)?;
+        .map_err(ExportFailure::not_sealed)?;
     let export_path = cairn_node::localstate::localstate_path_for(medium);
     cairn_node::fsio::atomic_write(&export_path, &container, Some(0o600))
+        .with_context(|| format!("writing {}", export_path.display()))
         .map_err(ExportFailure::not_written)?;
 
     // The file is on disk from here on: nothing below may be reported as "skipped".
@@ -1723,10 +1726,17 @@ async fn seal_and_write_local_state_export(
 /// file is written and false after. A read-after-write failure means the export IS on disk,
 /// the passphrase WAS right (the seal succeeded), and the file beside the medium is corrupt
 /// now — on a dying USB stick the operator was sent to chase a passphrase, night after night.
-/// The three variants are the three remedies.
+/// The same goes one step earlier: a write that fails for want of space is not a passphrase
+/// problem either. The four variants are the four remedies.
 #[derive(Debug)]
 enum ExportFailure {
-    /// Nothing reached the disk: no passphrase, a wrong one, a database or write error.
+    /// The bundle could not be SEALED: no passphrase was supplied, or the one supplied does
+    /// not unwrap the escrow. The only stage whose remedy is the passphrase.
+    NotSealed(anyhow::Error),
+    /// Sealing was not the problem and the export still did not land safely: reading this
+    /// node's custody from the database failed, or the write itself did. A write that fails
+    /// late (after its rename) can leave a file behind, so this does NOT promise the path is
+    /// empty — only that nothing there may be relied on.
     NotWritten(anyhow::Error),
     /// The export was written and then failed its read-after-write check. The file at
     /// `export_path` is suspect, and so is the device it sits on.
@@ -1734,8 +1744,8 @@ enum ExportFailure {
         export_path: PathBuf,
         why: anyhow::Error,
     },
-    /// The export was written AND verified; only recording what it covers, in the backup
-    /// health beside the signing key, failed. The export itself is good.
+    /// The export was written and read back intact; only recording what it covers, in the
+    /// backup health beside the signing key, failed.
     CoverageNotRecorded {
         export_path: PathBuf,
         why: anyhow::Error,
@@ -1743,7 +1753,12 @@ enum ExportFailure {
 }
 
 impl ExportFailure {
-    /// For `map_err` on the pre-write steps, whose error types differ.
+    /// For `map_err` on the two sealing steps, whose error types differ.
+    fn not_sealed(e: impl Into<anyhow::Error>) -> Self {
+        Self::NotSealed(e.into())
+    }
+
+    /// For `map_err` on the database read and the write, whose error types differ.
     fn not_written(e: impl Into<anyhow::Error>) -> Self {
         Self::NotWritten(e.into())
     }
@@ -1759,9 +1774,15 @@ fn export_failure_warning(failure: &ExportFailure) -> String {
         // The "load-bearing copy" reassurance that used to end this line was removed by the
         // DR audit, not softened: "backed up events only" says what happened and promises
         // nothing about what a restore from them can open.
-        ExportFailure::NotWritten(e) => format!(
+        ExportFailure::NotSealed(e) => format!(
             "WARNING: local-state export skipped: {e:#}. Backed up events only; set \
              CAIRN_KEY_PASSPHRASE or pass --passphrase to write the sealed export."
+        ),
+        // No passphrase remedy: the passphrase is not what failed here.
+        ExportFailure::NotWritten(e) => format!(
+            "WARNING: local-state export NOT written: {e:#}. Backed up events only. Fix the \
+             fault named above and re-run `backup`; do not rely on any export file this run \
+             may have left behind."
         ),
         ExportFailure::WrittenUnverified { export_path, why } => format!(
             "WARNING: the local-state export was WRITTEN to {} and then failed its \
@@ -1772,11 +1793,16 @@ fn export_failure_warning(failure: &ExportFailure) -> String {
              this repeats, replace the device.",
             export_path.display()
         ),
+        // Deliberately silent on WHICH verdict `verify-backup` will reach: that depends on
+        // why the record failed (an unreadable sidecar, an absent one, a failed write), and
+        // a guessed verdict is the kind of sentence this function exists to stop printing.
+        // "Read back intact" is all that was checked — an export sealed without the unwrap
+        // key (warned about earlier in the run) reads back intact and still opens nothing.
         ExportFailure::CoverageNotRecorded { export_path, why } => format!(
-            "WARNING: the local-state export was written to {} and verified, but what it \
-             covers could not be recorded: {why:#}. The export itself is good. Until a later \
-             `backup` records its coverage, `verify-backup` judges this kit by the last \
-             figure recorded and may call it STALE or INCOMPLETE.",
+            "WARNING: the local-state export was written to {} and read back intact, but \
+             what it covers could not be recorded: {why:#}. `verify-backup` cannot credit \
+             this export until a later `backup` records its coverage; run `verify-backup` to \
+             see where the kit stands now.",
             export_path.display()
         ),
     }
@@ -1786,7 +1812,7 @@ fn export_failure_warning(failure: &ExportFailure) -> String {
 ///
 /// Split from [`seal_and_write_local_state_export`] at the write, and synchronous, so the
 /// two post-write failures can be driven by a test with nothing but a directory — and so
-/// neither can be reported as [`ExportFailure::NotWritten`] by a stray `?`.
+/// neither can be reported as "skipped" by a stray `?`.
 fn confirm_and_record_export(
     container: &[u8],
     export_path: &std::path::Path,
@@ -1852,7 +1878,12 @@ fn confirm_and_record_export(
     health.export_covers_seq =
         cairn_node::backup::export_coverage_after(health.export_covers_seq, outcome);
     cairn_node::backup::write_health(&health_path, &health)
-        .context("recording export coverage in backup health")
+        .with_context(|| {
+            format!(
+                "recording export coverage in the backup health at {}",
+                health_path.display()
+            )
+        })
         .map_err(unrecorded)?;
     Ok(())
 }
@@ -3795,7 +3826,7 @@ async fn run() -> anyhow::Result<()> {
                     // branch below. It must NEVER abort an already-complete event backup with a
                     // non-zero exit — that would page an operator over a backup that succeeded.
                     // WHICH warning depends on where it failed (`ExportFailure`, #559): only
-                    // a failure before the write may say "skipped".
+                    // a failure to seal may say "skipped … set the passphrase".
                     // `&cli.key` too: the unwrap secret the export must carry lives in that
                     // key's `<key>.unwrap` sibling, not in the database (ADR-0066).
                     match seal_and_write_local_state_export(&db, &wraps, passphrase, &to, &cli.key)
@@ -4010,7 +4041,9 @@ async fn run() -> anyhow::Result<()> {
                      the error above names (permissions, a failing disk) and re-run. If the \
                      file itself is damaged, run `backup --to` this medium with \
                      CAIRN_KEY_PASSPHRASE set (or --passphrase): `backup` rewrites that file \
-                     whole, and the export it seals records fresh coverage.",
+                     whole, with its export-coverage figure starting again from nothing, \
+                     and that run's export records a fresh one if it carries this node's \
+                     custody key. Then run `verify-backup` again.",
                     health_path.display(),
                     from.display()
                 ),
@@ -8762,9 +8795,9 @@ mod tests {
     }
 
     /// Item 3: a sidecar that is there and unreadable is not "an ordering bug", and the
-    /// export — verified a moment earlier — was not "skipped".
+    /// export — read back intact a moment earlier — was not "skipped".
     #[test]
-    fn an_unreadable_health_sidecar_is_named_and_the_export_is_called_good() {
+    fn an_unreadable_health_sidecar_is_named_and_the_export_is_not_called_skipped() {
         let dir = tempfile::tempdir().unwrap();
         let (container, export_path, key) = a_written_export(dir.path());
         let health_path = cairn_node::backup::health_path_for(&key);
@@ -8789,8 +8822,13 @@ mod tests {
             "it must name the sidecar and what is wrong with it: {warning}"
         );
         assert!(
-            warning.contains("The export itself is good"),
-            "and say the export landed sound: {warning}"
+            warning.contains("read back intact"),
+            "and say what WAS established about the export: {warning}"
+        );
+        assert!(
+            !warning.contains("STALE") && !warning.contains("INCOMPLETE"),
+            "and must not guess a `verify-backup` verdict — over this sidecar it is neither: \
+             {warning}"
         );
         assert!(
             !warning.contains("ordering bug")
@@ -8822,16 +8860,33 @@ mod tests {
         );
     }
 
-    /// A failure BEFORE the write keeps the wording the CLI tests and operators know.
+    /// A failure to SEAL keeps the wording the CLI tests and operators know: it is the one
+    /// stage where the passphrase is the remedy.
     #[test]
-    fn a_failure_before_the_write_is_still_export_skipped() {
-        let warning = export_failure_warning(&ExportFailure::not_written(anyhow::anyhow!(
-            "no passphrase"
-        )));
+    fn a_failure_to_seal_is_still_export_skipped() {
+        let warning =
+            export_failure_warning(&ExportFailure::not_sealed(anyhow::anyhow!("no passphrase")));
         assert!(
             warning.contains("local-state export skipped: no passphrase")
                 && warning.contains("set CAIRN_KEY_PASSPHRASE"),
             "{warning}"
+        );
+    }
+
+    /// Item 1's scenario one step earlier: the device fails on the WRITE (no space, an I/O
+    /// error). Nothing was sealed wrongly, so the passphrase is not the remedy here either.
+    #[test]
+    fn a_failed_write_is_not_blamed_on_the_passphrase() {
+        let warning = export_failure_warning(&ExportFailure::not_written(anyhow::anyhow!(
+            "writing /mnt/usb/medium.localstate: No space left on device"
+        )));
+        assert!(
+            warning.contains("NOT written") && warning.contains("No space left on device"),
+            "it must say nothing landed, and why: {warning}"
+        );
+        assert!(
+            !warning.contains("CAIRN_KEY_PASSPHRASE") && !warning.contains("--passphrase"),
+            "and must not offer the passphrase as the fix: {warning}"
         );
     }
 

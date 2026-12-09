@@ -882,11 +882,12 @@ pub fn read_health(path: &Path) -> Option<BackupHealth> {
 /// What reading the backup-health sidecar established (#559 item 2).
 ///
 /// [`read_health`] folds "no file" and "a file that could not be used" into one `None`. That
-/// is the right reading for `status`, which only under-claims. It is the wrong one wherever
-/// the caller goes on to DIAGNOSE: `verify-backup` told an operator that "no export has EVER
-/// recorded coverage" — with a remedy that refuses — over a sidecar that merely could not be
-/// read, and the export ceremony called a permissions error "an ordering bug". The same
-/// absent / present / unreadable split `main.rs` draws for the `.lsk` escrow and the export.
+/// is `status`'s documented fail-safe reading: it can only under-claim a backup. It is the
+/// wrong one wherever the caller goes on to DIAGNOSE: `verify-backup` told an operator that
+/// "no export has EVER recorded coverage" — with a remedy that refuses — over a sidecar that
+/// merely could not be read, and the export ceremony called a permissions error "an ordering
+/// bug". The same absent / present / unreadable split `main.rs` draws for the `.lsk` escrow
+/// and the export.
 #[derive(Debug, PartialEq)]
 pub enum HealthRead {
     /// No file at the path (`NotFound`, and nothing else). Legitimate: no backup has run.

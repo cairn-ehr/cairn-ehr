@@ -124,17 +124,21 @@ fn refuse_unverifiable_records(seg: &Segment) -> Result<(), BackupError> {
         // NAME, NEVER COUNT (`chain.rs`), and a name that points somewhere else is no better
         // than a count (#559 item 4). `bad` is an ordinal inside a segment that is being
         // refused and so never exists anywhere; `source_seq` is the capturing node's own
-        // `seq` for the event — the one handle that leads an operator to the damaged row.
+        // `seq` for the event — the one handle that leads an operator to the row.
+        //
+        // What it does NOT say is that the stored row is damaged. A failed check here proves
+        // only that the bytes HANDED IN do not verify: a bad read or a capture bug hands in
+        // bad bytes from a sound row. The message names where to look, not a verdict.
         return Err(BackupError::Encode(format!(
             "refusing to write {:?} segment {}: the event at source seq {} fails signature \
-             verification ({} of the {} records offered are intact). The damage is in the \
-             SOURCE these bytes were read from, not on the medium: nothing was written, and \
-             the medium is exactly as the last successful write left it. Every later write \
-             will stop at this same event until its source bytes verify again; an intact \
-             copy is held by any peer, or any other medium, that has this event. (A segment \
-             attestation commits to the CONTENT ADDRESS of whatever it is given, so signing \
-             this would produce a genuinely valid attestation over corrupt bytes — a segment \
-             that reports itself intact forever.)",
+             verification as read from its source ({} of the {} records offered are \
+             intact). The medium is not at fault and nothing was written: it is exactly as \
+             the last successful write left it. A write will stop at this event for as long \
+             as the bytes read for it fail to verify, so start with that row; if the stored \
+             row itself is damaged, an intact copy is held by any peer, or any other medium, \
+             that has this event. (A segment attestation commits to the CONTENT ADDRESS of \
+             whatever it is given, so signing this would produce a genuinely valid \
+             attestation over corrupt bytes — a segment that reports itself intact forever.)",
             seg.plane, seg.index, seg.records[bad].source_seq, report.intact, report.total
         )));
     }
