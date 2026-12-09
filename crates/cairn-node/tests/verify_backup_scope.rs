@@ -823,6 +823,8 @@ fn verify_backup_refuses_clinical_content_with_no_federation_plane_as_incomplete
         plane: Plane::Clinical,
         index: 0,
         prev_commitment: String::new(),
+        // Any well-formed id will do (an event address is just a convenient one): on an
+        // UNSIGNED segment this field is an untrusted hint that nothing checks.
         self_node_id_hex: hex::encode(cairn_event::event_address(&signed)),
         attestation: None,
         records: vec![MediumRecord {

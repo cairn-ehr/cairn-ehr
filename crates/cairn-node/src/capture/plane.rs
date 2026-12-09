@@ -246,14 +246,15 @@ pub const MAX_GAP_PROBES_PER_CAPTURE: usize = 64;
 ///
 /// # Refusals
 ///
-/// Three things this loop cannot legitimately do, each refused BY NAME rather than
+/// Four things this loop cannot legitimately do, each refused BY NAME rather than
 /// silently returning "nothing captured" — a successful-looking backup that gained nothing
 /// is the composite untruth #500 is about:
 ///
 ///   - a CAIRNB1/CAIRNB2 medium, which has no segment chain to append to;
 ///   - a medium whose verified chain does not reach the end of the file (see the guard
 ///     below for why appending there would poison every future capture);
-///   - `page_events < 1`, which can never make progress.
+///   - `page_events < 1`, which can never make progress;
+///   - a `Plane::Unknown`, which this build can read off a newer medium but cannot author.
 pub async fn capture_plane(
     db: &Client,
     medium: &mut Vec<u8>,

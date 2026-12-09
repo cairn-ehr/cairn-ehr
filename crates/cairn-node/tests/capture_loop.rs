@@ -939,8 +939,8 @@ async fn an_event_landing_below_a_watermark_ahead_of_the_log_is_still_captured()
     assert_eq!(
         done.watermark,
         Some(phantom_seq),
-        "the watermark did not move, so it was the backfill that carried the event, not the \
-         tail pass"
+        "the watermark is still the phantom's: the new event sits below it, where the tail \
+         pass never reads, so only the backfill can have reached it"
     );
     assert_eq!(
         done.unfilled_gaps.last(),
