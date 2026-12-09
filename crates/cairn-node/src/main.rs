@@ -4514,14 +4514,6 @@ async fn run() -> anyhow::Result<()> {
             if let Some(notice) = &untrusted_notice {
                 eprintln!("{notice}");
             }
-            //    And a re-capture that straddled a custody change leaves two DIFFERENT
-            //    records at one position. The derivation leaves those visible for a caller to
-            //    name; the serving path refuses such a page, and this path — where refusing
-            //    would lose data — says so instead of applying both in silence.
-            if let Some(notice) = cairn_node::backup::straddled_duplicate_notice(clinical_records) {
-                eprintln!("{notice}");
-            }
-
             let clinical = if clinical_records.is_empty() {
                 Default::default()
             } else {
@@ -4532,6 +4524,21 @@ async fn run() -> anyhow::Result<()> {
                 )
                 .await?
             };
+            //    And a re-capture that straddled a custody change leaves two DIFFERENT
+            //    records at one position. The derivation leaves those visible for a caller to
+            //    name; the serving path refuses such a page, and this path — where refusing
+            //    would lose data — says so instead of passing over them in silence.
+            //    AFTER the apply, never before (#597): it used to print first and claim "All of
+            //    them were applied", while the door was about to refuse a substituted body.
+            //    Skipped when no record was offered at all — the registry WARNING below says
+            //    that, and the next restore from this same medium prints this notice then.
+            if !clinical.skipped_no_registry {
+                if let Some(notice) =
+                    cairn_node::backup::straddled_duplicate_notice(clinical_records)
+                {
+                    eprintln!("{notice}");
+                }
+            }
             //    TWO preconditions, TWO remedies, and they are not the same remedy — which is
             //    the whole of #554 review finding 4. Custody alone can be recovered later: the
             //    bytes and the key are both held in the pen, so a `requeue` genuinely completes

@@ -177,8 +177,9 @@ pub fn clinical_plane_accounting(
 /// Only meaningful on the TRUSTED set from [`clinical_plane_accounting`], where wholly identical
 /// re-capture duplicates are already collapsed — so a repeated position here is always two
 /// DIFFERENT records. Shared by `restore`'s [`straddled_duplicate_notice`] and `verify-backup`'s
-/// advisory (`clinical_verdict`), which word the same finding for different moments: after an
-/// apply, and before anything has been applied.
+/// advisory (`clinical_verdict`), which word the same finding for different moments: just after
+/// a restore's apply, and in a check that applies nothing. Neither claims a per-copy outcome
+/// (#597): the restore summary is what counts those.
 pub fn straddled_positions(records: &[cairn_medium::MediumRecord]) -> Vec<i64> {
     let mut seqs: Vec<i64> = records.iter().map(|r| r.source_seq).collect();
     seqs.sort_unstable();
@@ -228,10 +229,14 @@ pub fn straddled_duplicate_notice(records: &[cairn_medium::MediumRecord]) -> Opt
         "WARNING: this medium holds two or more DIFFERENT records at the same source \
          position(s): {}. A byte-identical re-capture is collapsed silently and is \
          expected; these differ — typically a capture that straddled an unwrap-key rotation \
-         or a crypto-shred, so the copies disagree about CUSTODY. All of them were applied \
-         (the apply door is idempotent and refuses custody for an already-shredded target, so \
-         nothing erased can come back). Review these positions: only you can tell which \
-         capture reflects what the dead node actually held.",
+         or a crypto-shred, so the copies disagree about CUSTODY. Each copy was taken on its \
+         own: any copy whose custody this restore could not open was held in the pen before \
+         the apply door saw it, and the door decided the rest — it is idempotent, admits a \
+         copy for an already-shredded target WITHOUT its custody (so nothing erased can come \
+         back), and refuses a different body under an event id it already holds. Every \
+         refused copy is held in \
+         the pen, and the clinical summary below counts what became of them. Review these \
+         positions: only you can tell which capture reflects what the dead node actually held.",
         describe_positions(&repeated)
     ))
 }
@@ -2144,6 +2149,20 @@ mod tests {
         assert!(
             notice.contains("custody"),
             "and the likely cause, which is what makes it actionable: {notice}"
+        );
+        // #597: the notice cannot see per-copy outcomes, so it must not claim one. A different
+        // body under the same event id is refused and penned (`restore_one_event_id_one_body.rs`).
+        assert!(
+            !notice.contains("applied"),
+            "no per-copy outcome claim: {notice}"
+        );
+        assert!(
+            notice.contains("different body under an event id"),
+            "names the copy the door refuses: {notice}"
+        );
+        assert!(
+            notice.contains("the clinical summary below"),
+            "points at what reports the outcome: {notice}"
         );
     }
 
