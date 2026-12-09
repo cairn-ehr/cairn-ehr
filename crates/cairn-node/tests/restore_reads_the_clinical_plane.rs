@@ -413,9 +413,10 @@ async fn with_no_custody_key_a_record_carrying_one_is_penned_with_its_key() {
 
 /// Wipe only the clinical tier, leaving the node enrolled and its unwrap key registered.
 ///
-/// Distinct from the kit's [`wipe_to_a_fresh_dr_machine`] on purpose: these tests exercise the clinical
-/// APPLY in isolation, and the surrounding ceremony (un-enrolled fence, custody install,
-/// registry install, `finalize_identity` last) is `main.rs`'s and is tested against the CLI.
+/// Distinct from the kit's [`wipe_to_a_fresh_dr_machine`] on purpose: these tests exercise
+/// the clinical APPLY in isolation, and the surrounding ceremony (un-enrolled fence, custody
+/// install, registry install, `finalize_identity` last) is `main.rs`'s and is tested against
+/// the CLI.
 async fn wipe_clinical_tier_only(c: &Client) {
     c.batch_execute(
         "TRUNCATE event_log, event_dek, event_clear, erasure_shred_log, patient_chart CASCADE",

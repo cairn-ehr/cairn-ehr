@@ -334,7 +334,7 @@ the rules that still bite.
   `dr_clinical_guarantee_gap.rs::a_clinical_event_restores_from_a_medium`, `medium_carries_both_planes`). Since then
   (Phase 8/9 below): ADR-0069, #568, #567, #593, #584 (ADR-0070), #594 (ADR-0071), #614/#615 (ADR-0072), #619
   (ADR-0073), #621 (ADR-0074). **What remains is not slices:** #575 (re-deferred), #611, #602, the races #603/#604,
-  #589 · #590 · #591 · #592, #596 · #597 · #598, #605–#610, #616 · #617, #608's late-custody half, and
+  #589 · #590 · #591 · #592, #596 · #597, #605–#610, #616 · #617, #608's late-custody half, and
   **node-plane completeness accounting** (a slice of its own).
 - **Restore-apply + new-identity `supersede`** — ✓ done at node level (ADR-0026 **slice C**, [issue #50](https://github.com/cairn-ehr/cairn-ehr/issues/50)):
   `cairn-node restore` rehydrates the `node_event` log through a self-trusting `restore_node_event` door
