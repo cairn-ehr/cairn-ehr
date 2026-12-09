@@ -244,8 +244,10 @@ fn summary_line(facts: &ClinicalPlaneFacts<'_>, newest: Option<i64>, short: bool
     }
 }
 
-/// The straddled-duplicate finding, worded for a check that has applied nothing. `restore`'s
-/// [`super::straddled_duplicate_notice`] says the copies "were applied", which would be false here.
+/// The straddled-duplicate finding, worded for a check that has applied nothing. Like `restore`'s
+/// [`super::straddled_duplicate_notice`] it promises no outcome: a copy whose custody cannot be
+/// opened is penned before the door, and the door refuses a different body under an id it
+/// already holds (#597, design test 16b).
 ///
 /// It names "the node that wrote this medium", never "this node": `restore`'s untrusted-records
 /// notice sends an operator to run `verify-backup` against another drive, and that happens on a
@@ -259,9 +261,11 @@ fn straddled_advisory(accounting: &PlaneRecords) -> Option<String> {
         "WARNING: this medium holds two or more DIFFERENT records at the same source \
          position(s): {}. A byte-identical re-capture is collapsed silently and is expected; \
          these differ — typically a capture that straddled an unwrap-key rotation or a \
-         crypto-shred, so the copies disagree about CUSTODY. A restore would apply all of them \
-         (the apply door is idempotent and refuses custody for an already-shredded target, so \
-         nothing erased can come back). This does not fail the check, but review these \
+         crypto-shred, so the copies disagree about CUSTODY. A restore would take each copy on \
+         its own: any copy whose custody it cannot open is held in the pen before the apply \
+         door sees it, and the door decides the rest — it is idempotent, refuses custody for an \
+         already-shredded target (so nothing erased can come back), and refuses a different \
+         body under an event id it already holds. This does not fail the check, but review these \
          positions: only you can tell which capture reflects what the node that wrote this \
          medium actually held.",
         super::describe_positions(&repeated)

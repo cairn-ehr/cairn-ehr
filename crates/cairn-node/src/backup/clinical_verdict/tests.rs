@@ -252,12 +252,18 @@ fn a_straddled_duplicate_is_advisory_and_never_refuses() {
         "the position is named: {advisory}"
     );
     assert!(
-        advisory.contains("A restore would apply all of them"),
+        advisory.contains("A restore would take each copy on its own"),
         "worded for a check that has applied nothing: {advisory}"
     );
+    // #597: not every copy WOULD be applied — a different body under the same event id is
+    // refused and penned (design test 16b), so no outcome may be promised.
     assert!(
-        !advisory.contains("were applied"),
-        "restore's past tense would be false here: {advisory}"
+        !advisory.contains("applied") && !advisory.contains("apply all"),
+        "no outcome claim, past or future: {advisory}"
+    );
+    assert!(
+        advisory.contains("different body under an event id"),
+        "names the copy the door refuses: {advisory}"
     );
     assert_eq!(v.refusal, None, "a straddle is not a restorability failure");
 }
