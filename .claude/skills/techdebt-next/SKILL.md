@@ -60,6 +60,9 @@ denied, do NOT improvise around it with different commands. Roll back
 nothing, write outcome `failed-permission` with the denied command in
 `detail`, and end your turn. The operator extends the allowlist and
 re-runs; the issue's labels must be left exactly as you found them.
+Avoid needless denials: read files and line ranges with the Read tool
+(on the worktree path), not shell pipelines — `git show <ref>:<path> | awk`
+is denied (`awk` is not allowlisted) and stopped a whole run on 2026-12-09.
 
 ## Smoke mode
 
