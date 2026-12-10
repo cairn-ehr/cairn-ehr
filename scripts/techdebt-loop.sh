@@ -550,6 +550,10 @@ main() {
   # that key's credit ran out every worker died in ~5 s ("Credit balance is
   # too low", 2026-12-08 and 2026-12-10) and the run stopped as two crashes.
   unset ANTHROPIC_API_KEY
+  # The full local gate runs up to ~2 h; at the default 10-min Bash cap the
+  # tool backgrounds it and the worker has no allowlisted way to wait on it
+  # (a ps|grep probe was denied and stopped the run, 2026-12-10). 3 h cap.
+  export BASH_MAX_TIMEOUT_MS=10800000
   # Always operate from the repo root, wherever the script was called from.
   cd "$(cd "$(dirname "$0")/.." && pwd)" || die "cannot cd to repo root"
   mkdir -p "$LOOP_HOME"
