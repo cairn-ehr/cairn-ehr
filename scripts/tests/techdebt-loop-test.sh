@@ -1,10 +1,20 @@
 #!/bin/bash
+# shellcheck disable=SC2218 # whole file: see "Why SC2218 is off" below
 # Tests for scripts/techdebt-loop.sh — the tech-debt loop driver.
 #
 # How this works: the driver ends with a guard so that when TECHDEBT_TEST=1
 # it defines its functions but does not run main. We source it here and test
 # each function directly. Later tasks add scenario tests that stub the
 # `claude` / `gh` / `sleep` binaries via a PATH shim directory.
+#
+# Why SC2218 is off: the first tests call run_with_timeout as the sourced
+# driver defines it, and the scenario section further down then replaces it
+# with a stub. shellcheck 0.9.0 (the CI runner's; 0.11.0 does not do this)
+# does not follow the `source`, sees only the stub, and reports every earlier
+# call as "only defined later" (#303). The directive must stay on the line
+# right after the shebang: that position is what makes it apply to the whole
+# file. Nothing is lost by it: a real call-before-definition fails this suite
+# at run time with "command not found", and CI runs the suite.
 #
 # Run: bash scripts/tests/techdebt-loop-test.sh
 set -u
