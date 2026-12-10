@@ -56,26 +56,41 @@ Read `TECHDEBT_*` variables with the allowlisted idiom
 `env` and `printenv` are not on the permission allowlist.
 
 **Permission denials:** if any tool call fails because permission was
-denied, do NOT improvise around it with different commands. Roll back
-nothing, write outcome `failed-permission` with the denied command in
-`detail`, and end your turn. The operator extends the allowlist and
-re-runs; the issue's labels must be left exactly as you found them.
-**Run no command the steps do not call for.** Every denial ends the whole
-run, so an optional extra is never worth its risk. Use the commands this
-skill names, plus plain `git`, `gh`, `cargo` and the repo scripts it names.
-No ad-hoc probes:
+denied, do NOT improvise around it with different commands, except for the
+one case below. Roll back nothing, write outcome `failed-permission` with
+the denied command in `detail`, and end your turn. The operator extends the
+allowlist and re-runs; the issue's labels must be left exactly as you found
+them.
+
+**The one exception: a refused command SHAPE with a sanctioned rewrite.**
+Some refusals are about how a command is written, not about what it does.
+For exactly the shapes below, retry ONCE in the rewritten form and carry
+on:
+
+| Refused shape | Sanctioned rewrite |
+|---|---|
+| `cd <dir> && git …` (a `cd` and then `git` in one call) | `git -C <dir> …` |
+| a file read piped through `awk`/`sed`/`head`/`tail` to get a range | the Read tool with offset/limit, on the worktree path |
+| a `${…}` expansion tacked onto a command (e.g. an exit-code echo) | the same command without it |
+
+A refusal that is not in this table, or a rewritten form that is refused
+too, stops the cycle as above. Do not invent a rewrite for anything else:
+this table is the operator's complete sanctioned list.
+
+**Run no command the steps do not call for.** Every other denial ends the
+whole run, so an optional extra is never worth its risk. Use the commands
+this skill names, plus plain `git`, `gh`, `cargo` and the repo scripts it
+names. No ad-hoc probes:
 - no throwaway scripts in a scratchpad — prototype a check as a test under
   `cargo test`;
 - no exploratory `--help` runs and no optional pre-checks the steps do not
   list — a pre-push hook already runs `check_closing_keywords.py`, and CI
   runs the rest;
-- no pipelines through `awk`/`sed`/etc. — read files and line ranges with
-  the Read tool on the worktree path;
-- no `${…}` expansions tacked onto a command, such as an exit-code echo — the
-  harness refuses them.
+- write the table's rewritten forms from the start: `git -C <worktree>`
+  rather than `cd` first, and the Read tool for file ranges.
 
-Three such extras each stopped a run on 2026-12-09, all on the same issue
-(#284).
+Five such extras each stopped a run on 2026-12-09/10, four of them on the
+same issue (#284).
 
 ## Smoke mode
 
@@ -165,8 +180,15 @@ write outcome `skipped`, stop.
 
 ```bash
 git worktree add ~/.cairn-loop/wt/issue-<n> -b loop/<n>-<short-slug> origin/main
-cd ~/.cairn-loop/wt/issue-<n>
 ```
+
+The worktree is outside this session's working directory, so a `cd` into it
+does NOT carry over to your next command: the shell starts back at the repo
+root. Address the worktree explicitly in every command: `git -C
+~/.cairn-loop/wt/issue-<n> …` for git, the Read/Edit tools on its absolute
+paths for files, and `cd ~/.cairn-loop/wt/issue-<n> && <cargo or script>`
+for builds and tests. Never `cd … && git …`: the harness refuses that shape
+(it stopped two runs).
 
 ## Step 3 — plan
 
