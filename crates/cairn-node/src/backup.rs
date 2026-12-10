@@ -575,12 +575,12 @@ const _: () = assert!(FIRST_HEALTH_VERSION_WITH_PLANE_COUNTS <= SUPPORTED_HEALTH
 /// direction is to under-claim scope, never to refuse the whole record over one absent field.
 ///
 /// **What is deliberately NOT here yet.** `capture_plane`'s `PlaneCapture::unfilled_gaps`
-/// and `probed_empty` (Task 7) have no operator surface in this struct. That is not an
-/// oversight: `unfilled_gaps` is NOT normally empty on a federating node — routine
-/// `ON CONFLICT` IDENTITY burns look identical to lost events — so a naive count surfaced
-/// here would cry wolf on every healthy node. The durable record and the honest surface for
-/// those two fields are [#549](https://github.com/cairn-ehr/cairn-ehr/issues/549), not this
-/// task.
+/// and `probed_empty` (Task 7) are not RECORDED in this struct. That is not an oversight:
+/// `unfilled_gaps` is NOT normally empty on a federating node — routine `ON CONFLICT`
+/// IDENTITY burns look identical to lost events — so a count kept here would cry wolf on
+/// every healthy node's `status`. The durable record for those two fields is
+/// [#549](https://github.com/cairn-ehr/cairn-ehr/issues/549). The run's own report does carry
+/// the count as a plain fact (`BackupReport::*_unfilled_gaps`, #557), so it is not invisible.
 // `Eq` is deliberately absent: `extra` holds `serde_json::Value`, which is `PartialEq` but
 // not `Eq` (floats). Nothing needs a total equality here, and preserving a newer build's
 // fields is worth more than the marker trait.
@@ -1057,6 +1057,16 @@ pub struct BackupReport {
     /// artifact that restores nothing is a green light on an empty file whose only other
     /// refusal comes at the disaster, so the caller is handed the fact and must say it.
     pub carries_nothing: bool,
+    /// Seq RANGES below the federation plane's newest record that the medium does not hold
+    /// (`cairn_medium::seq_gaps` over the durable medium) — a count of ranges, not of events.
+    ///
+    /// A FACT, not an alarm (#557): on a federating node most are seqs burned by re-delivered
+    /// duplicates, which look identical to a lost event until #549 tells them apart. Reported
+    /// anyway because a capture that knew about holes and said nothing would leave the
+    /// watermark's "complete through N" as the only surface, which is #500's shape.
+    pub node_unfilled_gaps: usize,
+    /// The same, for the clinical plane.
+    pub clinical_unfilled_gaps: usize,
 }
 
 /// Read this node's signed `node_event` set — the whole FEDERATION plane, in local `seq`
@@ -2024,6 +2034,15 @@ pub async fn backup_to(
         // From the DURABLE medium, like every other number here — never from "we appended
         // nothing", which would also be true of a perfectly good unchanged medium.
         carries_nothing: durable_health.carries_nothing(),
+        // From the durable medium too, for the reason `clinical_watermark` gives above.
+        node_unfilled_gaps: crate::medium::seq_gaps(durable, &durable_health.chain, Plane::Node)
+            .len(),
+        clinical_unfilled_gaps: crate::medium::seq_gaps(
+            durable,
+            &durable_health.chain,
+            Plane::Clinical,
+        )
+        .len(),
     })
 }
 

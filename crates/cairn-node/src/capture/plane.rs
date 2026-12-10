@@ -118,18 +118,49 @@ pub struct PlaneCapture {
 /// headroom over that while capping the burned-seq tax at 64 local queries, which is small
 /// beside the `total_rows / page_events` queries the tail pass already costs.
 ///
-/// **Why NEWEST-first, not oldest.** A transient gap is always at the tail (it is a seq that
-/// had not committed yet), so newest-first probes it on the very next capture. And a gap only
-/// ages out of the newest-64 window once 64 NEWER gaps appear — by which time it has been
-/// probed at least once, and a probed-and-empty gap is permanently empty (see
-/// [`PlaneCapture::probed_empty`]). So nothing that could still be filled ages out unprobed
-/// unless more than 64 new gaps appear between two captures. Removing even that residual is
-/// exactly what #549's persistence does: with known-burned gaps remembered, the budget is
-/// spent only on gaps whose status is genuinely unknown.
+/// **Why mostly NEWEST-first, and why not only.** A transient gap is always at the tail (it is
+/// a seq that had not committed yet), so the newest 48 are probed every capture. But more than
+/// 48 new gaps between two captures is ROUTINE, not rare (#557): a night's sync interleaving
+/// re-delivered duplicates with new events burns a separate seq run each time. Newest-only
+/// probing then pushed a still-fillable gap below the window on its first capture and never
+/// reached it again — a committed clinical event absent from the medium for good. So the
+/// remaining 16 probes ROTATE through the older gaps ([`gaps_to_probe`]), keyed by the
+/// medium's segment count, and every gap is reached again within a bounded number of
+/// captures. Residual: the rotation advances only when the medium gains a segment, so a node
+/// that appends nothing at all holds its window still; #549's persistence removes the need
+/// (known-burned gaps remembered, the budget spent only on gaps whose status is unknown).
 ///
 /// Gaps the budget could not reach are still REPORTED in `unfilled_gaps` — bounded work,
 /// never bounded honesty.
 pub const MAX_GAP_PROBES_PER_CAPTURE: usize = 64;
+
+/// The part of [`MAX_GAP_PROBES_PER_CAPTURE`] spent on the NEWEST gaps every capture; the
+/// rest rotates through the older ones (see [`gaps_to_probe`]).
+const NEWEST_GAP_PROBES: usize = 48;
+
+/// PURE. Which of `gaps` (ascending, as `seq_gaps` returns them) one capture probes: all of
+/// them when they fit the budget, else the newest [`NEWEST_GAP_PROBES`] plus a window over the
+/// OLDER gaps that starts at `rotation × window` and wraps.
+///
+/// Why the window ROTATES rather than taking "the oldest few" (#557): the oldest gaps on a
+/// federating node are burned seqs that never close, so a fixed oldest window would probe the
+/// same dead gaps forever. Rotating means consecutive `rotation` values sweep every older gap
+/// within `ceil(older / window)` captures, in bounded work per capture.
+fn gaps_to_probe(gaps: &[(i64, i64)], rotation: usize) -> Vec<(i64, i64)> {
+    if gaps.len() <= MAX_GAP_PROBES_PER_CAPTURE {
+        return gaps.to_vec();
+    }
+    let window = MAX_GAP_PROBES_PER_CAPTURE - NEWEST_GAP_PROBES;
+    let (older, newest) = gaps.split_at(gaps.len() - NEWEST_GAP_PROBES);
+    // `older.len() > window` here (the guard above), so the window never wraps onto itself.
+    let start = rotation.wrapping_mul(window) % older.len();
+    newest
+        .iter()
+        .rev()
+        .chain(older.iter().cycle().skip(start).take(window))
+        .copied()
+        .collect()
+}
 
 /// Capture everything `plane` holds above the medium's watermark, as one or more appended
 /// segments. **This is the safety-critical heart of #500 slice 2c.**
@@ -399,10 +430,10 @@ pub async fn capture_plane(
         }
     }
 
-    // 3b. The interior holes, NEWEST FIRST and BUDGETED — see `MAX_GAP_PROBES_PER_CAPTURE`
-    //     for why both. Gaps the budget does not reach are still reported below; the budget
-    //     bounds the WORK, never the honesty.
-    for &(gap_after, gap_before) in entry_gaps.iter().rev().take(MAX_GAP_PROBES_PER_CAPTURE) {
+    // 3b. The interior holes, BUDGETED: the newest every time, the older ones in rotation —
+    //     see `MAX_GAP_PROBES_PER_CAPTURE` for why. Gaps the budget does not reach are still
+    //     reported below; the budget bounds the WORK, never the honesty.
+    for (gap_after, gap_before) in gaps_to_probe(&entry_gaps, m.segments.len()) {
         let (appended, residual) = fill_range(
             db,
             medium,
@@ -700,6 +731,56 @@ async fn read_plane_page(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `n` one-seq gaps in ascending order, as `seq_gaps` returns them.
+    fn gaps(n: usize) -> Vec<(i64, i64)> {
+        (0..n as i64).map(|i| (2 * i, 2 * i + 2)).collect()
+    }
+
+    #[test]
+    fn under_the_budget_every_gap_is_probed() {
+        let all = gaps(MAX_GAP_PROBES_PER_CAPTURE);
+        let mut picked = gaps_to_probe(&all, 7);
+        picked.sort_unstable();
+        assert_eq!(picked, all);
+    }
+
+    #[test]
+    fn over_the_budget_exactly_the_budget_is_spent_and_the_newest_are_always_in_it() {
+        let all = gaps(500);
+        for rotation in 0..40 {
+            let picked = gaps_to_probe(&all, rotation);
+            assert_eq!(picked.len(), MAX_GAP_PROBES_PER_CAPTURE);
+            let mut distinct = picked.clone();
+            distinct.sort_unstable();
+            distinct.dedup();
+            assert_eq!(distinct.len(), picked.len(), "no gap is probed twice");
+            for newest in &all[all.len() - NEWEST_GAP_PROBES..] {
+                assert!(
+                    picked.contains(newest),
+                    "rotation {rotation} dropped {newest:?}"
+                );
+            }
+        }
+    }
+
+    /// #557: a transient gap buried under more than the budget's worth of newer burn gaps
+    /// must still be reached. Newest-only probing starved it forever; consecutive rotations
+    /// must sweep every older gap.
+    #[test]
+    fn consecutive_rotations_reach_every_older_gap() {
+        let all = gaps(300);
+        let older = &all[..all.len() - NEWEST_GAP_PROBES];
+        let rotations = older
+            .len()
+            .div_ceil(MAX_GAP_PROBES_PER_CAPTURE - NEWEST_GAP_PROBES);
+        let reached: Vec<(i64, i64)> = (0..rotations)
+            .flat_map(|r| gaps_to_probe(&all, r))
+            .collect();
+        for gap in older {
+            assert!(reached.contains(gap), "{gap:?} was never probed");
+        }
+    }
 
     /// #559 item 4: a refused segment names its bad record by `source_seq`, and that number
     /// means nothing until the operator knows WHICH table's `seq` it is.

@@ -3757,6 +3757,21 @@ async fn run() -> anyhow::Result<()> {
                 report.medium_bytes,
                 to.display()
             );
+            // HOLES BELOW THE WATERMARK (#557). A NOTE, not a WARNING: on a federating node
+            // most are burned seqs, not lost events (#549 tells them apart) — but unsaid, the
+            // count line above reads as "complete", which is #500's shape.
+            if report.node_unfilled_gaps + report.clinical_unfilled_gaps > 0 {
+                println!(
+                    "NOTE: the medium is missing {} node / {} clinical seq range(s) below its \
+                     newest record. On a node that syncs, most are sequence numbers burned \
+                     by duplicate deliveries, not lost events; each backup re-checks up to \
+                     {} of them per plane against the database, in rotation, and captures \
+                     any that turn up.",
+                    report.node_unfilled_gaps,
+                    report.clinical_unfilled_gaps,
+                    cairn_node::capture::MAX_GAP_PROBES_PER_CAPTURE
+                );
+            }
             // A REPAIR changes the file's size without appending anything, so a nightly run
             // can legitimately print `+0 / +0` beside a medium that shrank. Unexplained, that
             // reads as corruption; explained, it is the interrupted-append recovery working.
