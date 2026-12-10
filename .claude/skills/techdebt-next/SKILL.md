@@ -217,11 +217,15 @@ cleverness, no hard-coded crypto material in tests.
   matches on the command string, a leading `VAR=value` can never be
   allowlisted, and the denial stops the whole run. Every env the gate needs
   is baked into `scripts/run-db-gated-tests.sh`.
-- Run the gate in the FOREGROUND and stay in the turn while it runs. A long
-  `cargo test` that hits the Bash timeout cap is simply re-run (incremental
-  compilation makes the retry cheap) — never backgrounded: ending the turn
-  with a background gate pending kills this headless session before the
-  outcome write (#320).
+- Run the gate in the FOREGROUND with the Bash tool's `timeout` set to
+  `10800000` (3 h; the driver raises the cap to that via
+  `BASH_MAX_TIMEOUT_MS`), and stay in the turn while it runs. Never let it
+  go to the background: ending the turn with a background gate pending kills
+  this headless session before the outcome write (#320), and there is no
+  allowlisted way to poll one (a `ps | grep` liveness probe was denied and
+  stopped a run, 2026-12-10). If a gate is backgrounded anyway, re-run it in
+  the foreground with the 3 h timeout; incremental compilation makes that
+  cheap.
 - `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets`.
 - If `db/` added columns to `event_log`: recreate cairn_test/2/3 on :5532
   first (stale positional ROW literals otherwise fail born_sealed tests).
