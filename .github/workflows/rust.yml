@@ -276,13 +276,14 @@ jobs:
       # The tech-debt loop driver (#303). It works issues unattended and merges them, and until
       # now its test suite and its lint ran only when somebody remembered to run them, so a
       # driver edit could regress with every check green. shellcheck ships on the runner image.
-      # `-x` lets it follow the suite's `source` of the driver. The suite stubs claude/gh/git,
+      # The driver and its suite are linted as two separate inputs, each on its own (no `-x`,
+      # so the suite's `source` of the driver is not followed). The suite stubs claude/gh/git,
       # so it needs no network and no credentials. Two of its tests signal a background driver
       # and are synchronised on real sleeps with generous margins: if this step ever fails on a
       # starved runner while passing locally, suspect those first (the TERM/INT scenarios).
       # crates/cairn-node/tests/script_suites_run_in_ci.rs fails if either step is dropped.
       - name: scripts/techdebt-loop.sh shellcheck
-        run: shellcheck -x scripts/techdebt-loop.sh scripts/tests/techdebt-loop-test.sh
+        run: shellcheck scripts/techdebt-loop.sh scripts/tests/techdebt-loop-test.sh
 
       - name: scripts/techdebt-loop.sh driver tests (stubbed claude/gh)
         run: bash scripts/tests/techdebt-loop-test.sh

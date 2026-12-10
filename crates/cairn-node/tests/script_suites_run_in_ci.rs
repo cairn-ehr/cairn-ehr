@@ -17,9 +17,11 @@
 //!
 //! # How a workflow is read
 //!
-//! Line by line, no YAML parser. A line counts only as a COMMAND: comments are cut, an
-//! optional `run:` key is dropped, and the first word must be the tool itself — so prose, a
-//! step's `name:` and `echo bash scripts/tests/x.sh` never satisfy the check.
+//! Line by line, no YAML parser. A line counts only as a COMMAND: comments are cut and the
+//! `- ` / `run:` in front of it dropped, so prose and a step's `name:` are never read as one.
+//! A suite must then be the WHOLE command, `bash <suite>` or `python3 <suite>` and nothing
+//! else. That is strict on purpose: `echo bash <suite>` runs nothing, `bash -n <suite>` only
+//! parses it, and `bash <suite> || true` runs it and throws the verdict away.
 //!
 //! shortcut: a step neutered by `if: false` or `continue-on-error: true` still passes, as does
 //! a workflow that no longer triggers; upgrade if either ever happens.
@@ -29,17 +31,18 @@ mod sources;
 
 use sources::{read_source, repo_root, source_files};
 
-/// Does some command line of `workflow` start with `tool` and name `target`?
-fn runs(workflow: &str, tool: &str, target: &str) -> bool {
-    workflow.lines().any(|raw| {
-        // A ` #` starts a trailing comment; a line that is only a comment has no command.
-        let line = raw.split(" #").next().unwrap_or(raw).trim();
-        if line.starts_with('#') {
-            return false;
-        }
-        let mut words = line.strip_prefix("run:").unwrap_or(line).split_whitespace();
-        words.next() == Some(tool) && words.any(|w| w == target)
-    })
+/// The words of one workflow line read as a shell command. Empty for a comment line.
+fn command(line: &str) -> Vec<&str> {
+    // A ` #` starts a trailing comment; a line that is only a comment has no command.
+    let line = line.split(" #").next().unwrap_or(line).trim();
+    if line.starts_with('#') {
+        return Vec::new();
+    }
+    let line = line.strip_prefix("- ").unwrap_or(line);
+    line.strip_prefix("run:")
+        .unwrap_or(line)
+        .split_whitespace()
+        .collect()
 }
 
 /// The interpreter a suite is run with, by its extension.
@@ -49,6 +52,21 @@ fn tool_for(suite: &str) -> &'static str {
     } else {
         "bash"
     }
+}
+
+/// Is some line of `workflow` exactly `<interpreter> <suite>`?
+fn runs_suite(workflow: &str, suite: &str) -> bool {
+    workflow
+        .lines()
+        .any(|l| command(l) == [tool_for(suite), suite])
+}
+
+/// Does some `shellcheck …` line of `workflow` name `script`, with its verdict kept?
+fn shellchecks(workflow: &str, script: &str) -> bool {
+    workflow
+        .lines()
+        .map(command)
+        .any(|c| c.first() == Some(&"shellcheck") && c.contains(&script) && !c.contains(&"||"))
 }
 
 /// Every workflow's text.
@@ -84,44 +102,46 @@ fn every_script_suite_is_run_by_a_workflow() {
     let workflows = the_workflows();
     let unrun: Vec<&String> = suites
         .iter()
-        .filter(|s| !workflows.iter().any(|w| runs(w, tool_for(s), s)))
+        .filter(|s| !workflows.iter().any(|w| runs_suite(w, s)))
         .collect();
     assert!(
         unrun.is_empty(),
         "{unrun:?} are run by no workflow under .github/workflows, so they pass only when \
          somebody remembers to run them (#303). Add each to the pure script suites of \
-         rust.yml's `test` job, as `bash <suite>` or `python3 <suite>`."
+         rust.yml's `test` job, on a line that is exactly `bash <suite>` or `python3 <suite>`."
     );
 }
 
 #[test]
-fn the_loop_driver_is_shellchecked() {
-    assert!(
-        the_workflows()
-            .iter()
-            .any(|w| runs(w, "shellcheck", "scripts/techdebt-loop.sh")),
-        "no workflow runs shellcheck on scripts/techdebt-loop.sh (#303)"
-    );
-}
-
-// ---- the guard's own check fails closed ---------------------------------------------------
-
-#[test]
-fn only_a_real_command_counts() {
-    let suite = "scripts/tests/x_test.sh";
-    for (tool, good) in [
-        ("bash", "        run: bash scripts/tests/x_test.sh"),
-        (
-            "bash",
-            "          bash scripts/tests/x_test.sh   # a block-scalar line",
-        ),
-        (
-            "shellcheck",
-            "        run: shellcheck -x scripts/a.sh scripts/tests/x_test.sh",
-        ),
+fn the_loop_driver_and_its_suite_are_shellchecked() {
+    let workflows = the_workflows();
+    for script in [
+        "scripts/techdebt-loop.sh",
+        "scripts/tests/techdebt-loop-test.sh",
     ] {
-        assert!(runs(good, tool, suite), "{good}");
+        assert!(
+            workflows.iter().any(|w| shellchecks(w, script)),
+            "no workflow runs shellcheck on {script} (#303)"
+        );
     }
+}
+
+// ---- the guard's own checks fail closed ---------------------------------------------------
+
+#[test]
+fn only_a_whole_real_command_runs_a_suite() {
+    let suite = "scripts/tests/x_test.sh";
+    for good in [
+        "        run: bash scripts/tests/x_test.sh",
+        "      - run: bash scripts/tests/x_test.sh",
+        "          bash scripts/tests/x_test.sh   # a block-scalar line",
+    ] {
+        assert!(runs_suite(good, suite), "{good}");
+    }
+    assert!(runs_suite(
+        "run: python3 scripts/tests/x_test.py",
+        "scripts/tests/x_test.py"
+    ));
     for bad in [
         "      # run: bash scripts/tests/x_test.sh",
         "        run: true # bash scripts/tests/x_test.sh",
@@ -129,7 +149,27 @@ fn only_a_real_command_counts() {
         "      - name: bash scripts/tests/x_test.sh",
         "        run: bash scripts/tests/x_test.sh.bak",
         "        run: python3 scripts/tests/x_test.sh",
+        "        run: bash -n scripts/tests/x_test.sh",
+        "        run: bash scripts/tests/x_test.sh || true",
     ] {
-        assert!(!runs(bad, "bash", suite), "{bad}");
+        assert!(!runs_suite(bad, suite), "{bad}");
+    }
+}
+
+#[test]
+fn only_a_shellcheck_whose_verdict_is_kept_counts() {
+    let script = "scripts/a.sh";
+    assert!(shellchecks(
+        "run: shellcheck scripts/a.sh scripts/b.sh",
+        script
+    ));
+    for bad in [
+        "run: shellcheck scripts/b.sh",
+        "run: echo shellcheck scripts/a.sh",
+        "run: shellcheck scripts/a.sh || true",
+        "# run: shellcheck scripts/a.sh",
+        "- name: shellcheck scripts/a.sh",
+    ] {
+        assert!(!shellchecks(bad, script), "{bad}");
     }
 }
