@@ -239,19 +239,21 @@ async fn the_window_may_call_both_and_public_may_not() {
 /// the guard scans every function in the catalogue instead.
 /// - due: the quarantine length, however the interval is spelt (`make_interval(mins => …)` or
 ///   `interval '1 minute' * …`).
-/// - stuck: "this writer has no vault key". The discard door also reads the key, but compares it
-///   (`IS DISTINCT FROM`), which is a different question.
+/// - stuck: "this writer has (or has no) vault key", with the argument allowed one level of nested
+///   brackets (`cairn_vault_member_key(cairn_vault_staff_id(w)) IS NOT NULL`). The discard door
+///   also reads the key, but compares it (`IS DISTINCT FROM`), which is a different question.
 /// - spent word: the timer-vs-Sign branch.
 ///
 /// Each pattern catches one spelling of a copy, not every possible one (a stuck test written as
-/// `COALESCE(…) = ''` would pass); it is a tripwire for the likely copy, not a proof.
+/// `COALESCE(…) = ''` would pass); it is a tripwire for the likely copy, not a proof. The named
+/// doors keep their stricter per-door checks too, so the scan only ever adds coverage.
 const ONE_DEFINITION: [(&str, &str); 3] = [
     (
         r"cairn_note_quarantine_minutes\s*\(",
         "cairn_note_draft_due",
     ),
     (
-        r"cairn_vault_member_key\s*\([^)]*\)\s+IS\s+NULL",
+        r"cairn_vault_member_key\s*\((?:[^()]|\([^()]*\))*\)\s+IS\s+(?:NOT\s+)?NULL",
         "cairn_note_draft_stuck",
     ),
     (r"by_timer\s+THEN", "cairn_note_draft_spent_word"),
@@ -303,12 +305,20 @@ async fn due_stuck_and_the_spent_word_each_have_one_definition() {
             src.contains("cairn_note_draft_due("),
             "{door} must read the due helper"
         );
+        assert!(
+            !src.contains("make_interval"),
+            "{door} copies the due expression"
+        );
     }
     for door in ["cairn_note_drafts_due", "cairn_note_drafts_by_writer"] {
         let src = body(door).await;
         assert!(
             src.contains("cairn_note_draft_stuck("),
             "{door} must read the stuck helper"
+        );
+        assert!(
+            !src.contains("cairn_vault_member_key"),
+            "{door} copies the stuck test"
         );
     }
     for door in [
@@ -322,6 +332,10 @@ async fn due_stuck_and_the_spent_word_each_have_one_definition() {
             src.contains("cairn_note_draft_spent_word("),
             "{door} must read the spent word"
         );
+        assert!(
+            !src.contains("by_timer THEN"),
+            "{door} copies the spent CASE"
+        );
     }
     // No other function anywhere, listed above or not, reads what a copy would read.
     for (pattern, helper) in ONE_DEFINITION {
@@ -333,28 +347,38 @@ async fn due_stuck_and_the_spent_word_each_have_one_definition() {
     }
 }
 
-/// The scan is not vacuous: a NEW function holding a differently-spelt copy of "due" is caught.
-/// Planted in this session's pg_temp, so it vanishes with the connection.
+/// The scan is not vacuous: NEW functions holding differently-spelt copies of "due" and "stuck"
+/// (the stuck one negated, with a nested argument) are caught. Planted in this session's pg_temp,
+/// so they vanish with the connection.
 #[tokio::test]
 async fn the_one_definition_scan_catches_a_new_copy() {
     db_gated!();
     let (_g, c, _, _) = fresh().await;
     c.batch_execute(
         "CREATE FUNCTION pg_temp.copied_due(t timestamptz) RETURNS timestamptz LANGUAGE sql AS \
-         $$ SELECT t + interval '1 minute' * cairn_note_quarantine_minutes() $$",
+         $$ SELECT t + interval '1 minute' * cairn_note_quarantine_minutes() $$; \
+         CREATE FUNCTION pg_temp.copied_stuck(w text) RETURNS boolean LANGUAGE sql AS \
+         $$ SELECT cairn_vault_member_key(cairn_vault_staff_id(w)) IS NOT NULL $$",
     )
     .await
     .unwrap();
-    let (pattern, helper) = ONE_DEFINITION[0];
-    let found = bodies_matching(&c, pattern).await;
+    let mut found = Vec::new();
+    for (pattern, _) in &ONE_DEFINITION[..2] {
+        found.push(bodies_matching(&c, pattern).await);
+    }
     // Dropped before asserting: a closing connection's pg_temp can outlive this test's lock.
-    c.batch_execute("DROP FUNCTION pg_temp.copied_due(timestamptz)")
-        .await
-        .unwrap();
+    c.batch_execute(
+        "DROP FUNCTION pg_temp.copied_due(timestamptz); DROP FUNCTION pg_temp.copied_stuck(text)",
+    )
+    .await
+    .unwrap();
     assert_eq!(
         found,
-        [helper, "copied_due"],
-        "the planted copy must be found"
+        [
+            ["cairn_note_draft_due", "copied_due"],
+            ["cairn_note_draft_stuck", "copied_stuck"],
+        ],
+        "each planted copy must be found"
     );
 }
 
