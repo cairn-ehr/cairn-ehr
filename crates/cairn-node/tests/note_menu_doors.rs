@@ -230,6 +230,40 @@ async fn the_window_may_call_both_and_public_may_not() {
     }
 }
 
+/// The ingredient only a copy of each definition would read, as a Postgres regex over a function
+/// body, with the one function allowed to read it. A list of doors to check would miss a NEW door
+/// that copies the expression (#1149: `cairn_note_draft_discard` was missed exactly that way), so
+/// the guard scans every function in the catalogue instead.
+/// - due: the quarantine length, however the interval is spelt (`make_interval(mins => …)` or
+///   `interval '1 minute' * …`).
+/// - stuck: "this writer has no vault key". The discard door also reads the key, but compares it
+///   (`IS DISTINCT FROM`), which is a different question.
+/// - spent word: the timer-vs-Sign branch.
+const ONE_DEFINITION: [(&str, &str); 3] = [
+    (
+        r"cairn_note_quarantine_minutes\s*\(",
+        "cairn_note_draft_due",
+    ),
+    (
+        r"cairn_vault_member_key\s*\([^)]*\)\s+IS\s+NULL",
+        "cairn_note_draft_stuck",
+    ),
+    (r"by_timer\s+THEN", "cairn_note_draft_spent_word"),
+];
+
+/// Every function in the catalogue whose body matches `pattern` (case-insensitive), sorted.
+async fn bodies_matching(c: &Client, pattern: &str) -> Vec<String> {
+    c.query(
+        "SELECT proname::text FROM pg_proc WHERE prosrc ~* $1 ORDER BY 1",
+        &[&pattern],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .map(|r| r.get(0))
+    .collect()
+}
+
 /// #1138 item 7: "due", "stuck" and the spent word each have ONE definition. The menu used to copy
 /// db/067's expressions and the four save/take/discard doors repeated one CASE; a change to one
 /// copy would make the menu and the chart (or two doors) disagree. Read from the catalogue, so it
@@ -258,20 +292,12 @@ async fn due_stuck_and_the_spent_word_each_have_one_definition() {
             src.contains("cairn_note_draft_due("),
             "{door} must read the due helper"
         );
-        assert!(
-            !src.contains("make_interval"),
-            "{door} copies the due expression"
-        );
     }
     for door in ["cairn_note_drafts_due", "cairn_note_drafts_by_writer"] {
         let src = body(door).await;
         assert!(
             src.contains("cairn_note_draft_stuck("),
             "{door} must read the stuck helper"
-        );
-        assert!(
-            !src.contains("cairn_vault_member_key"),
-            "{door} copies the stuck test"
         );
     }
     for door in [
@@ -285,9 +311,84 @@ async fn due_stuck_and_the_spent_word_each_have_one_definition() {
             src.contains("cairn_note_draft_spent_word("),
             "{door} must read the spent word"
         );
-        assert!(
-            !src.contains("by_timer THEN"),
-            "{door} copies the spent CASE"
+    }
+    // No function anywhere, listed above or not, copies an expression.
+    for (pattern, helper) in ONE_DEFINITION {
+        assert_eq!(
+            bodies_matching(&c, pattern).await,
+            [helper],
+            "only {helper} may define what /{pattern}/ reads"
         );
     }
+}
+
+/// The scan is not vacuous: a NEW function holding a differently-spelt copy of "due" is caught.
+/// Planted in this session's pg_temp, so it vanishes with the connection.
+#[tokio::test]
+async fn the_one_definition_scan_catches_a_new_copy() {
+    db_gated!();
+    let (_g, c, _, _) = fresh().await;
+    c.batch_execute(
+        "CREATE FUNCTION pg_temp.copied_due(t timestamptz) RETURNS timestamptz LANGUAGE sql AS \
+         $$ SELECT t + interval '1 minute' * cairn_note_quarantine_minutes() $$",
+    )
+    .await
+    .unwrap();
+    let (pattern, helper) = ONE_DEFINITION[0];
+    let found = bodies_matching(&c, pattern).await;
+    // Dropped before asserting: a closing connection's pg_temp can outlive this test's lock.
+    c.batch_execute("DROP FUNCTION pg_temp.copied_due(timestamptz)")
+        .await
+        .unwrap();
+    assert_eq!(
+        found,
+        ["copied_due", helper],
+        "the planted copy must be found"
+    );
+}
+
+/// The spent word's four states, pinned by behaviour: swapping two words in the one helper would
+/// otherwise pass every test, because the doors only pass the word through. Rows go into
+/// note_draft_spent inside a transaction that is rolled back: its backing-event trigger is deferred
+/// to COMMIT, which never comes.
+#[tokio::test]
+async fn the_spent_word_names_each_way_a_draft_ends() {
+    db_gated!();
+    let (_g, c, _, _) = fresh().await;
+    let word = |draft: Uuid| {
+        let c = &c;
+        async move {
+            c.query_one(
+                "SELECT cairn_note_draft_spent_word($1::text::uuid)",
+                &[&draft.to_string()],
+            )
+            .await
+            .unwrap()
+            .get::<_, Option<String>>(0)
+        }
+    };
+    assert_eq!(word(Uuid::now_v7()).await, None, "an open draft");
+    c.batch_execute("BEGIN").await.unwrap();
+    for (by_timer, discarded_by, want) in [
+        (false, Some("some-key"), "discarded"),
+        (true, None, "committed"),
+        (false, None, "spent"),
+    ] {
+        let d = Uuid::now_v7();
+        c.execute(
+            "INSERT INTO note_draft_spent (draft_id, patient_id, event_id, by_timer, discarded_by) \
+             VALUES ($1::text::uuid, $2::text::uuid, $3::text::uuid, $4, $5)",
+            &[
+                &d.to_string(),
+                &Uuid::now_v7().to_string(),
+                &Uuid::now_v7().to_string(),
+                &by_timer,
+                &discarded_by,
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(word(d).await.as_deref(), Some(want));
+    }
+    c.batch_execute("ROLLBACK").await.unwrap();
 }

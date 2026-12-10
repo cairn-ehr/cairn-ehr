@@ -76,6 +76,26 @@ async fn a_held_key_may_sign_only_while_the_release_door_would_release_it() {
     assert!(!may_sign(&c, 250).await);
 }
 
+/// Only a HUMAN actor's key may sign in the window: the node's own device key is current in the
+/// registry, yet asking about it must answer no (db/063's `kind = 'human'` clause, #1149).
+#[tokio::test]
+async fn a_current_device_key_may_not_sign() {
+    db_gated!();
+    let (_g, c, _, node_kid) = fresh().await;
+    let current: bool = c
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM actor_current WHERE signing_key_id = $1)",
+            &[&node_kid],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(current, "fresh() enrols the node's key as a device actor");
+    assert!(!cairn_node::vault::key_may_sign(&c, &node_kid)
+        .await
+        .expect("the check answers"));
+}
+
 /// The window's login may ask; PUBLIC and the advisory role may not (#1129: the human doors are
 /// `cairn_window`'s, never `cairn_agent`'s).
 #[tokio::test]
