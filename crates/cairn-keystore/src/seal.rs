@@ -17,11 +17,10 @@ use serde::{Deserialize, Serialize};
 // explicit `.as_bytes()`, so a reviewer can see each place key material is handed to a
 // primitive.
 use cairn_event::keys::Secret32;
-// `Zeroizing<T>` wipes its wrapped bytes on drop (issue #54). Still used here for the secrets
-// `Secret32` does not cover — the Argon2 KEKs (`derive_kek`) and variable-length buffers — so
-// key material never lingers in freed stack/heap memory, and so the type itself tells a reviewer
-// "this value is a live secret." Deref/DerefMut let it stand in for the bare array at the
-// AEAD/Argon2 call sites with no extra ceremony.
+// `Zeroizing<T>` wipes its wrapped bytes on drop (issue #54). Still used here for the one kind
+// of secret `Secret32` does not cover — variable-length buffers such as a decrypted DEK on the
+// heap — so key material never lingers in freed memory, and so the type itself tells a reviewer
+// "this value is a live secret."
 use zeroize::Zeroizing;
 
 /// Crockford base32 alphabet (excludes I, L, O, U to avoid transcription errors).
@@ -198,21 +197,17 @@ pub fn rand_bytes<const N: usize>() -> Result<[u8; N], SealError> {
 }
 
 /// Derive a 32-byte key-encryption-key from a secret + salt via Argon2id. The KEK is
-/// returned wrapped in `Zeroizing` so it is wiped once the caller (a wrap/unwrap step)
-/// is done with it — the memory-hard-derived KEK is the juiciest target in this module.
-fn derive_kek(
-    secret: &str,
-    salt: &[u8; 16],
-    p: &ArgonParams,
-) -> Result<Zeroizing<[u8; 32]>, SealError> {
+/// returned as a `Secret32` so it is wiped once the caller (a wrap/unwrap step) is done
+/// with it — the memory-hard-derived KEK is the juiciest target in this module.
+fn derive_kek(secret: &str, salt: &[u8; 16], p: &ArgonParams) -> Result<Secret32, SealError> {
     let params = Params::new(p.m_cost, p.t_cost, p.p_cost, Some(32))
         .map_err(|e| SealError::Kdf(e.to_string()))?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
-    // Derive directly into the zeroizing buffer (`&mut *kek` is the inner `&mut [u8; 32]`),
-    // so the only copy of the KEK lives inside the wrapper that wipes it.
-    let mut kek = Zeroizing::new([0u8; 32]);
+    // Derive directly into the wiped buffer, so the only copy of the KEK lives inside the
+    // wrapper that wipes it.
+    let mut kek = Secret32::zeroed();
     argon
-        .hash_password_into(secret.as_bytes(), salt, &mut *kek)
+        .hash_password_into(secret.as_bytes(), salt, kek.as_mut_bytes())
         .map_err(|e| SealError::Kdf(e.to_string()))?;
     Ok(kek)
 }
@@ -246,7 +241,7 @@ pub fn wrap_dek(
 ) -> Result<Wrap, SealError> {
     let kek = derive_kek(secret, salt, p)?;
     let nonce = rand_bytes::<24>()?;
-    let ct = aead_encrypt(&kek, &nonce, dek.as_bytes())?;
+    let ct = aead_encrypt(kek.as_bytes(), &nonce, dek.as_bytes())?;
     Ok(Wrap { nonce, ct })
 }
 
@@ -258,7 +253,7 @@ pub fn try_unwrap(w: &Wrap, secret: &str, salt: &[u8; 16], p: &ArgonParams) -> O
     // the local `key_into_zeroizing` helper used to be: it exists for exactly the #54 reason
     // that helper's doc gave — `<[u8; 32]>::try_from` returns a plain array by value, and
     // moving that into a wrapper leaves the moved-from stack slot un-wiped.
-    let dek = Zeroizing::new(aead_decrypt(&kek, &w.nonce, &w.ct)?);
+    let dek = Zeroizing::new(aead_decrypt(kek.as_bytes(), &w.nonce, &w.ct)?);
     Secret32::from_slice(&dek)
 }
 
@@ -266,8 +261,9 @@ pub fn try_unwrap(w: &Wrap, secret: &str, salt: &[u8; 16], p: &ArgonParams) -> O
 pub fn seal(seed: &Secret32, op_pass: &str, recovery_code: &str) -> Result<SealedKey, SealError> {
     let argon = ArgonParams::default();
     // The DEK is transient: it encrypts the seed and is wrapped under each secret, then
-    // dropped. `Secret32` wipes it from the stack once `seal` returns.
-    let dek = Secret32::from_bytes(rand_bytes::<32>()?);
+    // dropped. `Secret32` wipes it from the stack once `seal` returns; `random` fills it in
+    // place, so no unwiped copy is left behind (#544).
+    let dek = Secret32::random().map_err(|e| SealError::Entropy(e.to_string()))?;
     let seed_nonce = rand_bytes::<24>()?;
     let seed_ct = aead_encrypt(dek.as_bytes(), &seed_nonce, seed.as_bytes())?;
     let salt_op = rand_bytes::<16>()?;
@@ -348,7 +344,6 @@ pub fn from_cbor(bytes: &[u8]) -> Result<SealedKey, SealError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zeroize::Zeroizing;
 
     // Deterministic crypto test fixtures are COMPUTED at runtime, never written as
     // hard-coded byte-array literals. A literal key/seed/salt/nonce in a test trips
@@ -446,9 +441,10 @@ mod tests {
     }
 
     #[test]
-    fn derive_kek_yields_zeroizing() {
+    fn derive_kek_yields_secret32() {
         let p = ArgonParams::default();
-        let _kek: Zeroizing<[u8; 32]> =
+        // Same type pin as the block above, for the KEK (#544).
+        let _kek: Secret32 =
             derive_kek(&secret_fixture(9), &test_salt(), &p).expect("kdf must succeed");
     }
 

@@ -106,19 +106,6 @@ const INVENTORY: &[(&str, usize, &str)] = &[
          file; it never installs, which is why it is safe where (2) is delicate",
     ),
     (
-        "crates/cairn-keystore/src/seal.rs",
-        1,
-        "`seal` mints a transient DEK from the OS CSPRNG to encrypt the seed under both escrow \
-         secrets. Fresh randomness, no role crossed. (It routes through a bare stack array \
-         rather than `Secret32::zeroed()` + fill; that is issue #544, not a role crossing)",
-    ),
-    (
-        "crates/cairn-node/src/localstate.rs",
-        1,
-        "`establish_lsk` mints the local-state key from the OS CSPRNG. Fresh randomness, no role \
-         crossed. Same bare-stack-array note as above — issue #544",
-    ),
-    (
         "crates/cairn-sync/src/unwrap_key.rs",
         1,
         "`resolve_at_startup`'s pre-ADR-0066 fallback — the SECOND and last production line that \
