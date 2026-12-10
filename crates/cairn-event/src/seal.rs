@@ -218,10 +218,7 @@ const WRAP_AAD_CONTEXT: &[u8] = b"cairn-dek-wrap-v1";
 /// The raw 32 bytes need no clamping here — `x25519_dalek::StaticSecret` clamps on use,
 /// exactly as it did for the HKDF output this replaces.
 pub fn generate_unwrap_secret() -> Result<Secret32, EventError> {
-    let mut out = Secret32::zeroed();
-    getrandom::fill(out.as_mut_bytes())
-        .map_err(|e| EventError::Seal(format!("entropy failure: {e}")))?;
-    Ok(out)
+    Secret32::random().map_err(|e| EventError::Seal(format!("entropy failure: {e}")))
 }
 
 /// ⚠️ **MIGRATION PATH ONLY — DO NOT CALL THIS TO OBTAIN A NODE'S UNWRAP SECRET.**

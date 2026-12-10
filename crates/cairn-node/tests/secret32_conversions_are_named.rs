@@ -80,9 +80,10 @@ fn production_conversions(text: &str) -> usize {
 /// and why each one is legitimate.
 ///
 /// The `kind` column is the part a reviewer should read first. Only two of these turn THIS NODE'S
-/// SIGNING SEED into a secret in a way that could couple custody to identity; the rest mint fresh
-/// randomness or compare. Keeping them in one table, split by kind, is what the prose in
-/// `keys.rs` used to attempt and get wrong.
+/// SIGNING SEED into a secret in a way that could couple custody to identity; the rest seal a seed
+/// AS a seed, or compare. Keeping them in one table, split by kind, is what the prose in
+/// `keys.rs` used to attempt and get wrong. Fresh CSPRNG output never appears here: it goes
+/// through `Secret32::random()`, which fills the wiped buffer in place (#544).
 const INVENTORY: &[(&str, usize, &str)] = &[
     (
         "crates/cairn-node/src/vault.rs",
@@ -104,19 +105,6 @@ const INVENTORY: &[(&str, usize, &str)] = &[
          secret (the other is `cairn-sync/src/unwrap_key.rs`, below), and it is the delicate one. \
          (3) `unwrap_secret_is_the_signing_seed` COMPARES against the seed to catch a swapped \
          file; it never installs, which is why it is safe where (2) is delicate",
-    ),
-    (
-        "crates/cairn-keystore/src/seal.rs",
-        1,
-        "`seal` mints a transient DEK from the OS CSPRNG to encrypt the seed under both escrow \
-         secrets. Fresh randomness, no role crossed. (It routes through a bare stack array \
-         rather than `Secret32::zeroed()` + fill; that is issue #544, not a role crossing)",
-    ),
-    (
-        "crates/cairn-node/src/localstate.rs",
-        1,
-        "`establish_lsk` mints the local-state key from the OS CSPRNG. Fresh randomness, no role \
-         crossed. Same bare-stack-array note as above — issue #544",
     ),
     (
         "crates/cairn-sync/src/unwrap_key.rs",
@@ -256,8 +244,9 @@ fn every_production_secret32_conversion_is_in_the_inventory() {
         "the production `Secret32::from_bytes` inventory moved. Do NOT edit the numbers to match \
          — ask what the new conversion turns into a secret. If it is this node's Ed25519 signing \
          seed, it is the ADR-0066 coupling returning (#495): the restored solo clinic that could \
-         open none of its own record. If it is fresh CSPRNG output, add it to INVENTORY with that \
-         reason. Found: {found:?}, inventory: {expected:?}"
+         open none of its own record. If it is fresh CSPRNG output, use `Secret32::random()` \
+         instead (#544) — `from_bytes` of a random array leaves an unwiped copy on the stack, and \
+         it does not belong in INVENTORY. Found: {found:?}, inventory: {expected:?}"
     );
 
     // Anti-vacuity: the guard must be scanning real files, not an empty set. If the helper's

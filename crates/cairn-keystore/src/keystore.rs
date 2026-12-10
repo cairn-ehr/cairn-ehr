@@ -301,8 +301,8 @@ pub fn load_unwrap_secret(path: &Path, secret: Option<&str>) -> Result<Secret32,
 pub fn adopt_derived_unwrap_secret(sk: &SigningKey) -> Secret32 {
     // ⚠️ ONE OF THE TWO PRODUCTION LINES that turn the Ed25519 signing seed into this node's
     // UNWRAP SECRET — this one and `cairn-sync`'s `resolve_at_startup` fallback. (The tree holds
-    // other `Secret32::from_bytes` calls, including two in this very file, but they mint fresh
-    // CSPRNG output, seal the seed AS the seed, or compare; none of them installs a custody key.
+    // other `Secret32::from_bytes` calls, including two in this very file, but they seal a seed
+    // AS a seed, or compare; none of them installs a custody key.
     // The full inventory, per file and by count, is pinned in
     // `crates/cairn-node/tests/secret32_conversions_are_named.rs` — read it there, not from a
     // number in a comment. An earlier version of this line said "THE ONE PRODUCTION LINE IN THE

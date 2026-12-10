@@ -122,13 +122,9 @@ use zeroize::Zeroizing;
 /// refusal messages cannot drift apart from one another.
 const KEY_LEN: usize = 32;
 
-/// 32 bytes of SECRET key material: an X25519 unwrap secret, an Ed25519 signing seed, or a
-/// per-event DEK. Wiped on drop; `Debug` redacts; equality is constant-time.
-///
-/// NOT yet the Argon2 wrap KEK — `cairn_keystore::seal::derive_kek` still returns
-/// `Zeroizing<[u8; 32]>`, and it is the one un-newtyped secret left in the migrated modules.
-/// Named here rather than silently omitted so the next reader does not have to grep to find out
-/// whether "the custody plane" meant "every 32-byte secret in the repo". It did not.
+/// 32 bytes of SECRET key material: an X25519 unwrap secret, an Ed25519 signing seed, a
+/// per-event DEK, or an Argon2 wrap KEK (`cairn_keystore::seal::derive_kek`, since #544). Wiped
+/// on drop; `Debug` redacts; equality is constant-time.
 ///
 /// Deliberately **not** `Copy`: a `Copy` secret leaves unwiped duplicates by construction,
 /// which is the opposite of what the `Zeroizing` inner buys. `Clone` is fine — every clone is
@@ -145,6 +141,17 @@ impl Secret32 {
     /// to wipe (issue #54).
     pub fn zeroed() -> Self {
         Secret32(Zeroizing::new([0u8; KEY_LEN]))
+    }
+
+    /// A fresh secret straight from the OS CSPRNG, filled in place (the [`Self::zeroed`] idiom).
+    ///
+    /// Use this, not `from_bytes(rand_bytes::<32>()?)`: that route leaves the random bytes as a
+    /// bare moved-from array in the caller's frame, where nothing wipes them (#544). Callers map
+    /// the error into their own crate's entropy variant.
+    pub fn random() -> Result<Self, getrandom::Error> {
+        let mut out = Self::zeroed();
+        getrandom::fill(out.as_mut_bytes())?;
+        Ok(out)
     }
 
     /// The raw entry point for a STATICALLY-sized key, and deliberately a named function rather
@@ -345,6 +352,16 @@ mod tests {
         assert_eq!(s.as_bytes(), &[0u8; 32]);
         s.as_mut_bytes().copy_from_slice(&bytes_fixture(2));
         assert_eq!(s.as_bytes(), &bytes_fixture(2));
+    }
+
+    /// `random` fills the wiped buffer from the OS CSPRNG (#544). Two draws agreeing, or a draw
+    /// left all-zero, would mean the fill never happened — a 2^-256 chance otherwise.
+    #[test]
+    fn random_draws_are_filled_and_distinct() {
+        let a = Secret32::random().expect("entropy");
+        let b = Secret32::random().expect("entropy");
+        assert_ne!(a, Secret32::zeroed());
+        assert_ne!(a, b);
     }
 
     /// The whole point of the redaction: `{:?}` on a secret — or on anything containing one —
