@@ -125,7 +125,7 @@ pub struct PlaneCapture {
 /// probing then pushed a still-fillable gap below the window on its first capture and never
 /// reached it again — a committed clinical event absent from the medium for good. So the
 /// remaining 16 probes go to a window over the older gaps that starts at a RANDOM place each
-/// capture ([`gaps_to_probe`]): every older gap has a `16 / older` chance per capture, so
+/// capture (`gaps_to_probe`): every older gap has a `16 / older` chance per capture, so
 /// none can be excluded forever. That is a probabilistic bound, not a deterministic one, and
 /// it is slow on a deep list (expected `older / 16` captures). A deterministic key was tried
 /// and is worse: the medium's segment count moves by however many segments the last run
