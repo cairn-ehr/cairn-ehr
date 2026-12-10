@@ -9,8 +9,11 @@ mod common;
 #[path = "common/vault_enroller_kit.rs"]
 #[macro_use]
 mod kit;
+#[path = "common/sql_text.rs"]
+mod sql_text;
 
 use kit::*;
+use sql_text::FUNCTION_BODY_SQL;
 use tokio_postgres::Client;
 use uuid::Uuid;
 
@@ -239,6 +242,9 @@ async fn the_window_may_call_both_and_public_may_not() {
 /// - stuck: "this writer has no vault key". The discard door also reads the key, but compares it
 ///   (`IS DISTINCT FROM`), which is a different question.
 /// - spent word: the timer-vs-Sign branch.
+///
+/// Each pattern catches one spelling of a copy, not every possible one (a stuck test written as
+/// `COALESCE(…) = ''` would pass); it is a tripwire for the likely copy, not a proof.
 const ONE_DEFINITION: [(&str, &str); 3] = [
     (
         r"cairn_note_quarantine_minutes\s*\(",
@@ -251,17 +257,22 @@ const ONE_DEFINITION: [(&str, &str); 3] = [
     (r"by_timer\s+THEN", "cairn_note_draft_spent_word"),
 ];
 
-/// Every function in the catalogue whose body matches `pattern` (case-insensitive), sorted.
+/// Every function in the catalogue whose body matches `pattern` (case-insensitive), sorted in Rust
+/// so the order never depends on the database's collation. The body is [`FUNCTION_BODY_SQL`], so
+/// a `BEGIN ATOMIC` copy (empty `prosrc`) is read too.
 async fn bodies_matching(c: &Client, pattern: &str) -> Vec<String> {
-    c.query(
-        "SELECT proname::text FROM pg_proc WHERE prosrc ~* $1 ORDER BY 1",
-        &[&pattern],
-    )
-    .await
-    .unwrap()
-    .iter()
-    .map(|r| r.get(0))
-    .collect()
+    let mut names: Vec<String> = c
+        .query(
+            &format!("SELECT p.proname::text FROM pg_proc p WHERE {FUNCTION_BODY_SQL} ~* $1"),
+            &[&pattern],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    names.sort();
+    names
 }
 
 /// #1138 item 7: "due", "stuck" and the spent word each have ONE definition. The menu used to copy
@@ -312,7 +323,7 @@ async fn due_stuck_and_the_spent_word_each_have_one_definition() {
             "{door} must read the spent word"
         );
     }
-    // No function anywhere, listed above or not, copies an expression.
+    // No other function anywhere, listed above or not, reads what a copy would read.
     for (pattern, helper) in ONE_DEFINITION {
         assert_eq!(
             bodies_matching(&c, pattern).await,
@@ -342,7 +353,7 @@ async fn the_one_definition_scan_catches_a_new_copy() {
         .unwrap();
     assert_eq!(
         found,
-        ["copied_due", helper],
+        [helper, "copied_due"],
         "the planted copy must be found"
     );
 }
