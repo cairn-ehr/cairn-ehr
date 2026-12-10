@@ -767,7 +767,7 @@ pub fn establish_lsk(op_pass: &str, recovery_code: &str) -> Result<LskWraps, Loc
     // The LSK is discarded after wrapping (every later export re-derives it from the
     // op-pass), so hold it in `Secret32` — it must not linger on the stack afterwards.
     // `random` fills it in place, so no unwiped copy is left behind (#544).
-    let lsk = Secret32::random().map_err(|e| LocalStateError::Seal(e.to_string()))?;
+    let lsk = Secret32::random().map_err(|e| LocalStateError::Seal(format!("entropy: {e}")))?;
     let salt_op = rand_bytes::<16>().map_err(|e| LocalStateError::Seal(e.to_string()))?;
     let salt_rec = rand_bytes::<16>().map_err(|e| LocalStateError::Seal(e.to_string()))?;
     let wrap_op = seal::wrap_dek(&lsk, op_pass, &salt_op, &argon)
