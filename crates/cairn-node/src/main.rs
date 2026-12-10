@@ -3765,8 +3765,8 @@ async fn run() -> anyhow::Result<()> {
                     "NOTE: the medium is missing {} node / {} clinical seq range(s) below its \
                      newest record. On a node that syncs, most are sequence numbers burned \
                      by duplicate deliveries, not lost events; each backup re-checks up to \
-                     {} of them per plane against the database, in rotation, and captures \
-                     any that turn up.",
+                     {} of them per plane against the database (the newest every time, the \
+                     rest a random share) and captures any that turn up.",
                     report.node_unfilled_gaps,
                     report.clinical_unfilled_gaps,
                     cairn_node::capture::MAX_GAP_PROBES_PER_CAPTURE

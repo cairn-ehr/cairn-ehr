@@ -124,28 +124,33 @@ pub struct PlaneCapture {
 /// re-delivered duplicates with new events burns a separate seq run each time. Newest-only
 /// probing then pushed a still-fillable gap below the window on its first capture and never
 /// reached it again — a committed clinical event absent from the medium for good. So the
-/// remaining 16 probes ROTATE through the older gaps ([`gaps_to_probe`]), keyed by the
-/// medium's segment count, and every gap is reached again within a bounded number of
-/// captures. Residual: the rotation advances only when the medium gains a segment, so a node
-/// that appends nothing at all holds its window still; #549's persistence removes the need
-/// (known-burned gaps remembered, the budget spent only on gaps whose status is unknown).
+/// remaining 16 probes go to a window over the older gaps that starts at a RANDOM place each
+/// capture ([`gaps_to_probe`]): every older gap has a `16 / older` chance per capture, so
+/// none can be excluded forever. That is a probabilistic bound, not a deterministic one, and
+/// it is slow on a deep list (expected `older / 16` captures). A deterministic key was tried
+/// and is worse: the medium's segment count moves by however many segments the last run
+/// appended, and a fixed step can cycle over a subset of the older gaps for good. Making
+/// coverage deterministic needs a cursor that survives between runs, which is #549's
+/// persistence (known-burned gaps remembered, the budget spent only on gaps whose status is
+/// unknown).
 ///
 /// Gaps the budget could not reach are still REPORTED in `unfilled_gaps` — bounded work,
 /// never bounded honesty.
 pub const MAX_GAP_PROBES_PER_CAPTURE: usize = 64;
 
 /// The part of [`MAX_GAP_PROBES_PER_CAPTURE`] spent on the NEWEST gaps every capture; the
-/// rest rotates through the older ones (see [`gaps_to_probe`]).
+/// rest goes to a window over the older ones (see [`gaps_to_probe`]).
 const NEWEST_GAP_PROBES: usize = 48;
 
 /// PURE. Which of `gaps` (ascending, as `seq_gaps` returns them) one capture probes: all of
 /// them when they fit the budget, else the newest [`NEWEST_GAP_PROBES`] plus a window over the
 /// OLDER gaps that starts at `rotation × window` and wraps.
 ///
-/// Why the window ROTATES rather than taking "the oldest few" (#557): the oldest gaps on a
+/// Why the window MOVES rather than taking "the oldest few" (#557): the oldest gaps on a
 /// federating node are burned seqs that never close, so a fixed oldest window would probe the
-/// same dead gaps forever. Rotating means consecutive `rotation` values sweep every older gap
-/// within `ceil(older / window)` captures, in bounded work per capture.
+/// same dead gaps forever. `capture_plane` passes a random `rotation`; the function takes it
+/// as a parameter so the selection stays pure and testable (consecutive values tile the older
+/// gaps exactly).
 fn gaps_to_probe(gaps: &[(i64, i64)], rotation: usize) -> Vec<(i64, i64)> {
     if gaps.len() <= MAX_GAP_PROBES_PER_CAPTURE {
         return gaps.to_vec();
@@ -430,10 +435,13 @@ pub async fn capture_plane(
         }
     }
 
-    // 3b. The interior holes, BUDGETED: the newest every time, the older ones in rotation —
-    //     see `MAX_GAP_PROBES_PER_CAPTURE` for why. Gaps the budget does not reach are still
-    //     reported below; the budget bounds the WORK, never the honesty.
-    for (gap_after, gap_before) in gaps_to_probe(&entry_gaps, m.segments.len()) {
+    // 3b. The interior holes, BUDGETED: the newest every time, a randomly placed window over
+    //     the older ones — see `MAX_GAP_PROBES_PER_CAPTURE` for why. Gaps the budget does not
+    //     reach are still reported below; the budget bounds the WORK, never the honesty.
+    //     A failed OS RNG must not fail a backup, so it falls back to the segment count (the
+    //     weaker deterministic key the doc describes).
+    let rotation = getrandom::u64().map_or(m.segments.len(), |r| r as usize);
+    for (gap_after, gap_before) in gaps_to_probe(&entry_gaps, rotation) {
         let (appended, residual) = fill_range(
             db,
             medium,
