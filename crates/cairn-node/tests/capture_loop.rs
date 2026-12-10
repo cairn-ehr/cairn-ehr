@@ -1097,12 +1097,14 @@ async fn the_gap_probe_budget_is_bounded_so_a_capture_cannot_slow_with_age() {
     assert_eq!(done.records_appended, 0, "none of the holes is fillable");
     assert_eq!(medium, before, "so not a byte is appended");
 
-    // Counted over the PHANTOM region only, so the assertion does not depend on where this
-    // database's IDENTITY sequence happens to start.
+    // Every INTERIOR probe, wherever it landed: the floor probe's residual is the only one
+    // starting at 0. Not "the phantom region only" — since #557 part of the budget goes to a
+    // randomly placed window over the older gaps, which may include any real-row gap below
+    // `base`, and each such probe is still one of the budget's.
     let interior_probed = done
         .probed_empty
         .iter()
-        .filter(|(after, _)| *after >= base)
+        .filter(|(after, _)| *after > 0)
         .count();
     assert_eq!(
         interior_probed,

@@ -34,6 +34,8 @@
 //!    have stopped it: a peer's medium on a shared volume, and the disk-died / re-`init` /
 //!    `backup`-before-`restore` sequence, each end with the clinic's only copy overwritten
 //!    and a success reported.
+//! 6. **A hole below the watermark is counted in the run's report** (#557), so "backed up N
+//!    events" is never the only thing an operator is told about a medium with holes.
 //!
 //! COUNTS ARE DERIVED, NEVER HARDCODED (`capture_loop.rs`'s rule, for the same reason): one
 //! `author_sealed_clinical_event` writes MORE than one `event_log` row — since #345 a
@@ -48,9 +50,9 @@ use cairn_event::keys::Secret32;
 use cairn_event::seal::{seal_event_payload, seal_stub_twin};
 use cairn_event::{event_address, generate_key, sign, EventBody, Hlc, SigningKey};
 use cairn_medium::{
-    append_segment, build_segment_attestation, build_self_attestation, parse_any,
-    serialize_container, serialize_v3, verify_segment_attestation, verify_self_attestation,
-    MediumImage, MediumRecord, Plane, Segment, SelfMarker,
+    append_segment, build_segment_attestation, build_self_attestation, chain_report, parse_any,
+    seq_gaps, serialize_container, serialize_v3, verify_segment_attestation,
+    verify_self_attestation, MediumImage, MediumRecord, Plane, Segment, SelfMarker,
 };
 use cairn_node::{backup, db, identity};
 use tokio_postgres::Client;
@@ -1030,4 +1032,43 @@ async fn our_own_cairnb3_medium_is_continued_across_two_backups() {
             "the {which} event's signed bytes must be on the medium after two captures"
         );
     }
+}
+
+/// **#557 — a hole below the watermark reaches the run's report.** `capture_plane` has always
+/// known its `unfilled_gaps`; nothing past it said so, so the operator read "backed up N
+/// events" as "complete through N". Here clinical seqs are BURNED (authored inside a
+/// transaction that rolls back — IDENTITY is consumed either way), a later event commits above
+/// them, and the report must count the hole, agreeing with `seq_gaps` over the file on disk.
+#[tokio::test]
+async fn a_hole_below_the_watermark_is_counted_in_the_report() {
+    let Some(cl) = clinic().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+    cl.db.batch_execute("BEGIN").await.unwrap();
+    author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+    cl.db.batch_execute("ROLLBACK").await.unwrap();
+    author_sealed_clinical_event(&cl.db, &cl.sk, &cl.kid).await;
+
+    let report = backup::backup_to(&cl.db, &cl.medium(), &cl.health(), 1_000, None)
+        .await
+        .unwrap();
+
+    let MediumImage::V3(m) = read_v3(&cl.medium()) else {
+        unreachable!("read_v3 insists on CAIRNB3")
+    };
+    let chain = chain_report(&m);
+    assert_eq!(
+        (report.node_unfilled_gaps, report.clinical_unfilled_gaps),
+        (
+            seq_gaps(&m, &chain, Plane::Node).len(),
+            seq_gaps(&m, &chain, Plane::Clinical).len()
+        ),
+        "the report counts exactly the holes the durable medium has"
+    );
+    assert!(
+        report.clinical_unfilled_gaps >= 1,
+        "anti-vacuity: the rolled-back seqs must leave a hole: {report:?}"
+    );
 }
