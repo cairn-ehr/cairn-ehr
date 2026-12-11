@@ -212,9 +212,9 @@ impl Secret32 {
 /// `Secret32` is a decision to publish the key, and there is no compile error to stop it. What
 /// stops the accident is a test, `cairn-node/tests/secret32_holders_do_not_serialize.rs` (#543):
 /// it allows `localstate::LocalState`, whose output is sealed before it leaves memory, and goes
-/// red on any other. It sees derives only, so a hand-written `Serialize` is still on its author.
-/// Stated because the paragraph above invites the reader to believe containment is automatic in
-/// both directions. It is not.
+/// red on any other type that derives `Serialize` over a `Secret32` field. Its header lists what it
+/// cannot see, a hand-written `Serialize` first among them. Stated because the paragraph above
+/// invites the reader to believe containment is automatic in both directions. It is not.
 impl std::fmt::Debug for Secret32 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Secret32(<redacted>)")
