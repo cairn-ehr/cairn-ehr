@@ -15,6 +15,7 @@
       "Bash(bash scripts/run-db-gated-tests.sh:*)",
       "Bash(bash scripts/tests/techdebt-loop-test.sh:*)",
       "Bash(scripts/codeql-alerts.sh)",
+      "Bash(python3 scripts/check_closing_keywords.py:*)",
       "Bash(sleep:*)",
       "Bash(echo:*)"
     ],
