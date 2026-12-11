@@ -84,12 +84,12 @@ names. No ad-hoc probes:
 - no throwaway scripts in a scratchpad — prototype a check as a test under
   `cargo test`;
 - no exploratory `--help` runs and no optional pre-checks the steps do not
-  list — a pre-push hook already runs `check_closing_keywords.py`, and CI
-  runs the rest;
+  list — the `commit-msg` hook already runs `check_closing_keywords.py` on
+  every commit, and CI runs the rest;
 - write the table's rewritten forms from the start: `git -C <worktree>`
   rather than `cd` first, and the Read tool for file ranges.
 
-Five such extras each stopped a run on 2026-12-09/10, four of them on the
+Six such extras each stopped a run on 2026-12-09/11, four of them on the
 same issue (#284).
 
 ## Smoke mode
