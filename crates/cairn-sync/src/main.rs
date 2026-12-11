@@ -5329,7 +5329,9 @@ fn do_blobd(
                         // returns a slice that VERIFIES. A lying/faulty source is rejected
                         // and the next source is tried — the per-slice-verify payoff; a
                         // source that cannot serve slices at all is dropped for the pass
-                        // (blob_swarm, #538). `TcpTransport::try_once` (one attempt, no
+                        // (blob_swarm, #538 — unreachable while every source is TCP, whose
+                        // `try_once` only ever fails `Exchange`; it is there for the first
+                        // non-TCP blob source). `TcpTransport::try_once` (one attempt, no
                         // backoff) fails over fast; `Transport::request` would spend four
                         // backoff attempts on a source that is simply down.
                         let got = blob_swarm::fetch_slice(&peers, w + idx, &tally, |peer| {

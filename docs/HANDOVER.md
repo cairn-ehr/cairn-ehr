@@ -480,7 +480,7 @@ GP-software failure modes, all absorbed, **0 new architecture**. **`docs/ecosyst
 - **⇒ DR — closed and rehearsable end to end.** Not there, though a reader expects it: **2d does NOT drive
   `cairn-sync`'s puller through `MediumTransport`**; **the per-peer quarantine quota does not apply to a
   restore-originated pen** (`restore_pen_is_uncapped.rs`). Filed by the chain: #525 · #531/#329 (decompose
-  `cairn-sync/src/main.rs` — maintainer picks one) · #532 · #534 · #535 · #537 · #538 · #624–#626.
+  `cairn-sync/src/main.rs` — maintainer picks one) · #532 · #534 · #535 · #537 · #624–#626.
 - **`clinical.medication` — slices 1–6b DONE, read over a linked set since R1.** Next: #690 (reconciling across linked
   charts), the **drugref term→anchor lookup**, fuzzy/automatic reconciliation + a Tier-A dictionary, structured
   sig/frequency, correcting a dose event's effective date; debt **#185**; spine `db/031`–`db/035`, `db/041`,
