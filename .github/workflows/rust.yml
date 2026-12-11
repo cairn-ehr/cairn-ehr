@@ -425,6 +425,18 @@ jobs:
       - name: clippy (workspace, tests)
         run: cargo clippy --locked --workspace --tests -- -D warnings
 
+      # The step above lints the ROOT workspace, which `exclude`s extensions/cairn_pgx, and the
+      # install step builds only the extension's library, so nothing compiled its
+      # `cfg(any(test, feature = "pg_test"))` module — it drifted two EventBody fields behind
+      # unnoticed (#541). `--all-targets` builds the lib under `cfg(test)`, type-checking that
+      # module. Here, not in a fast job: pgrx's bindgen needs the server headers installed
+      # above. Feature flags mirror the install step. Guarded by
+      # crates/cairn-node/tests/pgx_test_module_is_linted_in_ci.rs.
+      - name: clippy (cairn_pgx extension, all targets)
+        run: |
+          cargo clippy --locked --manifest-path extensions/cairn_pgx/Cargo.toml \
+            --no-default-features --features "pg${PG_MAJOR}" --all-targets -- -D warnings
+
       # The DB-gated integration suites self-serialize cluster-wide via a Postgres
       # advisory lock (db::test_serial_guard), so the default parallel run is reliable.
       # PG2/PG3 are nodes B and C for the multi-node convergence suites (#199): with
