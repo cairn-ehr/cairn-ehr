@@ -44,6 +44,22 @@ if [ "$#" -ne 0 ]; then
     exit 2
 fi
 
+# Every run is logged in full. A caller that is not a terminal (a headless techdebt-loop
+# worker, whose tool output is truncated) sees only the lines that locate a failure, plus
+# the log's path to read the rest from: a worker whose failing line was cut off tried to
+# redirect the run into a log itself, was denied, and the loop stopped (2026-12-12, #538).
+LOG="target/run-db-gated-tests.log"
+mkdir -p target
+if [ -t 1 ]; then
+    exec > >(tee "$LOG") 2>&1
+else
+    exec > >(tee "$LOG" | grep --line-buffered -E \
+        '^== |test result:|panicked at|^error|^failures:|^---- |FAILED') 2>&1
+fi
+LOGGER=$!
+# Close our end and wait for tee/grep to drain, or the last lines (the failure) can be lost.
+trap 'echo "== full log: $PWD/$LOG"; exec >&- 2>&-; wait "$LOGGER"' EXIT
+
 # Only resolve when the caller has not already supplied the full connection strings: if all
 # three are set there is nothing left to discover, and probing would refuse a rig the caller
 # has legitimately pointed somewhere this script cannot see (a remote cluster, a tunnel).
