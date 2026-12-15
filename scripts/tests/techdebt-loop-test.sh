@@ -1069,4 +1069,84 @@ t_assert_ok "triage skill withholds eligibility from loop:agent-filed" \
   grep -q "loop:agent-filed" "$SKILLS_DIR/techdebt-loop/SKILL.md"
 t_teardown
 
+# ---- deny list: force pushes in the shape a worker actually types (#306) ----
+#
+# The worker skill tells every session to write git as `git -C <worktree> …`.
+# A deny rule is matched against the command TEXT, and Claude Code does not
+# strip git's global options first, so the prefix rule `Bash(git push --force:*)`
+# never matched `git -C <dir> push --force`: the brake covered none of the
+# commands a worker runs. Two things can go wrong with the fix, and both are
+# silent, so both are pinned here:
+#
+#   too narrow — a force push in the `-C` / `-c` shape is not denied;
+#   too wide   — a command the skill needs is denied, which stops a whole run
+#                (the worker must end with `failed-permission`).
+#
+# The rules cannot be exercised for real (that would mean attempting a force
+# push), so this section models the documented matching instead: a `*` matches
+# any text, spaces included, anywhere in the rule, and a trailing `:*` is the
+# older spelling of a trailing ` *`, which also matches the bare command.
+# Source: https://code.claude.com/docs/en/permissions
+#
+# shortcut: models only the rule shapes the deny list uses today (`X:*` and
+# globs with no trailing ` *`); extend it when a rule of another shape is added.
+SETTINGS="$SCRIPT_DIR/../../.claude/settings.json"
+
+# A settings file that is not valid JSON does not load at all, and that drops
+# the allow list and the deny list together.
+t_assert_ok ".claude/settings.json parses as JSON" jq empty "$SETTINGS"
+DENY_RULES="$(jq -r '.permissions.deny[]' "$SETTINGS")"
+
+# deny_rule_matches RULE CMD — does one `Bash(...)` deny rule match CMD?
+deny_rule_matches() {
+  local pat="${1#Bash(}"
+  pat="${pat%)}"
+  if [[ "$pat" == *':*' ]]; then
+    pat="${pat%':*'}"
+    [[ "$2" == "$pat" || "$2" == "$pat "* ]]
+    return
+  fi
+  # shellcheck disable=SC2053 # unquoted on purpose: $pat is the glob
+  [[ "$2" == $pat ]]
+}
+
+# first_deny_rule CMD — print the first deny rule that matches CMD, or nothing.
+first_deny_rule() {
+  local rule
+  while IFS= read -r rule; do
+    if deny_rule_matches "$rule" "$1"; then
+      printf '%s' "$rule"
+      return
+    fi
+  done <<< "$DENY_RULES"
+}
+
+for cmd in \
+  "git push --force origin loop/1-x" \
+  "git push --force-with-lease origin loop/1-x" \
+  "git push -f origin loop/1-x" \
+  "git -C /wt/issue-1 push --force origin loop/1-x" \
+  "git -C /wt/issue-1 push --force-with-lease origin loop/1-x" \
+  "git -C /wt/issue-1 push -f origin loop/1-x" \
+  "git -c credential.helper= push --force origin loop/1-x"; do
+  t_assert_ok "deny list stops: $cmd" test -n "$(first_deny_rule "$cmd")"
+done
+
+# Every git command the worker skill runs that mentions a push or a --force.
+# The branch names are chosen to look like the flags.
+for cmd in \
+  "git -C /wt/issue-1 push -u origin loop/1-force-fix" \
+  "git -c credential.helper= -c credential.helper=!gh auth git-credential push -u origin loop/1-push-f" \
+  "git push origin --delete loop/1-push-force" \
+  "git worktree remove /wt/issue-1 --force" \
+  "git -C /wt/issue-1 commit -m 'docs: say force-push, and push before --force removal'"; do
+  t_assert_eq "deny list lets through: $cmd" "" "$(first_deny_rule "$cmd")"
+done
+
+# The known cost, pinned so nobody is surprised by it: a rule matches quoted
+# text too, so a commit message holding the flag spelled out after `push` is
+# refused. Write "force-push" in a commit message instead.
+t_assert_ok "a commit message with the literal flag after 'push' is refused" \
+  test -n "$(first_deny_rule "git -C /wt/issue-1 commit -m 'never git push --force'")"
+
 t_summary
