@@ -5234,7 +5234,7 @@ fn held_rows_notice(listing: &[serde_json::Value]) -> Vec<String> {
         lines.push(format!(
             "{acked} of them already in event_log but ACKED — `cairn-sync requeue` skips an \
              acked row; clear its acked flag (the UPDATE requeue prints for it) and requeue \
-             releases it"
+             releases it (a row holding a key, once its event's custody settles here)"
         ));
     }
     lines
