@@ -226,6 +226,10 @@ cleverness, no hard-coded crypto material in tests.
   stopped a run, 2026-12-10). If a gate is backgrounded anyway, re-run it in
   the foreground with the 3 h timeout; incremental compilation makes that
   cheap.
+- Never redirect the gate's output (`> log`, `| tee`): a redirect was denied
+  and stopped a run (2026-12-12). `run-db-gated-tests.sh` writes its own full
+  log and, run headless, prints only the failure-locating lines plus
+  `== full log: <path>`; read that path with the Grep or Read tool.
 - `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets`.
 - If `db/` added columns to `event_log`: recreate cairn_test/2/3 on :5532
   first (stale positional ROW literals otherwise fail born_sealed tests).
