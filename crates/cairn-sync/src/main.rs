@@ -60,6 +60,10 @@ mod requeue;
 // pass under its own lock timeout. Its own file for the same reason as the two above.
 mod readjudicate;
 
+// One byte-tier slice asked of the swarm source by source, keeping `TransportError`'s
+// retry-may-help vs never-will split and counting a slice nobody could supply (#538).
+mod blob_swarm;
+
 // A slice (not a fixed-size array) so appending a migration is a one-line change
 // — the hand-counted length annotation bought nothing and taxed every migration.
 //
@@ -5250,7 +5254,9 @@ fn do_blobd(
     )?;
 
     let mut completed = 0usize;
-    let rejected = Arc::new(AtomicU64::new(0));
+    // Pass-wide: rejected / unreached / unavailable slices and the peers found unable to
+    // serve slices at all, which no worker asks again this pass (#538).
+    let tally = Arc::new(blob_swarm::SwarmTally::default());
     let fetched = Arc::new(AtomicU64::new(0));
 
     for row in missing {
@@ -5287,7 +5293,7 @@ fn do_blobd(
             let mut handles = Vec::new();
             for w in 0..window {
                 let queue = Arc::clone(&queue);
-                let rejected = Arc::clone(&rejected);
+                let tally = Arc::clone(&tally);
                 let fetched = Arc::clone(&fetched);
                 let peers = peers.to_vec();
                 let addr_hex = addr_hex.clone();
@@ -5321,13 +5327,14 @@ fn do_blobd(
                         let len = (SLICE_BYTES as u64).min(total - offset);
                         // Try peers (offset by worker+index for swarm spread) until one
                         // returns a slice that VERIFIES. A lying/faulty source is rejected
-                        // here and the next source is tried — the per-slice-verify payoff.
-                        // `TcpTransport::try_once` (one attempt, no backoff) fails over
-                        // fast; `Transport::request` would spend four backoff attempts on
-                        // a source that is simply down before trying the next one.
-                        let mut got: Option<Vec<u8>> = None;
-                        for k in 0..peers.len() {
-                            let peer = &peers[(w + idx + k) % peers.len()];
+                        // and the next source is tried — the per-slice-verify payoff; a
+                        // source that cannot serve slices at all is dropped for the pass
+                        // (blob_swarm, #538 — unreachable while every source is TCP, whose
+                        // `try_once` only ever fails `Exchange`; it is there for the first
+                        // non-TCP blob source). `TcpTransport::try_once` (one attempt, no
+                        // backoff) fails over fast; `Transport::request` would spend four
+                        // backoff attempts on a source that is simply down.
+                        let got = blob_swarm::fetch_slice(&peers, w + idx, &tally, |peer| {
                             std::thread::sleep(Duration::from_millis(budget_ms)); // preemptible budget
                             let raw = match TcpTransport::new(peer).try_once(&Request::BlobSlice {
                                 addr_hex: addr_hex.clone(),
@@ -5335,22 +5342,17 @@ fn do_blobd(
                                 len,
                             }) {
                                 Ok(r) => r,
-                                Err(_) => continue, // link drop / dead peer -> next source
+                                Err(e) => return blob_swarm::Answer::Failed(e),
                             };
                             let (found, _total, slice) = decode_blob_slice(&raw);
                             if !found {
-                                continue;
+                                return blob_swarm::Answer::NotHeld;
                             }
                             match cairn_event::verify_slice(slice, &root, offset, len) {
-                                Ok(bytes) => {
-                                    got = Some(bytes);
-                                    break;
-                                }
-                                Err(_) => {
-                                    rejected.fetch_add(1, Ordering::Relaxed);
-                                }
+                                Ok(bytes) => blob_swarm::Answer::Verified(bytes),
+                                Err(_) => blob_swarm::Answer::FailedVerify,
                             }
-                        }
+                        });
                         if let Some(bytes) = got {
                             // chunk_index is i32 (SQL INT): a blob exceeding ~549 GB at
                             // 256 KiB slices would overflow it. Far beyond any DICOM study,
@@ -5426,7 +5428,14 @@ fn do_blobd(
         "op": "blobd",
         "blobs_completed": completed,
         "slices_fetched": fetched.load(Ordering::Relaxed),
-        "slices_rejected": rejected.load(Ordering::Relaxed),
+        "slices_rejected": tally.rejected.load(Ordering::Relaxed),
+        // A slice no source supplied: `unreached` if some source failed on the link (a
+        // later pass may succeed), `unavailable` if every source answered and none could
+        // (the same swarm never will — alert on this one). `sources_unsupported` counts
+        // peers that cannot serve slices at all.
+        "slices_unreached": tally.unreached.load(Ordering::Relaxed),
+        "slices_unavailable": tally.unavailable.load(Ordering::Relaxed),
+        "sources_unsupported": tally.unsupported_count(),
         "window": window,
         "peers": peers.len()
     }))
@@ -5442,8 +5451,16 @@ fn cmd_blobd(conn: &str, peers: &[String], window: usize, budget_ms: u64, metric
         println!("{m}");
     } else {
         println!(
-            "byte tier: {} blob(s) completed, {} slices fetched, {} rejected",
-            m["blobs_completed"], m["slices_fetched"], m["slices_rejected"]
+            "byte tier: {} blob(s) completed, {} slices fetched, {} rejected, \
+             {} unreached (link failed; retry may help), \
+             {} unavailable (every source answered; none could supply it), \
+             {} source(s) cannot serve slices",
+            m["blobs_completed"],
+            m["slices_fetched"],
+            m["slices_rejected"],
+            m["slices_unreached"],
+            m["slices_unavailable"],
+            m["sources_unsupported"]
         );
     }
     Ok(())
