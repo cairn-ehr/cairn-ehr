@@ -383,8 +383,8 @@ fn assert_pgx_floor(client: &mut postgres::Client) -> R<()> {
 #[derive(Debug)]
 struct PullIntegrityError {
     message: String,
-    /// The same metrics JSON a successful pull returns (may be `null` for the
-    /// pre-loop skew refusal, where no per-event work happened yet).
+    /// The same metrics JSON a successful pull returns — `null` only when the cycle's FIRST
+    /// page was undecodable or refused by `validate_page`, where nothing had landed yet.
     metrics: serde_json::Value,
     /// Was THIS NODE'S DATABASE also at fault? (Issue #489 part 1.)
     ///
@@ -964,6 +964,10 @@ struct PeerRequestError {
     /// never needs to change shape if a future [`Transport`] impl's failure does — an
     /// address resolution failure and a frame read failure are both legitimate here.
     source: Box<dyn Error>,
+    /// The report of the pages this cycle landed BEFORE the request failed (#532), published
+    /// by [`classify_pull_failure`] as the typed classes' metrics are. `null` when the first
+    /// request failed: nothing had landed, so there is nothing to report.
+    metrics: serde_json::Value,
 }
 
 impl std::fmt::Display for PeerRequestError {
@@ -1219,10 +1223,13 @@ fn classify_pull_failure(
         };
         return (classes, ce.metrics.clone());
     }
+    // Only a request that failed AFTER pages landed carries a report (#532); everything else
+    // that reaches this point escaped before the metrics object was built, so it claims none.
+    let metrics = e
+        .downcast_ref::<PeerRequestError>()
+        .map_or(serde_json::Value::Null, |lost| lost.metrics.clone());
     if chain_reaches_a_postgres_error(e) {
-        // No metrics: these escape BEFORE the metrics object is built, so there is
-        // nothing to report about this cycle beyond the class and the error text.
-        return (&["local_fault"], serde_json::Value::Null);
+        return (&["local_fault"], metrics);
     }
     // The peer answered with a frame this build refuses (an over-cap length prefix), which
     // is the node plane's `Integrity` by another name — PR #493 review. Checked LAST, after
@@ -1230,9 +1237,9 @@ fn classify_pull_failure(
     // gives: an arm that matches on a KIND must never be able to re-label something a more
     // specific arm has already claimed.
     if chain_reaches_a_peer_frame_error(e) {
-        return (&["integrity"], serde_json::Value::Null);
+        return (&["integrity"], metrics);
     }
-    (&["partition"], serde_json::Value::Null)
+    (&["partition"], metrics)
 }
 
 /// Does a `postgres::Error` sit anywhere in `e`'s `source()` chain?
@@ -1334,12 +1341,11 @@ fn record_pull_failure(line: &mut serde_json::Value, e: &(dyn Error + 'static)) 
     for class in classes {
         line[*class] = serde_json::json!(true);
     }
-    // Null for the classes that failed before any work was measurable — and, still, for
-    // three paths where that is NOT true: `validate_page`'s three refusals, the
-    // response-decode error and the transport error all return Null from INSIDE the paging
-    // loop, so a cycle that applied 39 pages and met a malformed page 40 reports nothing
-    // about the 39 (#532). Every other class publishes what the cycle actually did — the
-    // two page refusals were moved onto that footing by #500's paging loop.
+    // Null only for the failures that happened before any page landed: the two `sync_state`
+    // statements ahead of the paging loop, and a FIRST request that got no answer, an
+    // undecodable one, or one `validate_page` refused. From page 2 on, every
+    // exit — the page refusals since #500, the undecodable, refused and unanswered pages
+    // since #532 — publishes what the cycle actually did.
     if !metrics.is_null() {
         line["pull"] = metrics;
     }
@@ -3176,13 +3182,15 @@ fn do_pull(
     // reported value independent of where the loop stopped — the last page's declaration
     // would be quoted beside a count covering every page.
     let mut first_signing_context: Option<String> = None;
-    // Both assigned by EVERY pass of the loop below, which cannot exit before assigning
-    // them, so both are deliberately left uninitialized: a seed value here would be one no
-    // path ever reads, and the compiler says so (`unused_assignments`).
-    let mut cursor_commit: Result<(), String>;
+    // Both are assigned by every pass that reaches its checkpoint. Seeded because a pass can
+    // now stop BEFORE it (#532: a page that got no answer, or none usable) — only from page 2
+    // on, where an earlier pass has assigned both; on page 1 those exits return directly.
+    // The seeds are also simply true: no commit has been attempted, so none has failed, and
+    // the floor persisted is still the one this cycle started from.
+    let mut cursor_commit: Result<(), String> = Ok(());
     // The floor value actually WRITTEN by the last page's checkpoint — which is not always
     // what `quarantine_floor` computed for the cycle so far. See the mid-cycle guard below.
-    let mut committed_floor: Option<i64>;
+    let mut committed_floor: Option<i64> = floor_seq;
     // A page this puller cannot act on ends the cycle, but NOT with an early `return`
     // (fix round 1, I1). The metrics object is the cycle's REPORT, not its record: `cmd_run`
     // logs it as one JSON line per cycle and `bet_a.py` aggregates every cycle behind
@@ -3192,7 +3200,16 @@ fn do_pull(
     // classes that failed before any work was measurable"). `sync_state` carries `last_seq`
     // and `last_pull_at`; it carries no count of what this cycle did. So the refusal is held
     // and raised BELOW, once the report describing the pages that DID land is built.
+    //
+    // Since #532 the same holds for a later page that could not be decoded or that
+    // `validate_page` refused: its message is held here too. On the FIRST page those two
+    // still return directly — nothing has landed, so there is nothing to report.
     let mut refusal: Option<String> = None;
+    // A later page's request that got no answer at all (#532) — held for the same reason as
+    // `refusal`, and kept as the typed error so a dropped link is still classed by its chain
+    // (`partition`, or `integrity` for an over-cap frame). See the tail for which class wins
+    // when the cycle is also loud or its last commit failed.
+    let mut link_lost: Option<PeerRequestError> = None;
 
     // ONE PAGE PER PASS, until the peer declares the stream complete (#101 item 1). Before
     // this loop a catch-up bigger than the 30 s read timeout re-requested the SAME oversized
@@ -3233,7 +3250,7 @@ fn do_pull(
         // rejects the unknown tag, the connection drops with no response frame, and
         // all this side sees is an EOF. Say so, alongside the plain-partition reading,
         // instead of leaving the operator a bare "failed to fill whole buffer".
-        let raw = transport
+        let request = transport
             .request(&Request::EventsAfterSeq {
                 after_seq: page_cursor,
                 // Cloned per page: the cert is this node's unwrap identity for the whole
@@ -3264,7 +3281,17 @@ fn do_pull(
                 // as `InvalidData` and is the PEER's doing, not the link's. See
                 // `chain_reaches_a_peer_frame_error`.
                 source: Box::new(e),
-            })?;
+                // Filled in by the tail when pages landed first; see `link_lost`.
+                metrics: serde_json::Value::Null,
+            });
+        let raw = match request {
+            Ok(raw) => raw,
+            Err(lost) if cycle.pages == 0 => return Err(lost.into()),
+            Err(lost) => {
+                link_lost = Some(lost);
+                break;
+            }
+        };
         let wire_bytes = raw.len();
         // The peer ANSWERED and what it sent is unusable — an integrity condition, not a
         // partition (issue #489). A bare `?` here handed `classify_pull_failure` a
@@ -3272,15 +3299,12 @@ fn do_pull(
         // never answered; `bet_a.py` then counted a truncated or foreign response as link
         // downtime.
         //
-        // `metrics` IS `Null` HERE AND THAT IS A DEFECT OF THE CYCLE, not a description of
-        // it — #532, and the third site the issue does not yet name (it lists this arm's two
-        // siblings). Nothing was reached beyond the response ON THIS PAGE, but from page 2 on
-        // earlier pages have applied events and committed cursors, and this exit reports none
-        // of it. The events are durable either way; what is lost is the report — and, until
-        // #532 lands, a `cursor_commit` failure from an earlier page, which is a lost
-        // CLASSIFICATION rather than a lost report (see the per-page commit line below).
-        let resp: EventsResponse =
-            serde_json::from_slice(&raw).map_err(|e| PullIntegrityError {
+        // `metrics: Null` is true only of a FIRST page, which returns it directly. From page 2
+        // on earlier pages have applied events and committed cursors, so the message is held
+        // in `refusal` and the tail reports them (#532) — and an earlier page's failed commit
+        // keeps its `local_fault` class there instead of vanishing behind this one.
+        let decoded = serde_json::from_slice::<EventsResponse>(&raw).map_err(|e| {
+            PullIntegrityError {
                 message: format!(
                     "pull {peer_name}: the peer answered with {wire_bytes} byte(s) that are \
                      not an EventsResponse: {e}. The link delivered them — the peer is \
@@ -3288,12 +3312,20 @@ fn do_pull(
                 ),
                 metrics: serde_json::Value::Null,
                 also_local_fault: false,
-            })?;
-
+            }
+        });
         // The three response-shape guards moved to `validate_page` ahead of the paging
         // loop (slice 2b Task 6, #500): each page's response has to pass them on its own,
-        // independent of how many pages came before it in this cycle.
-        validate_page(&resp, peer_name)?;
+        // independent of how many pages came before it in this cycle. Same exit as an
+        // undecodable page, for the same reason.
+        let resp = match decoded.and_then(|resp| validate_page(&resp, peer_name).map(|()| resp)) {
+            Ok(resp) => resp,
+            Err(unusable) if cycle.pages == 0 => return Err(unusable.into()),
+            Err(unusable) => {
+                refusal = Some(unusable.message);
+                break;
+            }
+        };
 
         // `cycle.pages` is incremented by `fold`, below, so it is still the count of pages
         // ALREADY folded here — zero on the first pass. One counter, not two.
@@ -3702,6 +3734,20 @@ fn do_pull(
         (None, loud_text) => loud_text,
     };
 
+    // …and a later page's request that got no answer at all (#532). It joins the message of
+    // whichever class wins below rather than taking the class itself: a dropped link heals by
+    // itself, while a failed commit or an integrity condition needs a human, and the existing
+    // order already lets the more specific condition win (`classify_pull_failure`). Only on a
+    // cycle with nothing else wrong is it the error returned — still a `partition`, now with
+    // the report of the pages that landed.
+    let link_text = link_lost
+        .as_ref()
+        .map(|lost| format!("THE NEXT PAGE THEN GOT NO ANSWER: {}", operator_chain(lost)));
+    let integrity_message = integrity_message.map(|text| match &link_text {
+        Some(link) => format!("{text} ALSO, {link}"),
+        None => text,
+    });
+
     // The local-fault class (issue #469). Everything above describes work that genuinely
     // happened; only the two fields describing the failed write are withdrawn. It is
     // checked FIRST, so a genuine commit failure still wins the class: an integrity
@@ -3715,7 +3761,7 @@ fn do_pull(
                 cycle.applied,
                 cycle.max_seq,
                 &cause,
-                integrity_message.as_deref(),
+                integrity_message.as_deref().or(link_text.as_deref()),
             ),
             metrics,
             also_loud: integrity_message.is_some(),
@@ -3747,6 +3793,11 @@ fn do_pull(
             also_local_fault: cycle.local_apply_fault
                 || cycle.pen_refused.is_some_and(|p| p.local_fault),
         }));
+    }
+
+    if let Some(mut lost) = link_lost {
+        lost.metrics = metrics;
+        return Err(lost.into());
     }
 
     Ok(metrics)
@@ -3813,14 +3864,9 @@ struct PageContext<'a> {
 /// this cycle. Nothing here touches the database: every violation is refused before any
 /// per-event work *on this page*, so `also_local_fault` is always `false`.
 ///
-/// ⚠️ `metrics` is always `null`, and since paging (#500) that is a DEFECT of the cycle even
-/// though it is accurate about the function: earlier pages of the same cycle may have
-/// applied thousands of events and committed their cursor, and a refusal here reports none
-/// of it — the run log line carries no `pull` object at all. **#532** tracks lifting these
-/// three refusals onto the same footing as the two page refusals in `do_pull`, which is a
-/// bigger change than it looks: it needs the metrics object to be reachable from here, and
-/// `pull_refuses_declared_context_mismatch_deterministically` actively pins `m.is_null()`
-/// for the single-page case, so that assertion must be re-scoped rather than deleted.
+/// `metrics` is always `null` because this function sees one page, not the cycle. `do_pull`
+/// returns that error as-is only on the cycle's FIRST page, where nothing has landed; from
+/// page 2 on it keeps only the message and reports the earlier pages with it (#532).
 fn validate_page(resp: &EventsResponse, peer_name: &str) -> Result<(), PullIntegrityError> {
     // Deterministic wire-format skew check (issue #108): a peer that DECLARES a
     // signing context we don't speak would fail verification for every event it
@@ -6977,6 +7023,25 @@ mod tests {
         assert!(line.get("pull").is_none(), "nothing was reached: {line}");
     }
 
+    /// **#532.** A link that drops on page 2 is still a partition — and the pages that landed
+    /// before it reach the log line, which a bare string transport error never could.
+    #[test]
+    fn a_link_lost_mid_cycle_is_a_partition_that_reports_the_pages_that_landed() {
+        let lost = PeerRequestError {
+            message: "pull peer-a: no usable response to EventsAfterSeq".into(),
+            source: "the link went away".into(),
+            metrics: serde_json::json!({"applied_new": 2, "pages": 1}),
+        };
+        let (classes, metrics) = classify_pull_failure(&lost);
+        assert_eq!(classes, &["partition"], "the peer did not answer");
+        assert_eq!(metrics["applied_new"], 2, "{metrics}");
+
+        let mut line = serde_json::json!({"ts": 3, "cycle": 6});
+        record_pull_failure(&mut line, &lost);
+        assert_eq!(line["partition"], true, "{line}");
+        assert_eq!(line["pull"]["pages"], 1, "the report reaches the log: {line}");
+    }
+
     /// The node crate composes the byte-identical shape; this is the sync half of the pair.
     /// `cairn-node`'s `db_diagnosis::tests::the_agreed_shape_is_exactly_this` asserts the
     /// same two strings, so a change to either renderer turns the OTHER crate red rather
@@ -7821,6 +7886,7 @@ mod tests {
                 io::ErrorKind::UnexpectedEof,
                 "failed to fill whole buffer",
             )),
+            metrics: serde_json::Value::Null,
         };
         let debug = format!("{e:?}");
         assert!(
@@ -10228,11 +10294,10 @@ mod quarantine_tests {
     /// failure there is. The durability half was only ever demonstrated through a MALFORMED
     /// page, which takes a different exit.
     ///
-    /// The metrics half is #532 and is deliberately asserted as it currently STANDS, not as it
-    /// should be: this exit returns before the metrics object is built, so a cycle that
-    /// applied two pages reports nothing about them. Pinning today's behaviour is what makes
-    /// the #532 fix visible when it lands — and #532's own text should name this arm's higher
-    /// hit rate.
+    /// …AND THE CYCLE STILL REPORTS THE PAGES THAT LANDED (#532). This exit used to return
+    /// before the metrics object was built, so a cycle that applied two pages published no
+    /// `pull` object at all — and of the three such exits this is the one with the high hit
+    /// rate, a dropped link being the EXPECTED multi-page failure on the satellite hop.
     #[test]
     fn a_transport_failure_mid_cycle_keeps_the_pages_that_landed() {
         let Some(base) = cs() else {
@@ -10257,8 +10322,9 @@ mod quarantine_tests {
 
         // A link that went away is a PARTITION, not an integrity condition: the peer never
         // answered, and `bet_a.py` must charge this to downtime rather than to the data.
-        let (classes, _) = classify_pull_failure(boxed.as_ref());
+        let (classes, metrics) = classify_pull_failure(boxed.as_ref());
         assert_eq!(classes, &["partition"], "{boxed}");
+        assert_page_one_is_reported(&metrics);
 
         assert_eq!(
             cursor(&mut c, "peer-a"),
@@ -10272,6 +10338,153 @@ mod quarantine_tests {
         do_pull(&mut c, &resumed, "peer-a", false, 2, None).expect("the resumed cycle drains");
         assert_eq!(resumed.requests(), vec![(2, Some(2))]);
         assert_eq!(cursor(&mut c, "peer-a"), 4);
+    }
+
+    /// What every #532 test below expects the cycle to report: ONE page of TWO events landed
+    /// (seqs 1 and 2) before the page that ended the cycle. The page that ended it is not
+    /// counted in `pages` — it was never folded, unlike the two page REFUSALS, whose page was
+    /// usable enough to fold first.
+    fn assert_page_one_is_reported(m: &serde_json::Value) {
+        assert!(!m.is_null(), "the page that DID land must be reported");
+        assert_eq!(m["applied_new"], 2, "{m}");
+        assert_eq!(m["shipped"], 2, "{m}");
+        assert_eq!(m["pages"], 1, "{m}");
+    }
+
+    /// The page-1 half of [`assert_page_one_is_reported`]'s fixture, shared by the #532 tests.
+    fn two_events_on_page_one(c: &mut postgres::Client) -> (Vec<u8>, Vec<Vec<u8>>) {
+        let (sk, kid) = enrolled_key(c);
+        let ev: Vec<Vec<u8>> = (0..3)
+            .map(|i| peer_note(&sk, &kid, WALL_2026 + i))
+            .collect();
+        (page_json(&[&ev[0], &ev[1]], &[1, 2], false), ev)
+    }
+
+    /// **#532: an UNDECODABLE later page.** The peer answered page 2 with bytes that are not
+    /// an `EventsResponse`. Integrity, exactly as on page 1 — but page 1's two events applied
+    /// and committed, and the cycle must say so.
+    #[test]
+    fn an_undecodable_later_page_still_reports_the_pages_that_landed() {
+        let Some(base) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let mut c = locked_client(&base);
+        let (page_one, _) = two_events_on_page_one(&mut c);
+        let t = FakeTransport::new(vec![page_one, b"not json at all".to_vec()]);
+
+        let boxed = do_pull(&mut c, &t, "peer-a", false, 2, None)
+            .expect_err("an undecodable page fails the cycle");
+        let ie = boxed
+            .downcast_ref::<PullIntegrityError>()
+            .unwrap_or_else(|| panic!("integrity, not partition: {boxed}"));
+        assert!(
+            ie.message.contains("not an EventsResponse"),
+            "{}",
+            ie.message
+        );
+        assert_page_one_is_reported(&ie.metrics);
+        assert_eq!(ie.metrics["cursor_seq"], 2, "{}", ie.metrics);
+        assert_eq!(cursor(&mut c, "peer-a"), 2, "page 1 is durable");
+    }
+
+    /// **#532: a later page `validate_page` refuses** — here a declared signing-context skew.
+    /// The single-page case keeps `metrics: null`
+    /// (`pull_refuses_declared_context_mismatch_deterministically`); from page 2 on, the pages
+    /// before it are reported.
+    #[test]
+    fn a_refused_later_page_still_reports_the_pages_that_landed() {
+        let Some(base) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let mut c = locked_client(&base);
+        let (page_one, ev) = two_events_on_page_one(&mut c);
+        let skewed = response_json(&[&ev[2]], Some("application/cairn-event+cbor;v=999"));
+        let t = FakeTransport::new(vec![page_one, skewed]);
+
+        let boxed = do_pull(&mut c, &t, "peer-a", false, 2, None)
+            .expect_err("a skewed page fails the cycle");
+        let ie = boxed
+            .downcast_ref::<PullIntegrityError>()
+            .unwrap_or_else(|| panic!("integrity, not partition: {boxed}"));
+        assert!(ie.message.contains("v=999"), "{}", ie.message);
+        assert_page_one_is_reported(&ie.metrics);
+        let events: i64 = c
+            .query_one("SELECT count(*) FROM event_log", &[])
+            .unwrap()
+            .get(0);
+        assert_eq!(events, 2, "the skewed page applied nothing");
+        assert_eq!(cursor(&mut c, "peer-a"), 2, "page 1 is durable");
+    }
+
+    /// **#532's lost CLASSIFICATION.** Page 1's cursor commit fails on this node's database
+    /// and page 2's request then gets no answer. The cycle used to return the transport error
+    /// with a bare `?`, so the failed commit vanished and the cycle was logged as a
+    /// `partition`: an operator sent to the WAN for a local write failure. The last commit
+    /// this cycle attempted FAILED, so this is a local fault — and the dropped link is still
+    /// named in its message.
+    ///
+    /// The commit is failed the way #469's own test fails it — a row lock held from a second
+    /// connection under a short `lock_timeout` — for the reason that test gives: a lock is
+    /// released when its client drops, so a panic here cannot poison the shared database.
+    #[test]
+    fn a_failed_commit_then_a_dropped_link_is_a_local_fault_not_a_partition() {
+        let Some(base) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let mut c = locked_client(&base);
+        let (page_one, _) = two_events_on_page_one(&mut c);
+        let t = FakeTransport::fallible(vec![
+            Ok(page_one),
+            Err(cairn_wire::TransportError::exchange(
+                "fake",
+                io::Error::new(io::ErrorKind::ConnectionReset, "the link went away"),
+            )),
+        ]);
+
+        c.execute(
+            "INSERT INTO sync_state (peer) VALUES ('peer-a') ON CONFLICT (peer) DO NOTHING",
+            &[],
+        )
+        .unwrap();
+        let mut blocker = postgres::Client::connect(&base, postgres::NoTls).unwrap();
+        blocker
+            .batch_execute(
+                "SET lock_timeout = '10s'; BEGIN; \
+                 SELECT 1 FROM sync_state WHERE peer='peer-a' FOR UPDATE;",
+            )
+            .unwrap();
+        c.batch_execute("SET lock_timeout = '750ms'").unwrap();
+
+        let err = do_pull(&mut c, &t, "peer-a", false, 2, None)
+            .expect_err("page 1 cannot commit and page 2 never answers");
+
+        c.batch_execute("RESET lock_timeout").unwrap();
+        blocker.batch_execute("ROLLBACK;").unwrap();
+
+        let ce = err
+            .downcast_ref::<CursorCommitError>()
+            .unwrap_or_else(|| panic!("must be a CursorCommitError, got: {err}"));
+        let (classes, metrics) = classify_pull_failure(err.as_ref());
+        assert_eq!(
+            classes,
+            &["local_fault"],
+            "the last commit failed on this node's database: {}",
+            ce.message
+        );
+        assert!(
+            ce.message.contains("the link went away"),
+            "the dropped link is not lost from the message: {}",
+            ce.message
+        );
+        assert_page_one_is_reported(&metrics);
+        assert_eq!(metrics["cursor_commits_failed"], 1, "{metrics}");
+        assert!(
+            metrics["cursor_seq"].is_null(),
+            "the failed write's outcome is unknown: {metrics}"
+        );
     }
 
     /// The anti-loop invariant, and the ONE place it belongs (controller ruling, Task 7).
@@ -13088,9 +13301,12 @@ mod quarantine_tests {
             err.contains("application/cairn-event+cbor;v=999") && err.contains(CTX_EVENT.as_str()),
             "error must name BOTH contexts so the operator sees the skew, got: {err}"
         );
+        // Null because this is the cycle's FIRST page: nothing landed before it. From page 2
+        // on the same refusal reports the pages before it — see
+        // `a_refused_later_page_still_reports_the_pages_that_landed` (#532).
         assert!(
             m.is_null(),
-            "refused before any per-event work — no metrics"
+            "refused on page 1, before any per-event work — no metrics"
         );
 
         let events: i64 = c
