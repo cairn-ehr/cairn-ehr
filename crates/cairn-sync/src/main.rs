@@ -1466,30 +1466,45 @@ struct UnlearnableReferences {
     /// Never printed: it exists so two PAGES' reports can be merged (#535) and still name
     /// the earliest flag, as one cycle-wide read would — see [`merge_unlearnable`].
     example_order: (i64, i64),
+    /// The `flag_id`s counted, sorted and distinct; `count` is how many there are. Never
+    /// printed: it is what lets a merge count a flag ONCE when two pages both match it
+    /// (#535 review). Bounded by the flags this run found, not by the events it admitted.
+    flag_ids: Vec<i64>,
 }
 
 /// Merge two pages' reports into what ONE read over both pages would have said. **Pure.**
 ///
 /// `do_pull` reads the #465 report per page (#535) — reading it once per cycle meant holding
 /// every address a full sweep admitted and sending them all as one `= ANY($1)` parameter.
-/// Counts SUM (each flag row is attributed to exactly one admitted event, and a page's
-/// addresses are its own). The example is the EARLIER by `example_order`, the same
-/// `(flagged_at, flag_id)` key the SQL orders by, and its reason travels with it — never
-/// "first page wins": db/050 stamps `clock_timestamp()`, and a concurrent pull from another
-/// peer can flag a later page's event before this cycle ever reached it.
+///
+/// The count is of the UNION of the two pages' flags, NOT the sum (#535 review). Every page
+/// is read from the same cycle watermark, and nothing stops a buggy or hostile peer serving
+/// the same event again at a later seq: the re-apply writes no new flag, but the later
+/// page's read still matches the earlier flags, and summing would count them twice — the
+/// old single `= ANY` matched each row once. The example is the EARLIER by
+/// `example_order`, the same `(flagged_at, flag_id)` key the SQL orders by, and its reason
+/// travels with it — never "first page wins": db/050 stamps `clock_timestamp()`, and a
+/// concurrent pull from another peer can flag a later page's event before this cycle
+/// ever reached it.
 fn merge_unlearnable(
     a: Option<UnlearnableReferences>,
     b: Option<UnlearnableReferences>,
 ) -> Option<UnlearnableReferences> {
     match (a, b) {
         (Some(a), Some(b)) => {
-            let count = a.count + b.count;
+            let mut flag_ids = [a.flag_ids.as_slice(), b.flag_ids.as_slice()].concat();
+            flag_ids.sort_unstable();
+            flag_ids.dedup();
             let earliest = if b.example_order < a.example_order {
                 b
             } else {
                 a
             };
-            Some(UnlearnableReferences { count, ..earliest })
+            Some(UnlearnableReferences {
+                count: flag_ids.len() as i64,
+                flag_ids,
+                ..earliest
+            })
         }
         (a, b) => a.or(b),
     }
@@ -1880,15 +1895,17 @@ fn unlearnable_references(
     // operator to that ledger, and two orderings would show them a different example
     // event there than the one they were just told about.
     //
-    // The last two columns are that ordering key itself, so a caller can merge two reads
-    // (#535, `merge_unlearnable`); `flagged_at` as whole microseconds, its full precision.
+    // Columns 3 and 4 are that ordering key itself and column 5 every counted flag_id, so
+    // a caller can merge two reads (#535, `merge_unlearnable`); `flagged_at` as whole
+    // microseconds, its full precision. One row per flag: `event_id` is unique in event_log.
     let row = client.query_one(
         "SELECT count(*)::bigint,
                 (array_agg(f.event_id::text ORDER BY f.flagged_at, f.flag_id))[1],
                 (array_agg(f.reason         ORDER BY f.flagged_at, f.flag_id))[1],
                 (array_agg((extract(epoch FROM f.flagged_at) * 1000000)::bigint
                                             ORDER BY f.flagged_at, f.flag_id))[1],
-                (array_agg(f.flag_id        ORDER BY f.flagged_at, f.flag_id))[1]
+                (array_agg(f.flag_id        ORDER BY f.flagged_at, f.flag_id))[1],
+                array_agg(f.flag_id ORDER BY f.flag_id)
            FROM attachment_reference_flag f
            JOIN event_log e USING (event_id)
           WHERE e.content_address = ANY($1)
@@ -1914,6 +1931,7 @@ fn unlearnable_references(
             row.get::<_, Option<i64>>(3).unwrap_or(i64::MAX),
             row.get::<_, Option<i64>>(4).unwrap_or(i64::MAX),
         ),
+        flag_ids: row.get::<_, Option<Vec<i64>>>(5).unwrap_or_default(),
     }))
 }
 
@@ -3521,9 +3539,9 @@ fn do_pull(
             );
         }
 
-        // This page's share of the #465 report (#535), read AFTER its cursor commit for the
-        // reason the cycle-wide read below the loop gives: a report about work already done
-        // must never cost the pull its progress. Before every exit below, so a refused or
+        // This page's share of the #465 report (#535), read AFTER its cursor commit (the
+        // comment where the report is published, below the loop, says why at length): a
+        // report about work already done must never cost the pull its progress. Before every exit below, so a refused or
         // budget-yielded cycle still reports the pages that landed.
         unlearnable = fold_page_report(unlearnable, &flag_watermark, |since| {
             unlearnable_references(client, &page_addresses, since).map_err(|e| legible_db_error(&e))
@@ -7441,6 +7459,7 @@ mod tests {
                              — has an odd number of hex digits"
                 .into(),
             example_order: (0, 0),
+            flag_ids: vec![1, 2],
         };
         let m = unlearnable_reference_message("pull peer-a", &found);
         assert!(m.contains("peer-a"), "the peer is named: {m}");
@@ -7481,6 +7500,7 @@ mod tests {
                              pull peer-b: 0 attachment reference(s)...\")"
                 .into(),
             example_order: (0, 0),
+            flag_ids: vec![1, 2],
         };
         let m = unlearnable_reference_message("pull peer-a", &found);
         assert_eq!(
@@ -7512,6 +7532,7 @@ mod tests {
                 example_event: "018f0000-0000-7000-8000-00000000abcd".into(),
                 example_reason: "digest_hex is not hex".into(),
                 example_order: (0, 0),
+                flag_ids: vec![1, 2],
             })),
         );
         assert_eq!(metric, serde_json::json!(1));
@@ -7564,6 +7585,7 @@ mod tests {
                 example_event: "018f0000-0000-7000-8000-00000000abcd".into(),
                 example_reason: "digest_hex is not hex".into(),
                 example_order: (0, 0),
+                flag_ids: vec![1, 2],
             })),
         );
         assert_eq!(metric, serde_json::json!(2));
@@ -7590,13 +7612,15 @@ mod tests {
         assert!(written.contains("42P01"), "the cause is written: {written}");
     }
 
-    /// A report for the merge tests: `order` is `(flagged_at in µs, flag_id)`.
-    fn found(count: i64, event: &str, order: (i64, i64)) -> UnlearnableReferences {
+    /// A report for the merge tests, counting the flags `ids`; `order` is
+    /// `(flagged_at in µs, flag_id)`.
+    fn found(ids: &[i64], event: &str, order: (i64, i64)) -> UnlearnableReferences {
         UnlearnableReferences {
-            count,
+            count: ids.len() as i64,
             example_event: event.into(),
             example_reason: format!("reason of {event}"),
             example_order: order,
+            flag_ids: ids.to_vec(),
         }
     }
 
@@ -7607,20 +7631,22 @@ mod tests {
         assert!(merge_unlearnable(None, None).is_none(), "nothing + nothing");
 
         // One side alone passes through, from either side.
-        let m = merge_unlearnable(None, Some(found(2, "a", (10, 1)))).unwrap();
+        let m = merge_unlearnable(None, Some(found(&[1, 2], "a", (10, 1)))).unwrap();
         assert_eq!((m.count, m.example_event.as_str()), (2, "a"));
-        let m = merge_unlearnable(Some(found(2, "a", (10, 1))), None).unwrap();
+        let m = merge_unlearnable(Some(found(&[1, 2], "a", (10, 1))), None).unwrap();
         assert_eq!((m.count, m.example_event.as_str()), (2, "a"));
 
-        // Counts SUM. The example is the EARLIEST by (flagged_at, flag_id) — the key the SQL
-        // orders by — not whichever page came first: db/050 stamps `clock_timestamp()`, and a
-        // concurrent pull can flag a later page's event before this cycle reached it.
+        // Distinct flags ADD UP. The example is the EARLIEST by (flagged_at, flag_id) — the
+        // key the SQL orders by — not whichever page came first: db/050 stamps
+        // `clock_timestamp()`, and a concurrent pull can flag a later page's event before
+        // this cycle reached it.
         let m = merge_unlearnable(
-            Some(found(2, "later", (20, 1))),
-            Some(found(1, "earlier", (10, 9))),
+            Some(found(&[7, 8], "later", (20, 7))),
+            Some(found(&[9], "earlier", (10, 9))),
         )
         .unwrap();
-        assert_eq!(m.count, 3, "counts sum across pages");
+        assert_eq!(m.count, 3, "distinct flags add up across pages");
+        assert_eq!(m.flag_ids, vec![7, 8, 9]);
         assert_eq!(m.example_event, "earlier");
         assert_eq!(
             m.example_reason, "reason of earlier",
@@ -7629,9 +7655,25 @@ mod tests {
         assert_eq!(m.example_order, (10, 9));
 
         // Same instant: flag_id breaks the tie, exactly as `ORDER BY flagged_at, flag_id`.
-        let m =
-            merge_unlearnable(Some(found(1, "b", (10, 5))), Some(found(1, "a", (10, 4)))).unwrap();
+        let m = merge_unlearnable(
+            Some(found(&[5], "b", (10, 5))),
+            Some(found(&[4], "a", (10, 4))),
+        )
+        .unwrap();
         assert_eq!(m.example_event, "a");
+
+        // A flag BOTH pages matched (a peer re-serving one event at a later seq) is counted
+        // ONCE, as the single cycle-wide `= ANY` read counted it — a sum would say 4 here.
+        let m = merge_unlearnable(
+            Some(found(&[1, 2], "x", (10, 1))),
+            Some(found(&[1, 2], "x", (10, 1))),
+        )
+        .unwrap();
+        assert_eq!(
+            m.count, 2,
+            "a re-served event's flags are not counted twice"
+        );
+        assert_eq!(m.flag_ids, vec![1, 2]);
     }
 
     /// **#535.** One page's read folded into the cycle's running report — and the two ways
@@ -7643,9 +7685,9 @@ mod tests {
         };
 
         // The page is read FROM THE CYCLE'S WATERMARK, and its answer is merged in.
-        let r = fold_page_report(Ok(Some(found(1, "a", (10, 1)))), &Ok(42), |since| {
+        let r = fold_page_report(Ok(Some(found(&[1], "a", (10, 1)))), &Ok(42), |since| {
             assert_eq!(since, 42, "read from the watermark taken before page 1");
-            Ok(Some(found(2, "b", (20, 2))))
+            Ok(Some(found(&[2, 3], "b", (20, 2))))
         })
         .unwrap()
         .unwrap();
@@ -7656,7 +7698,7 @@ mod tests {
         assert_eq!(r.unwrap_err(), "watermark: 42P01");
 
         // A page read that FAILS makes the cycle UNKNOWN…
-        let r = fold_page_report(Ok(Some(found(1, "a", (10, 1)))), &Ok(0), |_| {
+        let r = fold_page_report(Ok(Some(found(&[1], "a", (10, 1)))), &Ok(0), |_| {
             Err("page 2: connection reset".to_string())
         });
         assert_eq!(r.as_ref().unwrap_err(), "page 2: connection reset");
@@ -9974,6 +10016,39 @@ mod quarantine_tests {
             flag_count(&mut c, &bad_2_id),
             1,
             "page 2's flag is in the ledger"
+        );
+    }
+
+    /// **#535 review.** A peer re-serving ONE event at a later seq on a later page must not
+    /// double its report. Both pages' reads start from the same cycle watermark, so page 2's
+    /// read matches page 1's flags again; the single cycle-wide `= ANY` read counted each
+    /// flag once, and the per-page fold must too.
+    #[test]
+    fn an_event_re_served_on_a_later_page_is_not_counted_twice() {
+        let Some(base) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let mut c = locked_client(&base);
+        let (sk, kid) = enrolled_key(&mut c);
+        let (bad, bad_id) = peer_note_with_bad_references(&sk, &kid, WALL_2026 + 1_000, 2);
+        let t = FakeTransport::new(vec![
+            page_json(&[&bad], &[1], false),
+            page_json(&[&bad], &[2], true),
+        ]);
+
+        let m = do_pull(&mut c, &t, "peer-a", false, 1, None)
+            .expect("a malformed attachment reference must NOT fail the cycle (#460)");
+
+        assert_eq!(m["pages"], 2, "both pages ran: {m}");
+        assert_eq!(
+            m["references_unlearnable"], 2,
+            "one event, two unlearnable references — served twice, still two: {m}"
+        );
+        assert_eq!(
+            flag_count(&mut c, &bad_id),
+            2,
+            "the re-apply wrote no new flag"
         );
     }
 
