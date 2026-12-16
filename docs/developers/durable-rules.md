@@ -3536,7 +3536,12 @@ unlink_view_tests.rs,unlink_offer_tests.rs}`, the `unlink.js` field-name drift g
   (`ChartPane::members_error`).
 - **A never-linked chart gains no header, label or line** (golden
   `combined_read.rs::a_never_linked_chart_reads_exactly_as_before`). Sign-off over a non-empty
-  `groups_missing_from_chart` has no DB coverage (same class as #333).
+  `groups_missing_from_chart` has no DB coverage (the state is unreachable by construction).
+- **THE BETWEEN-READS REFUSALS ARE PINNED WITHOUT A HOOK** (#333, `tests/signoff_between_reads.rs`): the gesture mints
+  its HLCs between its two reads, so a second connection that holds the `hlc_state` row lock in an open transaction
+  stops it exactly there, and its COMMIT lands the write in the gap. The test waits on `pg_locks`, never on time.
+  **Tempting wrong fix:** a test-only hook in `sign_off_medication_list`. Moving the mint out from between the reads
+  breaks these tests; that is the signal to re-site the lock, not to delete them.
 
 **⇒ THE FUNNEL'S DURABLE RULES — do not undo any of these** (full text: the funnel design page's dated notes):
 - **`search_patients` RANKS BY SEVEN KEYS** (`rank_candidates`, inputs in `patient/search_rank.rs`): passes →
