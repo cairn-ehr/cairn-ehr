@@ -165,7 +165,8 @@ pub(crate) struct CycleTally {
     pub(crate) pin: Option<i64>,
     pub(crate) custody_withheld: bool,
     pub(crate) custody_unopenable: usize,
-    pub(crate) applied_addresses: Vec<Vec<u8>>,
+    // NO `applied_addresses` here (#535): a cycle-long list grew with the peer's whole log
+    // on a full sweep. `fold` hands each page's list back for a per-page read instead.
     /// Pages folded so far — reported as a metric, and the thing to look at when a cycle is
     /// slow for a reason no counter explains.
     pub(crate) pages: usize,
@@ -190,13 +191,16 @@ impl CycleTally {
             pin: None,
             custody_withheld: false,
             custody_unopenable: 0,
-            applied_addresses: Vec::new(),
             pages: 0,
         }
     }
 
     /// Fold one page in. See the module doc for why each rule is what it is.
-    pub(crate) fn fold(&mut self, page: PageTally) {
+    ///
+    /// Returns the page's `applied_addresses` rather than keeping them (#535): the caller
+    /// reads the #465 report for THIS page with them, so memory and the query parameter stay
+    /// bounded by the page size instead of growing with a full sweep's whole log.
+    pub(crate) fn fold(&mut self, page: PageTally) -> Vec<Vec<u8>> {
         // DESTRUCTURED EXHAUSTIVELY, with no `..`, and that is the point (final review).
         // Reading `page.x` field by field compiled untouched when a field was added to both
         // structs — `apply_page`'s literal and `CycleTally::new` both force an update, but
@@ -236,7 +240,6 @@ impl CycleTally {
         self.local_apply_fault |= local_apply_fault;
         self.custody_withheld |= custody_withheld;
         self.custody_unopenable += custody_unopenable;
-        self.applied_addresses.extend(applied_addresses);
         if let Some(next) = pen_refused {
             // `merge_pen_refusal` already encodes the cross-refusal rule for a CYCLE:
             // message first-wins (text and class must describe the same event), `local_fault`
@@ -250,6 +253,7 @@ impl CycleTally {
             (a, b) => a.or(b),
         };
         self.pages += 1;
+        applied_addresses
     }
 }
 
@@ -688,23 +692,21 @@ mod tests {
         assert_eq!(committable_floor(None, true, 500, None), None);
     }
 
-    /// Fix round 1, finding 3: nothing populated `applied_addresses` before, so deleting the
-    /// `.extend(...)` call outright still passed every test. Two pages, two different address
-    /// sets, asserted concatenated IN ORDER.
+    /// #535: the cycle no longer KEEPS the addresses — a full sweep's list grew with the whole
+    /// peer log. `fold` hands each page's list straight back, intact and in order, for the
+    /// caller's per-page #465 read; dropping it on the floor would blind that report.
     #[test]
-    fn fold_extends_applied_addresses_in_order() {
+    fn fold_hands_back_the_pages_applied_addresses() {
         let mut cycle = CycleTally::new(0);
-        cycle.fold(PageTally {
+        let first = cycle.fold(PageTally {
             applied_addresses: vec![vec![1, 2, 3]],
             ..PageTally::seeded(0)
         });
-        cycle.fold(PageTally {
+        let second = cycle.fold(PageTally {
             applied_addresses: vec![vec![4, 5], vec![6]],
             ..PageTally::seeded(0)
         });
-        assert_eq!(
-            cycle.applied_addresses,
-            vec![vec![1, 2, 3], vec![4, 5], vec![6]]
-        );
+        assert_eq!(first, vec![vec![1, 2, 3]]);
+        assert_eq!(second, vec![vec![4, 5], vec![6]]);
     }
 }
