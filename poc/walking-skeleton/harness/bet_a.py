@@ -311,10 +311,12 @@ def cmd_analyze(args):
     # `pull` object, and its elapsed_ms includes however long the failing write blocked
     # (a lock_timeout, a TCP timeout) — folding that in would inflate p95/max with a
     # number that is not pull latency at all. Counted in `local faults` instead. Since #532
-    # a `partition` cycle whose link dropped after page 1 publishes one too, and its
-    # elapsed_ms includes the transport timeout — excluded for the same reason.
+    # a cycle whose link dropped after page 1 publishes one too — as a `partition`, or as
+    # `integrity` when it was also loud — and its elapsed_ms includes the transport timeout,
+    # so `pull.link_lost` excludes it for the same reason, whatever its class.
     lat = [r["pull"]["elapsed_ms"] for r in rows
-           if "pull" in r and not r.get("local_fault") and not r.get("partition")]
+           if "pull" in r and not r.get("local_fault")
+           and not r["pull"].get("link_lost")]
     # Post-A1 metric name; .get() keeps old pre-rename logs analysable.
     vf = sum(r["pull"].get("skipped_unverifiable", r["pull"].get("verify_failures", 0))
              for r in rows if "pull" in r)

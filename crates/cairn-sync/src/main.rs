@@ -448,7 +448,9 @@ struct CursorCommitError {
     /// Named for `cycle_is_loud`, which was the only integrity condition that could reach
     /// it. Since slice 2b a PAGE REFUSAL (an empty page that does not declare the stream
     /// complete; a page that cannot advance the cursor) is a second one, and it sets this
-    /// flag too — the question the field really answers is *does the message carry an
+    /// flag too, as — since #532 — do a later page that was undecodable or that
+    /// `validate_page` refused, and a later page whose answer was a frame this build refuses
+    /// (over-cap). The question the field really answers is *does the message carry an
     /// integrity condition as well*, and the class key it adds is `integrity` either way.
     also_loud: bool,
 }
@@ -1341,9 +1343,10 @@ fn record_pull_failure(line: &mut serde_json::Value, e: &(dyn Error + 'static)) 
     for class in classes {
         line[*class] = serde_json::json!(true);
     }
-    // Null only for the failures that happened before any page landed: the two `sync_state`
-    // statements ahead of the paging loop, and a FIRST request that got no answer, an
-    // undecodable one, or one `validate_page` refused. From page 2 on, every
+    // Null only for the failures that happened before any page landed: everything `do_pull`
+    // does ahead of its paging loop (the `sync_state` statements, signing the unwrap
+    // certificate), and a FIRST request that got no answer, an undecodable one, or one
+    // `validate_page` refused. From page 2 on, every
     // exit — the page refusals since #500, the undecodable, refused and unanswered pages
     // since #532 — publishes what the cycle actually did.
     if !metrics.is_null() {
@@ -3739,9 +3742,29 @@ fn do_pull(
     // order already lets the more specific condition win (`classify_pull_failure`). Only on a
     // cycle with nothing else wrong is it the error returned — still a `partition`, now with
     // the report of the pages that landed.
-    let link_text = link_lost
+    //
+    // An over-cap length prefix is the one "lost link" the PEER caused: it answered with a
+    // frame this build refuses. That is an integrity condition (`classify_pull_failure`), so
+    // it is named as an answer, not as silence, and `also_loud` below keeps its class when a
+    // failed commit wins the cycle. Only the transport's own chain is quoted, never
+    // `PeerRequestError`'s message: that one's "upgrade the peer" advice is impossible here,
+    // where the same peer decoded the same request on page 1.
+    let link_was_peer_frame = link_lost
         .as_ref()
-        .map(|lost| format!("THE NEXT PAGE THEN GOT NO ANSWER: {}", operator_chain(lost)));
+        .is_some_and(|lost| chain_reaches_a_peer_frame_error(lost));
+    let link_text = link_lost.as_ref().map(|lost| {
+        let what = if link_was_peer_frame {
+            "THE NEXT PAGE'S ANSWER WAS A FRAME THIS BUILD REFUSES"
+        } else {
+            "THE NEXT PAGE THEN GOT NO ANSWER"
+        };
+        format!("{what}: {}", operator_chain(lost.source.as_ref()))
+    });
+    // Named in the report too, so a reader of the run log can tell a cycle whose
+    // `elapsed_ms` includes a transport timeout from a healthy one whatever class it ends
+    // in — `bet_a.py` keeps these out of A4 latency (a loud cycle is `integrity`, not
+    // `partition`, yet its elapsed time includes the timeout all the same).
+    metrics["link_lost"] = serde_json::json!(link_lost.is_some());
     let integrity_message = integrity_message.map(|text| match &link_text {
         Some(link) => format!("{text} ALSO, {link}"),
         None => text,
@@ -3763,7 +3786,7 @@ fn do_pull(
                 integrity_message.as_deref().or(link_text.as_deref()),
             ),
             metrics,
-            also_loud: integrity_message.is_some(),
+            also_loud: integrity_message.is_some() || link_was_peer_frame,
         }));
     }
 
@@ -10297,7 +10320,7 @@ mod quarantine_tests {
     /// page, which takes a different exit.
     ///
     /// …AND THE CYCLE STILL REPORTS THE PAGES THAT LANDED (#532). This exit used to return
-    /// before the metrics object was built, so a cycle that applied two pages published no
+    /// before the metrics object was built, so a cycle whose first page landed published no
     /// `pull` object at all — and of the three such exits this is the one with the high hit
     /// rate, a dropped link being the EXPECTED multi-page failure on the satellite hop.
     #[test]
@@ -10327,6 +10350,7 @@ mod quarantine_tests {
         let (classes, metrics) = classify_pull_failure(boxed.as_ref());
         assert_eq!(classes, &["partition"], "{boxed}");
         assert_page_one_is_reported(&metrics);
+        assert_eq!(metrics["link_lost"], true, "{metrics}");
 
         assert_eq!(
             cursor(&mut c, "peer-a"),
@@ -10387,6 +10411,11 @@ mod quarantine_tests {
         );
         assert_page_one_is_reported(&ie.metrics);
         assert_eq!(ie.metrics["cursor_seq"], 2, "{}", ie.metrics);
+        assert_eq!(
+            ie.metrics["link_lost"], false,
+            "the peer answered: {}",
+            ie.metrics
+        );
         assert_eq!(cursor(&mut c, "peer-a"), 2, "page 1 is durable");
     }
 
@@ -10426,10 +10455,6 @@ mod quarantine_tests {
     /// `partition`: an operator sent to the WAN for a local write failure. The last commit
     /// this cycle attempted FAILED, so this is a local fault — and the dropped link is still
     /// named in its message.
-    ///
-    /// The commit is failed the way #469's own test fails it — a row lock held from a second
-    /// connection under a short `lock_timeout` — for the reason that test gives: a lock is
-    /// released when its client drops, so a panic here cannot poison the shared database.
     #[test]
     fn a_failed_commit_then_a_dropped_link_is_a_local_fault_not_a_partition() {
         let Some(base) = cs() else {
@@ -10445,26 +10470,7 @@ mod quarantine_tests {
                 io::Error::new(io::ErrorKind::ConnectionReset, "the link went away"),
             )),
         ]);
-
-        c.execute(
-            "INSERT INTO sync_state (peer) VALUES ('peer-a') ON CONFLICT (peer) DO NOTHING",
-            &[],
-        )
-        .unwrap();
-        let mut blocker = postgres::Client::connect(&base, postgres::NoTls).unwrap();
-        blocker
-            .batch_execute(
-                "SET lock_timeout = '10s'; BEGIN; \
-                 SELECT 1 FROM sync_state WHERE peer='peer-a' FOR UPDATE;",
-            )
-            .unwrap();
-        c.batch_execute("SET lock_timeout = '750ms'").unwrap();
-
-        let err = do_pull(&mut c, &t, "peer-a", false, 2, None)
-            .expect_err("page 1 cannot commit and page 2 never answers");
-
-        c.batch_execute("RESET lock_timeout").unwrap();
-        blocker.batch_execute("ROLLBACK;").unwrap();
+        let err = pull_with_page_one_commit_blocked(&base, &mut c, &t);
 
         let ce = err
             .downcast_ref::<CursorCommitError>()
@@ -10477,16 +10483,136 @@ mod quarantine_tests {
             ce.message
         );
         assert!(
-            ce.message.contains("the link went away"),
+            ce.message.contains("GOT NO ANSWER") && ce.message.contains("the link went away"),
             "the dropped link is not lost from the message: {}",
             ce.message
         );
+        assert!(
+            !ce.message.contains("upgrade the peer binary"),
+            "the same peer decoded the same request on page 1 — the old-peer advice is \
+             impossible here: {}",
+            ce.message
+        );
         assert_page_one_is_reported(&metrics);
+        assert_eq!(metrics["link_lost"], true, "{metrics}");
         assert_eq!(metrics["cursor_commits_failed"], 1, "{metrics}");
         assert!(
             metrics["cursor_seq"].is_null(),
             "the failed write's outcome is unknown: {metrics}"
         );
+    }
+
+    /// **#532, the peer-caused "lost link".** As above, but page 2's answer is a frame this
+    /// build refuses (an over-cap length prefix, `InvalidData`) — the PEER's doing, an
+    /// integrity condition. The failed commit still wins the class, and the integrity class
+    /// rides along as the second key rather than vanishing behind it (`also_loud`), exactly
+    /// as a loud cycle's does.
+    #[test]
+    fn a_failed_commit_then_a_refused_frame_is_both_local_fault_and_integrity() {
+        let Some(base) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let mut c = locked_client(&base);
+        let (page_one, _) = two_events_on_page_one(&mut c);
+        let t = FakeTransport::fallible(vec![
+            Ok(page_one),
+            Err(cairn_wire::TransportError::exchange(
+                "fake",
+                io::Error::new(io::ErrorKind::InvalidData, "frame over the cap"),
+            )),
+        ]);
+        let err = pull_with_page_one_commit_blocked(&base, &mut c, &t);
+
+        let ce = err
+            .downcast_ref::<CursorCommitError>()
+            .unwrap_or_else(|| panic!("must be a CursorCommitError, got: {err}"));
+        let (classes, metrics) = classify_pull_failure(err.as_ref());
+        assert_eq!(classes, &["local_fault", "integrity"], "{}", ce.message);
+        assert!(
+            ce.message.contains("A FRAME THIS BUILD REFUSES")
+                && ce.message.contains("frame over the cap")
+                && !ce.message.contains("GOT NO ANSWER"),
+            "the peer answered — the message must not call that silence: {}",
+            ce.message
+        );
+        assert_page_one_is_reported(&metrics);
+    }
+
+    /// Runs one `do_pull` while page 1's cursor commit is made to FAIL, and returns the
+    /// cycle's error. The commit is failed the way #469's own test fails it — a row lock held
+    /// from a second connection under a short `lock_timeout` — for the reason that test
+    /// gives: a lock is released when its client drops, so a panic here cannot poison the
+    /// shared database.
+    fn pull_with_page_one_commit_blocked(
+        base: &str,
+        c: &mut postgres::Client,
+        t: &FakeTransport,
+    ) -> Box<dyn Error> {
+        c.execute(
+            "INSERT INTO sync_state (peer) VALUES ('peer-a') ON CONFLICT (peer) DO NOTHING",
+            &[],
+        )
+        .unwrap();
+        let mut blocker = postgres::Client::connect(base, postgres::NoTls).unwrap();
+        blocker
+            .batch_execute(
+                "SET lock_timeout = '10s'; BEGIN; \
+                 SELECT 1 FROM sync_state WHERE peer='peer-a' FOR UPDATE;",
+            )
+            .unwrap();
+        c.batch_execute("SET lock_timeout = '750ms'").unwrap();
+
+        let err = do_pull(c, t, "peer-a", false, 2, None)
+            .expect_err("page 1 cannot commit and page 2 is unusable");
+
+        c.batch_execute("RESET lock_timeout").unwrap();
+        blocker.batch_execute("ROLLBACK;").unwrap();
+        err
+    }
+
+    /// **#532: a LOUD cycle that then loses its link** stays an integrity condition. Page 1
+    /// quarantines an unverifiable event (loud, cursor still advancing); page 2 gets no
+    /// answer. The quarantine needs a human and the link heals by itself, so the cycle is
+    /// `integrity` — never `partition`, which would charge it to link downtime and drop the
+    /// quarantine the operator must act on — and its message names both.
+    #[test]
+    fn a_loud_cycle_that_then_loses_its_link_stays_integrity() {
+        let Some(base) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let mut c = locked_client(&base);
+        let t = FakeTransport::fallible(vec![
+            Ok(page_json(&[b"legacy or corrupt blob"], &[1], false)),
+            Err(cairn_wire::TransportError::exchange(
+                "fake",
+                io::Error::new(io::ErrorKind::ConnectionReset, "the link went away"),
+            )),
+        ]);
+
+        let boxed = do_pull(&mut c, &t, "peer-a", false, 1, None)
+            .expect_err("a quarantined event AND a dropped link");
+        let ie = boxed
+            .downcast_ref::<PullIntegrityError>()
+            .unwrap_or_else(|| panic!("integrity, not partition: {boxed}"));
+        let (classes, metrics) = classify_pull_failure(boxed.as_ref());
+        assert_eq!(classes, &["integrity"], "{}", ie.message);
+        assert!(
+            ie.message.contains("unverifiable")
+                && ie.message.contains("sync_quarantine")
+                && ie.message.contains("the link went away"),
+            "both the quarantine and the dropped link must be named: {}",
+            ie.message
+        );
+        assert_eq!(metrics["skipped_unverifiable"], 1, "{metrics}");
+        assert_eq!(metrics["pages"], 1, "{metrics}");
+        assert_eq!(
+            metrics["link_lost"], true,
+            "its elapsed_ms includes the transport timeout, so bet_a.py must be able to tell: \
+             {metrics}"
+        );
+        assert_eq!(cursor(&mut c, "peer-a"), 1, "page 1 is durable");
     }
 
     /// The anti-loop invariant, and the ONE place it belongs (controller ruling, Task 7).
