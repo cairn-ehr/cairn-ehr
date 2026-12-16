@@ -604,12 +604,16 @@ main() {
         log "backlog dry: no loop:ready issues remain"
         summarize; exit 0 ;;
       failed-permission)
-        # Operator-actionable stop: a denied tool call OR a missing repo
-        # setting (e.g. auto-merge disabled). The detail says which.
-        log "OPERATOR ACTION REQUIRED — fix the item below, then re-run:"
+        # A denied tool call OR a missing repo setting (e.g. auto-merge
+        # disabled); the detail says which. Counted as a failed cycle, not a
+        # stop: most denials were a worker's own avoidable slip, and stopping
+        # left the loop idle for hours (2026-12-09..16). A real gap repeats,
+        # and two failures in a row still stop the run.
+        log "permission denied — counted as a failed cycle; fix the item below if it recurs:"
         jq -r '.detail // "(no detail provided — see the iteration transcript)"' "$OUTCOME_FILE" 2>/dev/null | \
           while IFS= read -r line; do log "  $line"; done
-        summarize; exit 2 ;;
+        OUTCOME="failed"   # single-shot exit code below keys off this
+        fail_cycle ;;
       rate-limited)
         local epoch wait_secs
         epoch="$(parse_reset_epoch "$TRANSCRIPT")"
@@ -688,7 +692,7 @@ main() {
       # Single-shot modes: one real attempt, then stop. A scripting caller
       # can only tell "issue fixed" from "issue failed" apart via the exit
       # code, so it must reflect this attempt's outcome, not a blanket 0.
-      # (smoke-ok/dry/failed-permission already exited in their own arms
+      # (smoke-ok/dry already exited in their own arms
       # above; rate-limited already `continue`d, so single-shot mode still
       # waits-and-retries on a rate limit instead of landing here.)
       if [ "$OUTCOME" = "failed" ]; then

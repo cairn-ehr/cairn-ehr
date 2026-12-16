@@ -395,10 +395,18 @@ t_assert_eq "failure counter resets on success" "1" "$MAIN_RC"
 t_assert_ok "ran all four scenario calls" grep -q "^4$" "$COUNTER"
 t_teardown
 
-t_setup; make_stub_env failed-permission
+# A denial counts as one failed cycle and the run goes on: most were a
+# worker's own avoidable slip, and stopping the run left it idle for hours.
+t_setup; make_stub_env failed-permission merged dry
 run_main
-t_assert_eq "permission denial exits 2 immediately" "2" "$MAIN_RC"
+t_assert_eq "permission denial counts failed, run continues" "0" "$MAIN_RC"
 t_assert_ok "denied command surfaced" grep -q "denied: cargo test" "$T_TMP/main-out"
+t_assert_ok "summary counts the denial as failed" grep -q "failed: 1" "$T_TMP/main-out"
+t_teardown
+
+t_setup; make_stub_env failed-permission failed-permission
+run_main
+t_assert_eq "two denials in a row stop the run" "1" "$MAIN_RC"
 t_teardown
 
 t_setup; make_stub_env "rate-limit:$(( $(date +%s) + 1000 ))" merged dry
