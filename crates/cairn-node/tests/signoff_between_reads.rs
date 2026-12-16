@@ -123,7 +123,7 @@ async fn until_waiting_on_a_lock(look: &Client, pid: i32) {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("the sign-off never waited at its HLC mint (did it end before minting?)");
+    panic!("the sign-off never waited at its HLC mint");
 }
 
 /// Run the CLI-form sign-off of `patient`'s list on `c`, and run `land` (the other
@@ -154,11 +154,15 @@ async fn sign_off_with_a_write_landing_between_reads(
         patient,
         ChartsShown::NoListShown,
     );
-    let (result, ()) = tokio::join!(gesture, async {
-        until_waiting_on_a_lock(look, pid).await;
-        land.await;
-    });
-    result
+    tokio::pin!(gesture);
+    tokio::select! {
+        // A gesture that ends before its mint never reached the gap: say what it returned,
+        // instead of polling to the bound and hiding the real error behind a timeout.
+        early = &mut gesture => panic!("the sign-off ended before its HLC mint: {early:?}"),
+        () = until_waiting_on_a_lock(look, pid) => {}
+    }
+    land.await;
+    gesture.await
 }
 
 /// The target-set refusal (ADR-0060 decision 5). Two unsigned lines; between the gesture's
