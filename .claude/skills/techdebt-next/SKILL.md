@@ -34,7 +34,8 @@ issue-less merge-pending closed),
 `failed-permission` (an operator-actionable environment gap: a tool call
 denied by permissions OR a missing repo setting such as auto-merge —
 `detail` carries the exact denied command or the setting to fix; the
-driver stops the whole run and prints it), `smoke-ok` (smoke mode only).
+driver logs it and counts the cycle failed, and a second failure in a row
+stops the run), `smoke-ok` (smoke mode only).
 If `TECHDEBT_OUTCOME_FILE` is unset (standalone use), skip all outcome
 writes and just report to the user in prose.
 
@@ -58,9 +59,9 @@ Read `TECHDEBT_*` variables with the allowlisted idiom
 **Permission denials:** if any tool call fails because permission was
 denied, do NOT improvise around it with different commands, except for the
 one case below. Roll back nothing, write outcome `failed-permission` with
-the denied command in `detail`, and end your turn. The operator extends the
-allowlist and re-runs; the issue's labels must be left exactly as you found
-them.
+the denied command in `detail`, and end your turn. Leave the issue's labels
+exactly as you found them: the next worker adopts the issue and retries,
+and if it is refused again the run stops for the operator.
 
 **The one exception: a refused command SHAPE with a sanctioned rewrite.**
 Some refusals are about how a command is written, not about what it does.
@@ -78,7 +79,8 @@ too, stops the cycle as above. Do not invent a rewrite for anything else:
 this table is the operator's complete sanctioned list.
 
 **Run no command the steps do not call for.** Every other denial ends the
-whole run, so an optional extra is never worth its risk. Use the commands
+cycle, and unpushed work may be redone, so an optional extra is never worth
+its risk. Use the commands
 this skill names, plus plain `git`, `gh`, `cargo` and the repo scripts it
 names. No ad-hoc probes:
 - no throwaway scripts in a scratchpad — prototype a check as a test under
@@ -177,7 +179,7 @@ attempt it: relabel (`--add-label "loop:epic"` or `"loop:needs-human"`,
 write outcome `skipped`, stop.
 
 **Files under `.claude/`:** the harness refuses a headless edit to any of
-them (settings, skills), and that refusal stops the whole run. If the fix
+them (settings, skills), and that refusal ends the cycle. If the fix
 needs one — whenever you find that out — never attempt the edit: push what
 you have as a draft PR whose body gives the exact edit, relabel
 (`--add-label "loop:needs-human"`, `--remove-label "loop:in-progress"`),
@@ -223,7 +225,7 @@ cleverness, no hard-coded crypto material in tests.
 - NEVER prefix any command with env-var assignments (`PGHOST=… bash
   scripts/…`, `CAIRN_TEST_PG=… cargo test …`): permission rules are prefix
   matches on the command string, a leading `VAR=value` can never be
-  allowlisted, and the denial stops the whole run. Every env the gate needs
+  allowlisted, and the denial ends the cycle. Every env the gate needs
   is baked into `scripts/run-db-gated-tests.sh`.
 - Run the gate in the FOREGROUND with the Bash tool's `timeout` set to
   `10800000` (3 h; the driver raises the cap to that via
@@ -296,7 +298,8 @@ silently.
    labels (keep `loop:in-progress`, so the next run adopts this cycle and
    resumes exactly here), write outcome `failed-permission` with detail
    `enable "Allow auto-merge" in the repo settings, then re-run`, and end
-   your turn. The driver stops the whole run and surfaces the detail.
+   your turn. The driver logs the detail; the next worker meets the same
+   setting, and that second failure stops the run.
 4. Wait for the merge IN THE FOREGROUND. The wait mechanism:
    `gh pr checks <pr> --watch --interval 30` as a single FOREGROUND call
    with the Bash timeout at its 600000ms cap — one allowlisted `gh`
@@ -334,7 +337,7 @@ silently.
    are BLOCKED by the harness ahead of the allowlist (chaining shorter
    ones is forbidden by the same guard), and `bash -c 'while …'`
    wrappers and `VAR=… cmd` prefixes are not allowlisted — a denied
-   call stops the whole run. If a blocked call's error text suggests
+   call ends the cycle. If a blocked call's error text suggests
    Monitor or `run_in_background`, refuse: in this headless session
    both are the #320 death — the foreground watch call above is the
    only wait.
