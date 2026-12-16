@@ -4173,8 +4173,12 @@ fn apply_page(
                                 // the end of this very cycle, the gate is false next cycle,
                                 // and the line prints exactly ONCE while the row is left
                                 // behind. That is the quieter and worse case: the pull
-                                // exits 0, `cairn-sync quarantine` shows a resolved refusal
-                                // forever, and `cairn-sync requeue` is what clears it.
+                                // exits 0 and the row stays until `cairn-sync requeue`
+                                // clears it (an acked row only once its flag is cleared:
+                                // requeue skips acked rows). `cairn-sync quarantine` marks
+                                // such a row `in_event_log: true` (#537), so the listing
+                                // does not go on asserting an exclusion that is no longer
+                                // real.
                                 eprintln!(
                                     "pull {peer_name}: seq {seq} applied but its resolved pen \
                                      row could not be released: {} — retried next cycle",
@@ -5067,12 +5071,28 @@ fn cmd_requeue(conn: &str, metrics: bool, key_path: &str, unwrap_key_path: Optio
 /// One JSON value per quarantine row (oldest first) — the queryable core of
 /// `cmd_quarantine`, split out so the DB-gated tests can drive the exact
 /// listing an operator sees.
+///
+/// `in_event_log` (issue #537): a pen row is meant to be an EXCLUSION, but pull's
+/// auto-release can fail on the last unresolved slot and is then never retried, leaving
+/// a row for an event this node already holds. Rather than let the listing go on
+/// claiming that event is excluded, each row says whether `event_log` holds it.
+/// `true` means "resolved, release pending" — but what releases it depends on the row:
+/// `cairn-sync requeue` for an unacked row, and only once its event's custody has
+/// settled if the row holds a key; an acked row requeue skips until the flag is cleared
+/// (see [`held_rows_notice`]).
+/// The event is identified by the address its BYTES derive (db/001's CHECK), never by
+/// the digest the row was filed under: the pen stores whatever digest its caller gave,
+/// the same reason db/052's `cairn_release_pen_row` derives it. One probe of
+/// `event_log`'s UNIQUE `content_address` index per row, paid only here, never on pull.
 fn quarantine_listing(client: &mut postgres::Client) -> R<Vec<serde_json::Value>> {
     let rows = client.query(
-        "SELECT encode(content_digest,'hex'), peer, reason, octet_length(signed_bytes),
-                first_seen::text, last_seen::text, seen_count,
-                last_requeue_error, last_requeue_at::text, acked
-         FROM sync_quarantine ORDER BY first_seen",
+        "SELECT encode(q.content_digest,'hex'), q.peer, q.reason, octet_length(q.signed_bytes),
+                q.first_seen::text, q.last_seen::text, q.seen_count,
+                q.last_requeue_error, q.last_requeue_at::text, q.acked,
+                EXISTS (SELECT 1 FROM event_log e
+                         WHERE e.content_address =
+                               '\\x1220'::bytea || digest(q.signed_bytes, 'sha256'))
+         FROM sync_quarantine q ORDER BY q.first_seen",
         &[],
     )?;
     Ok(rows
@@ -5088,7 +5108,8 @@ fn quarantine_listing(client: &mut postgres::Client) -> R<Vec<serde_json::Value>
                 "seen_count": r.get::<_, i32>(6),
                 "last_requeue_error": r.get::<_, Option<String>>(7),
                 "last_requeue_at": r.get::<_, Option<String>>(8),
-                "acked": r.get::<_, bool>(9)
+                "acked": r.get::<_, bool>(9),
+                "in_event_log": r.get::<_, bool>(10)
             })
         })
         .collect())
@@ -5170,14 +5191,53 @@ fn cmd_attachment_flags(conn: &str) -> R<()> {
 fn cmd_quarantine(conn: &str) -> R<()> {
     // Read-only pen listing: plain connect_checked (schema probe only), NOT the pgx-version
     // gate — an operator must be able to inspect the pen during a stale-cairn_pgx outage
-    // (issue #109 review). This is a pure SELECT over sync_quarantine; it calls no cairn_pgx.
+    // (issue #109 review). This is a pure SELECT over sync_quarantine (with an is-it-held
+    // probe of event_log, #537); it calls no cairn_pgx.
     let mut client = connect_checked(conn)?;
     let listing = quarantine_listing(&mut client)?;
     for row in &listing {
         println!("{row}");
     }
     eprintln!("{} event(s) in quarantine", listing.len());
+    for line in held_rows_notice(&listing) {
+        eprintln!("{line}");
+    }
     Ok(())
+}
+
+/// The stderr lines that count the rows whose event `event_log` already holds (#537) —
+/// those rows are not exclusions, and a bare total would overstate what this node refuses.
+/// Nothing is said when there are none.
+///
+/// Acked rows are counted apart because their remedy differs: `requeue` skips an acked row
+/// (a human's recorded decision to exclude it, #581), so telling the operator "requeue
+/// releases them" would be false for exactly those rows. Pull's ack path can leave one
+/// behind too (an ack that cleared the last floor).
+fn held_rows_notice(listing: &[serde_json::Value]) -> Vec<String> {
+    let held = |acked: bool| {
+        listing
+            .iter()
+            .filter(|r| r["in_event_log"] == true && r["acked"] == acked)
+            .count()
+    };
+    let mut lines = Vec::new();
+    let pending = held(false);
+    if pending > 0 {
+        lines.push(format!(
+            "{pending} of them already in event_log (in_event_log: true) — resolved, release \
+             pending; `cairn-sync requeue` releases them (a row holding a key stays until its \
+             event's custody settles here)"
+        ));
+    }
+    let acked = held(true);
+    if acked > 0 {
+        lines.push(format!(
+            "{acked} of them already in event_log but ACKED — `cairn-sync requeue` skips an \
+             acked row; clear its acked flag (the UPDATE requeue prints for it) and requeue \
+             releases it (a row holding a key, once its event's custody settles here)"
+        ));
+    }
+    lines
 }
 
 // One-shot `pull` is a CLI verb, so its parameters are its flags: the same shape (and the
@@ -13111,6 +13171,88 @@ mod quarantine_tests {
             listing[0]["last_requeue_error"]
         );
         assert_eq!(listing[0]["acked"], false);
+    }
+
+    /// Issue #537: when pull's auto-release DELETE fails on the last unresolved slot, the
+    /// floor clears and the release is never retried, so a pen row stays behind for an
+    /// event `event_log` already holds. The listing must say so (`in_event_log`) rather
+    /// than keep asserting an exclusion that is not real — and must say it about the
+    /// event the row's BYTES address, not the digest it was filed under (db/052's rule).
+    /// RED before the fix: the listing had no `in_event_log` key, so every lookup was `null`.
+    #[test]
+    fn quarantine_listing_flags_rows_whose_event_is_already_held() {
+        let Some(base) = cs() else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let mut c = locked_client(&base);
+        let (sk, kid) = enrolled_key(&mut c);
+
+        // Landed: applied through the real door, then a stale pen row left behind —
+        // exactly the state a failed auto-release leaves.
+        let landed = peer_note(&sk, &kid, WALL_2026 + 7_000);
+        assert!(apply_signed(&mut c, &landed, None, None, None).unwrap());
+        // Excluded: genuinely penned, never applied.
+        let excluded = peer_note(&sk, &kid, WALL_2026 + 8_000);
+        // The pen stores whatever digest its caller supplied, so the filing address is
+        // not evidence. Cross the two over: the landed bytes go under an address no event
+        // has, and the excluded event's bytes go under the LANDED event's address.
+        // Trusting the filing digest would get both of these rows wrong.
+        let landed_address = cairn_event::event_address(&landed);
+        let unknown_address = {
+            let mut a = landed_address.clone();
+            *a.last_mut().unwrap() ^= 1;
+            a
+        };
+        for (address, bytes, why) in [
+            (unknown_address, &landed, "landed"),
+            (cairn_event::event_address(&excluded), &excluded, "excluded"),
+            (landed_address, &excluded, "misfiled"),
+        ] {
+            c.execute(
+                "INSERT INTO sync_quarantine (content_digest, signed_bytes, peer, reason)
+                 VALUES ($1, $2, 'peer-a', $3)",
+                &[&address, bytes, &why],
+            )
+            .unwrap();
+        }
+
+        let listing = quarantine_listing(&mut c).unwrap();
+        let held = |why: &str| {
+            listing
+                .iter()
+                .find(|r| r["reason"] == why)
+                .unwrap_or_else(|| panic!("no {why} row in {listing:?}"))["in_event_log"]
+                .clone()
+        };
+        assert_eq!(held("landed"), true, "event_log holds it: release pending");
+        assert_eq!(held("excluded"), false, "a real exclusion stays one");
+        assert_eq!(
+            held("misfiled"),
+            false,
+            "judged by the bytes' own address, not the filing digest"
+        );
+    }
+
+    /// #537 review: requeue skips an acked row, so the stderr count must not tell the
+    /// operator that requeue releases one. DB-free: the notice reads the listing's JSON.
+    #[test]
+    fn held_rows_notice_counts_acked_rows_apart() {
+        let row =
+            |held: bool, acked: bool| serde_json::json!({ "in_event_log": held, "acked": acked });
+        assert!(
+            held_rows_notice(&[row(false, false), row(false, true)]).is_empty(),
+            "real exclusions only: nothing to add to the total"
+        );
+        let lines = held_rows_notice(&[
+            row(true, false),
+            row(true, false),
+            row(true, true),
+            row(false, false),
+        ]);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[0].starts_with("2 of them") && lines[0].contains("requeue` releases"));
+        assert!(lines[1].starts_with("1 of them") && lines[1].contains("skips an acked row"));
     }
 
     /// An upgraded binary against a database that predates db/036 (the clinical seq
