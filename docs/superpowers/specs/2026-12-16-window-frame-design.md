@@ -1,7 +1,8 @@
 # Design — the window's frame: dashboard, rail, and a split workspace
 
 - **Date:** 2026-12-16
-- **Status:** Draft, awaiting the maintainer's approval. One question is open (§8).
+- **Status:** Draft. No question is open: the maintainer settled §8 on 2026-12-17 (one layout per
+  terminal, for now).
 - **Layer:** L3 reference UI ([ADR-0021](../../spec/decisions/0021-layering-the-node-api-and-ui-pluralism.md)).
   No event, door, command, grant or database file changes. No ADR and no spec change.
 - **Builds:** the layout agreed in the
@@ -165,7 +166,7 @@ the chart to show staff panels, so no outcome written into either can be lost be
 
 ### 5.5 Bottom line (on screen while a chart is open)
 
-`#outcome` and `#reread`, across the bottom of `#chart-view`. `main.js`, `holds.js` and `chart_stale.js`
+`#outcome` and `#reread`, across the bottom of the workspace (§5.7). `main.js`, `holds.js` and `chart_stale.js`
 report through `#outcome` for acts in more than one tab, and the house rule is "never a dialog; never
 silence". `#reread` is the way out that failure sentences name, so it sits beside them and never scrolls.
 
@@ -173,6 +174,20 @@ silence". `#reread` is the way out that failure sentences name, so it sits besid
 
 Below a width where two panes cannot both be read, the dashboard's sections, the note pane and the tab pane
 stack in markup order, and the splitters are hidden. The tabs remain tabs. This needs no script.
+
+### 5.7 Where each region sits in the markup (settled while planning, 2026-12-17)
+
+The Staff tab must work with no chart open, so the tab pane cannot live inside `#chart-view`. The order in
+`<main>` is: the title bar, the rail, then one workspace holding `#front-door`, `#chart-view` (the dashboard,
+its splitter, the note pane), the pane splitter, the tab pane (the tab list and all five panels) and the
+bottom line.
+
+- `#chart-view` holds only the dashboard and the note pane. It is laid out as if its children were the
+  workspace's own (`display: contents`), so the dashboard spans the note and the tabs.
+- The four chart tabs, their panels and the bottom line are marked chart-only, and one stylesheet rule hides
+  them whenever `#chart-view` is hidden. No script has to remember to; `clearChart` has already emptied them.
+- The window's content policy allows no inline style. The splitters set their positions through the style
+  object, never through a `style` attribute.
 
 ## 6. The alerts section
 
@@ -222,12 +237,11 @@ This is the one piece of new clinical behaviour, and it exists to prevent the fi
 - Limits: dashboard no shorter than its pinned heads and no taller than 50%; either pane no narrower than
   20%. A stored value that is missing, unreadable or out of range falls back to the default. It is never a
   broken layout and never an error message.
-- **Open question for the maintainer: per terminal or per person.** The first draft said "per person, in the
-  webview's `localStorage`, keyed by who's here". That would write the staff ID of everyone who used a
-  terminal to its disk in the clear, against §3's storage rule. Proposed instead: **one layout per terminal**,
-  in `localStorage`, holding three values and no identity; per-person layout arrives with approach C, in the
-  node. The builder confirms `localStorage` survives a restart of the Tauri webview; if it does not, the
-  layout lasts for the session.
+- **One layout per terminal** (maintainer, 2026-12-17: acceptable for now). It is kept in `localStorage`
+  and holds three values and no identity. A layout per person would write the staff ID of everyone who used
+  a terminal to its disk in the clear, against §3's storage rule; it arrives with approach C, in the node.
+  On a shared terminal a clinician inherits the last person's splitter positions. The builder confirms
+  `localStorage` survives a restart of the Tauri webview; if it does not, the layout lasts for the session.
 
 ## 9. Tests
 
