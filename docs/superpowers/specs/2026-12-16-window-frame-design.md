@@ -1,12 +1,14 @@
 # Design — the window's frame: dashboard, rail, and a split workspace
 
 - **Date:** 2026-12-16
-- **Status:** Draft, awaiting the maintainer's approval.
+- **Status:** Draft, awaiting the maintainer's approval. One question is open (§8).
 - **Layer:** L3 reference UI ([ADR-0021](../../spec/decisions/0021-layering-the-node-api-and-ui-pluralism.md)).
   No event, door, command, grant or database file changes. No ADR and no spec change.
 - **Builds:** the layout agreed in the
   [2026-07-12 shell design](2026-07-12-clinician-reference-gui-shell-design.md) (§2 decisions 1 and 2, §5),
   which the Tauri window never received.
+
+All paths below are under `cairn-gui/cairn-gui-tauri/`.
 
 ## 1. Intent and why
 
@@ -25,11 +27,11 @@ This design re-homes what the window already shows into that frame. It adds no c
 **Goals**
 
 1. With a chart open, the current note stays on screen while the clinician reads medications, older notes,
-   allergies or the identity and linking panels beside it.
-2. A dashboard of brief sections is on screen for as long as the chart is: demographics, allergies, current
-   medications, alerts and warnings.
+   allergies, the identity and linking panels, or the staff panels beside it.
+2. A dashboard of brief sections is on screen for as long as the chart is: patient, allergies, health
+   issues, current medications, alerts and warnings. Brief means brief: the detail is in the tabs.
 3. Two splitters, both draggable and both operable by keyboard: dashboard height, and the note/tabs divide.
-   Their positions and the active tab are remembered per person on that terminal.
+   Their positions and the active tab are remembered (§8).
 4. Every behaviour the window has today still works, through the same element ids, commands and doors.
 
 **Non-goals** (each is a later step; do not build them here)
@@ -37,18 +39,19 @@ This design re-homes what the window already shows into that frame. It adds no c
 - The visual restyle (type, colour, density). It follows as its own design. This step styles the frame only as
   far as it must to be usable, with the eight colour variables `style.css` already has.
 - Layout state in the node: the manifest, `cairn-gui-shell`'s `Workspace`, a preference table (approach C below).
-- Tabs in the left pane, opening or closing or reordering tabs, GP versus ED tab sets.
-- Dashboard sections for a patient photo and for chronic diseases. The node holds neither yet (the problem
-  list is #1209). They are left out, not shown empty.
-- A "History" tab, for the same reason.
+- Tabs in the left pane, closing or reordering tabs, GP versus ED tab sets.
+- Recording or showing health issues. The node holds no problem list yet (#1209). The dashboard reserves the
+  section's room and says so in words (§5.3); nothing more.
+- A patient photo, and a "History" tab. The node holds neither; they are left out.
 - Any change to the front door's content, the who's-here picker, or the terminal lock.
 
 **Anti-goals** (the step has failed if any of these is true, even if everything else works)
 
-- A warning that exists only inside a tab that is not showing.
+- A warning that exists only inside a tab that is not showing. This includes a warning on one medication line.
 - A modal, or any panel that covers the note.
 - Typed text lost by switching tabs, dragging a splitter, or resizing the window.
 - Keyboard and screen-reader order that differs from the order on screen.
+- The patient's name, the kind band or the allergy strip scrolled or squeezed out of sight while a chart is open.
 - An element id renamed, or a guard test weakened rather than updated.
 
 ## 3. Constraints
@@ -61,16 +64,18 @@ This design re-homes what the window already shows into that frame. It adds no c
 - **All sizing relative**, no fixed pixel layout (2026-07-12 design, decision 1).
 - **On-screen data is never silently changed.** The existing re-read and stale-flag rules
   (`chart_stale.js`) are untouched; a hidden tab's content is re-read exactly as it is today.
+- **No person's identity in browser storage.** The window keeps recent people in Rust memory only
+  (`whos_here.js` header), and guards ban browser storage in `notes.js`, `whos_here.js` and `idle.js`.
 - About thirty Rust test files read `index.html` and the scripts as text and pin the order of things in them
   (`source_guard::position`, about 110 call sites). Most pin order *within* a block that moves as a whole, and
-  stay green. Those the move reddens are updated in the same PR to pin the same clinical fact in its new place.
+  stay green. The rest are handled as §9 says.
 
 ## 4. Approaches
 
 | | What | Trade-off |
 |---|---|---|
 | A | CSS grid places the existing markup; nothing moves in `index.html` | Cheapest, no test reddens. Keyboard and screen-reader order would no longer match the screen (the note is last in the markup, leftmost on screen). Rejected: that is the failure iced was retired for. |
-| **B** | **Re-home the markup once; layout state lives in the window** | Ids unchanged, so the scripts keep working. One new script owns tabs and splitters. State is per person per terminal. Some order guards must be updated. **Chosen by the maintainer, 2026-12-16.** |
+| **B** | **Re-home the markup once; layout state lives in the window** | Ids unchanged, so the scripts keep working. One new script owns tabs and splitters. Some order guards must be updated. **Chosen by the maintainer, 2026-12-16.** |
 | C | B, plus layout state in the node (manifest, `Workspace`, a preference table) | What the July design specified and what gives GP and ED different tab sets. Adds a database file, a window grant, commands and tests before anything looks different. Deferred; B's tab names match the manifest's so C later changes only where state comes from. |
 
 ## 5. The frame
@@ -79,15 +84,20 @@ This design re-homes what the window already shows into that frame. It adds no c
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ title bar: who's here · signer strip · node state                         │
 ├──────┬───────────────────────────────────────────────────────────────────┤
-│ rail │ DASHBOARD  demographics │ allergies │ medications │ alerts         │
+│ rail │ DASHBOARD  patient │ allergies │ health issues │ medications │ alerts│
 │      ├═══════════════════════════ splitter ══════════════════════════════┤
 │ Find │ Progress note            ║ [Medications] [Past notes] [Allergies]  │
-│ Chart│ (drafts, editor)         ║ [Identity]                              │
-│ Staff│                          ║   the active tab's content              │
+│ Staff│ (drafts, editor)         ║ [Identity] [Staff]                      │
+│      │                          ║   the active tab's content              │
 │      ├──────────────────────────╨────────────────────────────────────────┤
-│      │ outcome line                                                       │
+│      │ outcome line · Read this chart again                               │
 └──────┴───────────────────────────────────────────────────────────────────┘
 ```
+
+**There are still exactly two surfaces, one at a time: `#front-door` and `#chart-view`.** The frame adds no
+third. Every script that shows one and hides the other (`funnel.js`, `leave_chart.js`, `whos_here.js`) keeps
+working unchanged, and "a chart is open" means what it means today: `#chart-view` is not hidden. (After a
+failed close the view stays up with no patient, to say so; `leave_chart.js`.)
 
 ### 5.1 Title bar (always on screen)
 
@@ -96,82 +106,105 @@ today's order. `#update-line` stays outside `<main>`, above everything, as it is
 
 ### 5.2 Rail (always on screen)
 
-Three entries. The rail chooses what the workspace shows; it is not a second tab strip.
+Two entries.
 
-- **Find a patient** shows `#front-door`. With a chart open it is today's `#close-chart` act and is labelled
-  as that button is ("Find another patient"). The chart closes exactly as it does today (`leave_chart.js`).
-- **Chart** shows the open chart's workspace. Disabled when no chart is open.
-- **Staff** shows the six staff panels (`#enrol-staff`, `#rekey-staff`, `#superuser-panel`,
-  `#supervision-panel`, `#my-supervisees`, `#change-passphrase`). It does **not** close an open chart: the
-  dashboard stays, and **Chart** returns to the note.
+- **Find another patient** is the existing `#close-chart` button, moved here with its single listener. It is
+  shown only while a chart is open; with none open the front door is already on screen.
+- **Staff** opens the Staff tab (§5.4).
 
-### 5.3 Dashboard (shown only while a chart is open)
+### 5.3 Dashboard (`<header id="identity">`; on screen for as long as the chart is)
 
-Four sections side by side. Each scrolls on its own. A section never cuts a line silently: text wraps, and
-the section scrolls.
+The existing identity header becomes the dashboard and keeps its id. Five sections side by side
+(maintainer, 2026-12-16: room for health issues; medications by name only, dosing lives in the tab).
 
-| Section | Content | Source |
+Each section has a **pinned head** that never scrolls and a body that scrolls on its own. Text wraps; no
+line is cut. The dashboard's splitter cannot make it shorter than its pinned heads.
+
+| Section | Pinned head | Scrolling body |
 |---|---|---|
-| Demographics | `#kind-band`, `#patient-heading`, `#identity-born`, `#identity-trust`, `#identity-id`, `#linked-charts-label`, `#linked-charts`, `#linked-charts-error`, `#reread` | Moved as they are. |
-| Allergies | `#allergy-strip`, `#allergy-status`, and a "Show all" control that opens the Allergies tab | Moved as they are. |
-| Medications | One line per medication that is not ceased: its Medication, Dose and Status cell text | **New drawing**, from the list `main.js` already holds. No new command. Any "list is incomplete / withheld / could not be shown" warning is repeated first, above the lines. |
-| Alerts | One line per warning currently shown anywhere in a tab | **New drawing**, see §6. |
+| Patient | `#kind-band`, `#patient-heading` | `#identity-born`, `#identity-trust`, `#identity-id`, `#linked-charts-label`, `#linked-charts`, `#linked-charts-error` |
+| Allergies | `#allergy-strip` | `#allergy-status`, and a "Show all" button that opens the Allergies tab |
+| Health issues | (none) | One sentence: "This window does not record health issues yet." |
+| Medications | Every line of `#chart-warnings` that is showing, repeated | One entry per medication row that is **current or carries a flag or a mark**: the Medication cell's text only. See below for the two additions. |
+| Alerts | (none) | §6 |
 
-### 5.4 Workspace (while a chart is open)
+The Medications section is **new drawing**. `main.js` keeps no list, so it is drawn where the table is:
+called from `drawList`, `showUnshownList` and `clearDrawnList`. "Current" is the row's `current` field, not
+its label. An entry is the drug's name and no dose, with two additions that a bare name would hide:
 
-**Left pane, the current note.** From `#notes`: `#note-drafts`, `#new-note`, `#note-editor`, `#note-status`.
-It has no tabs.
+- **A status that is not plain "current" is said beside the name** (withheld, or ceased on a flagged line).
+  A withheld drug shown as a bare name reads as a drug being taken.
+- **A line that carries a flag or an allergy mark says so beside the name**, as a button that opens the
+  Medications tab at that line. The flag's or mark's own text is too long for this column, so it is carried
+  in full by the Alerts section (§6). A flagged line is listed even when ceased: a flag (the wrong-chart
+  hazard among them) must never be visible only in a tab.
 
-**Right pane, four tabs.** The tab names match the manifest's `TabId`s where one exists.
+### 5.4 Workspace
+
+**Left pane, the current note** (`<section id="notes">`, keeping its id and `#notes-heading`):
+`#notes-error`, `#note-drafts`, `#new-note`, `#note-editor`, `#note-status`. It has no tabs.
+`#notes-error` sits here, first, because one read fills both the drafts and the past notes and its failure
+is said only there; the left pane is always on screen and comes first in reading order.
+
+**Right pane, five tabs.** Names match the manifest's `TabId`s where one exists.
 
 | Tab (`TabId`) | Content, in today's relative order |
 |---|---|
 | Medications (`medications`) | `#possible-duplicates`, `#chart-warnings`, `#allergy-check-failed`, `#versions-not-read`, `#med-chart`, `#med-table`, `#empty-message`, `#sign-off` |
-| Past notes (`past-notes`) | `#notes-withheld`, `#notes-error`, `#note-list`, `#note-slips`, `#note-move-exceptions`, `#note-arriving`, `#note-move-outcome`, `#note-discards` |
-| Allergies (`allergies`) | The contents of `#allergy-details`: the full lists, the line templates, the entry form. The element keeps its id and stays open. |
+| Past notes (`past-notes`) | `#notes-withheld`, `#note-list`, `#note-slips`, `#note-move-exceptions`, `#note-arriving`, `#note-move-outcome`, `#note-discards` |
+| Allergies (`allergies`) | The contents of `#allergy-details`: the full lists, the line templates, the entry form. The element keeps its id but is no longer a collapse control: no `<summary>` is shown inside the tab, and the content is always open while the tab is. |
 | Identity (`demographics`) | `#record-links-label`, `#record-links`, `#record-links-error`, `#same-person`, `#link-panel`, `#unlink-panel` |
+| Staff (`staff`) | `#enrol-staff`, `#rekey-staff`, `#superuser-panel`, `#supervision-panel`, `#my-supervisees`, `#change-passphrase`, unchanged inside |
 
-Inactive tab panels are hidden with the `hidden` attribute and stay in the document, so text typed in one
-(a medication line, an allergy entry, a link search) is still there on return.
+Inactive tab panels are hidden with the `hidden` attribute and stay in the document.
 
-### 5.5 Outcome line (always on screen while a chart is open)
+**With no chart open** the dashboard, the note pane and the four chart tabs are hidden with `#chart-view`.
+`#front-door` fills the workspace, unchanged inside. Pressing **Staff** in the rail shows the right pane
+beside it with the Staff tab alone; pressing it again hides the pane. Nothing ever hides the front door or
+the chart to show staff panels, so no outcome written into either can be lost behind them.
 
-`#outcome` moves out of the Medications area to a line across the bottom of the workspace. `main.js`,
-`holds.js` and `chart_stale.js` report through it for acts in more than one tab, and the house rule is
-"never a dialog; never silence".
+### 5.5 Bottom line (on screen while a chart is open)
 
-### 5.6 With no chart open
+`#outcome` and `#reread`, across the bottom of `#chart-view`. `main.js`, `holds.js` and `chart_stale.js`
+report through `#outcome` for acts in more than one tab, and the house rule is "never a dialog; never
+silence". `#reread` is the way out that failure sentences name, so it sits beside them and never scrolls.
 
-The dashboard is hidden. The workspace shows `#front-door` at full width, unchanged inside, or the staff
-panels when **Staff** is chosen.
+### 5.6 Narrow windows
 
-### 5.7 Narrow windows
-
-Below a width where two panes cannot both be read, the frame falls back to one column in markup order, and
-the splitters are hidden. Because the markup order is the reading order, this needs no script.
+Below a width where two panes cannot both be read, the dashboard's sections, the note pane and the tab pane
+stack in markup order, and the splitters are hidden. The tabs remain tabs. This needs no script.
 
 ## 6. The alerts section
 
 This is the one piece of new clinical behaviour, and it exists to prevent the first anti-goal.
 
-- A fixed list of warning elements is named in one place (at least: `#chart-stale`, `#chart-unshown`,
-  `#chart-incomplete`, `#chart-withheld`, `#chart-elsewhere`, `#allergy-check-failed`, `#versions-not-read`,
-  `#possible-duplicates`, `#record-links-error`, `#notes-withheld`, `#notes-error`, `#link-problems`,
-  `#unlink-problems`). The builder completes the list by reading every `role="alert"` and every warning
-  paragraph that now lives in a tab.
-- Whenever one of them is shown, hidden or reworded, the alerts section is redrawn: one line each, carrying
-  the warning's own text (for `#possible-duplicates`, its heading), as a button that opens the warning's tab
-  and moves focus to the warning.
-- It is redrawn from the elements themselves, by one observer, so no existing script has to know the
-  dashboard exists and a future script cannot forget to tell it.
-- The section is a polite live region. A warning raised in a hidden tab is otherwise never spoken.
+- **What it mirrors.** Every chart-level warning that lives in a tab. The sources are named in one place, by
+  selector. At least: `#chart-stale`, `#chart-unshown`, `#chart-incomplete`, `#chart-withheld`,
+  `#chart-elsewhere`, `#allergy-check-failed`, `#versions-not-read`, `#stat-not-read` (made at runtime by
+  `med_stat.js`), `#possible-duplicates`, `#record-links-error`, `#notes-withheld`, `#link-problems`,
+  `#unlink-problems`, and any `role="alert"` inside a tab panel, id or none. The builder completes the list by
+  reading every warning that now lives in a tab.
+- **Per-line medication warnings are mirrored too**: every flag row and allergy-mark row under a medication
+  line gets a line of its own here, led by the drug's name. This is general: it is not keyed on the warning
+  being an allergy (interactions and dosing warnings will follow the same path).
+- **How.** Whenever a source is shown, hidden or reworded, the section is redrawn: one line per shown source,
+  carrying the source's own text, as a button that opens the source's tab and moves focus to it. It is redrawn
+  from the elements themselves, by one observer, so no existing script has to know the dashboard exists and a
+  future script cannot forget to tell it.
+- **Two lists, by how the source speaks.** A source that is itself a live region (`role="alert"` or
+  `role="status"`) is mirrored in a polite live region: raised in a hidden tab, it would otherwise never be
+  spoken. An **ambient** source is mirrored in a plain list that makes no sound. `#possible-duplicates` is
+  ambient by specification (it takes no focus, makes no sound and is never re-popped) and stays so here.
+- **The duplicate banner's line** says "Possible duplicate records" and the count only when the banner lists
+  entries. When the banner is up for another reason (a read fault, or a check line such as "Duplicate check
+  status unknown") the line carries that sentence instead. It never asserts duplicates nobody found.
 - When there is nothing to show it says so in words ("No warnings on this chart"), never blank.
 
 ## 7. Moving between regions
 
 - **An act that opens or focuses something in another tab opens that tab first.** One function does it.
   Known callers: "Same person as…", a link's and a judgement's "Review…", the duplicate banner's Review, the
-  allergy strip's "Show all", an addendum or a draft opened from Past notes (focus goes to the editor on the
+  dashboard's "Show all", an addendum or a draft opened from Past notes (focus goes to the editor on the
   left), the de-label offer from the medication list, and the person menu's jumps (`person_menu.js` uses
   `scrollIntoView` today). About fifteen scripts call `.focus()`; the builder checks each.
 - **Tabs** follow the WAI-ARIA tabs pattern: a `tablist` of `tab` buttons with `aria-selected` and
@@ -179,27 +212,45 @@ This is the one piece of new clinical behaviour, and it exists to prevent the fi
 - **Splitters** follow the WAI-ARIA window-splitter pattern: `role="separator"`, focusable, arrow keys move
   it, `aria-valuenow` says where it is. Dragging uses pointer events.
 - **F6 and Shift+F6** move focus between the regions (title bar, rail, dashboard, note, tabs).
+- **A typed medication line is finished when focus leaves it** (`med_chart.js`); that is today's behaviour and
+  a tab press or F6 is one more way to leave. The text is not lost: it becomes an unsigned line in the list.
 
 ## 8. Remembered layout
 
 - What: dashboard height, the note/tabs divide, the active tab.
-- Where: the webview's `localStorage`, keyed by the person named in who's here. Nothing clinical is stored.
 - Defaults: dashboard 25% of the height, panes half and half, Medications active.
-- Limits: dashboard 10% to 50%; either pane no narrower than 20%. A stored value that is missing, unreadable
-  or out of range falls back to the default. It is never a broken layout and never an error message.
-- Known limit, accepted: the layout does not follow a person to another terminal. Approach C fixes that.
+- Limits: dashboard no shorter than its pinned heads and no taller than 50%; either pane no narrower than
+  20%. A stored value that is missing, unreadable or out of range falls back to the default. It is never a
+  broken layout and never an error message.
+- **Open question for the maintainer: per terminal or per person.** The first draft said "per person, in the
+  webview's `localStorage`, keyed by who's here". That would write the staff ID of everyone who used a
+  terminal to its disk in the clear, against §3's storage rule. Proposed instead: **one layout per terminal**,
+  in `localStorage`, holding three values and no identity; per-person layout arrives with approach C, in the
+  node. The builder confirms `localStorage` survives a restart of the Tauri webview; if it does not, the
+  layout lasts for the session.
 
 ## 9. Tests
 
-- **Source guards (Rust, as today).** Update each guard the move reddens. Add guards for: the regions'
-  order in the markup (title bar, rail, dashboard, note, tab panels, outcome line); every id in the alerts
-  list exists in `index.html` and sits inside a tab panel; each tab has its panel and its ARIA wiring;
-  `#outcome` is outside every tab panel.
+- **Source guards (Rust, as today).**
+  - A guard whose fact survives the move is updated to pin it in its new place.
+  - Three guards pin a position this design deliberately reverses. Each is rewritten to pin the new
+    position, and its comment says what changed and why:
+    `allergies_webview_tests.rs` (the strip *and* `#allergy-details` inside the header: the strip stays, the
+    details move to their tab), `read_again_webview_tests.rs` (`#reread` after the header: still true, now
+    on the bottom line), `notes_webview_tests.rs` (notes under the medication list: the note now precedes
+    it).
+  - New guards: the regions' order in the markup (title bar, rail, dashboard, note, tab panels, bottom
+    line); every alerts source that is an id in `index.html` sits inside a tab panel, and one made at runtime
+    names the script that makes it; each tab has its panel and its ARIA wiring; `#outcome` and `#reread` are
+    outside every tab panel; `#close-chart` still has exactly one listener; the new script stores no
+    identity.
 - **Headless walk** (the stub-`invoke` recipe, in Chromium and WebKit, asserting *visibility*, not text):
-  open a chart; type in the note and in a medication line; visit every tab and return, text intact; raise
-  each warning in a hidden tab and see its line in the alerts section; press that line and land on the
-  warning; move both splitters by keyboard; reload and find the layout restored; narrow the window and
-  read one column.
+  open a chart; type in the note; type a medication line, leave it and find it in the unsigned list; visit
+  every tab and return, the note's text intact; raise each alerts source in a hidden tab and see its line;
+  press that line and land on the warning; flag a medication line and, with another tab active, see its
+  marker beside the name and its full text in the alerts; withhold a drug and read "withheld" beside its
+  name; move both splitters by keyboard and fail to squeeze the name off screen; reload and
+  find the layout restored; open Staff with and without a chart; narrow the window.
 - **Owed by a human** (new RUNBOOK section): a VoiceOver pass over the frame, and the paper-parity
   stopwatch below. The RUNBOOK's existing sections are searched for location words ("below", "scroll",
   "above the list") that the move makes untrue.
@@ -216,8 +267,11 @@ This is the one piece of new clinical behaviour, and it exists to prevent the fi
 ## 11. Left to the builder
 
 - The new elements' ids and class names, and the grid's exact construction.
-- Whether the observer in §6 is a `MutationObserver` or a redraw called from the two or three shared
-  show/hide helpers, if every warning already passes through them.
+- Whether the observer in §6 is a `MutationObserver` or a redraw called from shared show/hide helpers, if
+  every source already passes through them.
 - How a warning already on screen in the active tab avoids being announced twice.
-- The width at which §5.7's fallback applies.
+- Whether `#allergy-details` stays a `<details>` forced open or becomes a plain element with the same id;
+  either way every script that reads or sets `.open` on it (`allergies.js`'s `clearAllergies` among them) is
+  checked.
+- The width at which §5.6's fallback applies.
 - The order of work, provided every commit leaves the window usable.
