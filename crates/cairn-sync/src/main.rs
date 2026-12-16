@@ -3541,8 +3541,8 @@ fn do_pull(
 
         // This page's share of the #465 report (#535), read AFTER its cursor commit (the
         // comment where the report is published, below the loop, says why at length): a
-        // report about work already done must never cost the pull its progress. Before every exit below, so a refused or
-        // budget-yielded cycle still reports the pages that landed.
+        // report about work already done must never cost the pull its progress. Before every
+        // exit below, so a refused or budget-yielded cycle still reports the pages that landed.
         unlearnable = fold_page_report(unlearnable, &flag_watermark, |since| {
             unlearnable_references(client, &page_addresses, since).map_err(|e| legible_db_error(&e))
         });
