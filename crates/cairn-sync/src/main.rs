@@ -3303,8 +3303,8 @@ fn do_pull(
         // on earlier pages have applied events and committed cursors, so the message is held
         // in `refusal` and the tail reports them (#532) — and an earlier page's failed commit
         // keeps its `local_fault` class there instead of vanishing behind this one.
-        let decoded = serde_json::from_slice::<EventsResponse>(&raw).map_err(|e| {
-            PullIntegrityError {
+        let decoded =
+            serde_json::from_slice::<EventsResponse>(&raw).map_err(|e| PullIntegrityError {
                 message: format!(
                     "pull {peer_name}: the peer answered with {wire_bytes} byte(s) that are \
                      not an EventsResponse: {e}. The link delivered them — the peer is \
@@ -3312,8 +3312,7 @@ fn do_pull(
                 ),
                 metrics: serde_json::Value::Null,
                 also_local_fault: false,
-            }
-        });
+            });
         // The three response-shape guards moved to `validate_page` ahead of the paging
         // loop (slice 2b Task 6, #500): each page's response has to pass them on its own,
         // independent of how many pages came before it in this cycle. Same exit as an
@@ -7039,7 +7038,10 @@ mod tests {
         let mut line = serde_json::json!({"ts": 3, "cycle": 6});
         record_pull_failure(&mut line, &lost);
         assert_eq!(line["partition"], true, "{line}");
-        assert_eq!(line["pull"]["pages"], 1, "the report reaches the log: {line}");
+        assert_eq!(
+            line["pull"]["pages"], 1,
+            "the report reaches the log: {line}"
+        );
     }
 
     /// The node crate composes the byte-identical shape; this is the sync half of the pair.
