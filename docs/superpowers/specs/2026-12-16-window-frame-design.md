@@ -127,11 +127,11 @@ line is cut. The dashboard's splitter cannot make it shorter than its pinned hea
 
 | Section | Pinned head | Scrolling body |
 |---|---|---|
-| Patient | `#kind-band`, `#patient-heading` | `#identity-born`, `#identity-trust`, `#identity-id`, `#linked-charts-label`, `#linked-charts`, `#linked-charts-error` |
-| Allergies | `#allergy-strip` | `#allergy-status`, and a "Show all" button that opens the Allergies tab |
+| Patient | `#kind-band`, `#patient-heading`, `#linked-charts-error` | `#identity-born`, `#identity-trust`, `#identity-id`, `#linked-charts-label`, `#linked-charts` |
+| Allergies | `#allergy-strip`, `#allergy-status` | A "Show all" button that opens the Allergies tab |
 | Health issues | (none) | One sentence: "This window does not record health issues yet." |
 | Medications | Every line of `#chart-warnings` that is showing, repeated | One entry per medication row that is **current or carries a flag or a mark**: the Medication cell's text only. See below for the two additions. Then the unsigned lines, see below. |
-| Alerts | (none) | §6 |
+| Alerts | `#dash-alerts-heading`, with the count | §6 |
 
 The Medications section is **new drawing**. `main.js` keeps no list, so it is drawn where the table is:
 called from `drawList`, `showUnshownList` and `clearDrawnList`. "Current" is the row's `current` field, not
@@ -190,6 +190,28 @@ Three points were settled while building (2026-12-17; the first is a call for th
 - **Silence never reads as checked.** An unsigned entry says "not checked", in the tab's own words, until the
   node has read the line and checked it.
 - **An unsigned line with no words yet is not listed.** There is nothing to name and nothing to sign.
+
+The final review settled six more (2026-12-17; the read guard is the controller's call, for the maintainer to
+confirm):
+
+- **"Sign off N" sits after the lines it signs**, in the section's scrolling body (as `#sign-off` follows the
+  table), not in the pinned head: it scrolls with those lines and is never read apart from them. When the
+  chart's own warnings make the head the dashboard's tallest, the body, names and button alike, has no room;
+  the Medications tab's sign-off is still there.
+- **An entry leaves out the tab's "not ticked: Sign leaves it unsigned".** That is true of the tab's Sign and
+  false of the entry's own, which ticks the line. Every other state word is copied.
+- **A line's Sign has a read guard of 0.8 s**, as Register has. Pressed within 0.8 s of the unsigned entries
+  changing (one came or went, its words changed, or "Open in list…" became "Sign"), it ticks and signs
+  nothing and the bottom line says "The medication summary has just changed. Read the line, then press Sign
+  again." Pressed twice, it is said twice. The sign-off button has no guard: it checks its own words instead.
+- **A stale refusal keeps what the re-read said.** When the bottom line changed during a press, the press's
+  words are added to it if missing, never put in its place, so "the chart has been read again" and what
+  changed stay on screen.
+- **Words that must stay in sight sit in pinned heads**: the allergy strip's outcome under the strip, why a
+  combined record's member identities are not shown under the name, and the alerts heading with its count
+  ("Alerts and warnings (3)"; bare when none).
+- **Focus goes to the section's heading** when the entry or alert line it was on is gone (a line signed, a
+  warning resolved), never to the page and never to a Sign.
 
 **The chart's warnings are shown twice on purpose** (maintainer, 2026-12-17: "a feature"): above the
 medication names they qualify, and in the alerts section.

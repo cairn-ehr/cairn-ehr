@@ -691,7 +691,8 @@ Medications tab already has.
   (`signInFlight` check, `medListSignInFlight`, `medListSigning`, the `MED_LIST_SIGN_FAULT` catch), moved
   into a named function so the tab's button and the dashboard run **the same** press. Returns the promise.
 - `<button id="dash-sign-off" type="button" hidden></button>` in `#dash-meds`'s `.dash-head`, after
-  `#dash-med-warnings`.
+  `#dash-med-warnings`. (Overruled by the final review, 2026-12-17: it sits in the `.dash-body`, straight
+  after `#dash-med-list`, the lines it signs.)
 
 **Rules:**
 - **An unsigned entry shows the whole line**, in the tab's own words: the press word

@@ -1270,27 +1270,28 @@ Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` 
 | *Show all* in the dashboard opens *Allergies*; the rail's *Staff* opens *Staff* | | |
 | Narrow window: stacked in order, splitters gone, tabs still tabs | | |
 | The splitters move on screen by keys (the content policy lets them through) | | |
-| No splitter squeezes the name, band or strip off screen; the divide stops at 20% and 80% | | |
+| No splitter squeezes the name, band, strip and its outcome line, or the alerts heading off screen; the divide stops at 20% and 80% | | |
 | A real mouse drags each splitter | | |
 | A drag with Escape, and one leaving the window: where each ended, kept after a relaunch | | |
 | The layout after quitting and relaunching (if lost: "lasts for the session", issue filed) | | |
 | Heads taller than the window: nothing cut, the page scrolls to the bottom line | | |
 | Names only, no dose, except a line needing signing: name, dose, `— needs signing`, each warning; not greyed; no Sign of its own | | |
-| The tab's sign-off repeated under *Current medications*, in the same words | | |
+| The tab's sign-off repeated straight after the lines needing signing, in the same words; it scrolls with them | | |
 | An unsigned line: whole in the tab's words, greyed, `— unsigned`, `not checked` until checked; *Sign* or *Open in list…* | | |
-| `— withheld` beside a withheld drug | | |
+| `— withheld` after a withheld drug's name (after its dose on a line needing signing) | | |
 | `$F1` before its allergy: no entry carries `warning` | | |
 | `No current medications.` on an empty chart; `No medication list is shown.` only with no list on screen | | |
-| *Sign*: that line alone charted, the outcome in the bottom line, the note in view, the tab unchanged; every entry *Open in list…* while in flight (seen? a missed glimpse is not a failure) | | |
-| A tick made by a refused dashboard *Sign* stays; the tab's next Sign takes the line | | |
+| *Sign*, pressed once: that line alone charted, the outcome in the bottom line, the note in view, the tab unchanged; every entry *Open in list…* while in flight (seen? a missed glimpse is not a failure) | | |
+| *Sign* within 0.8 s of the entries changing: "The medication summary has just changed…", nothing charted; the next press charts (seen? tries: \_\_) | | |
+| The entry never says "not ticked"; its row in *Medications* does. A tick made by a refused dashboard *Sign* stays; the tab's next Sign takes the line | | |
 | A wrong passphrase twice: the refusal spoken both times (once or twice per press?); the focus after a keyboard press (never on *Sign*) and after a mouse press (where?) | | |
-| *Open in list…*: a line being typed and a line in the editor (looked at, not pressed); reason owed, any line set aside, another terminal — each press opens the line and signs nothing; the set-aside line's own press leaves the focus: \_\_ | | |
+| *Open in list…*: a line being typed and a line in the editor (looked at, not pressed); reason owed, any line set aside, another terminal — each press opens the line and signs nothing; the set-aside line's own press focuses the line | | |
 | A press on changed words signs nothing | not run (no hand can make it) | |
-| The dashboard's sign-off: the tab's sign-off runs, outcome said, tab unchanged; it hides and the focus goes to the heading | | |
-| A warning raised in a hidden tab: listed, spoken once | | |
+| The dashboard's sign-off, pressed by keyboard: the tab's sign-off runs, outcome said, tab unchanged; it hides and the focus goes to the heading | | |
+| A warning raised in a hidden tab: listed, spoken once; the heading's count `(N)` goes up | | |
 | *Read this chart again*: nothing spoken again | | |
 | The alert's line and `warning` open *Medications* at the row | | |
-| Resolved: the line goes; nothing of it readable in *Alerts and warnings* | | |
+| Resolved: the line goes; nothing of it readable in *Alerts and warnings*; no count with none listed | | |
 | The duplicate banner's line: `(N)` or `(N+)`, never spoken | | |
 | F6 / Shift+F6: the regions in order; nothing under the picker or the lock | | |
 | The tabs read with position and state; arrows, Home, End | | |

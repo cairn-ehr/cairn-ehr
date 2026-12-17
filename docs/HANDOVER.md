@@ -14,12 +14,21 @@
 > dashboard, one raised in a hidden tab spoken once; and **signing from the dashboard** (plan Task 6). **The maintainer
 > ruled on 2026-12-17, and it is built so:** an unsigned medication line is shown in the dashboard whole, in the tab's
 > words with its warnings, and signed there by its own *Sign*; the charted lines that need signing are listed by name
-> and dose with *needs signing*, NOT greyed, and signed by the tab's one *Sign off N* button, repeated under the
-> dashboard's heading. **OPEN FOR THE MAINTAINER:** the per-line *Sign* is unavailable (the entry offers *Open in list…*
-> instead) whenever any line in the list is set aside. The node's Sign records a version set aside beside an
-> already-charted line by itself, whatever is ticked, and one set aside beside a list line with that line when it is
-> charted; one whose list line is not charted stays (`med_list_sign.rs`). No entry shows either, so the dashboard blocks
-> on any set-aside line, broader than those two cases need; whether that is the wanted behaviour is a call to make. Then
+> and dose with *needs signing*, NOT greyed, and signed by the tab's one *Sign off N* button, repeated straight after
+> those lines in the summary's scrolling body (the final review moved it out of the pinned head). The final review also
+> made the allergy outcome, the member-identity error and the alerts heading (now with its count) pinned, an entry
+> leave out the tab's "not ticked", focus go to the section's heading when its entry goes, and a stale refusal keep what
+> the re-read said (design §5.3's list). The guards are `frame_webview_tests.rs` and, split from it for the size cap,
+> `frame_dashboard_webview_tests.rs`. **OPEN FOR THE MAINTAINER (two calls, and one finding):** (1) the per-line *Sign*
+> is unavailable (the entry offers *Open in list…* instead) whenever any line in the list is set aside. The node's Sign
+> records a version set aside beside an already-charted line by itself, whatever is ticked, and one set aside beside a
+> list line with that line when it is charted; one whose list line is not charted stays (`med_list_sign.rs`). No entry
+> shows either, so the dashboard blocks on any set-aside line, broader than those two cases need. (2) **The read guard,
+> the controller's call:** a per-line *Sign* pressed within 0.8 s of the unsigned entries changing signs nothing and says
+> "The medication summary has just changed. Read the line, then press Sign again." (as Register's guard). (3) **Finding:**
+> at 1000 × 720 with three chart warnings, the summary's pinned head (the warnings, copied above the names) is taller
+> than the workspace, so the note and the tabs are pushed below the window and the summary's body (names, *Sign off N*)
+> has no height; the walk's step for it fails in both engines (measured boxes in the final fix report). Then
 > a human owes **RUNBOOK §46** (the ≤ 2 s stopwatch, signing from the dashboard, VoiceOver, plain Tab under the macOS
 > setting, a real drag, the layout across a restart). Filed: **#1401** (`main.js` is 513 lines, over the 500-line cap).
 > Not filed: `med_list.js` is at 498 of 500 lines, under the cap, with no issue of its own. **Next, each its own step:**
