@@ -162,12 +162,12 @@ where it is listed, without the tab, is a change to batch charting and is not pa
 > - **An unsigned line has its own Sign**, which ticks that line (the same vouch a hand tick makes) and signs
 >   it and no other, through the list's one Sign. Where the tab would not let the line be ticked (not read
 >   yet, a reason owed, the list held on another terminal) the button reads "Open in list…" and opens it.
-> - **"Open in list…" in three more places**, each for its own reason: while any line is set aside; while
->   the line is open in the editor (its warnings are drawn there, not on the entry); and while no chart list is
+> - **"Open in list…" in three more places**, each for its own reason: while any line is set aside; while the
+>   line is open in the editor (its warnings are drawn there, not on the entry); and while no chart list is
 >   drawn (the Sign would do nothing). The set-aside rule is **a call for the maintainer to confirm**
 >   (2026-12-17). A Sign records a version set aside beside an already-charted line by itself, whatever is
->   ticked, and one set aside beside a list line with that line when it is charted; one beside another list
->   line stays (`med_list_sign.rs`). No entry shows either, so the dashboard blocks on any set-aside line,
+>   ticked, and one set aside beside a list line with that line when it is charted; one whose list line is not
+>   charted stays (`med_list_sign.rs`). No entry shows either, so the dashboard blocks on any set-aside line,
 >   broader than those two cases need.
 > - **A press on words that have changed signs nothing.** If an entry's words, or the sign-off button's, are
 >   not the words drawn when it was pressed, the dashboard is drawn again and nothing is signed; an entry

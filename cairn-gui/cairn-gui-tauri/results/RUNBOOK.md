@@ -5528,7 +5528,9 @@ second line of a drug already on the chart or in the list reads "already on the 
       gesture); record such a run apart. Record each figure, that the note and its sentence stayed on screen, and that
       *Past notes* stayed selected. The line leaves the unsigned entries.
 - [ ] **That line and no other.** Type two clean lines of drugs not yet on `$S1` (both drawn ticked) and press *Sign*
-      on the first only: it alone is charted; the second stays in the list, still ticked.
+      on the first only: it alone is charted; the second stays in the list, still ticked. While the first line's Sign
+      is in flight, every entry reads *Open in list…*, the second line's too: look for it, but the Sign may settle
+      faster than the eye can follow, and a missed glimpse is not a failure (the headless walk pins it).
 - [ ] **A tick made here.** Type a line the node does not tick by itself (section 31's `metfo`, choose it,
       ` 500mg bd`: "not ticked: Sign leaves it unsigned"). Press *Lock* in the signer strip if a key is held, type
       `nurse-a`'s staff ID and a **wrong** passphrase, and press that entry's *Sign*: the refusal is said in the
@@ -5537,32 +5539,37 @@ second line of a drug already on the chart or in the list reads "already on the 
       *Medications* the line is now ticked: the press ticked it as a hand tick would, and the tab's next *Sign ticked
       lines* takes it.
 - [ ] **Refused twice.** Type the wrong passphrase again (the strip empties it after every press) and press *Sign*
-      again: VoiceOver speaks the same refusal again. After each refusal record where the focus is: on the entry's
-      words, never on *Sign* (the window never moves the focus onto *Sign* by itself), so an Enter there signs
-      nothing.
+      again: VoiceOver speaks the same refusal again. After each refusal record where the focus is. Pressed by
+      keyboard (the focus on *Sign*), the focus ends on the entry's words, never on *Sign* (the window never moves the
+      focus onto *Sign* by itself), so an Enter there signs nothing. Pressed with the mouse, WebKit does not give a
+      clicked button the focus, so it stays where it was, probably the passphrase field, where Enter does nothing:
+      record where it is.
 - [ ] **Open in list… instead of Sign.** In each of these states the entry's button reads *Open in list…*. Where the
       box says *press it*, the press opens *Medications* with the focus on the line's tick box (on the line itself
       while the box cannot be ticked) and signs nothing; where it says *look only*, do not press: the state ends under
       the pointer, and a second press would land on a *Sign*. Record each. (1) On `$S1`, a line being typed, before
-      its Enter (not yet read, and open in the editor): its entry; look only. (2) On `$S2`: first record the
-      Penicillins allergy as section 29's Measurement 1 does (*Allergies*, *Drug*, `penicillin`, choose "Penicillins
-      (allergy group)", *Allergy*, *Anaphylaxis*, *Seen documented*, *Sign*); then *Medications*, *Start medication*,
-      `amox`, choose amoxicillin, ` cap 500mg tds`, Enter. The line carries the **Allergy** mark and its box is
-      disabled until a reason is typed: its entry reads *Open in list…*; press it. Type a reason in the line's reason
-      box: the entry shows the reason and reads *Sign*. Do **not** press it (it would chart amoxicillin on `$S2`);
-      *Remove* the line. (3) Back on `$S1`, a line already entered, opened in the editor in *Medications* (press its
-      words): that entry only; look only (moving the focus out of the editor finishes the line). (4) On `$S1`,
-      *Already taking* `atorv`, choose atorvastatin, ` tab 40mg nocte`, Enter, and again with ` tab 20mg nocte`; press
-      *Set aside* in *Medications* on the 20 mg line (section 33: the 40 mg line is the only candidate, so no pick is
-      asked): **every** entry reads *Open in list…*, both atorvastatin lines and any other; press one. The set-aside
-      line's own entry has no tick box to focus (a set-aside line's is hidden): record where its press leaves the
-      focus. A Sign records a version set aside beside an already-charted line by itself, whatever is ticked, and one
-      set aside beside a list line with that line when it is charted; one beside another list line stays (section 33).
-      No entry shows that, so the dashboard offers no *Sign* while any line is set aside, broader than those two cases
+      its Enter: its entry; look only. After a one-second pause the line is saved and read, so it is the open editor,
+      not the read, that keeps the button at *Open in list…*. Then *Remove* the line in *Medications*. (2) On `$S1`, a
+      line already entered, opened in the editor in *Medications* (press its words): that entry only; look only
+      (moving the focus out of the editor finishes the line). Then Enter, which closes the editor. (3) On `$S2`: first
+      record the Penicillins allergy as section 29's Measurement 1 does (*Allergies*, *Drug*, `penicillin`, choose
+      "Penicillins (allergy group)", *Allergy*, *Anaphylaxis*, *Seen documented*, *Sign*, with `nurse-a`'s staff ID
+      and passphrase typed in the signer strip first: no key has been held since *A tick made here*, and one is held
+      from this act on); then *Medications*, *Start medication*, `amox`, choose amoxicillin, ` cap 500mg tds`, Enter.
+      The line carries the **Allergy** mark and its box is disabled until a reason is typed: its entry reads *Open in
+      list…*; press it. Type a reason in the line's reason box: the entry shows the reason and reads *Sign*. Do
+      **not** press it (it would chart amoxicillin on `$S2`); *Remove* the line. (4) Back on `$S1`, *Already taking*
+      `atorv`, choose atorvastatin, ` tab 40mg nocte`, Enter, and again with ` tab 20mg nocte`; press *Set aside* in
+      *Medications* on the 20 mg line (section 33: the 40 mg line is the only candidate, so no pick is asked):
+      **every** entry reads *Open in list…*, both atorvastatin lines and any other; press one. The set-aside line's
+      own entry has no tick box to focus (a set-aside line's is hidden): record where its press leaves the focus. A
+      Sign records a version set aside beside an already-charted line by itself, whatever is ticked, and one set aside
+      beside a list line with that line when it is charted; one whose list line is not charted stays (section 33). No
+      entry shows that, so the dashboard offers no *Sign* while any line is set aside, broader than those two cases
       need. Press *Set aside* again, then *Remove* both atorvastatin lines. (5) The list on another terminal (section
       31's *Another terminal*, with `$S1`'s lines left in its list, the chart opened by name after the relaunch):
-      every entry; press one, then *Continue here*. (6) The moment a Sign is in flight: every entry; look only. With
-      no chart list drawn every entry reads *Open in list…* too; that state cannot be made by hand.
+      every entry; press one, then *Continue here*. With no chart list drawn every entry reads *Open in list…* too;
+      that state cannot be made by hand.
 - [ ] **A press on words that changed.** A press on an entry whose line changed after the entry was drawn redraws the
       dashboard, opens the line in the list and signs nothing. It needs a press inside one redraw and cannot be made
       by hand: mark it *not run*.
@@ -5632,5 +5639,7 @@ from *Staff*, the narrow window, and signing from the dashboard (62 steps in eac
 alone (only its id sent), its tick made first, a refusal said twice, *Open in list…* while a line is not read, a
 reason is owed, no list is drawn, a Sign is in flight, a line is in the editor or any line is set aside, a press on
 changed words signing nothing, the focus never moved onto *Sign*, and the dashboard's sign-off (its words checked at
-the press, the focus to the heading when it hides). The real Tauri window, its IPC and VoiceOver were not seen.
-`TEMPLATE.md` carries a matching block (*The window's frame*).
+the press, the focus to the heading when it hides). The real Tauri window, its IPC and VoiceOver were not seen. Every
+entry reading *Open in list…* while a Sign is in flight is pinned by that walk (a stubbed Sign held open until
+released); by hand it lasts one round trip, so Measurement 4 asks only for a glimpse. `TEMPLATE.md` carries a matching
+block (*The window's frame*).

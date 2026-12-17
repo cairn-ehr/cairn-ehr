@@ -1281,10 +1281,10 @@ Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` 
 | `— withheld` beside a withheld drug | | |
 | `$F1` before its allergy: no entry carries `warning` | | |
 | `No current medications.` on an empty chart; `No medication list is shown.` only with no list on screen | | |
-| *Sign*: that line alone charted, the outcome in the bottom line, the note in view, the tab unchanged | | |
+| *Sign*: that line alone charted, the outcome in the bottom line, the note in view, the tab unchanged; every entry *Open in list…* while in flight (seen? a missed glimpse is not a failure) | | |
 | A tick made by a refused dashboard *Sign* stays; the tab's next Sign takes the line | | |
-| A wrong passphrase twice: the refusal spoken both times (once or twice per press?); the focus never on *Sign* | | |
-| *Open in list…*: not read; reason owed; another terminal; Sign in flight; line in the editor; any line set aside — each opens the line, signs nothing | | |
+| A wrong passphrase twice: the refusal spoken both times (once or twice per press?); the focus after a keyboard press (never on *Sign*) and after a mouse press (where?) | | |
+| *Open in list…*: a line being typed and a line in the editor (looked at, not pressed); reason owed, any line set aside, another terminal — each press opens the line and signs nothing; the set-aside line's own press leaves the focus: \_\_ | | |
 | A press on changed words signs nothing | not run (no hand can make it) | |
 | The dashboard's sign-off: the tab's sign-off runs, outcome said, tab unchanged; it hides and the focus goes to the heading | | |
 | A warning raised in a hidden tab: listed, spoken once | | |

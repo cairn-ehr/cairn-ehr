@@ -18,9 +18,9 @@
 > dashboard's heading. **OPEN FOR THE MAINTAINER:** the per-line *Sign* is unavailable (the entry offers *Open in list…*
 > instead) whenever any line in the list is set aside. The node's Sign records a version set aside beside an
 > already-charted line by itself, whatever is ticked, and one set aside beside a list line with that line when it is
-> charted; one beside another list line stays (`med_list_sign.rs`). No entry shows either, so the dashboard blocks on
-> any set-aside line, broader than those two cases need; whether that is the wanted behaviour is a call to make. Then a
-> human owes **RUNBOOK §46** (the ≤ 2 s stopwatch, signing from the dashboard, VoiceOver, plain Tab under the macOS
+> charted; one whose list line is not charted stays (`med_list_sign.rs`). No entry shows either, so the dashboard blocks
+> on any set-aside line, broader than those two cases need; whether that is the wanted behaviour is a call to make. Then
+> a human owes **RUNBOOK §46** (the ≤ 2 s stopwatch, signing from the dashboard, VoiceOver, plain Tab under the macOS
 > setting, a real drag, the layout across a restart). Filed: **#1401** (`main.js` is 513 lines, over the 500-line cap).
 > Not filed: `med_list.js` is at 498 of 500 lines, under the cap, with no issue of its own. **Next, each its own step:**
 > the visual restyle (its own design), then new tabs as their data arrives.
