@@ -19,8 +19,9 @@
 // `lineWarnings`, `unsignedWarnings`, `unsignedWords`, `listedUnsigned`, `medRowOf` and
 // `unsignedItemOf`, allergy_tags.js's `nameCell` and `NOT_CHECKED_TAG`, notes.js's
 // `signInFlight`, med_list.js's `medLines`, `medList`, `medEditingLine`, `drawnTicked`,
-// `tickDisabled` and `tickMedLine`, med_list_sign.js's `pressMedListSign` and `ownsTheList`, and
-// med_list_versions.js's `isSetAside` — all inside functions, after every script has loaded.
+// `tickDisabled` and `tickMedLine`, med_list_sign.js's `pressMedListSign` and `ownsTheList`,
+// med_list_versions.js's `isSetAside`, and dashboard.js's `redrawDash` — all inside functions,
+// after every script has loaded.
 // Loads right after dashboard.js (whose alerts read `dashMedRows`); it decides nothing clinical
 // and calls no command.
 "use strict";
@@ -53,7 +54,9 @@ const dashDrawn = new Map();
  * change, a button that had focus gets it back on the entry with the same key (as the alerts
  * list does), so another entry coming or going does not throw the clinician off this one: the
  * button with the same words, else the one in the same place (a "Sign" just pressed reads "Open
- * in list…" while the Sign is in flight, and the clinician stays on it).
+ * in list…" while the Sign is in flight, and the clinician stays on it). Never a "Sign" they were
+ * not already on: an Enter meant for "Open in list…" or "warning" must not sign. Then the entry
+ * itself takes the focus, so it is neither lost to the page nor handed to a signature.
  */
 function showItems(list, items) {
   const drawn = items.map(([key, li]) => key + "\t" + li.textContent).join("\n");
@@ -67,8 +70,15 @@ function showItems(list, items) {
   if (!was) return;
   const entry = [...list.children].find((li) => li.dataset.key === was[0]);
   const buttons = entry ? [...entry.querySelectorAll("button")] : [];
-  const button = buttons.find((b) => b.textContent === was[1]) || buttons[was[2]];
-  if (button) button.focus();
+  const candidate = buttons[was[2]];
+  const same = buttons.find((b) => b.textContent === was[1]);
+  const button = same || (candidate && candidate.textContent !== DASH_SIGN ? candidate : null);
+  if (button) {
+    button.focus();
+  } else if (entry) {
+    entry.tabIndex = -1;
+    entry.focus();
+  }
 }
 
 /**
@@ -146,15 +156,35 @@ function drawDashMedList() {
 function drawDashSignOff() {
   const tab = el("sign-off");
   const here = el("dash-sign-off");
+  const focused = document.activeElement === here; // read first: hiding it takes the focus away
   here.textContent = tab.textContent;
   here.disabled = tab.disabled;
   here.hidden = tab.disabled || dashMedRows === null;
+  if (focused && here.hidden) {
+    // Its sign-off done (or taken away): the clinician stays in the section, not at the page's top.
+    const heading = el("dash-meds-heading");
+    heading.tabIndex = -1;
+    heading.focus();
+  }
 }
 
-// Its press is the tab's own button's: the one handler (main.js's `chartAct(signOff, …)`), with
-// its in-flight guard, its passphrase and its outcome in the bottom line. A disabled button's
-// `click()` does nothing.
-el("dash-sign-off").addEventListener("click", () => el("sign-off").click());
+/**
+ * A press of `#dash-sign-off`: the tab's own button's press — the one handler (main.js's
+ * `chartAct(signOff, …)`), with its in-flight guard, its passphrase and its outcome in the bottom
+ * line. The mirror is redrawn a queued task after `#sign-off` changes, so a press in between may
+ * show words the tab no longer has: then the dashboard is redrawn now and nothing is signed.
+ */
+function pressDashSignOff() {
+  const tab = el("sign-off");
+  const here = el("dash-sign-off");
+  if (tab.disabled || tab.textContent !== here.textContent) {
+    redrawDash();
+    return;
+  }
+  el("sign-off").click();
+}
+
+el("dash-sign-off").addEventListener("click", pressDashSignOff);
 
 /**
  * "Open in list…" on an unsigned entry: the line's tick box, in the Medications tab, where the
@@ -216,35 +246,49 @@ function signableHere(line) {
 }
 
 /**
- * "Sign" on an unsigned entry: this line, and no other, there and then. Asked again at the press
- * (the entry may be a redraw behind): a line that can no longer be signed from here is opened in
- * the list instead. A line not drawn ticked is ticked first — the vouch a hand tick makes, for the
- * warnings the entry shows — then the tab's own Sign runs for this line alone. The words it settles
- * with are said in the bottom line too, so a press made with another tab showing is never silent;
- * never over a line that already says them (a re-read may have added what changed, which must not
- * be cut), and not once the chart is left or another person is here: the next read, or the
+ * "Sign" on an unsigned entry: this line, and no other, there and then. `shown`: the entry's words
+ * as drawn. The entry is redrawn a queued task after the tab, so at the press it is asked again:
+ * when the line's words are no longer `shown` (a re-read added a warning the entry does not show
+ * yet), the dashboard is redrawn now and the line opened in the list, and nothing is ticked or
+ * signed; a line that can no longer be signed from here is opened in the list too. Otherwise a
+ * line not drawn ticked is ticked first — the vouch a hand tick makes, for the warnings the entry
+ * shows — then the tab's own Sign runs for this line alone. The words it settles with are said in
+ * the bottom line, so a press made with another tab showing is never silent — unless the bottom
+ * line changed during the press and already says them (a re-read may have added what changed,
+ * which must not be cut). Words left there by an earlier act never count: the same refusal twice
+ * is said twice. Not once the chart is left or another person is here: the next read, or the
  * who's-here picker (whos_here.js's `signOutcomeLine`), says them where they belong.
  */
-async function signLine(line) {
+async function signLine(line, shown) {
   if (signInFlight()) return; // one act at a time, as the tab's own Sign
   if (!medLines.includes(line) || !signableHere(line)) {
     openUnsigned(line.id);
     return;
   }
+  if (entryWords(line) !== shown) {
+    redrawDash();
+    openUnsigned(line.id);
+    return;
+  }
   const patient = displayedPatient;
   const writer = medList.writer;
+  const before = el("outcome").textContent;
+  // A tick made here outlives a refused Sign, as a hand tick does: the tab's next Sign takes it.
   if (!drawnTicked(line)) tickMedLine(line, true);
   const said = await pressMedListSign(line.id);
   if (!said || patient !== displayedPatient || !ownsTheList(writer)) return;
-  if (!el("outcome").textContent.includes(said.words)) say(said.words);
+  const now = el("outcome").textContent;
+  // The same words set again are no change to the page, so nothing is announced: cleared first.
+  if (now === before) say("");
+  if (now === before || !now.includes(said.words)) say(said.words);
 }
 
 /**
  * The button at the end of an unsigned entry, named for its line: "Sign", which signs it
- * (`signLine`), where it can be signed from here; otherwise "Open in list…", which takes the
- * clinician to it and signs nothing.
+ * (`signLine`, given the entry's words `shown`), where it can be signed from here; otherwise
+ * "Open in list…", which takes the clinician to it and signs nothing.
  */
-function unsignedButton(line) {
+function unsignedButton(line, shown) {
   const typed = typedWords(line);
   if (!signableHere(line)) {
     const open = cell("button", DASH_OPEN, { type: "button", "aria-label": "Open in list: " + typed });
@@ -252,32 +296,40 @@ function unsignedButton(line) {
     return open;
   }
   const sign = cell("button", DASH_SIGN, { type: "button", "aria-label": "Sign: " + typed });
-  sign.addEventListener("click", () => void signLine(line));
+  sign.addEventListener("click", () => void signLine(line, shown));
   return sign;
 }
 
 /**
- * The unsigned lines with words (med_list.js's `medLines`, in list order), greyed by the
- * stylesheet and saying "unsigned" in words, each whole as it stands now (`wholeLine`). Until the
- * node has checked the line against the allergies (not read yet, or read unverified) it says the
- * tab's own "not checked" — once: the row's tag says it already, except while the editor is open
- * on the line. Silence never reads as checked. Each ends with its button (`unsignedButton`); one
- * with a warning carries "warning" first.
+ * An unsigned entry's words: the line whole as it stands now (`wholeLine`), greyed by the
+ * stylesheet and saying "unsigned" in words. Until the node has checked the line against the
+ * allergies (not read yet, or read unverified) it says the tab's own "not checked" — once: the
+ * row's tag says it already, except while the editor is open on the line. Silence never reads as
+ * checked. The same words are drawn and checked again at a press (`signLine`).
+ */
+function entryWords(line) {
+  const whole = wholeLine(line);
+  const unread = !line.view || line.view.check.unverified;
+  const unchecked = unread && !whole.includes(NOT_CHECKED_TAG) ? " · " + NOT_CHECKED_TAG : "";
+  return whole + " — " + DASH_UNSIGNED + unchecked;
+}
+
+/**
+ * The unsigned lines with words (med_list.js's `medLines`, in list order), each its entry's words
+ * (`entryWords`) and its button (`unsignedButton`); one with a warning carries "warning" first.
  */
 function drawDashUnsigned() {
   const items = listedUnsigned().map((line) => {
     const words = unsignedWords(line);
-    const whole = wholeLine(line);
-    const unread = !line.view || line.view.check.unverified;
-    const unchecked = unread && !whole.includes(NOT_CHECKED_TAG) ? " · " + NOT_CHECKED_TAG : "";
-    const li = cell("li", whole + " — " + DASH_UNSIGNED + unchecked);
+    const shown = entryWords(line);
+    const li = cell("li", shown);
     if (unsignedWarnings(line).length > 0) {
       li.append(" ", warningButton(words, () => {
         const item = unsignedItemOf(line.id);
         if (item) focusInTab(item);
       }));
     }
-    li.append(" ", unsignedButton(line));
+    li.append(" ", unsignedButton(line, shown));
     return [line.id, li];
   });
   showItems(el("dash-med-unsigned"), items);

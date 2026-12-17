@@ -17,7 +17,7 @@
 //   specification.
 //
 // Reads main.js's `el` and `cell`, frame.js's `revealInTab`, med_list.js's `medLines` and
-// `drugWords`, and dash_meds.js's `dashMedRows` and its three drawing functions. The last two
+// `drugWords`, and dash_meds.js's `dashMedRows` and its four drawing functions. The last two
 // files load AFTER this one, so they are read inside functions only, and the first draw waits for
 // DOMContentLoaded. Loads after frame.js and before funnel.js, whose boot can open a chart; it
 // decides nothing clinical and reads nothing from the node.

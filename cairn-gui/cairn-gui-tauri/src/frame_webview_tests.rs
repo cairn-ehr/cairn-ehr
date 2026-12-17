@@ -720,6 +720,66 @@ fn an_unsigned_line_signs_alone() {
     assert!(button.contains("DASH_OPEN"), "{button}");
 }
 
+/// A dashboard press acts only on what the dashboard shows NOW, is never silent, and is never
+/// taken by a moved focus (Task 6 review, Important 1–3; rulings A and B).
+///
+/// - The entry is redrawn a queued task after the tab: a press in between would vouch for words
+///   the entry does not show yet. `signLine` is given the words the entry was drawn with, and when
+///   they are not the line's words now it redraws and signs nothing. `#dash-sign-off` likewise
+///   presses `#sign-off` only while their words agree and it is enabled.
+/// - The words a Sign settles with are said unless the bottom line CHANGED during the press and
+///   already says them: words left there by an earlier act (the same refusal twice, a sign-off's
+///   "Sign-off failed: …") never silence a press.
+/// - A focus restored after a redraw never lands on a "Sign" the clinician was not already on:
+///   the entry itself takes it. A sign-off that hides its own focused button hands focus to the
+///   section's heading, not the page.
+#[test]
+fn a_dashboard_press_is_never_stale_silent_or_moved() {
+    let unsigned = js_fn(DASH_MEDS_JS, "drawDashUnsigned");
+    assert!(
+        unsigned.contains("const shown = entryWords(line);"),
+        "{unsigned}"
+    );
+    assert!(unsigned.contains("cell(\"li\", shown)"), "{unsigned}");
+    assert!(
+        unsigned.contains("unsignedButton(line, shown)"),
+        "{unsigned}"
+    );
+    assert!(js_fn(DASH_MEDS_JS, "unsignedButton").contains("signLine(line, shown)"));
+    let press = js_fn(DASH_MEDS_JS, "signLine");
+    let stale = position(press, "if (entryWords(line) !== shown) {");
+    let tick = position(press, "tickMedLine(line, true);");
+    assert!(
+        stale < tick && press[stale..tick].contains("redrawDash();"),
+        "{press}"
+    );
+    let before = position(press, "const before = el(\"outcome\").textContent;");
+    assert!(
+        before < position(press, "await pressMedListSign(line.id);"),
+        "{press}"
+    );
+    assert!(
+        press.contains("if (now === before || !now.includes(said.words)) say(said.words);"),
+        "{press}"
+    );
+    let focus = js_fn(DASH_MEDS_JS, "showItems");
+    assert!(
+        focus.contains("candidate.textContent !== DASH_SIGN"),
+        "{focus}"
+    );
+    assert!(focus.contains("entry.focus();"), "{focus}");
+    let off = js_fn(DASH_MEDS_JS, "pressDashSignOff");
+    let differs = position(
+        off,
+        "if (tab.disabled || tab.textContent !== here.textContent) {",
+    );
+    let redraw = position(off, "redrawDash();");
+    let click = position(off, "el(\"sign-off\").click();");
+    assert!(differs < redraw && redraw < click, "{off}");
+    assert!(DASH_MEDS_JS.contains("addEventListener(\"click\", pressDashSignOff)"));
+    assert!(js_fn(DASH_MEDS_JS, "drawDashSignOff").contains("el(\"dash-meds-heading\")"));
+}
+
 /// `#dash-sign-off` is the tab's sign-off, there and then: it sits with the summary, under its
 /// heading, and has no words of its own (it mirrors `#sign-off`'s, and is hidden until it does).
 /// It is redrawn with the summary, and the observer watches `disabled` as well as `hidden`, so a
@@ -758,13 +818,13 @@ fn the_dashboard_sign_off_mirrors_the_tabs() {
 /// signed one, as the unsigned lines sit under the table on paper.
 #[test]
 fn an_unsigned_line_says_so_in_words() {
-    let drawn = js_fn(DASH_MEDS_JS, "drawDashUnsigned");
+    let drawn = js_fn(DASH_MEDS_JS, "entryWords");
     assert!(drawn.contains("DASH_UNSIGNED"), "{drawn}");
     // Silence never reads as checked: the tab's own "not checked" word, until the node has
     // checked the line against the allergies.
     assert!(drawn.contains("NOT_CHECKED_TAG"), "{drawn}");
     // Its button is made in one place: "Sign" or "Open in list…", never both.
-    assert!(drawn.contains("unsignedButton(line)"), "{drawn}");
+    assert!(js_fn(DASH_MEDS_JS, "drawDashUnsigned").contains("unsignedButton(line, shown)"));
     let unsigned = position(
         INDEX_HTML,
         "<ul id=\"dash-med-unsigned\" aria-label=\"Unsigned medication lines\">",
