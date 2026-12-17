@@ -5663,7 +5663,7 @@ entry or alert line goes, the entry without the tab's "not ticked", and the dash
 signs, its words checked at the press, the focus to the heading when it hides), and at 1000 × 720 with three chart
 warnings, a three-allergy strip and an allergy outcome line, the outcome, the note and the tabs all on screen (the
 warnings' copy scrolls with the names; the tallest pinned head is then the allergies', about 278 px, left for the visual
-restyle). 69 steps in each engine, all passing. The real Tauri window, its IPC and VoiceOver were not seen. Every entry
+restyle). 70 steps in each engine, all passing. The real Tauri window, its IPC and VoiceOver were not seen. Every entry
 reading *Open in list…* while a Sign is in flight is pinned by that walk (a stubbed Sign held open until released); by
 hand it lasts one round trip, so Measurement 4 asks only for a glimpse. `TEMPLATE.md` carries a matching block (*The
 window's frame*).
