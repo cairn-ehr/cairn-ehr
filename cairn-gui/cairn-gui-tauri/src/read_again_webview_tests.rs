@@ -21,28 +21,35 @@ const DUPLICATES_JS: &str = include_str!("../src-ui/duplicates.js");
 const RECORD_LINKS_RS: &str = include_str!("link/record_links.rs");
 
 /// The control that reads the chart again is in the page whatever state the chart is in: a plain
-/// button inside `#chart-view`, under the identity header, outside every list that can fail to
-/// draw — so a failed read always leaves a way out. Its label is the name the sentences quote, and
-/// its click is wired to `refresh()` (in chart_stale.js: main.js is at its 500-line budget).
+/// button outside every list that can fail to draw — so a failed read always leaves a way out. Its
+/// label is the name the sentences quote, and its click is wired to `refresh()` (in
+/// chart_stale.js: main.js is at its 500-line budget).
+///
+/// Changed by the window's frame (design `2026-12-16-window-frame-design.md` §5.5, §5.7): the
+/// button is no longer inside `#chart-view` under the identity header. It sits on the bottom line,
+/// after `#outcome` (whose failure sentences name it) and after every tab panel, across the bottom
+/// of the workspace and never scrolled away; the bottom line is chart-only, so it is on screen
+/// exactly while a chart is.
 #[test]
 fn the_read_again_control_is_always_there_and_re_reads() {
-    let view = position(INDEX_HTML, "<section id=\"chart-view\"");
-    let identity_end = view + position(&INDEX_HTML[view..], "</header>");
-    let button = view
-        + position(
-            &INDEX_HTML[view..],
-            "<button id=\"reread\" type=\"button\">",
+    let button = position(INDEX_HTML, "<button id=\"reread\" type=\"button\">");
+    for before in [
+        "<div id=\"bottom-line\"",
+        "id=\"outcome\"",
+        "id=\"panel-staff\"",
+    ] {
+        assert!(
+            position(INDEX_HTML, before) < button,
+            "the button sits after `{before}`"
         );
+    }
     assert!(
-        button > identity_end,
-        "the button sits after the identity header"
+        button < position(INDEX_HTML, "</main>"),
+        "the button is inside <main>"
     );
     let after = &INDEX_HTML[button..];
     let text = &after[after.find('>').unwrap() + 1..position(after, "</button>")];
     assert_eq!(text, READ_AGAIN_LABEL);
-    // Still inside #chart-view: the section closes only after the button.
-    let section_end = view + position(&INDEX_HTML[view..], "</section>");
-    assert!(button < section_end, "the button is inside #chart-view");
     // A plain button with visible text names itself; an aria-label that differed would lie.
     assert!(!INDEX_HTML[button..button + 80].contains("aria-label"));
     // Classic scripts only: `refresh` and `el` are globals the click handler needs.

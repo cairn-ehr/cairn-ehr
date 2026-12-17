@@ -1,0 +1,328 @@
+//! Guards on the window's frame (design `2026-12-16-window-frame-design.md`, §5 and §7): the title
+//! bar, the rail, the dashboard, the note pane, the tab pane and the bottom line, in the order they
+//! are read on screen, each holding the elements the design puts in it; the six tabs and the
+//! stylesheet rules that show each only in its state; and the call sites that open a tab before
+//! they move focus into it.
+//!
+//! The markup and scripts have no test rig of their own (no npm or bundler: main.js's header,
+//! issue #332), so, like the other `*_webview_tests.rs` files, each guard reads the source
+//! (`crate::source_guard`) and pins the ORDER or the CHOICE the frame is. The behaviour was walked
+//! headlessly (a stub `invoke`, in Chromium and WebKit) when it was written — see the PR that added
+//! this file.
+use crate::source_guard::{js_const, position};
+
+const INDEX_HTML: &str = include_str!("../src-ui/index.html");
+const STYLE_CSS: &str = include_str!("../src-ui/style.css");
+const FRAME_JS: &str = include_str!("../src-ui/frame.js");
+const LINK_JS: &str = include_str!("../src-ui/link.js");
+const UNLINK_JS: &str = include_str!("../src-ui/unlink.js");
+const MED_LIST_DELABEL_JS: &str = include_str!("../src-ui/med_list_delabel.js");
+const PERSON_MENU_JS: &str = include_str!("../src-ui/person_menu.js");
+const FUNNEL_JS: &str = include_str!("../src-ui/funnel.js");
+const LEAVE_CHART_JS: &str = include_str!("../src-ui/leave_chart.js");
+const WHOS_HERE_JS: &str = include_str!("../src-ui/whos_here.js");
+const ALLERGIES_JS: &str = include_str!("../src-ui/allergies.js");
+const ALLERGY_OVERLAYS_JS: &str = include_str!("../src-ui/allergy_overlays.js");
+
+/// The six tabs, by `data-tab` (the manifest's `TabId` where one exists, design §5.4).
+const TABS: [&str; 6] = [
+    "open-chart",
+    "medications",
+    "past-notes",
+    "allergies",
+    "demographics",
+    "staff",
+];
+
+/// The four tabs shown only while a chart is open.
+const CHART_TABS: [&str; 4] = ["medications", "past-notes", "allergies", "demographics"];
+
+/// Each region's opening needle, in screen order, and the ids the design puts in it, in their
+/// order (design §5.1–§5.5). A region's slice runs to the next region's needle, so an element
+/// that drifted into a neighbour is red here.
+const REGIONS: [(&str, &[&str]); 13] = [
+    (
+        "<div id=\"title-bar\">",
+        &["provisioning", "node-wait", "whos-here-bar", "session"],
+    ),
+    ("<nav id=\"rail\"", &["close-chart", "rail-staff"]),
+    (
+        "<section id=\"dash-patient\"",
+        &[
+            "kind-band",
+            "patient-heading",
+            "identity-born",
+            "identity-trust",
+            "identity-id",
+            "linked-charts-label",
+            "linked-charts",
+            "linked-charts-error",
+        ],
+    ),
+    (
+        "<section id=\"dash-allergies\"",
+        &["allergy-strip", "allergy-status", "dash-allergies-all"],
+    ),
+    ("<section id=\"dash-issues\"", &["dash-issues-heading"]),
+    (
+        "<section id=\"notes\"",
+        &[
+            "notes-heading",
+            "notes-error",
+            "note-drafts",
+            "new-note",
+            "note-editor",
+            "note-status",
+        ],
+    ),
+    ("<div id=\"panel-open-chart\"", &["front-door"]),
+    (
+        "<div id=\"panel-medications\"",
+        &[
+            "possible-duplicates",
+            "chart-warnings",
+            "allergy-check-failed",
+            "versions-not-read",
+            "med-chart",
+            "med-table",
+            "empty-message",
+            "sign-off",
+        ],
+    ),
+    (
+        "<div id=\"panel-past-notes\"",
+        &[
+            "notes-withheld",
+            "note-list",
+            "note-slips",
+            "note-move-exceptions",
+            "note-arriving",
+            "note-move-outcome",
+            "note-discards",
+        ],
+    ),
+    ("<div id=\"panel-allergies\"", &["allergy-details"]),
+    (
+        "<div id=\"panel-demographics\"",
+        &[
+            "record-links-label",
+            "record-links",
+            "record-links-error",
+            "same-person",
+            "link-panel",
+            "unlink-panel",
+        ],
+    ),
+    (
+        "<div id=\"panel-staff\"",
+        &[
+            "enrol-staff",
+            "rekey-staff",
+            "superuser-panel",
+            "supervision-panel",
+            "my-supervisees",
+            "change-passphrase",
+        ],
+    ),
+    ("<div id=\"bottom-line\"", &["outcome", "reread"]),
+];
+
+/// The opening tag that starts at `needle` in `text`: up to its closing `>`.
+fn tag_at<'a>(text: &'a str, needle: &str) -> &'a str {
+    let at = position(text, needle);
+    &text[at..at + position(&text[at..], ">")]
+}
+
+/// The markup's order is the order on screen (design §5.7, §3: "DOM order is clinical"). A screen
+/// reader and the Tab key move through the document linearly, so the note pane, leftmost on screen,
+/// must come before the tabs it is read beside, and the bottom line after both.
+#[test]
+fn the_regions_sit_in_reading_order() {
+    let needles = [
+        "<div id=\"title-bar\">",
+        "<nav id=\"rail\"",
+        "<div id=\"workspace\">",
+        "<section id=\"chart-view\" hidden>",
+        "<header id=\"identity\"",
+        "<section id=\"notes\"",
+        "<div id=\"tab-pane\"",
+        "id=\"panel-open-chart\"",
+        "<section id=\"front-door\"",
+        "id=\"panel-medications\"",
+        "id=\"panel-past-notes\"",
+        "id=\"panel-allergies\"",
+        "id=\"panel-demographics\"",
+        "id=\"panel-staff\"",
+        "<div id=\"bottom-line\"",
+        "id=\"outcome\"",
+        "id=\"reread\"",
+        "</main>",
+    ];
+    for pair in needles.windows(2) {
+        assert!(
+            position(INDEX_HTML, pair[0]) < position(INDEX_HTML, pair[1]),
+            "`{}` comes before `{}`",
+            pair[0],
+            pair[1]
+        );
+    }
+}
+
+/// Every element the design names sits in its region, in the design's order: the scripts keep
+/// their ids (none is renamed), so a block that moved whole keeps working, and one left behind in
+/// the wrong region would be read in the wrong place.
+#[test]
+fn every_element_sits_in_its_region() {
+    for (i, (opener, ids)) in REGIONS.iter().enumerate() {
+        let start = position(INDEX_HTML, opener);
+        let end = match REGIONS.get(i + 1) {
+            Some((next, _)) => position(INDEX_HTML, next),
+            None => position(INDEX_HTML, "</main>"),
+        };
+        assert!(start < end, "`{opener}` comes before the next region");
+        let region = &INDEX_HTML[start..end];
+        let mut from = 0;
+        for id in ids.iter() {
+            let needle = format!("id=\"{id}\"");
+            let at = region[from..]
+                .find(&needle)
+                .unwrap_or_else(|| panic!("#{id} is in `{opener}`, after the ids before it"));
+            from += at + needle.len();
+        }
+    }
+}
+
+/// The WAI-ARIA tabs pattern (design §7): each tab names the panel it controls and each panel the
+/// tab that labels it. The four chart tabs and their panels are marked chart-only and the front
+/// door's door-only, so one stylesheet rule hides each in the state it does not belong to
+/// (design §5.7); Staff carries neither, as it is shown in both. `CHART_TABS` in frame.js is the
+/// same four.
+#[test]
+fn each_tab_names_its_panel() {
+    for t in TABS {
+        let tab_needle = format!("id=\"tab-{t}\" data-tab=\"{t}\" aria-controls=\"panel-{t}\"");
+        let panel_needle =
+            format!("<div id=\"panel-{t}\" role=\"tabpanel\" aria-labelledby=\"tab-{t}\"");
+        let tab = tag_at(INDEX_HTML, &format!("<button role=\"tab\" {tab_needle}"));
+        let panel = tag_at(INDEX_HTML, &panel_needle);
+        let class = if CHART_TABS.contains(&t) {
+            Some("class=\"chart-only\"")
+        } else if t == "open-chart" {
+            Some("class=\"door-only\"")
+        } else {
+            None
+        };
+        match class {
+            Some(class) => {
+                assert!(tab.contains(class), "{tab}");
+                assert!(panel.contains(class), "{panel}");
+            }
+            None => {
+                assert!(!tab.contains("class="), "{tab}");
+                assert!(!panel.contains("class="), "{panel}");
+            }
+        }
+    }
+    assert_eq!(
+        js_const(FRAME_JS, "CHART_TABS"),
+        CHART_TABS.concat(),
+        "frame.js names the same four chart tabs"
+    );
+}
+
+/// No script has to remember to hide a chart tab when the chart closes: the stylesheet does it
+/// from `#chart-view`'s own `hidden` (design §5.7). `#chart-view` holds only the dashboard and the
+/// note pane, and is laid out as if its children were the workspace's own.
+#[test]
+fn each_tab_shows_only_in_its_state() {
+    for rule in [
+        "#chart-view[hidden] ~ #tab-pane .chart-only,\n#chart-view[hidden] ~ .chart-only {\n  display: none !important;\n}",
+        "#chart-view:not([hidden]) ~ #tab-pane .door-only {\n  display: none !important;\n}",
+    ] {
+        assert!(STYLE_CSS.contains(rule), "style.css lacks:\n{rule}");
+    }
+    let at = position(STYLE_CSS, "\n#chart-view {");
+    let rule = &STYLE_CSS[at..at + position(&STYLE_CSS[at..], "}")];
+    assert!(rule.contains("display: contents"), "{rule}");
+    assert!(INDEX_HTML.contains("<div id=\"bottom-line\" class=\"chart-only\">"));
+}
+
+/// The window's content policy is `style-src 'self'` (tauri.conf.json): an inline style would be
+/// refused. And the frame adds no dialog (principle 3).
+#[test]
+fn no_inline_style_and_no_dialog() {
+    assert!(!INDEX_HTML.contains("style=\""));
+    assert!(!INDEX_HTML.contains("<dialog"));
+    for banned in ["setAttribute(\"style\"", "confirm(", "alert(", "prompt("] {
+        assert!(!FRAME_JS.contains(banned), "frame.js uses {banned}");
+    }
+}
+
+/// Find another patient is the existing `#close-chart`, moved into the rail (design §5.2) and
+/// hidden until a chart opens: with none open, the "Open chart for patient…" tab already shows.
+#[test]
+fn find_another_patient_is_in_the_rail() {
+    let rail = position(INDEX_HTML, "<nav id=\"rail\"");
+    let closes = rail + position(&INDEX_HTML[rail..], "</nav>");
+    let button = position(
+        INDEX_HTML,
+        "<button id=\"close-chart\" type=\"button\" hidden>",
+    );
+    assert!(rail < button && button < closes);
+}
+
+/// An act that opens or focuses something in another tab opens that tab first (design §7): focus
+/// moved into a hidden panel lands nowhere. One function does it, `revealInTab`, and each known
+/// caller goes through it. The allergy list is no longer a `<details>` to open: it is a tab.
+#[test]
+fn a_focus_into_a_tab_opens_the_tab_first() {
+    for (script, name, call) in [
+        (LINK_JS, "link.js", "revealInTab(el(\"link-heading\")).focus();"),
+        (LINK_JS, "link.js", "revealInTab(own || el(\"same-person\")).focus();"),
+        (UNLINK_JS, "unlink.js", "revealInTab(el(\"unlink-heading\")).focus();"),
+        (UNLINK_JS, "unlink.js", "if (target) revealInTab(target).focus();"),
+        (
+            MED_LIST_DELABEL_JS,
+            "med_list_delabel.js",
+            "revealInTab(li).scrollIntoView({ block: \"nearest\" });",
+        ),
+        (PERSON_MENU_JS, "person_menu.js", "revealInTab(pane).scrollIntoView();"),
+        (PERSON_MENU_JS, "person_menu.js", "revealInTab(target).scrollIntoView();"),
+        (FUNNEL_JS, "funnel.js", "revealInTab(el(\"browse-name\")).focus();"),
+        (LEAVE_CHART_JS, "leave_chart.js", "revealInTab(el(\"browse-name\")).focus();"),
+        (
+            WHOS_HERE_JS,
+            "whos_here.js",
+            "revealInTab(el(displayedPatient === null ? \"browse-name\" : \"whos-here-switch\")).focus();",
+        ),
+        (WHOS_HERE_JS, "whos_here.js", "revealInTab(b).focus();"),
+    ] {
+        assert!(script.contains(call), "{name} lacks `{call}`");
+    }
+    for (script, name) in [
+        (LINK_JS, "link.js"),
+        (UNLINK_JS, "unlink.js"),
+        (MED_LIST_DELABEL_JS, "med_list_delabel.js"),
+        (PERSON_MENU_JS, "person_menu.js"),
+        (FUNNEL_JS, "funnel.js"),
+        (LEAVE_CHART_JS, "leave_chart.js"),
+        (WHOS_HERE_JS, "whos_here.js"),
+        (ALLERGIES_JS, "allergies.js"),
+        (ALLERGY_OVERLAYS_JS, "allergy_overlays.js"),
+        (FRAME_JS, "frame.js"),
+    ] {
+        assert!(
+            !script.contains("el(\"allergy-details\").open"),
+            "{name} still opens the allergy list as a <details>"
+        );
+    }
+}
+
+/// frame.js uses main.js's `el`, so it loads after it; and the boot (funnel.js) can open a chart,
+/// whose open/close rule frame.js runs, so it loads before that.
+#[test]
+fn frame_js_loads_before_the_boot() {
+    let tag = position(INDEX_HTML, "<script src=\"frame.js\"></script>");
+    assert!(position(INDEX_HTML, "<script src=\"main.js\"></script>") < tag);
+    assert!(tag < position(INDEX_HTML, "<script src=\"funnel.js\"></script>"));
+}

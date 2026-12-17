@@ -6,7 +6,8 @@
 //
 // Classic script, loaded after med_list.js (whose `drawLine` calls `drawDelabelOffers`); shares
 // main.js's `el`, `cell`, `setMessage`; med_list.js's `medSigning`, `medList`, `medEditingLine`;
-// allergies.js's `sayAllergy`, `allergyMayWrite`, `allergyBusy`; allergy_overlays.js's `openDelabel`.
+// allergies.js's `sayAllergy`, `allergyMayWrite`, `allergyBusy`; allergy_overlays.js's `openDelabel`;
+// frame.js's `revealInTab`.
 "use strict";
 
 const OFFER_GONE = "That allergy is no longer on the list; look at it again";
@@ -61,11 +62,12 @@ function drawDelabelOffers(line) {
 }
 
 /**
- * A press on an offer: bring the allergy pane's drawn LIVE line for `offer.target` into view and
- * open its De-label row, prefilled. Signs nothing. The pane's state is read first: while it may
- * not write (a press in flight, no list drawn for this chart) say why and open nothing — never
- * "no longer on the list", which would be a claim about a list nobody read (principle 4). With a
- * list drawn but no such line in it (the list moved on), say so and open nothing.
+ * A press on an offer: open the Allergies tab at the pane's drawn LIVE line for `offer.target`
+ * (frame.js's `revealInTab`), bring it into view and open its De-label row, prefilled. Signs
+ * nothing. The pane's state is read first: while it may not write (a press in flight, no list
+ * drawn for this chart) say why and open nothing — never "no longer on the list", which would be a
+ * claim about a list nobody read (principle 4). With a list drawn but no such line in it (the list
+ * moved on), say so and open nothing.
  */
 function pressDelabelOffer(line, offer) {
   if (!allergyMayWrite()) {
@@ -78,7 +80,6 @@ function pressDelabelOffer(line, offer) {
     sayOfferGone(line);
     return;
   }
-  el("allergy-details").open = true;
-  li.scrollIntoView({ block: "nearest" });
+  revealInTab(li).scrollIntoView({ block: "nearest" });
   openDelabel({ event_id: offer.target }, li, delabel, { tolerated: offer.tolerated, coding: offer.coding, date: prefillDate(line.content.charted_as) });
 }

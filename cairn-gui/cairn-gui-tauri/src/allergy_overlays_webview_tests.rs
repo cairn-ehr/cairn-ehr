@@ -16,11 +16,12 @@ const OVERLAYS_JS: &str = include_str!("../src-ui/allergy_overlays.js");
 const ALLERGIES_JS: &str = include_str!("../src-ui/allergies.js");
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
 
-/// The `<details id="allergy-details">` element as written: every list and row of the expanded
-/// allergy section lives inside it.
+/// The `<div id="allergy-details">` element as written: every list and row of the allergy section
+/// lives inside it. Since the window's frame (design `2026-12-16-window-frame-design.md` §5.4) it is
+/// the Allergies tab's content, no longer a `<details>`, so it is sliced to the next panel.
 fn details() -> &'static str {
-    let at = position(INDEX_HTML, "<details id=\"allergy-details\">");
-    &INDEX_HTML[at..at + position(&INDEX_HTML[at..], "</details>")]
+    let at = position(INDEX_HTML, "<div id=\"allergy-details\">");
+    &INDEX_HTML[at..at + position(&INDEX_HTML[at..], "id=\"panel-demographics\"")]
 }
 
 /// Allergy text is plaintext from end to end (slice 1's rule, durable-rules "No markup, and no
@@ -457,7 +458,7 @@ fn every_history_list_has_its_own_heading() {
     ] {
         assert!(
             details().contains(&format!(
-                "<p id=\"{id}-label\" hidden>{heading}:</p>\n            <ul id=\"{id}\" aria-labelledby=\"{id}-label\" hidden></ul>"
+                "<p id=\"{id}-label\" hidden>{heading}:</p>\n              <ul id=\"{id}\" aria-labelledby=\"{id}-label\" hidden></ul>"
             )),
             "{id}"
         );

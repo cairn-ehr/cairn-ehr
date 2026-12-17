@@ -795,3 +795,180 @@ tr[data-stat="true"] td {
   padding-left: 0.5rem;
   color: var(--warn-fg);
 }
+
+/* ---- The window's frame (design 2026-12-16-window-frame-design.md §5) ------------------------
+   The title bar across the top, the rail down the left, and the workspace: the dashboard across
+   its top, the note and the tab pane side by side, the bottom line across its foot. The markup is
+   in this order too (§5.7), so the eye, the Tab key and a screen reader meet the regions alike.
+   `--dash` (the dashboard's height) and `--split` (the note's width) are the two sizes the
+   splitters move. */
+body {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100vh;
+}
+
+main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "title title"
+    "rail work";
+  gap: 0 1rem;
+}
+
+#title-bar {
+  grid-area: title;
+}
+
+#rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+#workspace {
+  --dash: 25%;
+  --split: 50%;
+  grid-area: work;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--split) minmax(0, 1fr);
+  grid-template-rows: var(--dash) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "dash dash"
+    "note tabs"
+    "bottom bottom";
+  gap: 0 1rem;
+}
+
+/* #chart-view holds the dashboard and the note; laid out as if they were the workspace's own, so
+   the dashboard spans the note and the tabs (§5.7). Its `hidden` still hides both. */
+#chart-view {
+  display: contents;
+}
+
+/* The dashboard: its sections side by side, each a head that never scrolls over a body that does.
+   Text wraps; no line is cut. */
+#identity {
+  grid-area: dash;
+  display: flex;
+  gap: 1rem;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dash-section {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-section + .dash-section {
+  border-left: 1px solid var(--line);
+  padding-left: 1rem;
+}
+
+.dash-head {
+  flex: none;
+}
+
+.dash-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+#notes {
+  grid-area: note;
+  min-height: 0;
+  overflow: auto;
+}
+
+#tab-pane {
+  grid-area: tabs;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* With no chart open the tabs are all there is: they fill the workspace (§5.4). */
+#chart-view[hidden] ~ #tab-pane {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+}
+
+#tabs {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The selected tab is told by weight and a heavy underline as well as by its colour. */
+#tabs [aria-selected="true"] {
+  font-weight: 600;
+  border-bottom-width: 4px;
+}
+
+[role="tabpanel"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-top: 0.75rem;
+}
+
+#bottom-line {
+  grid-area: bottom;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+/* Each tab only in its state (§5.7): no script has to remember to hide a chart's tab when the
+   chart closes, nor the front door's when one opens. */
+#chart-view[hidden] ~ #tab-pane .chart-only,
+#chart-view[hidden] ~ .chart-only {
+  display: none !important;
+}
+
+#chart-view:not([hidden]) ~ #tab-pane .door-only {
+  display: none !important;
+}
+
+/* Narrow windows (§5.6): where two panes cannot both be read, everything stacks in markup order
+   and the page scrolls as one. */
+@media (max-width: 60rem) {
+  body {
+    height: auto;
+  }
+
+  main,
+  #workspace {
+    display: block;
+  }
+
+  #rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  #identity {
+    flex-direction: column;
+  }
+
+  .dash-section + .dash-section {
+    border-left: none;
+    padding-left: 0;
+  }
+}

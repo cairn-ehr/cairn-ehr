@@ -17,7 +17,7 @@
 // `resetFrontDoor` and `failureText`, notes.js's `signsSettled`/`signInFlight`, notes_save.js's
 // `notesSaved`, med_list.js's `medListSaved`, person_menu.js's `SETTLED_WELL`/`refreshMenuCount`,
 // worklist.js's `refreshTray`, link.js's / unlink.js's panel closers and update.js's
-// `updateAfterClose` — all read when called.
+// `updateAfterClose`, and frame.js's `revealInTab` — all read when called.
 "use strict";
 
 /**
@@ -103,7 +103,7 @@ async function leaveChart(menuReadFollows) {
   el("chart-view").hidden = true;
   el("front-door").hidden = false;
   resetFrontDoor();
-  el("browse-name").focus();
+  revealInTab(el("browse-name")).focus();
   void refreshTray();
   // person_menu.js: a saved draft may have moved the count
   if (!menuReadFollows) void refreshMenuCount();

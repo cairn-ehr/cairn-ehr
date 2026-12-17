@@ -16,8 +16,8 @@
 // Recent people and bookmarks live in the window's Rust memory only, never browser storage.
 // Classic script, loaded after notes.js, sharing main.js's globals (`el`, `cell`, `setMessage`,
 // `invoke`, `pollLock`), signer.js's `onStaffIdChange`, leave_chart.js's `closeChart`, funnel.js's
-// `openChart` and `failureText`, and person_menu.js's `hideMenu`/`refreshMenuCount` — all read
-// only at a press, long after every script has loaded.
+// `openChart` and `failureText`, person_menu.js's `hideMenu`/`refreshMenuCount`, and frame.js's
+// `revealInTab` — all read only at a press, long after every script has loaded.
 "use strict";
 
 /** Said in the picker for a Sign that settled while a switch waited (no patient identifier:
@@ -191,7 +191,7 @@ function closePicker() {
   setMessage(el("whos-here-signed"), "");
   el("whos-here-picker").hidden = true;
   document.querySelector("main").inert = !el("terminal-lock").hidden;
-  el(displayedPatient === null ? "browse-name" : "whos-here-switch").focus();
+  revealInTab(el(displayedPatient === null ? "browse-name" : "whos-here-switch")).focus();
 }
 
 /** The people matching the search, by name or staff ID, recent people first (the node's order). */
@@ -266,7 +266,7 @@ function showOffer(offer) {
   b.textContent = "Return to " + offer.name + " — " + offer.born;
   b.dataset.patient = offer.patient_id;
   el("whos-here-offer").hidden = false;
-  b.focus();
+  revealInTab(b).focus();
 }
 
 function dismissOffer() {
