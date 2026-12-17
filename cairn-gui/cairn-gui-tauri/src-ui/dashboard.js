@@ -52,12 +52,25 @@ const DASH_SIGN = "Sign…";
 let dashMedRows = null;
 
 /**
+ * The tree walk's filter for `alertText`: a text piece is read, and a `hidden` element is skipped
+ * with everything in it (`FILTER_REJECT`), since none of it is on screen.
+ */
+function visibleTextOnly(node) {
+  if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+  return node.hidden ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+}
+
+/**
  * A source's words, whitespace collapsed. Its text pieces are joined with a space first, so a
  * list (`#link-findings`, the banner's check lines) reads as words apart, never run together.
+ * Words inside a `hidden` part of the source are left out: the dashboard never mirrors words
+ * that are not on screen.
  */
 function alertText(node) {
   const pieces = [];
-  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode: visibleTextOnly,
+  });
   while (walker.nextNode()) pieces.push(walker.currentNode.nodeValue);
   return pieces.join(" ").replace(/\s+/g, " ").trim();
 }
@@ -65,16 +78,22 @@ function alertText(node) {
 /**
  * The duplicate banner's line (design §6): "Possible duplicate records" and the count only when
  * the banner lists entries, so it never asserts duplicates nobody found; otherwise the banner's
- * own reason for being up — its read fault, else its check lines. When the banner holds entries
- * back ("N more …"), the count is a floor, "(2+)": the entries listed are not all there are.
+ * own reason for being up, the first part of it that is shown: its read fault, else its "N more"
+ * sentence (entries held back, none listed), else its check lines. When the banner holds entries
+ * back beside those it lists, the count is a floor, "(2+)": the entries listed are not all there
+ * are.
  */
 function duplicatesText() {
   const entries = el("duplicates-entries").children.length;
   const more = el("duplicates-more");
   const floor = !more.hidden && alertText(more) ? "+" : "";
   if (entries > 0) return alertText(el("duplicates-heading")) + " (" + entries + floor + ")";
-  const error = el("duplicates-error");
-  return alertText(error.hidden ? el("duplicates-checks") : error);
+  for (const id of ["duplicates-error", "duplicates-more", "duplicates-checks"]) {
+    const part = el(id);
+    const text = alertText(part);
+    if (!part.hidden && text) return text;
+  }
+  return "";
 }
 
 /**
@@ -210,25 +229,36 @@ function alertItem(line) {
 
 /**
  * Draw the list, only when its lines changed: a redraw that rebuilt the same lines would take
- * focus off a line the clinician is on. "No warnings on this chart" shows only when it is empty.
+ * focus off a line the clinician is on. When it does change, a line that had focus and is still
+ * listed gets it back (its key is the same; its button is new), so a keyboard user resting on one
+ * warning is not thrown to the top of the page by another coming or going. "No warnings on this
+ * chart" shows only when it is empty.
  */
 function drawAlertList(lines) {
   const same =
     lines.length === drawnAlerts.length &&
     lines.every((line, i) => line.key === drawnAlerts[i].key && line.source === drawnAlerts[i].source);
   if (same) return;
-  el("dash-alerts-list").replaceChildren(...lines.map(alertItem));
+  const list = el("dash-alerts-list");
+  const at = [...list.children].findIndex((li) => li.contains(document.activeElement));
+  const focused = at >= 0 ? drawnAlerts[at].key : null; // the list's items are drawnAlerts, in order
+  list.replaceChildren(...lines.map(alertItem));
+  const back = lines.findIndex((line) => line.key === focused);
+  if (back >= 0) list.children[back].querySelector("button").focus();
   el("dash-alerts-none").hidden = lines.length > 0;
 }
 
 /**
  * Say, once, a warning the clinician would not otherwise hear: one new since the last redraw,
  * not ambient, raised in a tab that is not showing (one in the tab on screen is read there).
- * The announcer keeps its words until every warning it said has gone, so a redraw with nothing
- * new is no change at all, and nothing is said twice.
+ * The announcer keeps its words while every warning it said is still listed, so a redraw with
+ * nothing new is no change at all, and nothing is said twice. Once any of them is no longer
+ * listed, it is emptied: it never holds a resolved warning's words. A removal is not spoken, and
+ * the warnings still listed are already known, so they are not said again.
  */
 function announceAlerts(lines) {
   const before = new Set(drawnAlerts.map((line) => line.key));
+  const listed = new Set(lines.map((line) => line.key));
   const fresh = lines.filter(
     (line) => !before.has(line.key) && !line.ambient && line.source.closest('[role="tabpanel"]').hidden,
   );
@@ -236,7 +266,7 @@ function announceAlerts(lines) {
   if (fresh.length > 0) {
     say.textContent = fresh.map((line) => line.text).join(" ");
     saidAlerts = fresh.map((line) => line.key);
-  } else if (saidAlerts.length > 0 && !lines.some((line) => saidAlerts.includes(line.key))) {
+  } else if (saidAlerts.some((key) => !listed.has(key))) {
     say.textContent = "";
     saidAlerts = [];
   }
@@ -247,13 +277,22 @@ const dashDrawn = new Map();
 
 /**
  * Put `items` (each `[key, li]`) in `list`, only when they changed: a rebuild would take focus
- * off a button the clinician is on, and every re-read redraws the same entries.
+ * off a button the clinician is on, and every re-read redraws the same entries. When they did
+ * change, a button that had focus gets it back on the entry with the same key (as the alerts
+ * list does), so another entry coming or going does not throw the clinician off this one.
  */
 function showItems(list, items) {
   const drawn = items.map(([key, li]) => key + "\t" + li.textContent).join("\n");
   if (dashDrawn.get(list.id) === drawn) return;
   dashDrawn.set(list.id, drawn);
+  const active = document.activeElement;
+  const was = list.contains(active) ? [active.closest("li").dataset.key, active.textContent] : null;
+  for (const [key, li] of items) li.dataset.key = key;
   list.replaceChildren(...items.map(([, li]) => li));
+  if (!was) return;
+  const entry = [...list.children].find((li) => li.dataset.key === was[0]);
+  const button = entry && [...entry.querySelectorAll("button")].find((b) => b.textContent === was[1]);
+  if (button) button.focus();
 }
 
 /**
