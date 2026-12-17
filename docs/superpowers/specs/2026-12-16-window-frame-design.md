@@ -152,12 +152,28 @@ the dashboard. A tick vouches only for the warnings drawn on its line, and the d
 dose nor the read-back, so a signature pressed here would attest words the signer cannot see. Signing a line
 where it is listed, without the tab, is a change to batch charting and is not part of this step.
 
+> [!NOTE]
+> **Superseded the same day (maintainer, 2026-12-17): "'Sign…' allows signing there and then."** The
+> paragraph above is how the frame was first built; this is how it stands.
+>
+> - **What is signed is on screen.** An entry that can be signed shows its whole line and its warnings in
+>   words, in the Medications tab's own wording: an unsigned line with its press word, typed words, read-back
+>   and marks; a charted line that needs signing with its dose. A signed medication stays a name.
+> - **An unsigned line has its own Sign**, which ticks that line (the same vouch a hand tick makes) and signs
+>   it and no other, through the list's one Sign. Where the tab would not let the line be ticked (not read
+>   yet, a reason owed, the list held on another terminal) the button reads "Open in list…" and opens it.
+> - **Charted lines are signed together**, by the tab's own sign-off button repeated in the dashboard ("Sign
+>   off N unsigned medication(s)"). The node's sign-off signs every such line in one gesture and cannot sign
+>   one; a per-line sign-off would be a new node capability with its own design.
+> - **The outcome is said in the bottom line**, so a press made with another tab showing is never silent.
+> - The dashboard still writes nothing by itself: it runs the two gestures the tab already has.
+
 Three points were settled while building (2026-12-17; the first is a call for the maintainer to confirm):
 
 - **A charted line that still needs a signature says so.** A chart entry the sign-off gesture will sign
   (`will_be_signed`: no signature, an out-of-date one, or one from a repudiated key) ends "— needs signing"
-  and carries the same **Sign…** button, which opens its row in the Medications tab. It is **not** greyed:
-  the drug is on the record, and the table does not grey it either.
+  and shows its dose. It is **not** greyed (confirmed by the maintainer the same day): the drug is on the
+  record, and the table does not grey it either. It has no button of its own; see the note above.
 - **Silence never reads as checked.** An unsigned entry says "not checked", in the tab's own words, until the
   node has read the line and checked it.
 - **An unsigned line with no words yet is not listed.** There is nothing to name and nothing to sign.

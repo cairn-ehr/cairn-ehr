@@ -37,6 +37,8 @@ All paths are under `cairn-gui/cairn-gui-tauri/` unless they start with `docs/` 
    does not sign from the dashboard: a tick vouches only for the warnings drawn on its line, and the
    dashboard shows neither the dose nor the read-back. Per-line signing outside the tab would be a change
    to batch charting, with its own design.
+   **Overruled by the maintainer, 2026-12-17** ("'Sign…' allows signing there and then"): see Task 6. Tasks
+   1–5 were built to this call; Task 6 replaces it.
 2. **The tab pane and the bottom line sit beside `#chart-view`, not inside it** (design §5.7). One stylesheet
    rule hides the chart's tabs, panels and bottom line whenever `#chart-view` is hidden, and the opposite
    rule hides the "Open chart for patient…" tab while a chart is open.
@@ -661,6 +663,112 @@ The file's header comment gains a paragraph naming the regions and their order.
 
 - [ ] **Step 7: Commit, push, and update PR #1399's title and body** (`gh pr view 1399 --json state` first).
 
+### Task 6: Signing from the dashboard
+
+Added 2026-12-17 on the maintainer's rulings: "'Sign…' allows signing there and then"; an entry that can
+be signed shows its **full line and its warnings in words**; charted lines are signed by **one "Sign off N"
+button** in the dashboard (the node's sign-off signs every such line in one gesture and cannot sign one);
+an unsigned line keeps a per-line Sign that signs just that line; a charted line that needs signing is not
+greyed. No change to the node and no new Tauri command: the dashboard runs the two gestures the
+Medications tab already has.
+
+**Files:**
+- Modify: `src-ui/dashboard.js`, `src-ui/med_list_sign.js` (`signMedList` and its press wrapper),
+  `src-ui/index.html`, `src-ui/style.css`
+- Test: `src/frame_webview_tests.rs` (and any guard that pins `signMedList`'s text, updated to pin the same
+  fact in its new form)
+
+**Interfaces — consumes:** `signMedList`, `medListSigning`, `medListSignInFlight`, `MED_LIST_SIGN_FAULT`
+(`med_list_sign.js`); `tickMedLine`, `drawnTicked`, `drawReadBack`, `drawMarks`, `MED_PRESS_WORDS`
+(`med_list.js`, `med_chart.js`); `signInFlight` (`notes.js`); `say` (`main.js`); `#sign-off` (`main.js`,
+`chart_stale.js`).
+**Produces:**
+- `const DASH_SIGN = "Sign";` (was `"Sign…"`: the button now signs)
+- `const DASH_OPEN = "Open in list…";`
+- `function signMedList(only)`: with `only` (one line id) the ids sent are `[only]`; with none, every line
+  drawn ticked, as today. Nothing else in it changes.
+- `function pressMedListSign(only)`: the press wrapper today's `#med-list-sign` listener holds inline
+  (`signInFlight` check, `medListSignInFlight`, `medListSigning`, the `MED_LIST_SIGN_FAULT` catch), moved
+  into a named function so the tab's button and the dashboard run **the same** press. Returns the promise.
+- `<button id="dash-sign-off" type="button" hidden></button>` in `#dash-meds`'s `.dash-head`, after
+  `#dash-med-warnings`.
+
+**Rules:**
+- **An unsigned entry shows the whole line**, in the tab's own words: the press word
+  (`MED_PRESS_WORDS[line.content.charted_as]`), the words as typed, the node's read-back, the tag and every
+  mark and warning note in words, the line's state words and its note — whatever `drawLine` shows for that
+  line outside its controls, and nothing it hides. Use the tab's own drawing functions into the entry's
+  elements, or mirror the drawn row's text: whichever keeps the words identical with the least code. The
+  entry stays greyed and still says `unsigned` (and `not checked`) in words.
+- **Its button signs that line and no other.** When the line's tick box in the tab is enabled or already
+  ticked, the button reads `DASH_SIGN`, accessible name `Sign: <the words as typed>`. A press: if the line
+  is not drawn ticked, `tickMedLine(line, true)` (the same vouch a hand tick makes, for the warnings drawn
+  now); then `pressMedListSign(line.id)`. Another ticked line is **not** signed by it. The selected tab
+  does not change.
+- **When the line cannot be signed from here** (its tick box is disabled and unticked: not read yet, a
+  reason is owed, the list is on another terminal, a Sign is in flight) the button reads `DASH_OPEN`,
+  accessible name `Open in list: <the words as typed>`, and does what `Sign…` did: reveals the line and
+  focuses it. It signs nothing.
+- **The outcome is said where it can be seen.** Whatever words the Sign settles with (`{ words }`: the
+  outcome, a refusal, the changed-picture sentence, the fault) are also said in the bottom line (`say`), so
+  a press made with another tab showing is never silent. The tab's own messages are drawn as today.
+- **A charted entry that needs signing shows the whole line**: `nameCell(row).textContent`, then
+  `row.dose_cell`, then ` — needs signing`, then every `lineWarnings(row)` entry in words. It carries **no
+  button** (the per-line `Sign…` goes); it keeps the `warning` button when it has warnings. A charted entry
+  that does not need signing is unchanged: name only, no dose.
+- **`#dash-sign-off` is the tab's sign-off, there and then.** It mirrors `#sign-off`: the same text and the
+  same `disabled`, and it is hidden while `#sign-off` is disabled or no chart list is drawn. A press calls
+  `el("sign-off").click()` — the one handler, with its in-flight guard and its outcome in the bottom line.
+  The observer's attribute filter gains `disabled`, so a sign-off taken away (a stale chart) is taken away
+  here in the same redraw.
+- **The dashboard writes nothing by itself.** `dashboard.js` contains no `invoke(`. It signs only through
+  `pressMedListSign(` and `el("sign-off").click()`.
+- `row.dose_cell` is read in **one** function of `dashboard.js`, called only for a row with
+  `row.will_be_signed`; `row.dose` and `row.sig` are read nowhere in it.
+
+- [ ] **Step 1: Rewrite the guards.**
+  - `the_dashboard_never_signs` becomes `the_dashboard_signs_only_through_the_tabs_gestures`: no `invoke(`
+    in `dashboard.js`; it contains `pressMedListSign(` and `el("sign-off").click()`; it does not contain
+    `signMedList(` or `signOff(`.
+  - `the_summary_names_and_does_not_dose` becomes `only_a_line_to_be_signed_shows_its_dose`: `row.dose_cell`
+    occurs in exactly one function of `dashboard.js`, and every call of that function sits under a
+    `row.will_be_signed` test; `row.dose` (as a whole field) and `row.sig` occur nowhere.
+  - `the_dashboard_sentences`: `DASH_SIGN` is `Sign`, `DASH_OPEN` is `Open in list…`.
+  - `one_press_for_the_list_sign`: `js_fn(MED_LIST_SIGN_JS, "pressMedListSign")` holds `signInFlight()`,
+    `medListSignInFlight = true`, `signMedList(only)` and `MED_LIST_SIGN_FAULT`; the `#med-list-sign`
+    listener calls `pressMedListSign()` and holds none of them itself.
+  - `a_sign_with_one_line_sends_one_line`: `js_fn(MED_LIST_SIGN_JS, "signMedList")` builds `ticked` from
+    `only` when given.
+  - `#dash-sign-off` is in `index.html`, inside `#dash-meds`, after `#dash-med-warnings`, `hidden`, with no
+    text of its own.
+
+- [ ] **Step 2: Run them; see them fail.**
+
+- [ ] **Step 3: Add the walk steps; see them fail.** Each with Past notes selected, so the tab is hidden.
+  1. An unsigned line, read: its entry shows the press word, the typed words (dose included), the read-back
+     and, for the line that meets the fixture's allergy, the mark in words; the button reads `Sign`.
+  2. Two unsigned lines, the other one ticked in the tab. Press the first's `Sign`: `window.__calls` holds
+     exactly one `med_list_sign`, its `ticked` is that one id; the selected tab is still Past notes; the
+     outcome sentence is visible in `#outcome`; after the re-read the signed line's entry is gone and the
+     other line's entry is still there.
+  3. The stub refuses the Sign: the refusal's words are visible in `#outcome`, and the entry is still listed.
+  4. A line the node has not read yet: the button reads `Open in list…`; a press selects Medications,
+     focuses the line, and `window.__calls` holds no `med_list_sign`.
+  5. A charted line that needs signing: its entry shows the table's dose words and ` — needs signing`, its
+     warning in words, and no `Sign` button of its own; a signed line shows no dose.
+  6. `#dash-sign-off` is visible with exactly `#sign-off`'s text. Press it: one `sign_off` call, the tab is
+     still Past notes, the outcome is visible in `#outcome`. With nothing to sign off it is hidden. With the
+     chart marked stale (`#sign-off` disabled) it is hidden.
+  7. While a list Sign is in flight (hold the stub's answer): no entry offers `Sign`.
+  8. Every earlier step still passes; the steps that pressed `Sign…` are rewritten to the new buttons, and
+     the report lists each rewritten step and what it now pins.
+
+- [ ] **Step 4: Implement.**
+
+- [ ] **Step 5: Run the whole crate's tests, clippy, fmt, then the walk in both engines.** Expected: PASS.
+
+- [ ] **Step 6: Commit** (`feat(gui): sign from the dashboard: one line, or the list's sign-off`).
+
 ## Paper-parity benchmark (§1.2)
 
 - **Paper counterpart:** the open folder on the desk. The progress-note page lies in front of the writer; the
@@ -668,6 +776,9 @@ The file's header comment gains a paragraph naming the regions and their order.
 - **Steps:** paper N = 1 (lay another page beside the note) → architecture M = 0 (reading signs nothing and
   writes no event) → window K = 1 (press a tab), 0 when the page wanted is already showing. Today's window
   takes 2 (scroll away, scroll back) with the note out of sight in between. M ≤ N.
+  Signing (Task 6): paper N = 1 (sign the line just written) → architecture M = 1 (one signed event per
+  line, one key release) → window K = 1 (press Sign beside the line in the dashboard). The Medications tab
+  takes 2 (tick, then Sign) and so does paper when several lines are signed with one flourish; both stay.
 - **Time + cognitive load:** ≤ 2 s from deciding to check a medication to reading it, the note still in view
   and nothing to remember across the switch. Measured by RUNBOOK §46, which this plan writes and a human runs.
   Outside the budget is a finding to file, never a budget to change.
