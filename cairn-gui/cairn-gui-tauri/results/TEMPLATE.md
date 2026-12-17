@@ -1282,7 +1282,7 @@ Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` 
 | `$F1` before its allergy: no entry carries `warning` | | |
 | `No current medications.` on an empty chart; `No medication list is shown.` only with no list on screen | | |
 | *Sign*, pressed once: that line alone charted, the outcome in the bottom line, the note in view, the tab unchanged; every entry *Open in list…* while in flight (seen? a missed glimpse is not a failure) | | |
-| *Sign* within 0.8 s of the entries changing: "The medication summary has just changed…", nothing charted; the next press charts (seen? tries: \_\_) | | |
+| *Sign* within 0.8 s of the summary changing: "The medication summary has just changed…" added to the bottom line, nothing charted; the next press charts (seen? tries: \_\_) | | |
 | The entry never says "not ticked"; its row in *Medications* does. A tick made by a refused dashboard *Sign* stays; the tab's next Sign takes the line | | |
 | A wrong passphrase twice: the refusal spoken both times (once or twice per press?); the focus after a keyboard press (never on *Sign*) and after a mouse press (where?) | | |
 | *Open in list…*: a line being typed and a line in the editor (looked at, not pressed); reason owed, any line set aside, another terminal — each press opens the line and signs nothing; the set-aside line's own press focuses the line | | |

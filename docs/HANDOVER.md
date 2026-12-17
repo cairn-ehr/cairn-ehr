@@ -16,24 +16,26 @@
 > words with its warnings, and signed there by its own *Sign*; the charted lines that need signing are listed by name
 > and dose with *needs signing*, NOT greyed, and signed by the tab's one *Sign off N* button, repeated straight after
 > those lines in the summary's scrolling body (the final review moved it out of the pinned head). The final review also
-> made the allergy outcome, the member-identity error and the alerts heading (now with its count) pinned, moved the
-> chart's warnings' copy out of the summary's pinned head to the top of its scrolling body, made an entry leave out the
-> tab's "not ticked", focus go to the section's heading when its entry goes, and a stale refusal keep what the re-read
-> said (design §5.3's list). The guards are `frame_webview_tests.rs` and, split from it for the size cap,
-> `frame_dashboard_webview_tests.rs`. **OPEN FOR THE MAINTAINER (three calls):** (1) the per-line *Sign* is unavailable
-> (the entry offers *Open in list…* instead) whenever any line in the list is set aside. The node's Sign records a
-> version set aside beside an already-charted line by itself, whatever is ticked, and one set aside beside a list line
-> with that line when it is charted; one whose list line is not charted stays (`med_list_sign.rs`). No entry shows
-> either, so the dashboard blocks on any set-aside line, broader than those two cases need. (2) **The read guard, the
-> controller's call:** a per-line *Sign* pressed within 0.8 s of the unsigned entries changing signs nothing and says
-> "The medication summary has just changed. Read the line, then press Sign again." (as Register's guard). (3) **The
-> warnings' copy, the controller's call:** in the pinned head, three chart warnings made it taller than the workspace at
-> 1000 × 720; at the top of the body they scroll with the names. The tallest head is now the allergies' (about 278 px at
-> that size with a three-allergy strip and a status line), left for the visual restyle. Then a human owes **RUNBOOK
-> §46** (the ≤ 2 s stopwatch, signing from the dashboard, VoiceOver, plain Tab under the macOS setting, a real drag, the
-> layout across a restart). Filed: **#1401** (`main.js` is 513 lines, over the 500-line cap). Not filed: `med_list.js`
-> is at 498 of 500 lines, under the cap, with no issue of its own. **Next, each its own step:** the visual restyle (its
-> own design), then new tabs as their data arrives.
+> made the allergy outcome and the alerts heading (now with its count) pinned (the member-identity error stays in its
+> body: a long sentence plus a raw error would fill a head that never scrolls), moved the chart's warnings' copy out of
+> the summary's pinned head to the top of its scrolling body, made an entry leave out the tab's "not ticked", focus go
+> to the section's heading when its entry goes, and a stale refusal keep what the re-read said (design §5.3's list). The
+> guards are `frame_webview_tests.rs` and, split from it for the size cap, `frame_dashboard_webview_tests.rs`. **OPEN
+> FOR THE MAINTAINER (three calls):** (1) the per-line *Sign* is unavailable (the entry offers *Open in list…* instead)
+> whenever any line in the list is set aside. The node's Sign records a version set aside beside an already-charted line
+> by itself, whatever is ticked, and one set aside beside a list line with that line when it is charted; one whose list
+> line is not charted stays (`med_list_sign.rs`). No entry shows either, so the dashboard blocks on any set-aside line,
+> broader than those two cases need. (2) **The read guard, the controller's call:** a per-line *Sign* pressed within 0.8
+> s of any change to the summary's scroller (a list in it redrawn with a change, *Sign off N* shown, hidden or reworded)
+> signs nothing and adds "The medication summary has just changed. Read the line, then press Sign again." to the bottom
+> line, never in place of what a re-read said (as Register's guard). (3) **The warnings' copy, the controller's call:**
+> in the pinned head, three chart warnings made it taller than the workspace at 1000 × 720; at the top of the body they
+> scroll with the names. The tallest head is now the allergies' (about 278 px at that size with a three-allergy strip
+> and a status line), left for the visual restyle. Then a human owes **RUNBOOK §46** (the ≤ 2 s stopwatch, signing from
+> the dashboard, VoiceOver, plain Tab under the macOS setting, a real drag, the layout across a restart). Filed:
+> **#1401** (`main.js` is 513 lines, over the 500-line cap). Not filed: `med_list.js` is at 498 of 500 lines, under the
+> cap, with no issue of its own. **Next, each its own step:** the visual restyle (its own design), then new tabs as
+> their data arrives.
 
 > [!IMPORTANT]
 > **⇒ THE NEXT GOAL (maintainer, 2026-10-31): a GUI milestone** — register a clinician as a user, log in, search /

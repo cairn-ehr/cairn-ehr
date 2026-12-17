@@ -127,7 +127,7 @@ line is cut. The dashboard's splitter cannot make it shorter than its pinned hea
 
 | Section | Pinned head | Scrolling body |
 |---|---|---|
-| Patient | `#kind-band`, `#patient-heading`, `#linked-charts-error` | `#identity-born`, `#identity-trust`, `#identity-id`, `#linked-charts-label`, `#linked-charts` |
+| Patient | `#kind-band`, `#patient-heading` | `#identity-born`, `#identity-trust`, `#identity-id`, `#linked-charts-label`, `#linked-charts`, `#linked-charts-error` |
 | Allergies | `#allergy-strip`, `#allergy-status` | A "Show all" button that opens the Allergies tab |
 | Health issues | (none) | One sentence: "This window does not record health issues yet." |
 | Medications | `#dash-meds-heading` | First, every line of `#chart-warnings` that is showing, repeated. Then one entry per medication row that is **current or carries a flag or a mark**: the Medication cell's text only. See below for the two additions. Then the unsigned lines, see below. |
@@ -204,16 +204,21 @@ controller's calls, for the maintainer to confirm):
   heading alone.
 - **An entry leaves out the tab's "not ticked: Sign leaves it unsigned".** That is true of the tab's Sign and
   false of the entry's own, which ticks the line. Every other state word is copied.
-- **A line's Sign has a read guard of 0.8 s**, as Register has. Pressed within 0.8 s of the unsigned entries
-  changing (one came or went, its words changed, or "Open in list…" became "Sign"), it ticks and signs
-  nothing and the bottom line says "The medication summary has just changed. Read the line, then press Sign
-  again." Pressed twice, it is said twice. The sign-off button has no guard: it checks its own words instead.
+- **A line's Sign has a read guard of 0.8 s**, as Register has. It is armed by any change to the summary's
+  scroller: one of its lists (the warnings' copy, the names, the unsigned entries) redrawn with a change, or
+  "Sign off N" shown, hidden or reworded; a redraw that changed nothing never arms it, or steady re-reads
+  would lock Sign out. A Sign pressed within 0.8 s ticks and signs nothing, and "The medication summary has
+  just changed. Read the line, then press Sign again." is added to the bottom line, never put in place of what
+  a re-read just said there, and never doubled: pressed again, the same line is said again. The sign-off
+  button has no guard: it checks its own words instead.
 - **A stale refusal keeps what the re-read said.** When the bottom line changed during a press, the press's
   words are added to it if missing, never put in its place, so "the chart has been read again" and what
   changed stay on screen.
-- **Words that must stay in sight sit in pinned heads**: the allergy strip's outcome under the strip, why a
-  combined record's member identities are not shown under the name, and the alerts heading with its count
-  ("Alerts and warnings (3)"; bare when none).
+- **Words that must stay in sight sit in pinned heads**: the allergy strip's outcome under the strip, and the
+  alerts heading with its count ("Alerts and warnings (3)"; bare when none). Why a combined record's member
+  identities are not shown stays in the patient section's body, after the member lines it replaces: it is a
+  long sentence plus a raw error, which would fill a head that never scrolls, and it is an alert, so it is
+  spoken when it appears.
 - **Focus goes to the section's heading** when the entry or alert line it was on is gone (a line signed, a
   warning resolved), never to the page and never to a Sign.
 

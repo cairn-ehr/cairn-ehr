@@ -5521,9 +5521,11 @@ whichever tab is showing. Work on `$S1`: open it and record *No known drug aller
 a clean line is drawn ticked. Every line typed below is of a drug **not yet on `$S1`**, a different one each time (a
 second line of a drug already on the chart or in the list reads "already on the list" and is not drawn ticked, section
 31); keep metformin and atorvastatin for the boxes that name them. **Every *Sign* below:** a press within 0.8 s of the
-entries changing (one comes or goes, its words change, *Open in list…* turns into *Sign*) charts nothing and ticks
-nothing, and the bottom line says `The medication summary has just changed. Read the line, then press Sign again.`;
-read the line and press again. Record each time you see it. The sign-off button has no such pause.
+medication summary changing (an entry comes or goes, its words change, *Open in list…* turns into *Sign*, a warning or
+a drug line appears above it, *Sign off N* appears or goes) charts nothing and ticks nothing, and
+`The medication summary has just changed. Read the line, then press Sign again.` is added to the end of what the
+bottom line already says; read the line and press again. Record each time you see it. The sign-off button has no such
+pause.
 
 - [ ] **The stopwatch.** *New note*, type a sentence, do not sign. In *Medications*, *Already taking*, type a line of
       a drug not yet on `$S1`, Enter, then choose *Past notes*. Its entry reads *Open in list…* until the node has
@@ -5534,7 +5536,7 @@ read the line and press again. Record each time you see it. The sign-off button 
       press is the one that charts). Record each figure, that the note and its sentence stayed on screen, and that
       *Past notes* stayed selected. The line leaves the unsigned entries.
 - [ ] **That line and no other.** Type two clean lines of drugs not yet on `$S1` (both drawn ticked) and press *Sign*
-      on the first only, **once**: once the first is charted its entry leaves and the second line's *Sign* moves up
+      on the first only, **once**: once the first is charted its entry leaves and the second line's *Sign* may move
       under the pointer. It alone is charted; the second stays in the list, still ticked. While the first line's Sign
       is in flight, every entry reads *Open in list…*, the second line's too: look for it, but the Sign may settle
       faster than the eye can follow, and a missed glimpse is not a failure (the headless walk pins it).
@@ -5556,8 +5558,8 @@ read the line and press again. Record each time you see it. The sign-off button 
       again: VoiceOver speaks the same refusal again. After each refusal record where the focus is. Pressed by
       keyboard (the focus on *Sign*), the focus ends on the entry's words, never on *Sign* (the window never moves the
       focus onto *Sign* by itself), so an Enter there signs nothing. Pressed with the mouse, WebKit does not give a
-      clicked button the focus: record what has it afterwards (the element VoiceOver names on VO-Right, or none),
-      and whether an Enter there does anything.
+      clicked button the focus: record what has it afterwards (the element VoiceOver names on VO-Right, or none). Do
+      not press Enter if the focus is on any button.
 - [ ] **Open in list… instead of Sign.** In each of these states the entry's button reads *Open in list…*. Where the
       box says *press it*, the press opens *Medications* with the focus on the line's tick box (on the line itself
       while the box cannot be ticked) and signs nothing; where it says *look only*, do not press: the state ends under
