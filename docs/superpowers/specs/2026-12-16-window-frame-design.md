@@ -1,8 +1,9 @@
 # Design — the window's frame: dashboard, rail, and a split workspace
 
 - **Date:** 2026-12-16
-- **Status:** Draft. No question is open: the maintainer settled §8 on 2026-12-17 (one layout per
-  terminal, for now).
+- **Status:** Approved for building by the maintainer, 2026-12-17, with three rulings of that day folded in:
+  one layout per terminal for now (§8); unsigned medication lines are shown in the dashboard (§5.3); with
+  no chart open the active tab is "Open chart for patient…" (§5.4).
 - **Layer:** L3 reference UI ([ADR-0021](../../spec/decisions/0021-layering-the-node-api-and-ui-pluralism.md)).
   No event, door, command, grant or database file changes. No ADR and no spec change.
 - **Builds:** the layout agreed in the
@@ -95,6 +96,9 @@ This design re-homes what the window already shows into that frame. It adds no c
 └──────┴───────────────────────────────────────────────────────────────────┘
 ```
 
+With no chart open there is no dashboard and no note; the tabs fill the workspace, and they are
+`[Open chart for patient…] [Staff]` (§5.4).
+
 **There are still exactly two surfaces, one at a time: `#front-door` and `#chart-view`.** The frame adds no
 third. Every script that shows one and hides the other (`funnel.js`, `leave_chart.js`, `whos_here.js`) keeps
 working unchanged, and "a chart is open" means what it means today: `#chart-view` is not hidden. (After a
@@ -110,7 +114,7 @@ today's order. `#update-line` stays outside `<main>`, above everything, as it is
 Two entries.
 
 - **Find another patient** is the existing `#close-chart` button, moved here with its single listener. It is
-  shown only while a chart is open; with none open the front door is already on screen.
+  shown only while a chart is open; with none open the "Open chart for patient…" tab is already showing.
 - **Staff** opens the Staff tab (§5.4).
 
 ### 5.3 Dashboard (`<header id="identity">`; on screen for as long as the chart is)
@@ -126,7 +130,7 @@ line is cut. The dashboard's splitter cannot make it shorter than its pinned hea
 | Patient | `#kind-band`, `#patient-heading` | `#identity-born`, `#identity-trust`, `#identity-id`, `#linked-charts-label`, `#linked-charts`, `#linked-charts-error` |
 | Allergies | `#allergy-strip` | `#allergy-status`, and a "Show all" button that opens the Allergies tab |
 | Health issues | (none) | One sentence: "This window does not record health issues yet." |
-| Medications | Every line of `#chart-warnings` that is showing, repeated | One entry per medication row that is **current or carries a flag or a mark**: the Medication cell's text only. See below for the two additions. |
+| Medications | Every line of `#chart-warnings` that is showing, repeated | One entry per medication row that is **current or carries a flag or a mark**: the Medication cell's text only. See below for the two additions. Then the unsigned lines, see below. |
 | Alerts | (none) | §6 |
 
 The Medications section is **new drawing**. `main.js` keeps no list, so it is drawn where the table is:
@@ -140,6 +144,17 @@ its label. An entry is the drug's name and no dose, with two additions that a ba
   in full by the Alerts section (§6). A flagged line is listed even when ceased: a flag (the wrong-chart
   hazard among them) must never be visible only in a tab.
 
+**Unsigned lines are listed too** (maintainer, 2026-12-17), after the chart's own: each line of the unsigned
+medication list on screen (`med_list.js`'s `medLines`, the list of the person named in who's here), greyed
+and saying "unsigned" in words, with a **Sign…** button beside it. The entry is the drug as Rust read it, or
+the words as typed until it has. The button opens the Medications tab at that line; it does not sign from
+the dashboard. A tick vouches only for the warnings drawn on its line, and the dashboard shows neither the
+dose nor the read-back, so a signature pressed here would attest words the signer cannot see. Signing a line
+where it is listed, without the tab, is a change to batch charting and is not part of this step.
+
+**The chart's warnings are shown twice on purpose** (maintainer, 2026-12-17: "a feature"): above the
+medication names they qualify, and in the alerts section.
+
 ### 5.4 Workspace
 
 **Left pane, the current note** (`<section id="notes">`, keeping its id and `#notes-heading`):
@@ -147,10 +162,12 @@ its label. An entry is the drug's name and no dose, with two additions that a ba
 `#notes-error` sits here, first, because one read fills both the drafts and the past notes and its failure
 is said only there; the left pane is always on screen and comes first in reading order.
 
-**Right pane, five tabs.** Names match the manifest's `TabId`s where one exists.
+**Right pane, six tabs.** Names match the manifest's `TabId`s where one exists. The first is shown only
+while no chart is open; the next four only while one is.
 
 | Tab (`TabId`) | Content, in today's relative order |
 |---|---|
+| Open chart for patient… (`open-chart`) | `#front-door`, unchanged inside: find, register, the two trays |
 | Medications (`medications`) | `#possible-duplicates`, `#chart-warnings`, `#allergy-check-failed`, `#versions-not-read`, `#med-chart`, `#med-table`, `#empty-message`, `#sign-off` |
 | Past notes (`past-notes`) | `#notes-withheld`, `#note-list`, `#note-slips`, `#note-move-exceptions`, `#note-arriving`, `#note-move-outcome`, `#note-discards` |
 | Allergies (`allergies`) | The contents of `#allergy-details`: the full lists, the line templates, the entry form. The element keeps its id but is no longer a collapse control: no `<summary>` is shown inside the tab, and the content is always open while the tab is. |
@@ -159,10 +176,13 @@ is said only there; the left pane is always on screen and comes first in reading
 
 Inactive tab panels are hidden with the `hidden` attribute and stay in the document.
 
-**With no chart open** the dashboard, the note pane and the four chart tabs are hidden with `#chart-view`.
-`#front-door` fills the workspace, unchanged inside. Pressing **Staff** in the rail shows the right pane
-beside it with the Staff tab alone; pressing it again hides the pane. Nothing ever hides the front door or
-the chart to show staff panels, so no outcome written into either can be lost behind them.
+**With no chart open** (maintainer, 2026-12-17) the dashboard, the note pane and the four chart tabs are
+hidden, the tab pane fills the workspace, and **"Open chart for patient…" is the active tab**: at launch,
+and after every close of a chart, whichever tab was showing. **Staff** is the only other tab then. With a
+chart open the "Open chart for patient…" tab is not shown; the rail's Find another patient is the way to it,
+because finding another patient closes this chart first.
+
+`#front-door` is still shown and hidden by the scripts that do so today; the tab only frames it.
 
 ### 5.5 Bottom line (on screen while a chart is open)
 
@@ -177,15 +197,16 @@ stack in markup order, and the splitters are hidden. The tabs remain tabs. This 
 
 ### 5.7 Where each region sits in the markup (settled while planning, 2026-12-17)
 
-The Staff tab must work with no chart open, so the tab pane cannot live inside `#chart-view`. The order in
-`<main>` is: the title bar, the rail, then one workspace holding `#front-door`, `#chart-view` (the dashboard,
-its splitter, the note pane), the pane splitter, the tab pane (the tab list and all five panels) and the
-bottom line.
+The front door and the Staff tab must work with no chart open, so the tab pane cannot live inside
+`#chart-view`. The order in `<main>` is: the title bar, the rail, then one workspace holding `#chart-view`
+(the dashboard, its splitter, the note pane), the pane splitter, the tab pane (the tab list and all six
+panels, `#front-door` inside the first) and the bottom line.
 
 - `#chart-view` holds only the dashboard and the note pane. It is laid out as if its children were the
   workspace's own (`display: contents`), so the dashboard spans the note and the tabs.
 - The four chart tabs, their panels and the bottom line are marked chart-only, and one stylesheet rule hides
   them whenever `#chart-view` is hidden. No script has to remember to; `clearChart` has already emptied them.
+  The "Open chart for patient…" tab and its panel are hidden by the opposite rule.
 - The window's content policy allows no inline style. The splitters set their positions through the style
   object, never through a `style` attribute.
 
@@ -201,7 +222,8 @@ This is the one piece of new clinical behaviour, and it exists to prevent the fi
   reading every warning that now lives in a tab.
 - **Per-line medication warnings are mirrored too**: every flag row and allergy-mark row under a medication
   line gets a line of its own here, led by the drug's name. This is general: it is not keyed on the warning
-  being an allergy (interactions and dosing warnings will follow the same path).
+  being an allergy (interactions and dosing warnings will follow the same path). An unsigned line's warnings
+  are mirrored the same way (§5.3).
 - **How.** Whenever a source is shown, hidden or reworded, the section is redrawn: one line per shown source,
   carrying the source's own text, as a button that opens the source's tab and moves focus to it. It is redrawn
   from the elements themselves, by one observer, so no existing script has to know the dashboard exists and a
@@ -226,7 +248,8 @@ This is the one piece of new clinical behaviour, and it exists to prevent the fi
   `aria-controls`, arrow keys between tabs, `tabpanel`s.
 - **Splitters** follow the WAI-ARIA window-splitter pattern: `role="separator"`, focusable, arrow keys move
   it, `aria-valuenow` says where it is. Dragging uses pointer events.
-- **F6 and Shift+F6** move focus between the regions (title bar, rail, dashboard, note, tabs).
+- **F6 and Shift+F6** move focus between the regions (title bar, rail, dashboard, note, tabs; with no
+  chart open: title bar, rail, tabs).
 - **A typed medication line is finished when focus leaves it** (`med_chart.js`); that is today's behaviour and
   a tab press or F6 is one more way to leave. The text is not lost: it becomes an unsigned line in the list.
 
@@ -264,7 +287,9 @@ This is the one piece of new clinical behaviour, and it exists to prevent the fi
   press that line and land on the warning; flag a medication line and, with another tab active, see its
   marker beside the name and its full text in the alerts; withhold a drug and read "withheld" beside its
   name; move both splitters by keyboard and fail to squeeze the name off screen; reload and
-  find the layout restored; open Staff with and without a chart; narrow the window.
+  find the layout restored; close the chart from any tab and land on "Open chart for patient…"; open
+  Staff with and without a chart; type an unsigned line and find it greyed in the dashboard, its Sign…
+  leading to the line; narrow the window.
 - **Owed by a human** (new RUNBOOK section): a VoiceOver pass over the frame, and the paper-parity
   stopwatch below. The RUNBOOK's existing sections are searched for location words ("below", "scroll",
   "above the list") that the move makes untrue.

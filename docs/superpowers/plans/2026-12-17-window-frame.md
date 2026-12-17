@@ -20,21 +20,33 @@ first; section numbers below (§5.3, §6, …) are its.
 
 All paths are under `cairn-gui/cairn-gui-tauri/` unless they start with `docs/` or `crates/`.
 
-## Calls made in writing this plan (for the maintainer to check)
+## Rulings and calls
 
-1. **The tab pane and the bottom line sit beside `#chart-view`, not inside it** (design §5.7, added while
-   planning). The Staff tab must work with no chart open. One stylesheet rule hides the chart's tabs, panels
-   and bottom line whenever `#chart-view` is hidden.
-2. **`#allergy-details` becomes a plain `<div>` with the same id**, and its `<summary>` goes. A `<details>`
+**The maintainer's rulings, 2026-12-17** (in the design; repeated here because they shape the tasks):
+
+- One layout per terminal, for now.
+- With no chart open, the active tab is "Open chart for patient…". It holds the front door.
+- Unsigned medication lines are listed in the dashboard, greyed, each with a sign button.
+- The chart's warnings shown twice in the dashboard (above the medication names, and in the alerts section)
+  are a feature.
+- Built subagent-driven.
+
+**Calls made in writing this plan (for the maintainer to check):**
+
+1. **The dashboard's button on an unsigned line is "Sign…" and opens the Medications tab at that line.** It
+   does not sign from the dashboard: a tick vouches only for the warnings drawn on its line, and the
+   dashboard shows neither the dose nor the read-back. Per-line signing outside the tab would be a change
+   to batch charting, with its own design.
+2. **The tab pane and the bottom line sit beside `#chart-view`, not inside it** (design §5.7). One stylesheet
+   rule hides the chart's tabs, panels and bottom line whenever `#chart-view` is hidden, and the opposite
+   rule hides the "Open chart for patient…" tab while a chart is open.
+3. **The "Open chart for patient…" tab is not shown while a chart is open.** Finding another patient closes
+   the open chart first, and that is the rail's button.
+4. **`#allergy-details` becomes a plain `<div>` with the same id**, and its `<summary>` goes. A `<details>`
    with no visible summary could be closed by `clearAllergies` and never reopened.
-3. **The Staff tab is never the remembered tab.** A chart always opens on a chart tab. If the Staff tab is
-   showing when a chart closes, it stays showing, so a staff act's outcome is never hidden by the close.
-4. **Warnings on unsigned medication lines are not mirrored to the dashboard.** They are not on the chart yet,
-   and they are acted on (Sign) in the Medications tab. Per-line warnings on the chart's own list are mirrored.
-5. **The alerts section speaks a warning only when its own tab is hidden.** A warning in the showing tab is
+5. **The Staff tab is never the remembered tab.** A chart always opens on a chart tab.
+6. **The alerts section speaks a warning only when its own tab is hidden.** A warning in the showing tab is
    announced by its own element; the dashboard lists it without saying it twice.
-6. **Chart warnings appear twice in the dashboard**: above the medication names they qualify (design §5.3)
-   and in the alerts section (design §6). The first copy makes no sound.
 7. **The narrow-window fallback applies below 60rem.**
 8. **Two new sentences are worded in the window**, not in Rust: "No current medications." and "No medication
    list is shown." Each is pinned by a guard, as `LIST_NOT_SHOWN` is.
@@ -62,8 +74,9 @@ All paths are under `cairn-gui/cairn-gui-tauri/` unless they start with `docs/` 
 
 Each line is pinned by a walk step in the task named.
 
-1. **A chart closes while a chart tab is showing** (Find another patient, or a who's-here switch): no panel,
-   tab or outcome line of that chart stays on screen. (Task 1)
+1. **A chart closes while any tab is showing** (Find another patient, or a who's-here switch): no panel,
+   tab or outcome line of that chart stays on screen, and "Open chart for patient…" is the active tab.
+   (Task 1)
 2. **The stored layout is garbage, out of range, names the Staff tab, or storage throws**: the defaults apply
    and nothing is said. (Task 2)
 3. **The window shrinks, or the allergy strip wraps to more lines, after the dashboard was dragged to its
@@ -112,7 +125,8 @@ final output goes in the PR body.
 - Modify: `src-ui/index.html`, `src-ui/style.css`
 - Create: `src-ui/frame.js`
 - Modify: `src-ui/link.js:66,94`, `src-ui/unlink.js:87,166`, `src-ui/med_list_delabel.js:81-82`,
-  `src-ui/person_menu.js:178-179,189-190`, `src-ui/allergies.js:415`
+  `src-ui/person_menu.js:178-179,189-190`, `src-ui/funnel.js:493`, `src-ui/leave_chart.js:106`,
+  `src-ui/whos_here.js:194,269`, `src-ui/allergies.js:415`
 - Create: `src/frame_webview_tests.rs`; modify `src/main.rs` (one `mod` line, in alphabetical place),
   `src/command_registry_tests.rs` (the `webview` list)
 - Modify guards: `src/allergies_webview_tests.rs:68-84`, `src/read_again_webview_tests.rs:23-46`,
@@ -121,7 +135,7 @@ final output goes in the PR body.
 
 **Interfaces — produces (all top-level in `frame.js`):**
 - `const CHART_TABS = ["medications", "past-notes", "allergies", "demographics"];`
-- `function openTab(name)`: shows the tab pane, selects tab `name` (one of `CHART_TABS` or `"staff"`), hides
+- `function openTab(name)`: selects tab `name` (one of `CHART_TABS`, `"open-chart"` or `"staff"`) and hides
   every other panel with `hidden`. Any other name does nothing. Moves no focus.
 - `function revealInTab(node)`: if `node` is inside a `[role="tabpanel"]` that is hidden, `openTab`s it.
   Returns `node`, so callers chain `.focus()` or `.scrollIntoView()`.
@@ -138,10 +152,9 @@ final output goes in the PR body.
   </div>
   <nav id="rail" aria-label="Window">
     <button id="close-chart" type="button" hidden>Find another patient</button>
-    <button id="rail-staff" type="button" aria-controls="panel-staff" aria-expanded="false">Staff</button>
+    <button id="rail-staff" type="button">Staff</button>
   </nav>
   <div id="workspace">
-    <section id="front-door" aria-labelledby="find-heading" hidden><!-- unchanged inside --></section>
     <section id="chart-view" hidden>
       <header id="identity" aria-label="Patient on this chart">
         <section id="dash-patient" class="dash-section" aria-label="Patient">
@@ -166,16 +179,19 @@ final output goes in the PR body.
       </section>
     </section>
     <!-- #pane-splitter: Task 2 -->
-    <div id="tab-pane" hidden>
-      <div id="tabs" role="tablist" aria-label="Chart sections">
-        <button role="tab" id="tab-medications" data-tab="medications" aria-controls="panel-medications"
-                aria-selected="true" class="chart-only" type="button">Medications</button>
-        <!-- the same shape for past-notes "Past notes", allergies "Allergies", demographics "Identity":
-             aria-selected="false" tabindex="-1" class="chart-only" -->
+    <div id="tab-pane">
+      <div id="tabs" role="tablist" aria-label="Sections">
+        <button role="tab" id="tab-open-chart" data-tab="open-chart" aria-controls="panel-open-chart"
+                aria-selected="true" class="door-only" type="button">Open chart for patient…</button>
+        <!-- the same shape for medications "Medications", past-notes "Past notes", allergies "Allergies",
+             demographics "Identity": aria-selected="false" tabindex="-1" class="chart-only" -->
         <button role="tab" id="tab-staff" data-tab="staff" aria-controls="panel-staff"
                 aria-selected="false" tabindex="-1" type="button">Staff</button>
       </div>
-      <div id="panel-medications" role="tabpanel" aria-labelledby="tab-medications" class="chart-only">
+      <div id="panel-open-chart" role="tabpanel" aria-labelledby="tab-open-chart" class="door-only">
+        <section id="front-door" aria-labelledby="find-heading" hidden><!-- unchanged inside --></section>
+      </div>
+      <div id="panel-medications" role="tabpanel" aria-labelledby="tab-medications" class="chart-only" hidden>
         <!-- #possible-duplicates, #chart-warnings, #allergy-check-failed, #versions-not-read, #med-chart,
              #med-table, #empty-message, #sign-off -->
       </div>
@@ -212,21 +228,23 @@ The file's header comment gains a paragraph naming the regions and their order.
   `include_str!` for `index.html`, `style.css`, `frame.js` and the four changed scripts):
 
   - `the_regions_sit_in_reading_order`: these needles appear in `index.html` in strictly rising position:
-    `<div id="title-bar">`, `<nav id="rail"`, `<div id="workspace">`, `<section id="front-door"`,
-    `<section id="chart-view" hidden>`, `<header id="identity"`, `<section id="notes"`, `<div id="tab-pane"`,
-    `id="panel-medications"`, `id="panel-past-notes"`, `id="panel-allergies"`, `id="panel-demographics"`,
-    `id="panel-staff"`, `<div id="bottom-line"`, `id="outcome"`, `id="reread"`, `</main>`.
+    `<div id="title-bar">`, `<nav id="rail"`, `<div id="workspace">`, `<section id="chart-view" hidden>`,
+    `<header id="identity"`, `<section id="notes"`, `<div id="tab-pane"`, `id="panel-open-chart"`,
+    `<section id="front-door"`, `id="panel-medications"`, `id="panel-past-notes"`, `id="panel-allergies"`,
+    `id="panel-demographics"`, `id="panel-staff"`, `<div id="bottom-line"`, `id="outcome"`, `id="reread"`,
+    `</main>`.
   - `every_element_sits_in_its_region`: for each region, slice `index.html` from its opening needle to the
     next region's, and assert each listed `id="…"` is in the slice, in the listed order. The regions and
     lists are exactly the comments in the markup above: the title bar, the rail, `#dash-patient`,
-    `#dash-allergies`, `#dash-issues`, `#notes`, the five panels, the bottom line.
-  - `each_tab_names_its_panel`: for `medications`, `past-notes`, `allergies`, `demographics`, `staff`:
-    `index.html` contains `id="tab-{t}" data-tab="{t}" aria-controls="panel-{t}"` and
+    `#dash-allergies`, `#dash-issues`, `#notes`, the six panels, the bottom line.
+  - `each_tab_names_its_panel`: for `open-chart`, `medications`, `past-notes`, `allergies`, `demographics`,
+    `staff`: `index.html` contains `id="tab-{t}" data-tab="{t}" aria-controls="panel-{t}"` and
     `<div id="panel-{t}" role="tabpanel" aria-labelledby="tab-{t}"`. The four chart tabs and panels carry
-    `class="chart-only"`; the Staff tab and panel do not. `js_const(FRAME_JS, "CHART_TABS")` names the four.
-  - `chart_only_parts_hide_with_the_chart`: `style.css` contains `#chart-view[hidden] ~ #tab-pane .chart-only`
-    and `#chart-view[hidden] ~ .chart-only`, followed by `display: none !important`; and a `#chart-view` rule
-    with `display: contents`. `<div id="bottom-line" class="chart-only">` is in `index.html`.
+    `class="chart-only"`; the open-chart tab and panel carry `class="door-only"`; the Staff tab and panel
+    carry neither. `js_const(FRAME_JS, "CHART_TABS")` names the four.
+  - `each_tab_shows_only_in_its_state`: `style.css` contains the two rules of Step 10 as written, and a
+    `#chart-view` rule with `display: contents`. `<div id="bottom-line" class="chart-only">` is in
+    `index.html`.
   - `no_inline_style_and_no_dialog`: `index.html` has no `style="` and no `<dialog`; `frame.js` has no
     `setAttribute("style"`, `confirm(`, `alert(` or `prompt(`.
   - `find_another_patient_is_in_the_rail`: `<button id="close-chart" type="button" hidden>` sits between
@@ -235,8 +253,10 @@ The file's header comment gains a paragraph naming the regions and their order.
     `revealInTab(el("link-heading")).focus();` and `revealInTab(own || el("same-person")).focus();`
     (`link.js`), `revealInTab(el("unlink-heading")).focus();` and `if (target) revealInTab(target).focus();`
     (`unlink.js`), `revealInTab(li).scrollIntoView({ block: "nearest" });` (`med_list_delabel.js`),
-    `revealInTab(pane).scrollIntoView();` and `revealInTab(target).scrollIntoView();` (`person_menu.js`).
-    No script contains `el("allergy-details").open`.
+    `revealInTab(pane).scrollIntoView();` and `revealInTab(target).scrollIntoView();` (`person_menu.js`),
+    `revealInTab(el("browse-name")).focus();` (`funnel.js` and `leave_chart.js`),
+    `revealInTab(el(displayedPatient === null ? "browse-name" : "whos-here-switch")).focus();` and
+    `revealInTab(b).focus();` (`whos_here.js`). No script contains `el("allergy-details").open`.
   - `frame_js_loads_before_the_boot`: `<script src="frame.js"></script>` is after `main.js` and before
     `funnel.js` (the boot can open a chart).
 
@@ -262,11 +282,12 @@ The file's header comment gains a paragraph naming the regions and their order.
   rewritten tests by name. Expected: FAIL (the needles are not in the page yet).
 
 - [ ] **Step 6: Build the walk rig and write Task 1's walk steps; see them fail.**
-  1. No chart: `#front-door` visible; `#tab-pane`, `#close-chart`, `#bottom-line` hidden. Press `#rail-staff`:
-     `#panel-staff` and `#enrol-staff` visible, no chart tab visible, `aria-expanded="true"`. Press again:
-     `#tab-pane` hidden.
+  1. No chart: "Open chart for patient…" is selected and `#front-door` is visible; the only other visible
+     tab is Staff; `#close-chart` and `#bottom-line` are hidden. Press `#rail-staff`: `#panel-staff` and
+     `#enrol-staff` are visible and `#front-door` is hidden. Click "Open chart for patient…": the front door
+     is back, with what was typed in `#browse-name` intact.
   2. Open the chart: `#identity`, `#notes`, `#med-table`, `#close-chart`, `#outcome`, `#reread` visible;
-     `#note-list` hidden; Medications selected.
+     `#note-list` and the "Open chart for patient…" tab hidden; Medications selected.
   3. New note, type `abc`. Click each tab in turn: its panel's first listed element is visible and the other
      panels are hidden. Back on Medications, `#note-text` holds `abc`. Then type a medication line, select
      Past notes and come back: the line is in `#med-list`, unsigned (design §7).
@@ -275,10 +296,10 @@ The file's header comment gains a paragraph naming the regions and their order.
      tab pane, bottom line (assert the order of first entry).
   6. From Medications, press the duplicate banner's Review: Identity is selected, `#link-panel` is visible,
      focus is on `#link-heading`. Close comparison: Medications is selected and focus is on that Review.
-  7. Select Past notes, press Find another patient: every chart panel, every chart tab, `#bottom-line` and
-     `#tab-pane` are hidden; `#front-door` is visible. *(Review Focus 1)*
-  8. Open the chart, select Staff, press Find another patient: `#panel-staff` is still visible. Open the
-     chart again: Staff is still selected.
+  7. Select Past notes, press Find another patient: every chart panel, every chart tab and `#bottom-line`
+     are hidden; "Open chart for patient…" is selected and `#front-door` is visible. *(Review Focus 1)*
+  8. Open the chart, select Staff, press Find another patient: "Open chart for patient…" is selected, not
+     Staff. Open the chart again: Past notes is selected (the last chart tab).
 
 - [ ] **Step 7: Move the markup** as specified. Remove `<summary>Show all allergies</summary>`.
 
@@ -287,33 +308,39 @@ The file's header comment gains a paragraph naming the regions and their order.
     selected tab and -1 on the rest. Arrow keys skip tabs that are not displayed.
   - `openTab` on a chart tab sets `layout.tab`.
   - One `MutationObserver` on `#chart-view`'s `hidden` attribute, and one call at load, run this rule:
-    **chart opened**: show `#close-chart`; if `#tab-pane` is hidden, `openTab(layout.tab)`.
-    **chart closed**: hide `#close-chart`; if the selected tab is a chart tab, hide `#tab-pane` and select
-    Staff without showing it.
-  - `#rail-staff`: with a chart open, `openTab("staff")`. With none, toggle `#tab-pane` on the Staff tab.
-    `aria-expanded` says whether `#panel-staff` is showing.
+    **chart open**: show `#close-chart`; `openTab(layout.tab)`.
+    **no chart open**: hide `#close-chart`; `openTab("open-chart")`.
+  - `#rail-staff`: `openTab("staff")`, then focus `#tab-staff`.
   - `#dash-allergies-all`: `openTab("allergies")`, then focus `#tab-allergies`.
 
-- [ ] **Step 9: Change the seven call sites** to the strings in Step 2, and delete `allergies.js:415`.
+- [ ] **Step 9: Change the eleven call sites** to the strings in Step 2, and delete `allergies.js:415`.
+  The front door's four matter because the observer of Step 8 runs after the script that closed the chart:
+  `leave_chart.js` focuses `#browse-name` while its panel is still hidden, unless it reveals it first.
   Every other `.focus()` in `src-ui/` was read while planning and stays as it is: its target is outside the
-  tabs (the title bar, the front door, the dashboard, the note pane) or in the tab the press came from.
+  tabs (the title bar, the dashboard, the note pane) or in the tab the press came from.
 
 - [ ] **Step 10: Write the frame's CSS.** `main` fills the window's height; `#workspace` is a grid with the
   dashboard across the top, the note and the tab pane side by side, the bottom line across the bottom, and
   custom properties `--dash` (default `25%`) and `--split` (default `50%`) for the two sizes. `#chart-view`
   is `display: contents`. Each `.dash-section` is a column whose `.dash-head` never scrolls and whose
-  `.dash-body` scrolls; `#notes` and each panel scroll on their own. With `#tab-pane` hidden, `#front-door`
-  takes the full width. Below `60rem`, the workspace is one column in markup order. The chart-only rule:
+  `.dash-body` scrolls; `#notes` and each panel scroll on their own. With `#chart-view` hidden, `#tab-pane`
+  fills the workspace. Below `60rem`, the workspace is one column in markup order. The two rules that show
+  each tab only in its state:
 
   ```css
   #chart-view[hidden] ~ #tab-pane .chart-only,
   #chart-view[hidden] ~ .chart-only {
     display: none !important;
   }
+
+  #chart-view:not([hidden]) ~ #tab-pane .door-only {
+    display: none !important;
+  }
   ```
 
 - [ ] **Step 11: Run the whole crate's tests.** Every failure is one of three kinds. (a) A needle whose
-  whitespace or tag changed (`waiting_webview_tests.rs:171` is one): update the needle, nothing else. (b) One
+  whitespace or tag changed (`waiting_webview_tests.rs:171` is one), or that quotes a call site Step 9
+  changed: update the needle, nothing else. (b) One
   of Step 3's guards: finish the rewrite. (c) Anything else: **stop and report it**; it is not expected.
   Expected at the end: PASS, the count being Step 1's plus the eight new tests.
 
@@ -380,7 +407,8 @@ The file's header comment gains a paragraph naming the regions and their order.
      for a `Storage.prototype.getItem` that throws: after reload the values are 25, 50 and Medications,
      `#outcome` is empty, and there is no `pageerror`. *(Review Focus 2)*
   8. Focus in `#note-text`, press F6: focus is inside `#tab-pane`. F6 again: inside `#title-bar`. Shift+F6
-     goes back. With the who's-here picker open, F6 moves nothing.
+     goes back. With no chart open, F6 goes title bar, rail, tab pane. With the who's-here picker open, F6
+     moves nothing.
   9. Viewport 700 px wide: both splitters are hidden, `#notes` is above `#tab-pane`, and the tabs still
      switch.
 
@@ -392,8 +420,8 @@ The file's header comment gains a paragraph naming the regions and their order.
   - `applyLayout` runs at load, on `resize`, and from one `ResizeObserver` on the `.dash-head` elements.
   - `layout` is initialised from `readLayout()`; `openTab` on a chart tab saves.
   - `function cycleRegion(back)`: does nothing while `<main>` is inert. The regions, in order: `#title-bar`,
-    `#rail`, then `#identity` and `#notes` with a chart open or `#front-door` with none, then `#tab-pane` when
-    it is showing. Focus goes to the next region's first focusable element. F6 and Shift+F6 call it.
+    `#rail`, then `#identity` and `#notes` when a chart is open, then `#tab-pane`. Focus goes to the next
+    region's first focusable element. F6 and Shift+F6 call it.
 
 - [ ] **Step 5: Run the guards and the walk in both engines.** Expected: PASS.
 
@@ -486,11 +514,15 @@ The file's header comment gains a paragraph naming the regions and their order.
 - Test: `src/frame_webview_tests.rs`
 
 **Interfaces — consumes:** `alertLines`, `redrawDash` (Task 3); `revealInTab` (Task 1); `nameCell`
-(`allergy_tags.js`).
+(`allergy_tags.js`); `medLines`, `drugWords` (`med_list.js`), read inside functions only.
 **Produces:**
 - `const DASH_MEDS_NONE = "No current medications.";`
 - `const DASH_MEDS_NOT_SHOWN = "No medication list is shown.";`
 - `const DASH_WARNING = "warning";`
+- `const DASH_UNSIGNED = "unsigned";`
+- `const DASH_SIGN = "Sign…";`
+- `function unsignedWarnings(line)`: `line.view.check.marks` then `line.view.check.warning_notes`, or none
+  while the node has not read the line (`line.view` is null).
 - `function lineWarnings(row)`: `row.flags` then `row.allergy_marks`. **The one place** that says what counts
   as a warning on a line; a later kind (an interaction, a dosing warning) is added here and nowhere else.
 - `function drawDashMeds(rows)`: `rows` is the list's rows, or `null` when no list is on screen. Keeps
@@ -506,6 +538,7 @@ The file's header comment gains a paragraph naming the regions and their order.
   </div>
   <div class="dash-body">
     <ul id="dash-med-list"></ul>
+    <ul id="dash-med-unsigned" aria-label="Unsigned medication lines"></ul>
     <p id="dash-med-empty">No medication list is shown.</p>
   </div>
 </section>
@@ -522,10 +555,20 @@ The file's header comment gains a paragraph naming the regions and their order.
 - When `lineWarnings(row)` is not empty, the entry ends with a button whose text is `DASH_WARNING` and whose
   accessible name is `Warning on <row.primary>`; pressing it focuses the line's table row through
   `revealInTab`. `renderRow` marks that row: `tr.dataset.medGroup = row.group_id;`.
-- `#dash-med-empty` says `DASH_MEDS_NOT_SHOWN` when `rows` is `null`, `DASH_MEDS_NONE` when no entry is
-  listed, and is hidden otherwise.
-- `alertLines` gains, after the chart-level sources, one line per `lineWarnings` entry: text
-  `<row.primary>: <warning>`, source the line's table row, not ambient.
+- `#dash-med-unsigned` (drawn by `redrawDash`, so every change to the unsigned list redraws it through
+  Task 3's observer): one entry per line of `medLines`, in list order. Its text is
+  `drugWords(line.view.parts)` once the node has read the line, the words as typed until then
+  (`line.snapshot ? line.snapshot.text : line.content.line_text`), then ` — ` and `DASH_UNSIGNED`. The entry
+  is greyed (`color: var(--muted)`); the word says it without the colour. It ends with a button whose text
+  is `DASH_SIGN` and whose accessible name is `Sign <the entry's words>: open the medication list`; pressing
+  it reveals the line's `<li>` (`#med-list li[data-line="<line.id>"]`) through `revealInTab` and focuses
+  that line's tick box. **It signs nothing** (call 1). When `unsignedWarnings(line)` is not empty the entry
+  also carries the `DASH_WARNING` button, as a chart line does.
+- `#dash-med-empty` says `DASH_MEDS_NOT_SHOWN` when `rows` is `null`, `DASH_MEDS_NONE` when neither list
+  has an entry, and is hidden otherwise.
+- `alertLines` gains, after the chart-level sources, one line per `lineWarnings` entry (text
+  `<row.primary>: <warning>`, source the line's table row) and one per `unsignedWarnings` entry (text
+  `<the entry's words> (unsigned): <warning>`, source the line's `<li>`). None is ambient.
 
 - [ ] **Step 1: Write the guards.**
   - `the_list_draws_the_dashboard_with_it`: `js_fn(MAIN_JS, "drawList")` contains `drawDashMeds(view.rows);`;
@@ -535,7 +578,12 @@ The file's header comment gains a paragraph naming the regions and their order.
     `row.allergy_marks`; outside that function `dashboard.js` contains neither.
   - `the_summary_names_and_does_not_dose`: `js_fn(DASHBOARD_JS, "drawDashMeds")` and the functions it calls
     contain `row.current` and `nameCell(row).textContent`, and none of `row.dose`, `row.dose_cell`, `row.sig`.
-  - `the_dashboard_sentences`: the three constants have the values above.
+  - `the_dashboard_sentences`: the five constants have the values above.
+  - `the_dashboard_never_signs`: `dashboard.js` contains no `invoke(`, no `signMedList` and no
+    `tickMedLine`.
+  - `an_unsigned_line_says_so_in_words`: the function that draws `#dash-med-unsigned` contains
+    `DASH_UNSIGNED` and `DASH_SIGN`; `<ul id="dash-med-unsigned" aria-label="Unsigned medication lines">` is in
+    `index.html`, after `<ul id="dash-med-list">`.
   - `dashboard_js_reads_only_fields_the_row_has`: the drift guard, as
     `med_stat_webview_tests.rs:400-425` does it for `row`.
 
@@ -554,6 +602,12 @@ The file's header comment gains a paragraph naming the regions and their order.
      While a read is in flight after the chart opens: the same sentence, never `No current medications.`
      *(Review Focus 5)*
   6. A chart with only ceased, unflagged drugs: `No current medications.`
+  7. Press Start medication, type a line and leave it: with Past notes selected, the drug is in
+     `#dash-med-unsigned` ending ` — unsigned`, its computed colour the muted one, with a visible `Sign…`
+     button. Press it: Medications is selected, focus is on that line's tick box, and `window.__calls` holds
+     no sign command. Type a line that meets the fixture's allergy: its entry carries `warning`, and the
+     alerts list holds `<drug> (unsigned): <mark>`. Remove the line: its entry and its alert go.
+  8. Switch who's here: the last person's unsigned lines leave the dashboard with their list.
 
 - [ ] **Step 4: Implement**, with the three one-line changes in `main.js`.
 
