@@ -102,10 +102,10 @@ function applyLayout() {
     if (!Number.isFinite(layout[size])) layout[size] = LAYOUT_DEFAULTS[size];
   }
   // On a window so short that the heads alone are taller than half of it, the heads win: the
-  // ceiling rises to them rather than cutting off a name or a band. At most to 100: a window
-  // shorter than the heads cannot show them and the note both, and the heads take it all (the
-  // accepted end of "the heads win").
-  const low = Math.min(dashMinPercent(), 100);
+  // ceiling rises to them rather than cutting off a name or a band. Even past 100%: on a window
+  // shorter than the heads, the grid outgrows the workspace and the page scrolls, so nothing is
+  // clipped and the bottom line is still reachable (a cap at 100 clipped the heads).
+  const low = dashMinPercent();
   const high = Math.max(LAYOUT_LIMITS.dash[1], low);
   layoutShown.dash = clampPercent(layout.dash, [low, high]);
   layoutShown.split = clampPercent(layout.split, LAYOUT_LIMITS.split);
