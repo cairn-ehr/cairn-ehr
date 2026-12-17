@@ -394,6 +394,7 @@ fn the_layout_holds_no_identity() {
 fn positions_go_through_the_style_object() {
     assert!(FRAME_JS.contains(".style.setProperty(\"--dash\""));
     assert!(FRAME_JS.contains(".style.setProperty(\"--split\""));
+    assert!(!FRAME_JS.contains("setAttribute(\"style\""));
 }
 
 /// F6 moves between the regions (design §7), but never out from under the who's-here picker or

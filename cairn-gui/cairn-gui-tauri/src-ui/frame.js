@@ -29,6 +29,14 @@ const LAYOUT_KEY = "cairn.frame.layout";
 /** The layout before anything is remembered (design §8), in percentages. */
 const LAYOUT_DEFAULTS = { dash: 25, split: 50, tab: "medications" };
 
+/** What may be chosen and remembered on any window (design §8), in percentages. */
+const LAYOUT_LIMITS = { dash: [0, 50], split: [20, 80] };
+
+/** `value` held to `[low, high]`. Pure. */
+function clampPercent(value, [low, high]) {
+  return Math.min(Math.max(value, low), high);
+}
+
 /**
  * The remembered layout, each value checked: `dash` 0–50 and `split` 20–80 (finite numbers),
  * `tab` a chart tab; any other value, and storage that is empty, unreadable or refused, gives
@@ -44,17 +52,21 @@ function readLayout() {
   const saved = stored && typeof stored === "object" ? stored : {};
   const within = (value, low, high) => Number.isFinite(value) && value >= low && value <= high;
   return {
-    dash: within(saved.dash, 0, 50) ? saved.dash : LAYOUT_DEFAULTS.dash,
-    split: within(saved.split, 20, 80) ? saved.split : LAYOUT_DEFAULTS.split,
+    dash: within(saved.dash, ...LAYOUT_LIMITS.dash) ? saved.dash : LAYOUT_DEFAULTS.dash,
+    split: within(saved.split, ...LAYOUT_LIMITS.split) ? saved.split : LAYOUT_DEFAULTS.split,
     tab: CHART_TABS.includes(saved.tab) ? saved.tab : LAYOUT_DEFAULTS.tab,
   };
 }
 
 /**
- * The window's layout: the dashboard's height and the note/tabs divide (percentages, for the
- * splitters), and `tab`, the chart tab a chart opens on — the last one chosen.
+ * The window's layout as CHOSEN: the dashboard's height and the note/tabs divide (percentages,
+ * within `LAYOUT_LIMITS`), and `tab`, the chart tab a chart opens on — the last one chosen. Only
+ * a splitter or a tab changes it; what this window can show of it is `layoutShown`.
  */
 const layout = readLayout();
+
+/** The two sizes as `applyLayout` last showed them: the chosen ones, held to this window. */
+const layoutShown = { dash: layout.dash, split: layout.split };
 
 /** Remember the layout for the next start. A browser that refuses keeps it for this session. */
 function saveLayout() {
@@ -79,22 +91,30 @@ function dashMinPercent() {
 }
 
 /**
- * Hold the layout to its limits and show it: the sizes go to the workspace's `--dash` and
- * `--split`, and each splitter says its value and limits to assistive technology.
+ * Show the layout, held to this window: the sizes go to the workspace's `--dash` and `--split`,
+ * and each splitter says its value and limits to assistive technology. Only `layoutShown` is held:
+ * `layout` keeps what was chosen, so a tall-headed chart or a short window never changes the
+ * next chart's dashboard, nor what is remembered.
  */
 function applyLayout() {
-  const low = dashMinPercent();
+  // Not a number (a drag over a workspace with no size): the default.
+  for (const size of ["dash", "split"]) {
+    if (!Number.isFinite(layout[size])) layout[size] = LAYOUT_DEFAULTS[size];
+  }
   // On a window so short that the heads alone are taller than half of it, the heads win: the
-  // ceiling rises to them rather than cutting off a name or a band.
-  const high = Math.max(50, low);
-  layout.dash = Math.min(Math.max(layout.dash, low), high);
-  layout.split = Math.min(Math.max(layout.split, 20), 80);
+  // ceiling rises to them rather than cutting off a name or a band. At most to 100: a window
+  // shorter than the heads cannot show them and the note both, and the heads take it all (the
+  // accepted end of "the heads win").
+  const low = Math.min(dashMinPercent(), 100);
+  const high = Math.max(LAYOUT_LIMITS.dash[1], low);
+  layoutShown.dash = clampPercent(layout.dash, [low, high]);
+  layoutShown.split = clampPercent(layout.split, LAYOUT_LIMITS.split);
   const workspace = el("workspace");
-  workspace.style.setProperty("--dash", layout.dash + "%");
-  workspace.style.setProperty("--split", layout.split + "%");
-  for (const [id, value, min, max] of [
-    ["dash-splitter", layout.dash, low, high],
-    ["pane-splitter", layout.split, 20, 80],
+  workspace.style.setProperty("--dash", layoutShown.dash + "%");
+  workspace.style.setProperty("--split", layoutShown.split + "%");
+  for (const [id, value, [min, max]] of [
+    ["dash-splitter", layoutShown.dash, [low, high]],
+    ["pane-splitter", layoutShown.split, LAYOUT_LIMITS.split],
   ]) {
     el(id).setAttribute("aria-valuemin", String(min));
     el(id).setAttribute("aria-valuemax", String(max));
@@ -108,38 +128,42 @@ const SPLITTERS = {
   "pane-splitter": { size: "split", less: "ArrowLeft", more: "ArrowRight" },
 };
 
-/** A splitter's keys: an arrow moves it 2 points; Home and End go to its limits. */
+/**
+ * A splitter's keys: an arrow moves it 2 points from where it is shown; Home and End go to its
+ * limits. The result is chosen (held to `LAYOUT_LIMITS`), then shown as this window allows.
+ */
 function onSplitterKey(event) {
   const { size, less, more } = SPLITTERS[event.currentTarget.id];
-  // Home and End ask for the impossible ends; applyLayout clamps them to the real limits.
-  const to = { [less]: layout[size] - 2, [more]: layout[size] + 2, Home: 0, End: 100 }[event.key];
+  // Home and End ask for the impossible ends; the limits hold them.
+  const now = layoutShown[size];
+  const to = { [less]: now - 2, [more]: now + 2, Home: 0, End: 100 }[event.key];
   if (to === undefined) return;
   event.preventDefault();
-  layout[size] = to;
+  layout[size] = clampPercent(to, LAYOUT_LIMITS[size]);
   applyLayout();
   saveLayout();
 }
 
 /**
  * A drag: the pointer is captured on press, so the splitter follows it anywhere in the window,
- * and its value is the pointer's place within the workspace. Saved once, when it is let go.
+ * and its value is the pointer's place within the workspace. The capture's loss ends the drag —
+ * let go, cancelled (a touch the system took) or taken away — and saves where it was left.
  */
 function onSplitterDrag(event) {
   const splitter = event.currentTarget;
+  const { size } = SPLITTERS[splitter.id];
   if (event.type === "pointerdown") {
     splitter.setPointerCapture(event.pointerId);
     event.preventDefault(); // no text selected on the way, and focus stays where the typing is
-  } else if (!splitter.hasPointerCapture(event.pointerId)) {
-    return;
-  } else if (event.type === "pointerup") {
+  } else if (event.type === "lostpointercapture") {
     saveLayout();
-  } else {
+  } else if (splitter.hasPointerCapture(event.pointerId)) {
     const box = el("workspace").getBoundingClientRect();
-    const { size } = SPLITTERS[splitter.id];
-    layout[size] =
+    const at =
       size === "dash"
         ? Math.round((100 * (event.clientY - box.top)) / box.height)
         : Math.round((100 * (event.clientX - box.left)) / box.width);
+    layout[size] = clampPercent(at, LAYOUT_LIMITS[size]);
     applyLayout();
   }
 }
@@ -190,6 +214,11 @@ let chartWasOpen = null;
  * the chart tab last chosen; with none, Find another patient hides and "Open chart for patient…"
  * shows, whichever tab was showing (design §5.4). Only a change runs it: a close with no chart
  * open (a who's-here switch from the Staff tab) writes the same `hidden` again and moves no tab.
+ *
+ * This assumes the observer runs between a close and the next open. Today every reopen awaits
+ * the node (an IPC) after the close, so it does. If a close and an open ever landed in one
+ * microtask checkpoint, this would see "open" twice and skip the open: the new chart would open
+ * on whichever tab the old one showed, not on the chart tab last chosen.
  */
 function followChart() {
   const open = chartIsOpen();
@@ -232,9 +261,10 @@ function cycleRegion(back) {
   const regions = ids.map(el);
   // The region focus is in, or the last one it is past (a splitter, the bottom line); -1 before all.
   const active = document.activeElement;
-  let at = regions.findLastIndex(
-    (region) => region.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING,
-  );
+  let at = -1;
+  for (let i = 0; i < regions.length; i++) {
+    if (regions[i].compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING) at = i;
+  }
   if (at < 0 && back) at = 0; // so that Shift+F6 from before all goes to the last region
   for (let step = 1; step <= regions.length; step++) {
     const region = regions[(at + (back ? -step : step) + 2 * regions.length) % regions.length];
@@ -263,7 +293,7 @@ el("dash-allergies-all").addEventListener("click", () => {
 });
 for (const id of Object.keys(SPLITTERS)) {
   el(id).addEventListener("keydown", onSplitterKey);
-  for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+  for (const type of ["pointerdown", "pointermove", "lostpointercapture"]) {
     el(id).addEventListener(type, onSplitterDrag);
   }
 }
@@ -274,9 +304,9 @@ document.addEventListener("keydown", (event) => {
 });
 // The limits follow the window and the heads: a resize of the workspace, or a head that grew
 // (a longer allergy strip, a band that wraps), clamps the dashboard again before it is painted.
-const sizes = new ResizeObserver(applyLayout);
-sizes.observe(el("workspace"));
-for (const head of document.querySelectorAll(".dash-head")) sizes.observe(head);
+const frameSizes = new ResizeObserver(applyLayout);
+frameSizes.observe(el("workspace"));
+for (const head of document.querySelectorAll(".dash-head")) frameSizes.observe(head);
 applyLayout();
 // Run after whichever script opened or closed the chart, so no script has to know about the tabs.
 new MutationObserver(followChart).observe(el("chart-view"), { attributes: true, attributeFilter: ["hidden"] });

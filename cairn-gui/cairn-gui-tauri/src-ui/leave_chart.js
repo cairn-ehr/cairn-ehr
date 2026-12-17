@@ -105,8 +105,9 @@ async function leaveChart(menuReadFollows) {
   el("chart-view").hidden = true;
   el("front-door").hidden = false;
   resetFrontDoor();
-  // To the search after a chart closed. With none open (a who's-here switch from the Staff tab)
-  // nothing closed, so the tab stays as it was; the picker takes the focus next.
+  // To the search after a chart closed. With none open nothing closed, so the tab stays as it
+  // was, and the caller's next step takes the focus: a who's-here switch (whos_here.js; its
+  // picker), the idle re-lock (idle.js; the lock) or an update's restart (update.js).
   if (wasOpen) revealInTab(el("browse-name")).focus();
   void refreshTray();
   // person_menu.js: a saved draft may have moved the count
