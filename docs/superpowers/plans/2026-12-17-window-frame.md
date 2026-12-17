@@ -67,7 +67,7 @@ All paths are under `cairn-gui/cairn-gui-tauri/` unless they start with `docs/` 
 - A JS variable holding a DOM table row is never named `row`: `fields_read_in(js, "row")` reads `row.` as a
   field of the Rust row.
 - Every script under 500 lines (house rule). Comments say why, for a junior developer.
-- Commit messages end with `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`. Never write
+- Commit messages end with a `Co-Authored-By:` line naming the model that wrote the change. Never write
   "closes/fixes #N" unless the commit closes that issue (the commit-msg hook checks).
 
 ## Review Focus
@@ -128,7 +128,7 @@ final output goes in the PR body.
   `src-ui/person_menu.js:178-179,189-190`, `src-ui/funnel.js:493`, `src-ui/leave_chart.js:106`,
   `src-ui/whos_here.js:194,269`, `src-ui/allergies.js:415`
 - Create: `src/frame_webview_tests.rs`; modify `src/main.rs` (one `mod` line, in alphabetical place),
-  `src/command_registry_tests.rs` (the `webview` list)
+  `src/command_registry_tests.rs` (the `webview` list), `src/waiting_webview_tests.rs` (its `SCRIPTS` list)
 - Modify guards: `src/allergies_webview_tests.rs:68-84`, `src/read_again_webview_tests.rs:23-46`,
   `src/notes_webview_tests.rs:229-233`, `src/allergy_overlays_webview_tests.rs:19-24`,
   `src/delabel_webview_tests.rs:62`, and any guard that pins whitespace the re-indent changes
@@ -275,7 +275,8 @@ The file's header comment gains a paragraph naming the regions and their order.
     `<div id="allergy-details">` to `id="panel-demographics"`), and `delabel_webview_tests.rs:62` (the needle
     becomes `revealInTab(li).scrollIntoView({ block: "nearest" });`).
 
-- [ ] **Step 4: Add `frame.js` to `command_registry_tests.rs`'s `webview` list**, in the position it loads.
+- [ ] **Step 4: Add `frame.js` to the two hand-written lists of every loaded script**, in the position it
+  loads: `command_registry_tests.rs`'s `webview` and `waiting_webview_tests.rs`'s `SCRIPTS`.
 
 - [ ] **Step 5: Run the guards; see them fail.**
   `cargo test --locked --manifest-path cairn-gui/Cargo.toml -p cairn-gui-tauri frame_webview` and the four
@@ -431,7 +432,8 @@ The file's header comment gains a paragraph naming the regions and their order.
 
 **Files:**
 - Create: `src-ui/dashboard.js` (loaded after `frame.js`, before `funnel.js`)
-- Modify: `src-ui/index.html`, `src-ui/style.css`, `src/command_registry_tests.rs`
+- Modify: `src-ui/index.html`, `src-ui/style.css`, `src/command_registry_tests.rs`,
+  `src/waiting_webview_tests.rs` (both script lists, as Task 1 Step 4)
 - Test: `src/frame_webview_tests.rs`
 
 **Interfaces — consumes:** `revealInTab` (Task 1); `el`, `cell` (`main.js`).
@@ -483,7 +485,7 @@ The file's header comment gains a paragraph naming the regions and their order.
   - `dashboard_js_keeps_no_store_and_no_dialog`: no `localStorage`, `sessionStorage`, `indexedDB`,
     `confirm(`, `alert(`, `prompt(`; under 500 lines.
 
-- [ ] **Step 2: Run them; see them fail.** Add `dashboard.js` to the registry list in the same step.
+- [ ] **Step 2: Run them; see them fail.** Add `dashboard.js` to both script lists in the same step.
 
 - [ ] **Step 3: Add the walk steps; see them fail.**
   1. A chart with nothing wrong: `#dash-alerts-none` is visible and the list is empty.
