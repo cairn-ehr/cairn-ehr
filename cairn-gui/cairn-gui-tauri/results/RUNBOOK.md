@@ -2410,7 +2410,7 @@ two buttons), and the statement shows only under "Previously recorded", ending w
 
 **WebKit.** The window is WebKit (Tauri on macOS). The webview was walked headlessly in Chromium and in Playwright's
 WebKit with a stubbed `invoke`, never in the real window: note anything that differs from the words above, in
-particular the toggles' `aria-pressed` reading and the `<details>` opening by keyboard.
+particular the toggles' `aria-pressed` reading and *Show all* opening the *Allergies* tab by keyboard.
 
 **What could not be run here.** Every stopwatch figure, the VoiceOver pass, the real Tauri IPC and the real window's
 WebKit need the window and a human. The floor was run by `db/tests/074_clinical_allergy_test.sql` and
@@ -5388,20 +5388,21 @@ list emptied by `clearMoveMarks`. WebKit, the real Tauri window, its IPC and Voi
 ## 46. The window's frame: the note beside the tabs, the dashboard and its alerts (window-frame design, 2026-12-16)
 
 **What this section is for.** The window was one column: a clinician writing a note scrolled away from it to read the
-medications or an older note, and back. The frame keeps the note on screen and puts the chart's content in tabs
-beside it: a title bar; a rail on the left (*Find another patient* while a chart is open, and *Staff*); while a chart
-is open, a dashboard across the top (the patient, the allergies, *Health issues*, *Current medications* by name,
-*Alerts and warnings*); under it the note being written on the left and the tabs on the right, with a splitter under
-the dashboard and one between the note and the tabs; and a bottom line (the outcome and *Read this chart again*). The
-tabs are *Open chart for patient…* (the front door; the selected tab whenever no chart is open), *Medications*, *Past
-notes*, *Allergies*, *Identity* and *Staff*. It adds no event, door, command or database file. Paper counterpart: the
-open folder on the desk; the progress-note page lies in front of the writer, the medication chart or an older note is
-laid beside it, and the cover's identity and allergy stickers stay in view. Paper *N* = 1 (lay another page beside
-the note) → forced *M* = 0 (reading signs nothing and writes no event) → window *K* = 1 (press a tab), 0 when the
-page wanted is already showing; the one-column window took 2 (scroll away, scroll back), the note out of sight in
-between. **Live** for the stopwatch, the medication lines and the warnings; a `--mock` window opened with `--patient`
-(section 3) is enough for the regions, the tabs, the splitters and the remembered layout. **Not yet run by a human;
-every box below is open.**
+medications or an older note, and back. The frame keeps the note on screen and puts the chart's content in tabs beside
+it: a title bar; a rail on the left (*Find another patient* while a chart is open, and *Staff*); while a chart is
+open, a dashboard across the top (the patient, the allergies, *Health issues*, *Current medications* by name, with the
+lines that need a signature shown whole and signed from there, *Alerts and warnings*); under it the note being written
+on the left and the tabs on the right, with a splitter under the dashboard and one between the note and the tabs; and
+a bottom line (the outcome and *Read this chart again*). The tabs are *Open chart for patient…* (the front door; the
+selected tab whenever no chart is open), *Medications*, *Past notes*, *Allergies*, *Identity* and *Staff*. It adds no
+event, door, command or database file. Paper counterpart: the open folder on the desk; the progress-note page lies in
+front of the writer, the medication chart or an older note is laid beside it, and the cover's identity and allergy
+stickers stay in view. Paper *N* = 1 (lay another page beside the note) → forced *M* = 0 (reading signs nothing and
+writes no event) → window *K* = 1 (press a tab), 0 when the page wanted is already showing; the one-column window took
+2 (scroll away, scroll back), the note out of sight in between. Signing from the dashboard has its own counterpart and
+count (Measurement 4). **Live** for the stopwatches, the medication lines and the warnings; a `--mock` window opened
+with `--patient` (section 6) is enough for the regions, the tabs, the splitters and the remembered layout. **Not yet
+run by a human; every box below is open.**
 
 **Where earlier sections' controls now are.** Sections 1–45 were written for the one-column window; their location
 words were corrected where the frame made them untrue. What they name now sits in a tab, and an act that moves focus
@@ -5426,13 +5427,15 @@ or without a chart open.
 | Check a medication while writing a note | a second person names a drug on the chart | its dose read aloud | **≤ 2 s**, the note still in view |
 | Lay the medication list beside the note | — | — | **1 press** (0 when *Medications* is showing) |
 | Learn of a warning raised in a tab that is not showing | — | — | **0 acts** (listed in the dashboard, spoken once) |
+| Sign the medication line just written, from the dashboard | the line left (Enter) | the outcome read in the bottom line | — (record), the note still in view |
+| Acts to sign that line | — | — | **1 press** (*Sign* beside it; paper: 1 initial) |
 
 **A figure outside its budget, a note that leaves the screen or loses a word, or anything to remember across the
 switch is the finding — file an issue; never adjust the budget.**
 
 **Setup.** Section 29's Setup A and Setup B (which bring sections 0 and 2, section 16's Setup and Measurement 2,
-`nurse-a`, and the `cnode`, `achart`, `dr` and `cmed` functions). Build the node and the window from this checkout
-and re-run section 0's `provision-window-role` (this build itself adds no database file). Then:
+`nurse-a`, and the `cnode`, `achart`, `dr` and `cmed` functions). Build the node and the window from this checkout and
+re-run section 0's `provision-window-role` (this build itself adds no database file). Then:
 
 ```bash
 F1=$(achart "Frame Unasked" 1987-07-07)   # allergies never asked; amoxicillin and metformin charted at the console
@@ -5441,25 +5444,24 @@ for c in "$F1" "$F2"; do [ -n "$c" ] || echo "a registration failed — read the
 cmed "$F1" amoxicillin; cmed "$F1" metformin
 ```
 
-On `$F2`, record four allergies in the window (*Other substance*, *Substance* `latex`, *Allergy*, *Rash*, *Seen
-documented*, *Sign*; then `nickel`, `iodine` and `sticking plaster` the same way), so that its strip is long; note how
-many lines it takes. Launch as section 3 on the section 2 chart with `--key-hold-seconds 900`, unlock the terminal and
-name `nurse-a` in who's here.
+Launch as section 3 with `--key-hold-seconds 900` but **without** `--patient`: Measurement 1 starts with no chart
+open. Unlock the terminal and name `nurse-a` in who's here. Every chart below is opened from the front door by its
+name (section 8): the section 2 chart is *Bench Patient*.
 
 **Measurement 1 — the note beside the medications (the stopwatch).**
 
-- [ ] At launch, with no chart open: no dashboard and no note pane; the tabs are *Open chart for patient…*
-      (selected) and *Staff*; the rail shows *Staff* only.
-- [ ] Open the section 2 chart. The dashboard is across the top, the note pane on the left, the tabs on the right
-      (*Medications* selected on a first run), the bottom line under them. *Open chart for patient…* is no longer
-      a tab, and the rail shows *Find another patient*.
+- [ ] At launch, with no chart open: no dashboard and no note pane; the tabs are *Open chart for patient…* (selected)
+      and *Staff*; the rail shows *Staff* only.
+- [ ] Open the section 2 chart (search `Bench`). The dashboard is across the top, the note pane on the left, the tabs
+      on the right (*Medications* selected on a first run), the bottom line under them. *Open chart for patient…* is
+      no longer a tab, and the rail shows *Find another patient*.
 - [ ] *New note*, type two sentences, do not sign. Choose *Past notes*. A second person names one of the chart's
       drugs; start the stopwatch then, press *Medications*, read that drug's dose aloud, stop. Five runs, a different
       drug each time, choosing *Past notes* again between runs. Record each figure, and that the note and its two
       sentences stayed on screen throughout.
 - [ ] The same with *Medications* already showing: 0 presses. Record the figure.
-- [ ] Visit every tab and come back: the note's text is intact. *Show all* in the dashboard opens *Allergies*;
-      the rail's *Staff* opens *Staff*.
+- [ ] Visit every tab and come back: the note's text is intact. *Show all* in the dashboard opens *Allergies*; the
+      rail's *Staff* opens *Staff*.
 - [ ] *Find another patient* from *Past notes*: the chart closes and *Open chart for patient…* is selected. Open the
       chart again: it opens on *Past notes*, the chart tab last chosen.
 - [ ] Narrow the window (it opens at 1000 × 720) below 60rem, 960 px at the default text size: the dashboard's
@@ -5468,46 +5470,88 @@ name `nurse-a` in who's here.
 
 **Measurement 2 — the splitters and the remembered layout (what the headless walk cannot see).**
 
-- [ ] **They move in the real window.** Focus the dashboard's splitter (*Dashboard height*): ↑ and ↓ move it 2
-      points, Home and End to its limits. Focus the note and tabs splitter (*Note and tabs divide*): ← and → move it.
-      The panes move on screen, not only the value: the window's content policy (`style-src 'self'`) must let the
+- [ ] **They move in the real window.** Focus the dashboard's splitter (*Dashboard height*): ↑ and ↓ move it 2 points,
+      Home and End to its limits. Focus the note and tabs splitter (*Note and tabs divide*): ← and → move it. The
+      panes move on screen, not only the value: the window's content policy (`style-src 'self'`) must let the
       positions through. A value that changes while nothing moves is the finding.
 - [ ] Neither splitter can squeeze the patient's name, the kind band or the allergy strip off screen; the note and
       tabs divide stops at 20% and 80%.
 - [ ] **A real mouse.** Drag each splitter: it follows the pointer and stays where it is let go.
-- [ ] **A cancelled drag.** Mid-drag, press Escape; in a second try, leave the window with the button still held.
-      The window gives Escape no meaning in a drag, so the splitter should go on following the pointer until the
-      button is released. Record where it ends each time, and that quitting and relaunching shows it there. A
-      splitter that jumps away from where it stopped is the finding.
-- [ ] **Quitting and relaunching.** Move both splitters, choose *Allergies*, quit the window and launch it again,
-      then open a chart: both splitters are where they were left and the chart opens on *Allergies*. **If the layout
-      is back at the default** (dashboard 25%, panes half and half, *Medications*), record that the layout lasts for
-      the session only, and file an issue.
-- [ ] **A long strip on a small window.** Open `$F2`. Shrink the window step by step and record the size at which the
-      note pane stops being usable (the editor cannot be read or typed into without scrolling the page). Nothing
-      is cut off: when the dashboard's heads are taller than the window, the page scrolls and the bottom line can
-      still be reached. This is a measurement for the later restyle, not a defect to fix here.
+- [ ] **A cancelled drag.** Mid-drag, press Escape; in a second try, leave the window with the button still held. The
+      window gives Escape no meaning in a drag, so the splitter should go on following the pointer until the button is
+      released. Record where it ends each time, and that quitting and relaunching shows it there. A splitter that
+      jumps away from where it stopped is the finding.
+- [ ] **Quitting and relaunching.** Move both splitters, choose *Allergies*, quit the window and launch it again, then
+      open a chart: both splitters are where they were left and the chart opens on *Allergies*. **If the layout is
+      back at the default** (dashboard 25%, panes half and half, *Medications*), record that the layout lasts for the
+      session only, and file an issue.
+- [ ] **A long strip on a small window.** Open `$F2` and record four allergies (*Other substance*, *Substance*
+      `latex`, *Allergy*, *Rash*, *Seen documented*, *Sign*; then `nickel`, `iodine` and `sticking plaster` the same
+      way), so that its strip is long; note how many lines it takes. Shrink the window step by step and record the
+      size at which the note pane stops being usable (the editor cannot be read or typed into without scrolling the
+      note pane). Nothing is cut off: when the dashboard's heads are taller than the window, the page scrolls and the
+      bottom line can still be reached. This is a measurement for the later restyle, not a defect to fix here.
 
 **Measurement 3 — the medications in the dashboard.**
 
-- [ ] On the section 2 chart, *Current medications* lists each current drug by name, never a dose. Each of the three
-      charted lines the sign-off will sign ends `— needs signing` and carries *Sign…*; it is **not** greyed.
+- [ ] On the section 2 chart, *Current medications* lists each current drug by name, never a dose — except a line the
+      sign-off will sign. Each of the three such lines reads its name, its dose as the table words it,
+      `— needs signing`, then each of its warnings after ` · `. It is **not** greyed and has no Sign of its own. Under
+      the heading sits the tab's sign-off button again, in the same words (`Sign off N unsigned medication(s)`).
 - [ ] In *Medications*, *Already taking*, type a line for a drug not on the chart, Enter. Choose *Past notes*: the
-      dashboard lists it after the chart's lines, greyed, ending `— unsigned`, and ` · not checked` while the node
-      has not read the line and checked it against the allergies. It carries *Sign…* too.
+      dashboard lists it after the chart's lines, greyed, whole and in the tab's own words: `Already taking:`, the
+      words as typed, then after ` · ` each part the tab's row shows (the read-back, the tag, each mark and warning
+      note, a reason given, its state, its note), ending `— unsigned`. Until the node has checked the line against the
+      allergies its words say `not checked`. Its button reads *Sign*, or *Open in list…* (Measurement 4).
 - [ ] Withhold a drug (section 15): its entry reads `— withheld` beside the name.
 - [ ] On `$F1` before anything else: no entry carries `warning`. On a freshly registered chart with no medications:
       `No current medications.` While a chart's list has not been read, or could not be drawn, the section says
       `No medication list is shown.`, never `No current medications.` (record it if you see it).
 
-**Measurement 4 — *Sign…* in the dashboard.** As built, *Sign…* opens the line where it is signed and signs nothing
-itself.
+**Measurement 4 — signing from the dashboard.** Paper counterpart: initialling the line just written on the drug
+chart, the progress note still in front of the writer. Paper *N* = 1 → forced *M* = 1 (one signature act) → *K* = 1 in
+the window (*Sign* beside the line in the dashboard). The dashboard signs only through the tab's own two gestures, the
+list's Sign and the sign-off, and every outcome (charted, refused, changed, a fault) is said in the bottom line
+whichever tab is showing. Use a fresh `achart` chart on which you record *No known drug allergies* (as section 31's
+`$L2`), so that a clean line is drawn ticked.
 
-- [ ] With *Past notes* showing, press *Sign…* on a charted line that needs signing: *Medications* opens, the focus is
-      on that line's row, and nothing was signed (the line still ends `— needs signing`, no passphrase was asked for).
-- [ ] Press *Sign…* on Measurement 3's unsigned line: *Medications* opens with the focus on its tick box (on the line
-      itself while the box cannot be ticked), and nothing was signed.
-- [ ] With VoiceOver, *Sign…* is read as *Sign {drug}: open the medication list*.
+- [ ] **The stopwatch.** *New note*, type a sentence, do not sign. In *Medications*, *Already taking*, type a common
+      line, Enter, then choose *Past notes*. Its entry reads *Open in list…* until the node has read the line, then
+      *Sign*. Start the stopwatch at the Enter; press *Sign*; stop when you have read the outcome in the bottom line
+      (`Charted 1 of 1`, section 31's words). Five runs. Record each figure, that the note and its sentence stayed on
+      screen, and that *Past notes* stayed selected. The line leaves the unsigned entries.
+- [ ] **That line and no other.** Type two clean lines (both drawn ticked) and press *Sign* on the first only: it
+      alone is charted; the second stays in the list, still ticked.
+- [ ] **A tick made here.** Type a line the node does not tick by itself (section 31's `metfo`, ` 500mg bd`: "not
+      ticked: Sign leaves it unsigned"). Press *Lock* in the signer strip if a key is held, type `nurse-a`'s staff ID
+      and a **wrong** passphrase, and press that entry's *Sign*: the refusal is said in the bottom line and VoiceOver
+      speaks it; nothing is charted. The list's own refusal line in *Medications* is an alert, so *Alerts and
+      warnings* lists it too: record whether VoiceOver speaks the refusal once or twice. In *Medications* the line is
+      now ticked: the press ticked it as a hand tick would, and the tab's next *Sign ticked lines* takes it.
+- [ ] **Refused twice.** Type the wrong passphrase again (the strip empties it after every press) and press *Sign*
+      again: VoiceOver speaks the same refusal again. After each refusal record where the focus is: on the entry's
+      words, never on *Sign* (the window never moves the focus onto *Sign* by itself), so an Enter there signs
+      nothing.
+- [ ] **Open in list… instead of Sign.** In each of these states the button reads *Open in list…*; its press opens
+      *Medications* with the focus on the line's tick box (on the line itself while the box cannot be ticked) and
+      signs nothing. Record each: a line typed and not yet read by the node; a *Start medication* line with an allergy
+      mark (on `$K1`, `amox`, choose amoxicillin, ` cap 500mg tds`) until its reason is typed, after which the entry
+      shows the reason and reads *Sign*; the list on another terminal (section 31's *Another terminal*); the moment a
+      Sign is in flight (every entry); a line open in the editor in *Medications* (that line only); and **any** line
+      of the list set aside (section 33's *Set aside*: every entry, because the list's Sign would also record the
+      set-aside version). With no chart list drawn every entry reads *Open in list…* too; that state cannot be made by
+      hand.
+- [ ] **A press on words that changed.** A press on an entry whose line changed after the entry was drawn redraws the
+      dashboard, opens the line in the list and signs nothing. It needs a press inside one redraw and cannot be made
+      by hand: mark it *not run*.
+- [ ] **The sign-off, from the dashboard.** On the section 2 chart, with *Past notes* showing, press
+      `Sign off N unsigned medication(s)` under *Current medications*: the tab's own sign-off runs (its passphrase if
+      no key is held), its outcome is said in the bottom line, and *Past notes* stays selected. The `— needs signing`
+      lines then read as names only, the button hides, and the focus goes to the *Current medications* heading. It is
+      hidden, too, whenever the tab's button reads *Nothing to sign off* and while the chart is marked out of date. If
+      its words ever differ from the tab's button, a press redraws it and signs nothing (that cannot be made by hand).
+- [ ] With VoiceOver, *Sign* is read as *Sign: {the words as typed}*, *Open in list…* as *Open in list: {the words as
+      typed}*, and the sign-off by its words.
 
 **Measurement 5 — a warning raised in a tab that is not showing.** Turn VoiceOver on (⌘F5) before the first box.
 
@@ -5524,9 +5568,9 @@ itself.
       through *Alerts and warnings*, nothing of it can still be read; with no other warning on the chart the section
       reads *No warnings on this chart*.
 - [ ] **The duplicate banner's line** (needs a chart with a possible duplicate open, section 11's Setup; without one,
-      mark it *not run*): with *Medications* not showing, the line reads `Possible duplicate records (1)` (or
-      `(1+)` when the banner says more are not shown), and it is **never** spoken. Pressing it opens *Medications*
-      at the banner.
+      mark it *not run*): with *Medications* not showing, the line reads `Possible duplicate records (N)`, N the
+      entries the banner lists (or `(N+)` when it says more are not shown), and it is **never** spoken. Pressing it
+      opens *Medications* at the banner.
 
 **Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
 
@@ -5534,15 +5578,18 @@ itself.
       the rail, the dashboard, the note, the tabs (with no chart open: the title bar, the rail, the tabs); Shift+F6
       goes back. A region with no control showing is passed over. With the who's-here picker or the lock up, F6 does
       nothing.
-- [ ] **The tabs.** VoiceOver reads the tab list *Sections*, each tab with its position and whether it is selected.
-      ← and → move between the tabs shown, wrapping; Home and End go to the ends; the panel follows.
-- [ ] **The splitters**, reached by keyboard: each is read with its name (*Dashboard height*, *Note and tabs
-      divide*) and its value, which changes as the arrows move it. With the heads taller than the window
-      (Measurement 2's small window) the dashboard's value can exceed 100: record what VoiceOver speaks.
+- [ ] **The tabs.** VoiceOver reads the tab list *Sections*, each tab with its position and whether it is selected. ←
+      and → move between the tabs shown, wrapping; Home and End go to the ends; the panel follows.
+- [ ] **The splitters**, reached by keyboard: each is read with its name (*Dashboard height*, *Note and tabs divide*)
+      and its value, which changes as the arrows move it. With the heads taller than the window (Measurement 2's small
+      window) the dashboard's value can exceed 100: record what VoiceOver speaks.
 - [ ] **Plain Tab.** macOS can let Tab move only through text fields (System Settings, Keyboard, *Keyboard
-      navigation*); this was so before the frame. With the setting as you found it, record what Tab reaches. Then
-      record that F6 and the arrow keys still reach the rail, the tabs and the dashboard's buttons, and how each
-      splitter is reached (Tab, or not at all); repeat with the setting turned on.
+      navigation*); this was so before the frame. With the setting as you found it, record what Tab reaches. Then, for
+      each of these, record which keys reach it: the rail's buttons, the tabs, each splitter, *Show all*, each alert
+      line, and in *Current medications* each `warning`, *Sign*, *Open in list…* and the sign-off button. F6 lands on
+      each region's first control only; the arrows move only within the tab list and on a focused splitter; record
+      whether Option+Tab reaches the rest. **A control no key reaches is the finding.** Repeat with the setting turned
+      on.
 - [ ] `warning` is read as *Warning on {drug}*.
 - [ ] No dialog appears at any point.
 
@@ -5556,8 +5603,12 @@ order in the markup, each tab's panel and ARIA wiring, every alerts source insid
 `#reread` outside them, `#close-chart`'s one listener, and that browser storage holds one key, `cairn.frame.layout`,
 with `dash`, `split` and `tab` and no person's identity. The webview was walked headlessly in **Chromium and WebKit**
 against a stubbed `invoke` (the house recipe; the walk is scratch, not committed, and PR #1399's body carries its
-summary): every tab visited with the note's text intact, every alerts source raised in a hidden tab and its line
-seen, a line said once and pressed to its warning, a flagged and a withheld line in the summary, both splitters moved
-by keyboard and dragged by a scripted mouse, the layout restored after a reload, the chart closed from *Past notes*
-and from *Staff*, an unsigned line's *Sign…*, and the narrow window. The real Tauri window, its IPC and VoiceOver
-were not seen. `TEMPLATE.md` carries a matching block (*The window's frame*).
+summary): every tab visited with the note's text intact, every alerts source raised in a hidden tab and its line seen,
+a line said once and pressed to its warning, a flagged and a withheld line in the summary, both splitters moved by
+keyboard and dragged by a scripted mouse, the layout restored after a reload, the chart closed from *Past notes* and
+from *Staff*, the narrow window, and signing from the dashboard (62 steps in each engine): an unsigned line signed
+alone (only its id sent), its tick made first, a refusal said twice, *Open in list…* while a line is not read, a
+reason is owed, no list is drawn, a Sign is in flight, a line is in the editor or any line is set aside, a press on
+changed words signing nothing, the focus never moved onto *Sign*, and the dashboard's sign-off (its words checked at
+the press, the focus to the heading when it hides). The real Tauri window, its IPC and VoiceOver were not seen.
+`TEMPLATE.md` carries a matching block (*The window's frame*).

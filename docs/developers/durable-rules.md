@@ -2982,8 +2982,9 @@ which reader asks which question: `docs/superpowers/plans/2026-11-01-slice-2-act
   `a_returned_report_clears_the_line_before_the_re_read`.
 - **`status_label` "withheld" is wording only; `current` is the fact.** `current`, `can_cease` and sign-off are
   unchanged by a hold. **Tempting wrong fix:** key behaviour off the label. Pin: `a_withheld_line_stays_current_signable_and_ceasable`.
-  The row's styling (`data-withheld`, `data-ceased`) is the one reader of the words, tied to Rust's by
-  `the_row_draws_the_w_and_its_controls`.
+  The words are read by the row's styling (`data-withheld`, `data-ceased`), tied to Rust's by
+  `the_row_draws_the_w_and_its_controls`, and shown by the dashboard's medication summary (dash_meds.js), which says
+  any word but "current" beside the name; neither decides behaviour from them.
 - **The list is re-read when a hold starts or ends.** A hold changes with the clock, not with an event, so a screen
   left open kept "withheld · W until 20:00" into the next morning (where the dateless time read as today's) and
   "current" past a pending W's start. Rust sends `next_hold_change`; `drawList` arms one timer at it, a failed re-read

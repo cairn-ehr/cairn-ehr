@@ -162,6 +162,16 @@ where it is listed, without the tab, is a change to batch charting and is not pa
 > - **An unsigned line has its own Sign**, which ticks that line (the same vouch a hand tick makes) and signs
 >   it and no other, through the list's one Sign. Where the tab would not let the line be ticked (not read
 >   yet, a reason owed, the list held on another terminal) the button reads "Open in list…" and opens it.
+> - **"Open in list…" in three more places**, each for its own reason: while any line is set aside (the
+>   list's Sign also records the version set aside, and no entry shows that it would); while the line is open
+>   in the editor (its warnings are drawn there, not on the entry); and while no chart list is drawn (the Sign
+>   would do nothing).
+> - **A press on words that have changed signs nothing.** If an entry's words, or the sign-off button's, are
+>   not the words drawn when it was pressed, the dashboard is drawn again and nothing is signed; an entry
+>   then opens its line in the list.
+> - **Focus never moves onto Sign by itself.** When an entry is redrawn under the clinician, focus goes to its
+>   button with the same words, else to the one in the same place unless that is a *Sign*, else to the entry
+>   itself; when the sign-off button hides while it has focus, focus goes to the "Current medications" heading.
 > - **Charted lines are signed together**, by the tab's own sign-off button repeated in the dashboard ("Sign
 >   off N unsigned medication(s)"). The node's sign-off signs every such line in one gesture and cannot sign
 >   one; a per-line sign-off would be a new node capability with its own design.

@@ -1259,6 +1259,7 @@ Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` 
 | A drug named → its dose read aloud, from *Past notes* (1 press) | 5 | | | ≤ 2 s | |
 | The same, *Medications* already showing (0 presses) | ≥ 1 | | | ≤ 2 s | |
 | Window size at which the note pane stops being usable, `$F2`'s long strip | 1 | | | measured | |
+| The line left (Enter) → *Sign* in the dashboard → the outcome read in the bottom line (1 press) | 5 | | | recorded | |
 
 | Behaviour | Verdict | Notes |
 |---|---|---|
@@ -1266,6 +1267,7 @@ Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` 
 | A chart: dashboard on top, note left, tabs right, bottom line; *Find another patient* in the rail | | |
 | The note and its text stay on screen through every run and every tab | | |
 | *Find another patient* from a tab: *Open chart for patient…*; the next chart opens on the tab last chosen | | |
+| *Show all* in the dashboard opens *Allergies*; the rail's *Staff* opens *Staff* | | |
 | Narrow window: stacked in order, splitters gone, tabs still tabs | | |
 | The splitters move on screen by keys (the content policy lets them through) | | |
 | No splitter squeezes the name, band or strip off screen; the divide stops at 20% and 80% | | |
@@ -1273,12 +1275,18 @@ Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` 
 | A drag with Escape, and one leaving the window: where each ended, kept after a relaunch | | |
 | The layout after quitting and relaunching (if lost: "lasts for the session", issue filed) | | |
 | Heads taller than the window: nothing cut, the page scrolls to the bottom line | | |
-| Charted lines that need signing: `— needs signing`, *Sign…*, not greyed | | |
-| *Sign…* on a charted line: *Medications* opens at its row; nothing signed | | |
-| An unsigned line: greyed, `— unsigned`, ` · not checked` until checked | | |
-| *Sign…* on an unsigned line: the tick box (or the line) has the focus; nothing signed | | |
-| Names only, no dose; `— withheld` beside a withheld drug | | |
+| Names only, no dose, except a line needing signing: name, dose, `— needs signing`, each warning; not greyed; no Sign of its own | | |
+| The tab's sign-off repeated under *Current medications*, in the same words | | |
+| An unsigned line: whole in the tab's words, greyed, `— unsigned`, `not checked` until checked; *Sign* or *Open in list…* | | |
+| `— withheld` beside a withheld drug | | |
+| `$F1` before its allergy: no entry carries `warning` | | |
 | `No current medications.` on an empty chart; `No medication list is shown.` only with no list on screen | | |
+| *Sign*: that line alone charted, the outcome in the bottom line, the note in view, the tab unchanged | | |
+| A tick made by a refused dashboard *Sign* stays; the tab's next Sign takes the line | | |
+| A wrong passphrase twice: the refusal spoken both times (once or twice per press?); the focus never on *Sign* | | |
+| *Open in list…*: not read; reason owed; another terminal; Sign in flight; line in the editor; any line set aside — each opens the line, signs nothing | | |
+| A press on changed words signs nothing | not run (no hand can make it) | |
+| The dashboard's sign-off: the tab's sign-off runs, outcome said, tab unchanged; it hides and the focus goes to the heading | | |
 | A warning raised in a hidden tab: listed, spoken once | | |
 | *Read this chart again*: nothing spoken again | | |
 | The alert's line and `warning` open *Medications* at the row | | |
@@ -1287,6 +1295,7 @@ Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` 
 | F6 / Shift+F6: the regions in order; nothing under the picker or the lock | | |
 | The tabs read with position and state; arrows, Home, End | | |
 | The splitters read with name and value; what VoiceOver speaks with heads taller than the window | | |
-| Plain Tab: what it reaches, setting off and on; how each splitter is reached | | |
-| *Sign…* and `warning` read with their drug | | |
+| Plain Tab: what it reaches, setting off and on | | |
+| Which keys reach the rail, the tabs, each splitter, *Show all*, each alert line, `warning`, *Sign*, *Open in list…* and the sign-off (F6, arrows, Option+Tab); any reached by none | | |
+| *Sign* read as *Sign: {words}*, *Open in list…* as *Open in list: {words}*, `warning` as *Warning on {drug}* | | |
 | No dialog | | |
