@@ -5658,9 +5658,10 @@ what the re-read found, *Open in list…* while a line is not read, a reason is 
 flight, a line is in the editor or any line is set aside (its own press focusing the line), a press on changed words or
 within 0.8 s of a change signing nothing, the focus never moved onto *Sign* and given to the section's heading when its
 entry or alert line goes, the entry without the tab's "not ticked", and the dashboard's sign-off (after the lines it
-signs, its words checked at the press, the focus to the heading when it hides). 69 steps in each engine, 68 passing: at
-1000 × 720 with three chart warnings the summary's pinned head is taller than the workspace, so the note and the tabs
-are pushed below the window (a finding for the maintainer, not yet ruled). The real Tauri window, its IPC and VoiceOver
-were not seen. Every entry reading *Open in list…* while a Sign is in flight is pinned by that walk (a stubbed Sign held
-open until released); by hand it lasts one round trip, so Measurement 4 asks only for a glimpse. `TEMPLATE.md` carries a
-matching block (*The window's frame*).
+signs, its words checked at the press, the focus to the heading when it hides), and at 1000 × 720 with three chart
+warnings, a three-allergy strip and an allergy outcome line, the outcome, the note and the tabs all on screen (the
+warnings' copy scrolls with the names; the tallest pinned head is then the allergies', about 278 px, left for the visual
+restyle). 69 steps in each engine, all passing. The real Tauri window, its IPC and VoiceOver were not seen. Every entry
+reading *Open in list…* while a Sign is in flight is pinned by that walk (a stubbed Sign held open until released); by
+hand it lasts one round trip, so Measurement 4 asks only for a glimpse. `TEMPLATE.md` carries a matching block (*The
+window's frame*).

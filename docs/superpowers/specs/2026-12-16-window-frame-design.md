@@ -130,7 +130,7 @@ line is cut. The dashboard's splitter cannot make it shorter than its pinned hea
 | Patient | `#kind-band`, `#patient-heading`, `#linked-charts-error` | `#identity-born`, `#identity-trust`, `#identity-id`, `#linked-charts-label`, `#linked-charts` |
 | Allergies | `#allergy-strip`, `#allergy-status` | A "Show all" button that opens the Allergies tab |
 | Health issues | (none) | One sentence: "This window does not record health issues yet." |
-| Medications | Every line of `#chart-warnings` that is showing, repeated | One entry per medication row that is **current or carries a flag or a mark**: the Medication cell's text only. See below for the two additions. Then the unsigned lines, see below. |
+| Medications | `#dash-meds-heading` | First, every line of `#chart-warnings` that is showing, repeated. Then one entry per medication row that is **current or carries a flag or a mark**: the Medication cell's text only. See below for the two additions. Then the unsigned lines, see below. |
 | Alerts | `#dash-alerts-heading`, with the count | §6 |
 
 The Medications section is **new drawing**. `main.js` keeps no list, so it is drawn where the table is:
@@ -191,13 +191,17 @@ Three points were settled while building (2026-12-17; the first is a call for th
   node has read the line and checked it.
 - **An unsigned line with no words yet is not listed.** There is nothing to name and nothing to sign.
 
-The final review settled six more (2026-12-17; the read guard is the controller's call, for the maintainer to
-confirm):
+The final review settled seven more (2026-12-17; the read guard and the place of the warnings' copy are the
+controller's calls, for the maintainer to confirm):
 
 - **"Sign off N" sits after the lines it signs**, in the section's scrolling body (as `#sign-off` follows the
-  table), not in the pinned head: it scrolls with those lines and is never read apart from them. When the
-  chart's own warnings make the head the dashboard's tallest, the body, names and button alike, has no room;
-  the Medications tab's sign-off is still there.
+  table), not in the pinned head: it scrolls with those lines and is never read apart from them.
+- **The chart's warnings, copied above the names, top the section's scrolling body**, not its pinned head. A
+  head that never scrolls cannot hold sentences of unbounded length: three of them, in a column about 126 px
+  wide on a 1000 × 720 window, made the head taller than the whole workspace, pushing the note and the tabs
+  off screen and leaving the names no room. They still come before the names and are on screen at the
+  body's scroll top, and the alerts section lists and announces the same warnings. The head holds the
+  heading alone.
 - **An entry leaves out the tab's "not ticked: Sign leaves it unsigned".** That is true of the tab's Sign and
   false of the entry's own, which ticks the line. Every other state word is copied.
 - **A line's Sign has a read guard of 0.8 s**, as Register has. Pressed within 0.8 s of the unsigned entries
