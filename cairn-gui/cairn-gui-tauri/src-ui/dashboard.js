@@ -249,10 +249,10 @@ function alertItem(line) {
 /**
  * Draw the list, only when its lines' keys changed: a redraw that rebuilt the same lines would
  * take focus off a line the clinician is on (and a re-read re-makes every table row, the source
- * of a line's own warning, without changing its key). When it does change, a line that had focus and is still
- * listed gets it back (its key is the same; its button is new), so a keyboard user resting on one
- * warning is not thrown to the top of the page by another coming or going. "No warnings on this
- * chart" shows only when it is empty.
+ * of a line's own warning, without changing its key). When it does change, a line that had focus
+ * and is still listed gets it back (its key is the same; its button is new), so a keyboard user
+ * resting on one warning is not thrown to the top of the page by another coming or going. "No
+ * warnings on this chart" shows only when it is empty.
  */
 function drawAlertList(lines) {
   const same =
