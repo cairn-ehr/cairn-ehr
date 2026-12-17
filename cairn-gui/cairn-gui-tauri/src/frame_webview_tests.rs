@@ -34,6 +34,8 @@ const DASHBOARD_SCRIPTS: [(&str, &str); 2] = [
     ("dash_meds.js", DASH_MEDS_JS),
 ];
 const MED_STAT_JS: &str = include_str!("../src-ui/med_stat.js");
+const MED_LIST_SIGN_JS: &str = include_str!("../src-ui/med_list_sign.js");
+const MED_LIST_JS: &str = include_str!("../src-ui/med_list.js");
 
 /// The chart-level warnings that live in a tab and are mirrored in the dashboard's alerts
 /// (design §6), by id. `role="alert"` elements inside a tab panel are mirrored too, by selector.
@@ -564,22 +566,43 @@ fn a_line_warning_is_general() {
     }
 }
 
-/// The summary names the drugs and doses none of them (design §6): what is current is the typed
-/// fact `row.current`, never the reworded label, and the words are the name cell's own (the name,
-/// its source chart on a combined record, its allergy tag). No dose, anywhere in the file: a dose
-/// read off the dashboard, away from its line, its status and its signature, is the hazard.
+/// The summary names the drugs (design §6): what is current is the typed fact `row.current`, never
+/// the reworded label, and the words are the name cell's own (the name, its source chart on a
+/// combined record, its allergy tag). A dose is read only on a line the sign-off will sign (the
+/// maintainer's ruling, 2026-12-17: the line is read whole before it is signed, there and then):
+/// `row.dose_cell` is read in ONE function, and every call of it sits under a `row.will_be_signed`
+/// test. Any other dose read off the dashboard, away from its line, its status and its signature,
+/// is the hazard: `row.dose` and `row.sig` are read nowhere.
 #[test]
-fn the_summary_names_and_does_not_dose() {
+fn only_a_line_to_be_signed_shows_its_dose() {
     assert!(js_fn(DASH_MEDS_JS, "drawDashMeds").contains("queueDashRedraw();"));
     assert!(js_fn(DASHBOARD_JS, "queueDashRedraw").contains("redrawDash();"));
     assert!(js_fn(DASHBOARD_JS, "redrawDash").contains("drawDashMedList();"));
     let drawn = js_fn(DASH_MEDS_JS, "drawDashMedList");
     assert!(drawn.contains("row.current"), "{drawn}");
     assert!(drawn.contains("nameCell(row).textContent"), "{drawn}");
-    for dose in ["row.dose", "row.dose_cell", "row.sig"] {
-        for (name, js) in DASHBOARD_SCRIPTS {
-            assert!(!js.contains(dose), "{name} reads {dose}");
-        }
+    let both = format!("{DASHBOARD_JS}\n{DASH_MEDS_JS}");
+    assert!(js_fn(DASH_MEDS_JS, "doseToSign").contains("row.dose_cell"));
+    assert_eq!(
+        both.matches("row.dose_cell").count(),
+        1,
+        "row.dose_cell outside doseToSign"
+    );
+    let calls: Vec<&str> = both
+        .lines()
+        .filter(|line| line.contains("doseToSign(") && !line.contains("function doseToSign("))
+        .collect();
+    assert!(!calls.is_empty(), "doseToSign is called");
+    for line in calls {
+        let test = line.find("row.will_be_signed ?");
+        assert!(
+            test.is_some_and(|at| at < position(line, "doseToSign(")),
+            "a dose drawn without the will_be_signed test: {line}"
+        );
+    }
+    let read = fields_read_in(&both, "row");
+    for field in ["dose", "sig"] {
+        assert!(!read.contains(field), "the dashboard reads row.{field}");
     }
 }
 
@@ -591,22 +614,143 @@ fn the_dashboard_sentences() {
         ("DASH_MEDS_NOT_SHOWN", "No medication list is shown."),
         ("DASH_WARNING", "warning"),
         ("DASH_UNSIGNED", "unsigned"),
-        ("DASH_SIGN", "Sign…"),
+        ("DASH_SIGN", "Sign"),
+        ("DASH_OPEN", "Open in list…"),
         ("DASH_NEEDS_SIGNING", "needs signing"),
     ] {
         assert_eq!(js_const(DASH_MEDS_JS, name), words, "{name}");
     }
 }
 
-/// The dashboard signs nothing (design §6): "Sign…" takes the clinician to the line in the
-/// medication list, where the tick and Sign are; it calls no command and ticks no line itself.
+/// The dashboard signs (the maintainer's ruling, 2026-12-17), but only through the Medications
+/// tab's own two gestures: the list's Sign press (`pressMedListSign`, for one line) and the
+/// sign-off's own button (`el("sign-off").click()`). It calls no command and never reaches past
+/// the press into `signMedList` or `signOff`, so the in-flight guard, the passphrase and the
+/// outcome are the tab's, once.
 #[test]
-fn the_dashboard_never_signs() {
-    for banned in ["invoke(", "signMedList", "tickMedLine"] {
-        for (name, js) in DASHBOARD_SCRIPTS {
+fn the_dashboard_signs_only_through_the_tabs_gestures() {
+    for (name, js) in DASHBOARD_SCRIPTS {
+        for banned in ["invoke(", "signMedList(", "signOff("] {
             assert!(!js.contains(banned), "{name} uses {banned}");
         }
     }
+    assert!(DASH_MEDS_JS.contains("pressMedListSign("));
+    assert!(DASH_MEDS_JS.contains("el(\"sign-off\").click()"));
+}
+
+/// The list's Sign is ONE press, whoever presses it: the tab's button and a dashboard entry run
+/// the same `pressMedListSign`, which holds the in-flight check, the flags other scripts wait on
+/// (notes.js's `signsSettled`/`signInFlight`) and the fault sentence. The tab's listener holds
+/// none of it itself.
+#[test]
+fn one_press_for_the_list_sign() {
+    let press = js_fn(MED_LIST_SIGN_JS, "pressMedListSign");
+    for held in [
+        "signInFlight()",
+        "medListSignInFlight = true",
+        "signMedList(only)",
+        "MED_LIST_SIGN_FAULT",
+    ] {
+        assert!(
+            press.contains(held),
+            "pressMedListSign lacks {held}: {press}"
+        );
+    }
+    let at = position(
+        MED_LIST_SIGN_JS,
+        "el(\"med-list-sign\").addEventListener(\"click\"",
+    );
+    let listener = &MED_LIST_SIGN_JS[at..at + position(&MED_LIST_SIGN_JS[at..], ";\n")];
+    assert!(listener.contains("pressMedListSign()"), "{listener}");
+    for held in [
+        "signInFlight()",
+        "medListSignInFlight",
+        "signMedList(",
+        "MED_LIST_SIGN_FAULT",
+    ] {
+        assert!(
+            !listener.contains(held),
+            "the listener holds {held}: {listener}"
+        );
+    }
+}
+
+/// A Sign given one line sends that line alone: the node signs exactly the ids it is sent
+/// (`med_list_sign.rs`'s `ticked_lines`), so another line ticked in the tab stays ticked and
+/// unsigned. With none, every line drawn ticked at the press, as the tab's Sign always has.
+#[test]
+fn a_sign_with_one_line_sends_one_line() {
+    let sign = js_fn(MED_LIST_SIGN_JS, "signMedList");
+    assert!(sign.starts_with("function signMedList(only) {"), "{sign}");
+    assert!(
+        sign.contains(
+            "const ticked = only ? [only] : medLines.filter(drawnTicked).map((line) => line.id);"
+        ),
+        "{sign}"
+    );
+}
+
+/// An unsigned entry's "Sign" signs that line alone, and only a line whose words and warnings the
+/// entry shows. It is offered only where the tab's own tick box could be ticked now (one rule,
+/// med_list.js's `tickDisabled`, which `drawLine` draws the box from), never on the line open in
+/// the editor (whose warnings are drawn in the editor, not on the entry), and never while a line
+/// is set aside (a Sign also records a version beside a charted line, which no entry shows). The
+/// press ticks the line first (the vouch a hand tick makes, for the warnings shown), then runs
+/// the tab's Sign for it, and says what it settled with in the bottom line.
+#[test]
+fn an_unsigned_line_signs_alone() {
+    assert!(js_fn(MED_LIST_JS, "drawLine").contains("r.tick.disabled = tickDisabled(line);"));
+    let here = js_fn(DASH_MEDS_JS, "signableHere");
+    for rule in [
+        "!tickDisabled(line)",
+        "renderedPatient !== null",
+        "medEditingLine !== line",
+        "!medLines.some(isSetAside)",
+    ] {
+        assert!(here.contains(rule), "signableHere lacks {rule}: {here}");
+    }
+    let press = js_fn(DASH_MEDS_JS, "signLine");
+    let tick = position(press, "if (!drawnTicked(line)) tickMedLine(line, true);");
+    let sign = position(press, "await pressMedListSign(line.id);");
+    let said = position(press, "say(said.words);");
+    assert!(tick < sign && sign < said, "{press}");
+    let button = js_fn(DASH_MEDS_JS, "unsignedButton");
+    assert!(button.contains("signableHere(line)"), "{button}");
+    assert!(button.contains("DASH_SIGN"), "{button}");
+    assert!(button.contains("DASH_OPEN"), "{button}");
+}
+
+/// `#dash-sign-off` is the tab's sign-off, there and then: it sits with the summary, under its
+/// heading, and has no words of its own (it mirrors `#sign-off`'s, and is hidden until it does).
+/// It is redrawn with the summary, and the observer watches `disabled` as well as `hidden`, so a
+/// sign-off taken away in the tab (a stale chart) is taken away here in the same redraw. Every
+/// line it signs is listed: a line the sign-off will sign is listed whatever its status.
+#[test]
+fn the_dashboard_sign_off_mirrors_the_tabs() {
+    let tag = "<button id=\"dash-sign-off\" type=\"button\" hidden></button>";
+    let meds = position(INDEX_HTML, "<section id=\"dash-meds\"");
+    let warnings = meds + position(&INDEX_HTML[meds..], "<ul id=\"dash-med-warnings\"");
+    let at = position(INDEX_HTML, tag);
+    let head_ends = warnings + position(&INDEX_HTML[warnings..], "</div>");
+    assert!(
+        warnings < at && at < head_ends,
+        "#dash-sign-off sits in the summary's head"
+    );
+    let mirror = js_fn(DASH_MEDS_JS, "drawDashSignOff");
+    for held in [
+        "el(\"sign-off\")",
+        ".textContent",
+        ".disabled",
+        "dashMedRows === null",
+    ] {
+        assert!(
+            mirror.contains(held),
+            "drawDashSignOff lacks {held}: {mirror}"
+        );
+    }
+    assert!(js_fn(DASHBOARD_JS, "redrawDash").contains("drawDashSignOff();"));
+    assert!(DASHBOARD_JS.contains("attributeFilter: [\"hidden\", \"disabled\"],"));
+    assert!(js_fn(DASH_MEDS_JS, "drawDashMedList").contains("row.current || row.will_be_signed ||"));
 }
 
 /// An unsigned line is greyed, and says "unsigned" in words too: grey alone is invisible to a
@@ -619,9 +763,8 @@ fn an_unsigned_line_says_so_in_words() {
     // Silence never reads as checked: the tab's own "not checked" word, until the node has
     // checked the line against the allergies.
     assert!(drawn.contains("NOT_CHECKED_TAG"), "{drawn}");
-    // "Sign…" is made in one place, for an unsigned line and a line awaiting signature alike.
-    assert!(drawn.contains("signButton("), "{drawn}");
-    assert!(js_fn(DASH_MEDS_JS, "signButton").contains("DASH_SIGN"));
+    // Its button is made in one place: "Sign" or "Open in list…", never both.
+    assert!(drawn.contains("unsignedButton(line)"), "{drawn}");
     let unsigned = position(
         INDEX_HTML,
         "<ul id=\"dash-med-unsigned\" aria-label=\"Unsigned medication lines\">",
@@ -644,14 +787,22 @@ fn dashboard_js_reads_only_fields_the_row_has() {
 }
 
 /// A line of the chart's list that a sign-off will sign is not signed yet, and the summary never
-/// lets it read as signed: it says "needs signing" and carries "Sign…" to its row. The words are
-/// the dashboard's own, never `row.vouch_label`, which is long and carries key ids.
+/// lets it read as signed: it says "needs signing", whole (its dose, then each warning in words),
+/// and carries no Sign of its own: the node's sign-off signs every such line in one gesture and
+/// cannot sign one (`#dash-sign-off`). The words are the dashboard's own, never
+/// `row.vouch_label`, which is long and carries key ids.
 #[test]
 fn a_line_awaiting_signature_says_so() {
     let drawn = js_fn(DASH_MEDS_JS, "drawDashMedList");
     assert!(drawn.contains("row.will_be_signed"), "{drawn}");
     assert!(drawn.contains("DASH_NEEDS_SIGNING"), "{drawn}");
-    assert!(drawn.contains("signButton("), "{drawn}");
+    assert!(drawn.contains("lineWarnings(row).map("), "{drawn}");
+    for button in ["DASH_SIGN", "unsignedButton(", "pressMedListSign("] {
+        assert!(
+            !drawn.contains(button),
+            "a charted line carries {button}: {drawn}"
+        );
+    }
     for (name, js) in DASHBOARD_SCRIPTS {
         assert!(!js.contains("row.vouch_label"), "{name}");
     }

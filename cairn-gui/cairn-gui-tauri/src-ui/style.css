@@ -943,6 +943,11 @@ main {
   color: var(--muted);
 }
 
+/* The tab's sign-off, under the summary's heading: apart from the names it signs. */
+#dash-sign-off {
+  margin: 0.25rem 0;
+}
+
 #notes {
   grid-area: note;
   min-height: 0;

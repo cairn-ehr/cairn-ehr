@@ -276,6 +276,7 @@ function redrawDash() {
   drawChartWarningCopy();
   drawDashMedList();
   drawDashUnsigned();
+  drawDashSignOff();
   const lines = alertLines();
   announceAlerts(lines);
   drawAlertList(lines);
@@ -299,17 +300,18 @@ function queueDashRedraw() {
 }
 
 // Any warning shown, hidden or reworded anywhere in the tabs, any tab selected (a panel's
-// `hidden`), and any unsigned line drawn, changed or taken away (med_list.js draws each in the
-// tab), queues a redraw. The dashboard is outside the tab pane, so drawing it is not seen. The
-// observer and the first draw wait for DOMContentLoaded: the scripts whose names the drawing reads
-// load after this one.
+// `hidden`), any unsigned line drawn, changed or taken away (med_list.js draws each in the tab),
+// and any control enabled or disabled (`#sign-off` taken away by a stale chart, a tick box while a
+// Sign is in flight) queues a redraw. The dashboard is outside the tab pane, so drawing it is not
+// seen. The observer and the first draw wait for DOMContentLoaded: the scripts whose names the
+// drawing reads load after this one.
 document.addEventListener("DOMContentLoaded", () => {
   new MutationObserver(queueDashRedraw).observe(el("tab-pane"), {
     subtree: true,
     childList: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ["hidden"],
+    attributeFilter: ["hidden", "disabled"],
   });
   redrawDash();
 });
