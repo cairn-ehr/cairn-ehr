@@ -925,6 +925,24 @@ main {
   white-space: normal;
 }
 
+/* The medication summary (design §6): its lists read as lines, as the alerts do. The chart's own
+   warnings, copied above the names, take the warning colour; an unsigned line is greyed, and its
+   words say "unsigned" too, so the grey never carries the meaning alone. */
+#dash-med-warnings,
+#dash-med-list,
+#dash-med-unsigned {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+#dash-med-warnings li {
+  color: var(--warn-fg);
+}
+
+#dash-med-unsigned li {
+  color: var(--muted);
+}
+
 #notes {
   grid-area: note;
   min-height: 0;

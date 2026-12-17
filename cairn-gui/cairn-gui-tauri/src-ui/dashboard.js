@@ -1,17 +1,28 @@
 // The dashboard's derived sections (design 2026-12-16-window-frame-design.md §6): what the
-// dashboard shows that no node read gives it, drawn from what the tabs already show. Today that
-// is the alerts section: every chart-level warning that lives in a tab, mirrored, so that no
-// warning is visible only in a tab that is not showing (the design's first anti-goal).
+// dashboard shows that no node read gives it, drawn from what the tabs already show.
 //
-// - It is drawn from the warnings THEMSELVES, by one observer on the tab pane: no script that
-//   raises a warning has to know the dashboard exists, and a future one cannot forget to tell it.
-// - Each line is a button that opens the warning's tab and moves focus to the warning.
-// - The list makes no sound. A warning raised in a tab that is not showing would otherwise never
-//   be spoken, so the hidden polite line `#dash-alerts-say` says it, once. An ambient warning (the
-//   duplicate banner) is never said: it takes no focus and makes no sound by specification.
+// - The medication summary: the current drugs BY NAME, never a dose (a dose is read on its line,
+//   beside its status and signature), each line with a warning marked; the unsigned lines, greyed
+//   and saying so in words, each with "Sign…", which opens the list and signs nothing; and above
+//   the names a copy of the chart's own warnings. main.js's `drawList` hands it the rows it drew.
+// - The alerts: every chart-level warning that lives in a tab, mirrored, and every warning on a
+//   medication line, so that no warning is visible only in a tab that is not showing (the
+//   design's first anti-goal).
 //
-// Reads main.js's `el` and `cell`, and frame.js's `revealInTab`. Loads after frame.js and before
-// funnel.js, whose boot can open a chart; it decides nothing clinical and reads nothing from the node.
+// - Both are drawn from what the tabs show THEMSELVES, by one observer on the tab pane: no script
+//   that raises a warning has to know the dashboard exists, and a future one cannot forget to
+//   tell it. (The rows are the one hand-off: the table is re-made on every read.)
+// - Each alert is a button that opens the warning's tab and moves focus to the warning.
+// - The alerts list makes no sound. A warning raised in a tab that is not showing would otherwise
+//   never be spoken, so the hidden polite line `#dash-alerts-say` says it, once. An ambient
+//   warning (the duplicate banner) is never said: it takes no focus and makes no sound by
+//   specification.
+//
+// Reads main.js's `el` and `cell`, frame.js's `revealInTab`, allergy_tags.js's `nameCell`, and
+// med_list.js's `medLines` and `drugWords`. The last three load AFTER this file, so they are read
+// inside functions only, and the first draw waits for DOMContentLoaded. Loads after frame.js and
+// before funnel.js, whose boot can open a chart; it decides nothing clinical and reads nothing from
+// the node.
 "use strict";
 
 /**
@@ -25,6 +36,20 @@ const ALERT_ROLES = '#tab-pane [role="tabpanel"] [role="alert"]';
 
 /** The sources mirrored but never said: the duplicate banner is ambient (§5.12, design §6). */
 const AMBIENT = "#possible-duplicates";
+
+/** The medication summary's sentences and words (design §6). */
+const DASH_MEDS_NONE = "No current medications.";
+const DASH_MEDS_NOT_SHOWN = "No medication list is shown.";
+const DASH_WARNING = "warning";
+const DASH_UNSIGNED = "unsigned";
+const DASH_SIGN = "Sign…";
+
+/**
+ * The rows of the list on screen (main.js's `drawList`), or null while none is: not read yet, a
+ * read in flight after the chart opened, a list that could not be drawn, no chart open. Null is
+ * never "no medications": only a list drawn empty is.
+ */
+let dashMedRows = null;
 
 /**
  * A source's words, whitespace collapsed. Its text pieces are joined with a space first, so a
@@ -80,10 +105,74 @@ function alertKey(node, text) {
 }
 
 /**
+ * Every warning on a line of the chart's list, in the order the table draws them under it. The
+ * ONE place that says what counts as a warning on a line: the summary marks a line, and the
+ * alerts list its warnings, from this alone, so a later kind (an interaction, a dosing warning)
+ * is added here and nowhere else.
+ */
+function lineWarnings(row) {
+  return row.flags.concat(row.allergy_marks);
+}
+
+/**
+ * Every warning on an unsigned line, as its row in the list draws them. None while the node has
+ * not read the line: `line.view` is null while it is typed and until the read lands.
+ */
+function unsignedWarnings(line) {
+  if (!line.view) return [];
+  return line.view.check.marks.concat(line.view.check.warning_notes);
+}
+
+/**
+ * An unsigned line's words: the drug as the node read it, else the words as typed. A line whose
+ * read found no drug (directions only) keeps its typed words, so its entry is never blank.
+ */
+function unsignedWords(line) {
+  const typed = line.snapshot ? line.snapshot.text : line.content.line_text;
+  return line.view ? drugWords(line.view.parts) || typed : typed;
+}
+
+/** The table row main.js's `renderRow` drew for line `group`, or null. Looked up each time:
+ *  every read re-makes the rows. */
+function medRowOf(group) {
+  return el("med-rows").querySelector('tr[data-med-group="' + CSS.escape(group) + '"]');
+}
+
+/** The item med_list.js drew for unsigned line `id`, or null. */
+function unsignedItemOf(id) {
+  return el("med-list").querySelector('li[data-line="' + CSS.escape(id) + '"]');
+}
+
+/**
+ * The alerts for each medication line's own warnings: `<drug>: <warning>` for a line of the
+ * chart's list, `<words> (unsigned): <warning>` for an unsigned line, each opening its line. Keyed
+ * on the line's id, never its element: main.js re-makes every table row on each read, and a key
+ * tied to the element would make every warning new, and say it again, on each re-read while
+ * Medications is hidden.
+ */
+function medAlertLines() {
+  const lines = [];
+  for (const row of dashMedRows || []) {
+    const tr = medRowOf(row.group_id);
+    for (const warning of tr ? lineWarnings(row) : []) {
+      const text = row.primary + ": " + warning;
+      lines.push({ key: "med:" + row.group_id + "\n" + text, text, source: tr, ambient: false });
+    }
+  }
+  for (const line of medLines) {
+    const li = unsignedItemOf(line.id);
+    for (const warning of li ? unsignedWarnings(line) : []) {
+      const text = unsignedWords(line) + " (unsigned): " + warning;
+      lines.push({ key: "unsigned:" + line.id + "\n" + text, text, source: li, ambient: false });
+    }
+  }
+  return lines;
+}
+
+/**
  * The alerts as they stand: one `{ key, text, source, ambient }` per source that is shown in its
- * tab, in document order, each element once (a source may match both selectors). It reads the
- * page and changes nothing on it. Later kinds of line (a medication line's own warnings) are
- * appended here.
+ * tab, in document order, each element once (a source may match both selectors); then each
+ * medication line's own warnings. It reads the page and changes nothing on it.
  */
 function alertLines() {
   const lines = [];
@@ -92,6 +181,7 @@ function alertLines() {
     if (!shownInTab(source, text)) continue;
     lines.push({ key: alertKey(source, text), text, source, ambient: source.matches(AMBIENT) });
   }
+  lines.push(...medAlertLines());
   return lines;
 }
 
@@ -100,17 +190,19 @@ let drawnAlerts = [];
 let saidAlerts = [];
 
 /**
- * One line of the list: a button with the warning's words. Pressing it opens the warning's tab
- * and moves focus onto the warning itself (`tabIndex = -1` lets a paragraph take focus without
- * putting it in the Tab order).
+ * Open the tab that holds `node` and move focus onto it. `tabIndex = -1` lets an element that is
+ * not a control (a paragraph, a table row, a list item) take focus without joining the Tab order.
  */
+function focusInTab(node) {
+  revealInTab(node);
+  node.tabIndex = -1;
+  node.focus();
+}
+
+/** One line of the list: a button with the warning's words, which opens it in its tab. */
 function alertItem(line) {
   const button = cell("button", line.text, { type: "button" });
-  button.addEventListener("click", () => {
-    revealInTab(line.source);
-    line.source.tabIndex = -1;
-    line.source.focus();
-  });
+  button.addEventListener("click", () => focusInTab(line.source));
   const li = document.createElement("li");
   li.append(button);
   return li;
@@ -150,8 +242,118 @@ function announceAlerts(lines) {
   }
 }
 
-/** Redraw the alerts list and its announcer from the tabs as they stand now. */
+/** What each summary list last drew, by the list's id: a list is rebuilt only when it changes. */
+const dashDrawn = new Map();
+
+/**
+ * Put `items` (each `[key, li]`) in `list`, only when they changed: a rebuild would take focus
+ * off a button the clinician is on, and every re-read redraws the same entries.
+ */
+function showItems(list, items) {
+  const drawn = items.map(([key, li]) => key + "\t" + li.textContent).join("\n");
+  if (dashDrawn.get(list.id) === drawn) return;
+  dashDrawn.set(list.id, drawn);
+  list.replaceChildren(...items.map(([, li]) => li));
+}
+
+/**
+ * The "warning" button on a summary entry, named for its line. `target` finds the line when it
+ * is pressed (the line's element may have been re-made since), and focus moves onto it.
+ */
+function warningButton(name, target) {
+  const button = cell("button", DASH_WARNING, { type: "button", "aria-label": "Warning on " + name });
+  button.addEventListener("click", () => {
+    const node = target();
+    if (node) focusInTab(node);
+  });
+  return button;
+}
+
+/**
+ * The chart's own warnings ("this list may be incomplete"), copied above the names so the summary
+ * is never read without them: one item per warning shown in the Medications tab. Not a live
+ * region: the alerts list carries the same warnings, and its announcer says them.
+ */
+function drawChartWarningCopy() {
+  const items = [];
+  for (const p of el("chart-warnings").querySelectorAll("p")) {
+    const text = alertText(p);
+    if (shownInTab(p, text)) items.push([p.id, cell("li", text)]);
+  }
+  showItems(el("dash-med-warnings"), items);
+}
+
+/**
+ * The drugs by name (design §6): each line that is current, or that carries a warning (a ceased
+ * line with a flag must still be seen). Its words are the name cell's own (the drug, its source
+ * chart on a combined record, its allergy tag), then its status when that is not "current": a
+ * reworded label makes every entry say its status, never hides one. Then the sentence for no
+ * entry, which tells "no list on screen" from "no current medications".
+ */
+function drawDashMedList() {
+  const rows = (dashMedRows || []).filter((row) => row.current || lineWarnings(row).length > 0);
+  const items = rows.map((row) => {
+    const status = row.status_label === "current" ? "" : " — " + row.status_label;
+    const li = cell("li", nameCell(row).textContent + status);
+    if (lineWarnings(row).length > 0) {
+      li.append(" ", warningButton(row.primary, () => medRowOf(row.group_id)));
+    }
+    return [row.group_id, li];
+  });
+  showItems(el("dash-med-list"), items);
+  const empty = el("dash-med-empty");
+  empty.textContent = dashMedRows === null ? DASH_MEDS_NOT_SHOWN : DASH_MEDS_NONE;
+  empty.hidden = dashMedRows !== null && (rows.length > 0 || medLines.length > 0);
+}
+
+/**
+ * "Sign…" on an unsigned entry: the line's tick box, in the Medications tab, where the tick and
+ * Sign sit beside the line's warnings and read-back. It ticks and signs nothing. A box that cannot
+ * be ticked yet (the line not read, or waiting for its reason) cannot take focus: the line does.
+ */
+function openUnsigned(id) {
+  const li = unsignedItemOf(id);
+  if (!li) return;
+  const tick = li.querySelector('input[type="checkbox"]');
+  if (tick.disabled) focusInTab(li);
+  else revealInTab(tick).focus();
+}
+
+/**
+ * The unsigned lines (med_list.js's `medLines`, in list order), greyed by the stylesheet and
+ * saying "unsigned" in words, as each stands now: the node's reading once it has read the line,
+ * the words as typed until then. Each ends with "Sign…"; one with a warning carries "warning".
+ */
+function drawDashUnsigned() {
+  const items = medLines.map((line) => {
+    const words = unsignedWords(line);
+    const li = cell("li", words + " — " + DASH_UNSIGNED);
+    if (unsignedWarnings(line).length > 0) {
+      li.append(" ", warningButton(words, () => unsignedItemOf(line.id)));
+    }
+    const name = "Sign " + words + ": open the medication list";
+    const sign = cell("button", DASH_SIGN, { type: "button", "aria-label": name });
+    sign.addEventListener("click", () => openUnsigned(line.id));
+    li.append(" ", sign);
+    return [line.id, li];
+  });
+  showItems(el("dash-med-unsigned"), items);
+}
+
+/**
+ * main.js's hand-off: `rows` is the list it just drew, or null when it took the list down. Kept
+ * for every later redraw (a warning shown, a tab selected, an unsigned line typed), drawn now.
+ */
+function drawDashMeds(rows) {
+  dashMedRows = rows;
+  redrawDash();
+}
+
+/** Redraw the dashboard's derived sections from the tabs and the lists as they stand now. */
 function redrawDash() {
+  drawChartWarningCopy();
+  drawDashMedList();
+  drawDashUnsigned();
   const lines = alertLines();
   announceAlerts(lines);
   drawAlertList(lines);
@@ -174,13 +376,18 @@ function queueDashRedraw() {
   }, 0);
 }
 
-// Any warning shown, hidden or reworded anywhere in the tabs, and any tab selected (a panel's
-// `hidden`), queues a redraw. The dashboard is outside the tab pane, so drawing it is not seen.
-new MutationObserver(queueDashRedraw).observe(el("tab-pane"), {
-  subtree: true,
-  childList: true,
-  characterData: true,
-  attributes: true,
-  attributeFilter: ["hidden"],
+// Any warning shown, hidden or reworded anywhere in the tabs, any tab selected (a panel's
+// `hidden`), and any unsigned line drawn, changed or taken away (med_list.js draws each in the
+// tab), queues a redraw. The dashboard is outside the tab pane, so drawing it is not seen. The
+// observer and the first draw wait for DOMContentLoaded: the scripts whose names the drawing reads
+// load after this one.
+document.addEventListener("DOMContentLoaded", () => {
+  new MutationObserver(queueDashRedraw).observe(el("tab-pane"), {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ["hidden"],
+  });
+  redrawDash();
 });
-redrawDash();

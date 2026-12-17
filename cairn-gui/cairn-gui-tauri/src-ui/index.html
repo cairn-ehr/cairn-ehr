@@ -161,7 +161,23 @@
                 <p>This window does not record health issues yet.</p>
               </div>
             </section>
-            <!-- #dash-meds: Task 4. -->
+            <!-- The medication summary (design §6): the current drugs by name only, never a dose (the
+                 dose is read on its line, with its status and signature, in the Medications tab). A
+                 line with a warning carries a "warning" button to it; the unsigned lines are listed
+                 greyed and say "unsigned" in words, each with "Sign…", which opens the list and
+                 signs nothing. Above the names, a copy of the chart's own warnings ("this list may
+                 be incomplete"), so the names are never read without them. dashboard.js draws it. -->
+            <section id="dash-meds" class="dash-section" aria-labelledby="dash-meds-heading">
+              <div class="dash-head">
+                <h2 id="dash-meds-heading">Current medications</h2>
+                <ul id="dash-med-warnings" aria-label="Warnings about this chart"></ul>
+              </div>
+              <div class="dash-body">
+                <ul id="dash-med-list"></ul>
+                <ul id="dash-med-unsigned" aria-label="Unsigned medication lines"></ul>
+                <p id="dash-med-empty">No medication list is shown.</p>
+              </div>
+            </section>
             <!-- Every chart-level warning that lives in a tab, mirrored (design §6), so none is
                  visible only in a tab that is not showing. Each line opens its tab at the warning.
                  dashboard.js draws it from the warnings themselves; the list makes no sound, and

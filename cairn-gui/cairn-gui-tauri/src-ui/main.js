@@ -163,6 +163,7 @@ function renderRow(row) {
   // A given stat line is stopped too (its order is done): struck as a ceased line is (med_stat.js).
   if (row.status_label === "ceased" || row.status_label === "given") tr.setAttribute("data-ceased", "true");
   if (row.status_label === "withheld") tr.setAttribute("data-withheld", "true");
+  tr.dataset.medGroup = row.group_id; // the dashboard's "warning" finds its line (dashboard.js)
 
   tr.append(
     // On a combined list the source chart is part of the drug's name, so a screen reader hears
@@ -278,6 +279,7 @@ function drawList(pane, patient) {
     body.append(...renderRow(row));
   }
   dropUndrawnStat(view.rows); // an open stat row whose line went (med_stat.js)
+  drawDashMeds(view.rows); // the dashboard's summary of the rows just drawn (dashboard.js)
   restoreReasons(typed);
   rereadAtNextHoldChange(view.next_hold_change, patient); // a W starts and ends with the clock (holds.js)
 
@@ -334,6 +336,7 @@ function clearDrawnList() {
   setMessage(el("chart-elsewhere"), "");
   el("chart-warnings").hidden = true;
   setMessage(el("empty-message"), "");
+  drawDashMeds(null); // no list on screen: the dashboard says so (dashboard.js)
 }
 
 /**

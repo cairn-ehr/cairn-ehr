@@ -9,8 +9,12 @@
 //! (`crate::source_guard`) and pins the ORDER or the CHOICE the frame is. The behaviour was walked
 //! headlessly (a stub `invoke`, in Chromium and WebKit) when it was written — see the PR that added
 //! this file.
+use crate::commands::tests::fields_read_in;
 use crate::source_guard::{js_const, js_fn, position};
+use cairn_gui_tab_medications::build_view;
+use cairn_medication_view::fixtures::sample_chart;
 
+const MAIN_JS: &str = include_str!("../src-ui/main.js");
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
 const STYLE_CSS: &str = include_str!("../src-ui/style.css");
 const FRAME_JS: &str = include_str!("../src-ui/frame.js");
@@ -58,7 +62,7 @@ const CHART_TABS: [&str; 4] = ["medications", "past-notes", "allergies", "demogr
 /// Each region's opening needle, in screen order, and the ids the design puts in it, in their
 /// order (design §5.1–§5.5). A region's slice runs to the next region's needle, so an element
 /// that drifted into a neighbour is red here.
-const REGIONS: [(&str, &[&str]); 14] = [
+const REGIONS: [(&str, &[&str]); 15] = [
     (
         "<div id=\"title-bar\">",
         &["provisioning", "node-wait", "whos-here-bar", "session"],
@@ -82,6 +86,16 @@ const REGIONS: [(&str, &[&str]); 14] = [
         &["allergy-strip", "allergy-status", "dash-allergies-all"],
     ),
     ("<section id=\"dash-issues\"", &["dash-issues-heading"]),
+    (
+        "<section id=\"dash-meds\"",
+        &[
+            "dash-meds-heading",
+            "dash-med-warnings",
+            "dash-med-list",
+            "dash-med-unsigned",
+            "dash-med-empty",
+        ],
+    ),
     (
         "<section id=\"dash-alerts\"",
         &[
@@ -499,4 +513,98 @@ fn dashboard_js_keeps_no_store_and_no_dialog() {
         assert!(!DASHBOARD_JS.contains(banned), "dashboard.js uses {banned}");
     }
     assert!(DASHBOARD_JS.lines().count() < 500);
+}
+
+/// The medication summary is drawn with the list it summarises (design §6): every list drawn
+/// redraws it, every list taken down takes it down (`clearDrawnList` serves a closed chart and a
+/// list that could not be drawn alike), and each drawn line is marked so a warning can find it.
+#[test]
+fn the_list_draws_the_dashboard_with_it() {
+    assert!(js_fn(MAIN_JS, "drawList").contains("drawDashMeds(view.rows);"));
+    assert!(js_fn(MAIN_JS, "clearDrawnList").contains("drawDashMeds(null);"));
+    assert!(js_fn(MAIN_JS, "renderRow").contains("tr.dataset.medGroup = row.group_id;"));
+}
+
+/// What counts as a warning on a medication line is said in ONE place, `lineWarnings`, so a later
+/// kind (an interaction, a dosing warning) is marked in the summary and listed in the alerts by a
+/// change to that function alone. No rule anywhere else may key on a flag or an allergy mark.
+#[test]
+fn a_line_warning_is_general() {
+    let general = js_fn(DASHBOARD_JS, "lineWarnings");
+    for field in ["row.flags", "row.allergy_marks"] {
+        assert!(general.contains(field), "lineWarnings lacks {field}");
+        assert_eq!(
+            DASHBOARD_JS.matches(field).count(),
+            general.matches(field).count(),
+            "dashboard.js reads {field} outside lineWarnings"
+        );
+    }
+}
+
+/// The summary names the drugs and doses none of them (design §6): what is current is the typed
+/// fact `row.current`, never the reworded label, and the words are the name cell's own (the name,
+/// its source chart on a combined record, its allergy tag). No dose, anywhere in the file: a dose
+/// read off the dashboard, away from its line, its status and its signature, is the hazard.
+#[test]
+fn the_summary_names_and_does_not_dose() {
+    assert!(js_fn(DASHBOARD_JS, "drawDashMeds").contains("redrawDash();"));
+    assert!(js_fn(DASHBOARD_JS, "redrawDash").contains("drawDashMedList();"));
+    let drawn = js_fn(DASHBOARD_JS, "drawDashMedList");
+    assert!(drawn.contains("row.current"), "{drawn}");
+    assert!(drawn.contains("nameCell(row).textContent"), "{drawn}");
+    for dose in ["row.dose", "row.dose_cell", "row.sig"] {
+        assert!(!DASHBOARD_JS.contains(dose), "dashboard.js reads {dose}");
+    }
+}
+
+/// The summary's sentences and words, as the clinician reads them.
+#[test]
+fn the_dashboard_sentences() {
+    for (name, words) in [
+        ("DASH_MEDS_NONE", "No current medications."),
+        ("DASH_MEDS_NOT_SHOWN", "No medication list is shown."),
+        ("DASH_WARNING", "warning"),
+        ("DASH_UNSIGNED", "unsigned"),
+        ("DASH_SIGN", "Sign…"),
+    ] {
+        assert_eq!(js_const(DASHBOARD_JS, name), words, "{name}");
+    }
+}
+
+/// The dashboard signs nothing (design §6): "Sign…" takes the clinician to the line in the
+/// medication list, where the tick and Sign are; it calls no command and ticks no line itself.
+#[test]
+fn the_dashboard_never_signs() {
+    for banned in ["invoke(", "signMedList", "tickMedLine"] {
+        assert!(!DASHBOARD_JS.contains(banned), "dashboard.js uses {banned}");
+    }
+}
+
+/// An unsigned line is greyed, and says "unsigned" in words too: grey alone is invisible to a
+/// screen reader and to a clinician who cannot tell the shades apart. Its list sits under the
+/// signed one, as the unsigned lines sit under the table on paper.
+#[test]
+fn an_unsigned_line_says_so_in_words() {
+    let drawn = js_fn(DASHBOARD_JS, "drawDashUnsigned");
+    assert!(drawn.contains("DASH_UNSIGNED"), "{drawn}");
+    assert!(drawn.contains("DASH_SIGN"), "{drawn}");
+    let unsigned = position(
+        INDEX_HTML,
+        "<ul id=\"dash-med-unsigned\" aria-label=\"Unsigned medication lines\">",
+    );
+    assert!(position(INDEX_HTML, "<ul id=\"dash-med-list\">") < unsigned);
+}
+
+/// Every field dashboard.js reads off a row is one Rust sends (the drift guard, as
+/// `med_stat_webview_tests.rs` does it): a field renamed in Rust would otherwise read as
+/// `undefined`, and a summary missing its warnings looks exactly like one with none.
+#[test]
+fn dashboard_js_reads_only_fields_the_row_has() {
+    let shown = build_view(&sample_chart()).rows;
+    let row = serde_json::to_value(&shown[0]).unwrap();
+    let read = fields_read_in(DASHBOARD_JS, "row");
+    assert!(read.contains("current"), "the scan found {read:?}");
+    for field in read {
+        assert!(row.get(&field).is_some(), "row.{field} is not sent: {row}");
+    }
 }
