@@ -40,11 +40,14 @@ function alertText(node) {
 /**
  * The duplicate banner's line (design §6): "Possible duplicate records" and the count only when
  * the banner lists entries, so it never asserts duplicates nobody found; otherwise the banner's
- * own reason for being up — its read fault, else its check lines.
+ * own reason for being up — its read fault, else its check lines. When the banner holds entries
+ * back ("N more …"), the count is a floor, "(2+)": the entries listed are not all there are.
  */
 function duplicatesText() {
   const entries = el("duplicates-entries").children.length;
-  if (entries > 0) return alertText(el("duplicates-heading")) + " (" + entries + ")";
+  const more = el("duplicates-more");
+  const floor = !more.hidden && alertText(more) ? "+" : "";
+  if (entries > 0) return alertText(el("duplicates-heading")) + " (" + entries + floor + ")";
   const error = el("duplicates-error");
   return alertText(error.hidden ? el("duplicates-checks") : error);
 }
