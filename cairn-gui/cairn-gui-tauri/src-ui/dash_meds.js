@@ -11,8 +11,8 @@
 //   (med_list_sign.js's `pressMedListSign`), and `#dash-sign-off` presses the tab's `#sign-off`.
 //   One press signs exactly what the dashboard shows, never more, and is never silent. Where a
 //   line cannot be signed from here, its button is "Open in list…" and signs nothing. A line's
-//   Sign pressed within 0.8 s of the entries changing signs nothing either: it was aimed at what
-//   was there before (`DASH_READ_GUARD_MS`).
+//   Sign pressed within 0.8 s of the summary's scroller changing signs nothing either: it was
+//   aimed at what was there before (`DASH_READ_GUARD_MS`).
 // - main.js's `drawList` hands it the rows it drew (`drawDashMeds`), and the redraw is queued with
 //   every other (dashboard.js's `queueDashRedraw`, which calls the drawing functions here).
 //
@@ -43,16 +43,22 @@ const DASH_NEEDS_SIGNING = "needs signing";
 const DASH_JUST_CHANGED = "The medication summary has just changed. Read the line, then press Sign again.";
 
 /**
- * How long the unsigned entries must have stood still before a line's Sign may sign (ms), as
+ * How long the summary's scroller must have stood still before a line's Sign may sign (ms), as
  * funnel.js's PROMPT_READ_GUARD_MS guards Register. A redraw can land just before the click: an
  * entry comes or goes and the one under the pointer is another line, or its words change, or its
- * "Open in list…" turns into "Sign". A press inside the window was aimed at what was there before,
- * so it ticks and signs nothing and says so; the next press, once the entries were read, signs.
+ * "Open in list…" turns into "Sign" — or something above the Signs (a chart warning's copy, a
+ * drug, the sign-off) comes, goes or rewraps and moves every Sign under the pointer. A press inside
+ * the window was aimed at what was there before, so it ticks and signs nothing and says so; the
+ * next press, once the summary was read, signs.
  */
 const DASH_READ_GUARD_MS = 800;
 
-/** When `#dash-med-unsigned` last changed (`Date.now()`), for the read guard. */
-let dashUnsignedChangedAt = 0;
+/**
+ * When the summary's scroller last changed (`Date.now()`), for the read guard: any of its lists
+ * redrawn WITH a change (`showItems`), or `#dash-sign-off` shown, hidden or reworded. Never a
+ * redraw that changed nothing: steady re-reads would lock Sign out.
+ */
+let dashMedsChangedAt = 0;
 
 /**
  * The rows of the list on screen (main.js's `drawList`), or null while none is: not read yet, a
@@ -80,6 +86,7 @@ function showItems(list, items) {
   const drawn = items.map(([key, li]) => key + "\t" + li.textContent).join("\n");
   if (dashDrawn.get(list.id) === drawn) return;
   dashDrawn.set(list.id, drawn);
+  dashMedsChangedAt = Date.now(); // the read guard starts again (`DASH_READ_GUARD_MS`)
   const active = document.activeElement;
   const at = list.contains(active) ? active.closest("li") : null;
   const was = at ? [at.dataset.key, active.textContent, [...at.querySelectorAll("button")].indexOf(active)] : null;
@@ -180,9 +187,12 @@ function drawDashSignOff() {
   const tab = el("sign-off");
   const here = el("dash-sign-off");
   const focused = document.activeElement === here; // read first: hiding it takes the focus away
+  const was = [here.textContent, here.hidden];
   here.textContent = tab.textContent;
   here.disabled = tab.disabled;
   here.hidden = tab.disabled || dashMedRows === null;
+  // It sits above the unsigned entries: shown, hidden or rewrapped, it moves their Signs.
+  if (was[0] !== here.textContent || was[1] !== here.hidden) dashMedsChangedAt = Date.now();
   // Its sign-off done (or taken away): the clinician stays in the section, not at the page's top.
   if (focused && here.hidden) focusHeading("dash-meds-heading");
 }
@@ -235,8 +245,8 @@ function rowWords(node) {
  * Every other state (unfinished, a duplicate) is kept.
  */
 function entryState(r) {
-  const words = rowWords(r.state).split(" · ");
-  return words.filter((words) => words !== MED_LIST_UNTICKED).join(" · ");
+  const parts = rowWords(r.state).split(" · ");
+  return parts.filter((words) => words !== MED_LIST_UNTICKED).join(" · ");
 }
 
 /**
@@ -281,8 +291,9 @@ function signableHere(line) {
  * when the line's words are no longer `shown` (a re-read added a warning the entry does not show
  * yet), the dashboard is redrawn now and the line opened in the list, and nothing is ticked or
  * signed; a line that can no longer be signed from here is opened in the list too. A press within
- * `DASH_READ_GUARD_MS` of the entries changing ticks and signs nothing and says so: it was aimed
- * at what was there before. Otherwise a line not drawn ticked is ticked first — the vouch a hand
+ * `DASH_READ_GUARD_MS` of the summary's scroller changing ticks and signs nothing and says so,
+ * added to the bottom line (never in place of a re-read's words, never twice): it was aimed at
+ * what was there before. Otherwise a line not drawn ticked is ticked first — the vouch a hand
  * tick makes, for the warnings the entry shows — then the tab's own Sign runs for this line alone.
  * The words it settles with are said in the bottom line, so a press made with another tab showing
  * is never silent. When the bottom line changed during the press, a re-read wrote it (a stale
@@ -304,9 +315,12 @@ async function signLine(line, shown) {
     openUnsigned(line.id);
     return;
   }
-  if (Date.now() - dashUnsignedChangedAt < DASH_READ_GUARD_MS) {
-    say(""); // cleared first: the same words pressed twice are said twice
-    say(DASH_JUST_CHANGED);
+  if (Date.now() - dashMedsChangedAt < DASH_READ_GUARD_MS) {
+    // The redraw that armed the guard is often a re-read that just said what changed: added to,
+    // never cut. Cleared first, so a repeat press is said again; the sentence is never doubled.
+    const out = el("outcome").textContent;
+    say("");
+    say(out.endsWith(DASH_JUST_CHANGED) ? out : sentences(out, DASH_JUST_CHANGED));
     return;
   }
   const patient = displayedPatient;
@@ -325,9 +339,10 @@ async function signLine(line, shown) {
   }
   // Unchanged: an earlier act's words, or the same words set again, which is no change to the
   // page and so announces nothing. Cleared first, then said: the line as it stands when it already
-  // says them (so what a re-read added stays), else the words.
+  // says them (so what a re-read added stays), else the words. No words settled: the line cleared,
+  // never an earlier act's words said again (empty is in every line).
   say("");
-  say(kept ? now : said.words);
+  say(kept && said.words !== "" ? now : said.words);
 }
 
 /**
@@ -379,10 +394,7 @@ function drawDashUnsigned() {
     li.append(" ", unsignedButton(line, shown));
     return [line.id, li];
   });
-  const before = dashDrawn.get("dash-med-unsigned");
   showItems(el("dash-med-unsigned"), items);
-  // Entries came, went, were reworded or a button flipped: the read guard starts again.
-  if (dashDrawn.get("dash-med-unsigned") !== before) dashUnsignedChangedAt = Date.now();
 }
 
 /**

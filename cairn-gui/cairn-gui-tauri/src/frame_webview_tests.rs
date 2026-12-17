@@ -49,12 +49,12 @@ const REGIONS: [(&str, &[&str]); 15] = [
         &[
             "kind-band",
             "patient-heading",
-            "linked-charts-error",
             "identity-born",
             "identity-trust",
             "identity-id",
             "linked-charts-label",
             "linked-charts",
+            "linked-charts-error",
         ],
     ),
     (
@@ -153,14 +153,13 @@ pub(crate) fn tag_at<'a>(text: &'a str, needle: &str) -> &'a str {
 }
 
 /// What must stay in sight sits in its section's pinned head, which never scrolls (design §5.3):
-/// the outcome of a press on the allergy strip's own buttons, under the strip; why a combined
-/// record's member identities are not shown, under the name; and the alerts heading, which carries
+/// the outcome of a press on the allergy strip's own buttons, under the strip; and the alerts
+/// heading, which carries
 /// the count (`dashboard.js`'s `drawAlertList`), so a dashboard dragged short never hides that a
 /// warning is listed.
 #[test]
 fn what_must_stay_in_sight_sits_in_a_pinned_head() {
     for (section, id) in [
-        ("dash-patient", "linked-charts-error"),
         ("dash-allergies", "allergy-status"),
         ("dash-alerts", "dash-alerts-heading"),
         ("dash-alerts", "dash-alerts-count"),
@@ -175,9 +174,21 @@ fn what_must_stay_in_sight_sits_in_a_pinned_head() {
             "#{id} sits in #{section}'s head"
         );
     }
-    // A head that never scrolls cannot hold sentences of unbounded length: the chart's warnings,
-    // copied above the names, top the summary's body and scroll with them (the alerts list them
-    // too). The summary's head holds its heading alone.
+    // A head that never scrolls cannot hold sentences of unbounded length. Why a combined record's
+    // member identities are not shown is a long sentence plus a raw error (chart_set/mod.rs): it
+    // sits in the patient section's body, where those identities would be; an alert, so it is said.
+    let patient = position(INDEX_HTML, "<section id=\"dash-patient\"");
+    let body = patient + position(&INDEX_HTML[patient..], "<div class=\"dash-body\">");
+    let error = position(
+        INDEX_HTML,
+        "<p id=\"linked-charts-error\" role=\"alert\" hidden></p>",
+    );
+    assert!(
+        body < error,
+        "#linked-charts-error is in the body, not the pinned head"
+    );
+    // The chart's warnings, copied above the names, top the summary's body and scroll with them
+    // (the alerts list them too). The summary's head holds its heading alone.
     let meds = position(INDEX_HTML, "<section id=\"dash-meds\"");
     let head = meds + position(&INDEX_HTML[meds..], "<div class=\"dash-head\">");
     let body = meds + position(&INDEX_HTML[meds..], "<div class=\"dash-body\">");

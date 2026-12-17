@@ -114,13 +114,6 @@
                      so a long line is never cut. -->
                 <p id="kind-band" role="status" hidden></p>
                 <h1 id="patient-heading">Medications</h1>
-                <!-- Where the member lines would be, when their identities could not be read: the
-                     medication list is still shown (a clinician must always be able to read), and this
-                     says it is combined, that no member's identity state is known, and why. An alert,
-                     not a polite status: it is the one place an under-review member would otherwise
-                     have said so. In the pinned head, under the name: it qualifies the name, so it never
-                     scrolls out of sight. -->
-                <p id="linked-charts-error" role="alert" hidden></p>
               </div>
               <div class="dash-body">
                 <p id="identity-born"></p>
@@ -133,6 +126,14 @@
                      alike, for a chart linked to nothing, which reads exactly as it always did. -->
                 <p id="linked-charts-label" hidden>This record combines linked charts, each with its own identity:</p>
                 <ul id="linked-charts" aria-labelledby="linked-charts-label" hidden></ul>
+                <!-- Where the member lines would be, when their identities could not be read: the
+                     medication list is still shown (a clinician must always be able to read), and this
+                     says it is combined, that no member's identity state is known, and why. An alert,
+                     not a polite status: it is the one place an under-review member would otherwise
+                     have said so, and it is spoken when it appears. In the body, not the pinned head:
+                     a long sentence plus a raw error (chart_set/mod.rs) would fill a head that never
+                     scrolls. -->
+                <p id="linked-charts-error" role="alert" hidden></p>
               </div>
             </section>
             <section id="dash-allergies" class="dash-section" aria-label="Allergies">

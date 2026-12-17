@@ -305,7 +305,10 @@ fn an_unsigned_line_signs_alone() {
     let press = js_fn(DASH_MEDS_JS, "signLine");
     let tick = position(press, "if (!drawnTicked(line)) tickMedLine(line, true);");
     let sign = position(press, "await pressMedListSign(line.id);");
-    let said = position(press, "say(kept ? now : said.words);");
+    let said = position(
+        press,
+        "say(kept && said.words !== \"\" ? now : said.words);",
+    );
     assert!(tick < sign && sign < said, "{press}");
     let button = js_fn(DASH_MEDS_JS, "unsignedButton");
     assert!(button.contains("signableHere(line)"), "{button}");
@@ -357,12 +360,19 @@ fn a_dashboard_press_is_never_stale_silent_or_moved() {
     let added = position(press, "if (!kept) say(sentences(now, said.words));");
     assert!(kept < added, "{press}");
     // The read guard (as funnel.js's PROMPT_READ_GUARD_MS): a press that lands within 0.8 s of the
-    // unsigned entries changing ticks and signs nothing.
+    // summary's scroller changing ticks and signs nothing. Its sentence is ADDED to the bottom line
+    // (a re-read may just have said what changed), never doubled. Any list in the scroller redrawn
+    // with a change arms it (a chart warning added above moves every Sign), as does the sign-off.
     assert!(DASH_MEDS_JS.contains("const DASH_READ_GUARD_MS = 800;"));
     let guard = position(press, "< DASH_READ_GUARD_MS");
     assert!(stale < guard && guard < tick, "{press}");
-    assert!(press[guard..tick].contains("say(DASH_JUST_CHANGED);"));
-    assert!(js_fn(DASH_MEDS_JS, "drawDashUnsigned").contains("dashUnsignedChangedAt = Date.now();"));
+    let adds = "say(out.endsWith(DASH_JUST_CHANGED) ? out : sentences(out, DASH_JUST_CHANGED));";
+    assert!(press[guard..tick].contains(adds), "{press}");
+    let drawn = js_fn(DASH_MEDS_JS, "showItems");
+    let stamp = position(drawn, "dashMedsChangedAt = Date.now();");
+    assert!(position(drawn, "if (dashDrawn.get(list.id) === drawn) return;") < stamp);
+    assert!(js_fn(DASH_MEDS_JS, "drawDashSignOff").contains("dashMedsChangedAt = Date.now();"));
+    assert!(!DASH_MEDS_JS.contains("dashUnsignedChangedAt"));
     let focus = js_fn(DASH_MEDS_JS, "showItems");
     assert!(
         focus.contains("candidate.textContent !== DASH_SIGN"),
