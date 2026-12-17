@@ -16,11 +16,14 @@
 > words with its warnings, and signed there by its own *Sign*; the charted lines that need signing are listed by name
 > and dose with *needs signing*, NOT greyed, and signed by the tab's one *Sign off N* button, repeated under the
 > dashboard's heading. **OPEN FOR THE MAINTAINER:** the per-line *Sign* is unavailable (the entry offers *Open in list…*
-> instead) whenever any line in the list is set aside, because the Sign would also record the version set aside and no
-> entry shows that it would; whether that is the wanted behaviour is a call to make. Then a human owes **RUNBOOK §46**
-> (the ≤ 2 s stopwatch, signing from the dashboard, VoiceOver, plain Tab under the macOS setting, a real drag, the
-> layout across a restart). Filed: **#1401** (`main.js` is 513 lines, over the 500-line cap; `med_list.js` is at 498 of
-> 500). **Next, each its own step:** the visual restyle (its own design), then new tabs as their data arrives.
+> instead) whenever any line in the list is set aside. The node's Sign records a version set aside beside an
+> already-charted line by itself, whatever is ticked, and one set aside beside a list line with that line when it is
+> charted; one beside another list line stays (`med_list_sign.rs`). No entry shows either, so the dashboard blocks on
+> any set-aside line, broader than those two cases need; whether that is the wanted behaviour is a call to make. Then a
+> human owes **RUNBOOK §46** (the ≤ 2 s stopwatch, signing from the dashboard, VoiceOver, plain Tab under the macOS
+> setting, a real drag, the layout across a restart). Filed: **#1401** (`main.js` is 513 lines, over the 500-line cap).
+> Not filed: `med_list.js` is at 498 of 500 lines, under the cap, with no issue of its own. **Next, each its own step:**
+> the visual restyle (its own design), then new tabs as their data arrives.
 
 > [!IMPORTANT]
 > **⇒ THE NEXT GOAL (maintainer, 2026-10-31): a GUI milestone** — register a clinician as a user, log in, search /
@@ -151,10 +154,10 @@
 > *filed WHEN*; *since WHEN, or earlier*; a new taken-back opening; a tray sentence for an uncounted move;
 > Withdraw for its mover). Not built. On #1309: a slice that *ends* the uncounted state instead of marking it
 > (#1265's heal, a re-ask on an actor link for #1267, the undo record), which needs its own ADR. **PR #1312**
-> (stacked on #1308, merged after it; db/093, db/094, db/097, db/098 edited in place, no generation change) takes the residuals
-> that needed no ruling: db/097 takes the latest move in effect before it asks the direction, a row for an event
-> that cannot move is not a move in effect, and a second mark on another part of a note becomes a line beside the
-> notes.
+> (stacked on #1308, merged after it; db/093, db/094, db/097, db/098 edited in place, no generation change)
+> takes the residuals that needed no ruling: db/097 takes the latest move in effect before it asks the
+> direction, a row for an event that cannot move is not a move in effect, and a second mark on another part of a
+> note becomes a line beside the notes.
 > **Slice 5b-1** (2026-12-05, **PR #1304**, db/070, db/092, db/094 in place, generation and window floor 97,
 > [ADR-0124](spec/decisions/0124-the-countersigners-tray.md), spec v0.126): the countersigner's tray at the
 > front door, drawing what moves from bodies, never twins (#1233), in one snapshot; Countersign only for a note

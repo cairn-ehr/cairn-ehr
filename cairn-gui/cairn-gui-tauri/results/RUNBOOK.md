@@ -5440,7 +5440,9 @@ re-run section 0's `provision-window-role` (this build itself adds no database f
 ```bash
 F1=$(achart "Frame Unasked" 1987-07-07)   # allergies never asked; amoxicillin and metformin charted at the console
 F2=$(achart "Frame Strip" 1988-08-08)     # a long allergy strip
-for c in "$F1" "$F2"; do [ -n "$c" ] || echo "a registration failed — read the output above" >&2; done
+S1=$(achart "Frame Sign" 1989-09-09)      # Measurement 4: no known drug allergies, lines signed from the dashboard
+S2=$(achart "Frame Reason" 1990-10-10)    # Measurement 4: a group allergy, so a Start line owes a reason
+for c in "$F1" "$F2" "$S1" "$S2"; do [ -n "$c" ] || echo "a registration failed — read the output above" >&2; done
 cmed "$F1" amoxicillin; cmed "$F1" metformin
 ```
 
@@ -5503,7 +5505,8 @@ name (section 8): the section 2 chart is *Bench Patient*.
       words as typed, then after ` · ` each part the tab's row shows (the read-back, the tag, each mark and warning
       note, a reason given, its state, its note), ending `— unsigned`. Until the node has checked the line against the
       allergies its words say `not checked`. Its button reads *Sign*, or *Open in list…* (Measurement 4).
-- [ ] Withhold a drug (section 15): its entry reads `— withheld` beside the name.
+- [ ] Withhold a drug (section 15): its entry reads `— withheld` after the name, or after the dose on a line that
+      needs signing.
 - [ ] On `$F1` before anything else: no entry carries `warning`. On a freshly registered chart with no medications:
       `No current medications.` While a chart's list has not been read, or could not be drawn, the section says
       `No medication list is shown.`, never `No current medications.` (record it if you see it).
@@ -5512,35 +5515,54 @@ name (section 8): the section 2 chart is *Bench Patient*.
 chart, the progress note still in front of the writer. Paper *N* = 1 → forced *M* = 1 (one signature act) → *K* = 1 in
 the window (*Sign* beside the line in the dashboard). The dashboard signs only through the tab's own two gestures, the
 list's Sign and the sign-off, and every outcome (charted, refused, changed, a fault) is said in the bottom line
-whichever tab is showing. Use a fresh `achart` chart on which you record *No known drug allergies* (as section 31's
-`$L2`), so that a clean line is drawn ticked.
+whichever tab is showing. Work on `$S1`: open it and record *No known drug allergies* (as section 31's `$L2`), so that
+a clean line is drawn ticked. Every line typed below is of a drug **not yet on `$S1`**, a different one each time (a
+second line of a drug already on the chart or in the list reads "already on the list" and is not drawn ticked, section
+31); keep metformin and atorvastatin for the boxes that name them.
 
-- [ ] **The stopwatch.** *New note*, type a sentence, do not sign. In *Medications*, *Already taking*, type a common
-      line, Enter, then choose *Past notes*. Its entry reads *Open in list…* until the node has read the line, then
-      *Sign*. Start the stopwatch at the Enter; press *Sign*; stop when you have read the outcome in the bottom line
-      (`Charted 1 of 1`, section 31's words). Five runs. Record each figure, that the note and its sentence stayed on
-      screen, and that *Past notes* stayed selected. The line leaves the unsigned entries.
-- [ ] **That line and no other.** Type two clean lines (both drawn ticked) and press *Sign* on the first only: it
-      alone is charted; the second stays in the list, still ticked.
-- [ ] **A tick made here.** Type a line the node does not tick by itself (section 31's `metfo`, ` 500mg bd`: "not
-      ticked: Sign leaves it unsigned"). Press *Lock* in the signer strip if a key is held, type `nurse-a`'s staff ID
-      and a **wrong** passphrase, and press that entry's *Sign*: the refusal is said in the bottom line and VoiceOver
-      speaks it; nothing is charted. The list's own refusal line in *Medications* is an alert, so *Alerts and
-      warnings* lists it too: record whether VoiceOver speaks the refusal once or twice. In *Medications* the line is
-      now ticked: the press ticked it as a hand tick would, and the tab's next *Sign ticked lines* takes it.
+- [ ] **The stopwatch.** *New note*, type a sentence, do not sign. In *Medications*, *Already taking*, type a line of
+      a drug not yet on `$S1`, Enter, then choose *Past notes*. Its entry reads *Open in list…* until the node has
+      read the line, then *Sign*. Start the stopwatch at the Enter; press *Sign*; stop when you have read the outcome
+      in the bottom line (`Charted 1 of 1`, section 31's words). Five runs. A press made while no key is held needs
+      `nurse-a`'s staff ID and passphrase in the signer strip first (section 1's note: typing it is part of the
+      gesture); record such a run apart. Record each figure, that the note and its sentence stayed on screen, and that
+      *Past notes* stayed selected. The line leaves the unsigned entries.
+- [ ] **That line and no other.** Type two clean lines of drugs not yet on `$S1` (both drawn ticked) and press *Sign*
+      on the first only: it alone is charted; the second stays in the list, still ticked.
+- [ ] **A tick made here.** Type a line the node does not tick by itself (section 31's `metfo`, choose it,
+      ` 500mg bd`: "not ticked: Sign leaves it unsigned"). Press *Lock* in the signer strip if a key is held, type
+      `nurse-a`'s staff ID and a **wrong** passphrase, and press that entry's *Sign*: the refusal is said in the
+      bottom line and VoiceOver speaks it; nothing is charted. The list's own refusal line in *Medications* is an
+      alert, so *Alerts and warnings* lists it too: record whether VoiceOver speaks the refusal once or twice. In
+      *Medications* the line is now ticked: the press ticked it as a hand tick would, and the tab's next *Sign ticked
+      lines* takes it.
 - [ ] **Refused twice.** Type the wrong passphrase again (the strip empties it after every press) and press *Sign*
       again: VoiceOver speaks the same refusal again. After each refusal record where the focus is: on the entry's
       words, never on *Sign* (the window never moves the focus onto *Sign* by itself), so an Enter there signs
       nothing.
-- [ ] **Open in list… instead of Sign.** In each of these states the button reads *Open in list…*; its press opens
-      *Medications* with the focus on the line's tick box (on the line itself while the box cannot be ticked) and
-      signs nothing. Record each: a line typed and not yet read by the node; a *Start medication* line with an allergy
-      mark (on `$K1`, `amox`, choose amoxicillin, ` cap 500mg tds`) until its reason is typed, after which the entry
-      shows the reason and reads *Sign*; the list on another terminal (section 31's *Another terminal*); the moment a
-      Sign is in flight (every entry); a line open in the editor in *Medications* (that line only); and **any** line
-      of the list set aside (section 33's *Set aside*: every entry, because the list's Sign would also record the
-      set-aside version). With no chart list drawn every entry reads *Open in list…* too; that state cannot be made by
-      hand.
+- [ ] **Open in list… instead of Sign.** In each of these states the entry's button reads *Open in list…*. Where the
+      box says *press it*, the press opens *Medications* with the focus on the line's tick box (on the line itself
+      while the box cannot be ticked) and signs nothing; where it says *look only*, do not press: the state ends under
+      the pointer, and a second press would land on a *Sign*. Record each. (1) On `$S1`, a line being typed, before
+      its Enter (not yet read, and open in the editor): its entry; look only. (2) On `$S2`: first record the
+      Penicillins allergy as section 29's Measurement 1 does (*Allergies*, *Drug*, `penicillin`, choose "Penicillins
+      (allergy group)", *Allergy*, *Anaphylaxis*, *Seen documented*, *Sign*); then *Medications*, *Start medication*,
+      `amox`, choose amoxicillin, ` cap 500mg tds`, Enter. The line carries the **Allergy** mark and its box is
+      disabled until a reason is typed: its entry reads *Open in list…*; press it. Type a reason in the line's reason
+      box: the entry shows the reason and reads *Sign*. Do **not** press it (it would chart amoxicillin on `$S2`);
+      *Remove* the line. (3) Back on `$S1`, a line already entered, opened in the editor in *Medications* (press its
+      words): that entry only; look only (moving the focus out of the editor finishes the line). (4) On `$S1`,
+      *Already taking* `atorv`, choose atorvastatin, ` tab 40mg nocte`, Enter, and again with ` tab 20mg nocte`; press
+      *Set aside* in *Medications* on the 20 mg line (section 33: the 40 mg line is the only candidate, so no pick is
+      asked): **every** entry reads *Open in list…*, both atorvastatin lines and any other; press one. The set-aside
+      line's own entry has no tick box to focus (a set-aside line's is hidden): record where its press leaves the
+      focus. A Sign records a version set aside beside an already-charted line by itself, whatever is ticked, and one
+      set aside beside a list line with that line when it is charted; one beside another list line stays (section 33).
+      No entry shows that, so the dashboard offers no *Sign* while any line is set aside, broader than those two cases
+      need. Press *Set aside* again, then *Remove* both atorvastatin lines. (5) The list on another terminal (section
+      31's *Another terminal*, with `$S1`'s lines left in its list, the chart opened by name after the relaunch):
+      every entry; press one, then *Continue here*. (6) The moment a Sign is in flight: every entry; look only. With
+      no chart list drawn every entry reads *Open in list…* too; that state cannot be made by hand.
 - [ ] **A press on words that changed.** A press on an entry whose line changed after the entry was drawn redraws the
       dashboard, opens the line in the list and signs nothing. It needs a press inside one redraw and cannot be made
       by hand: mark it *not run*.
