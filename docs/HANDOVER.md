@@ -3,6 +3,23 @@
 ## ⇒ NEXT
 
 > [!IMPORTANT]
+> **⇒ IN FLIGHT: the window's frame, on DRAFT PR #1399 (branch `design/window-frame`), NOT merged.** Design
+> [`superpowers/specs/2026-12-16-window-frame-design.md`](superpowers/specs/2026-12-16-window-frame-design.md), plan
+> [`superpowers/plans/2026-12-17-window-frame.md`](superpowers/plans/2026-12-17-window-frame.md); L3 only: no event,
+> door, command, grant or database file, and no ADR. **Built:** a title bar; a rail (*Find another patient*, *Staff*);
+> while a chart is open, a dashboard across the top (patient, allergies, health issues, current medications by name,
+> alerts and warnings); the note on the left beside a tab pane (*Open chart for patient…*, *Medications*, *Past
+> notes*, *Allergies*, *Identity*, *Staff*); two splitters, by keyboard and by drag; F6 between regions; one layout
+> per terminal in `localStorage` (`cairn.frame.layout`: `dash`, `split`, `tab`, no identity); every warning in a tab
+> listed in the dashboard, one raised in a hidden tab spoken once. **The maintainer ruled on 2026-12-17:** a charted
+> line that needs signing is NOT greyed (as built), and *Sign…* in the dashboard signs there and then. The second is
+> **NOT built yet** (at the branch's head *Sign…* opens the *Medications* tab at the line and signs nothing): **it is
+> owed in this PR, before the human pass.** Then a human owes **RUNBOOK §46** (the ≤ 2 s stopwatch, VoiceOver, plain
+> Tab under the macOS setting, a real drag, the layout across a restart). Filed: **#1401** (`main.js` is 513 lines,
+> over the 500-line cap). **Next, each its own step:** the visual restyle (its own design), then new tabs as their
+> data arrives.
+
+> [!IMPORTANT]
 > **⇒ THE NEXT GOAL (maintainer, 2026-10-31): a GUI milestone** — register a clinician as a user, log in, search /
 > select / register a patient, enter demographics, write a progress note, record an allergy, chart a medication,
 > sign everything off, log out. Four decisions taken in conversation: (1) **a superuser role assigns new users**, at
@@ -213,11 +230,11 @@
 >    projection and Pi figures (the Pi refused this Mac's SSH key 2026-11-27); #965, #964 (slice 3's design §10
 >    findings 4–5, linked from ADR-0088; 3 is deferred, #979).
 > 6. **Owed by a human:** switch the measurement cluster to `scram-sha-256` before the next RUNBOOK run (§0); RUNBOOK
->    **§14** (c)/(d), **§15** (#838, #861's check) and **§16–§45**, each section naming its budgets (the newest: §43
->    moving a misfiled note ≤ 10 s, §44 the countersigner's tray ≤ 15 s, §45 5b-2's marks). **#894** needs the
->    satellite rig; #891 a brainstorm first. **Decisions owed:** #870 · #871 · #866 · #867 · #825 · #850 · #837 item 3
->    · #834. Also #858; an idempotent registration re-send (#807, #649); #728 (the Pi re-measure). #699 stays open
->    until the maintainer closes it.
+>    **§14** (c)/(d), **§15** (#838, #861's check) and **§16–§46**, each section naming its budgets (the newest: §43
+>    moving a misfiled note ≤ 10 s, §44 the countersigner's tray ≤ 15 s, §45 5b-2's marks, §46 the window's frame, once
+>    PR #1399's *Sign…* is built). **#894** needs the satellite rig; #891 a brainstorm first. **Decisions owed:** #870 ·
+>    #871 · #866 · #867 · #825 · #850 · #837 item 3 · #834. Also #858; an idempotent registration re-send (#807, #649);
+>    #728 (the Pi re-measure). #699 stays open until the maintainer closes it.
 > 7. **Decided in the #797 brainstorm (2026-10-17):** #803 (slice A PR #831, slice B PR #838, both merged; follow-ups #833 ward-level
 >    list, #834 no marker for an undecryptable event) → **#804** (on link, show only where the two charts' medication
 >    lists DIFFER, with continue / discontinue / withhold per line; needs #803 and **#690**). From #797's reviews:
@@ -335,7 +352,7 @@ the 2026-11-15 milestone review filed #1128–#1139.
 
 ---
 
-**Session date:** 2026-12-05 → 12-06 (slice 5b-2 designed, approved, planned and built on PR #1308: ADR-0125, `db/098`; #1309, #1310 (the whole-branch review's residuals) and #1311 (the final review's) filed; the maintainer's rulings on both taken; PR #1312 for the residuals that needed none) · 2026-12-05 (reattribution slice 5b-1 built, PR #1304: ADR-0124; #1305 filed for 5b-2, #1307 the final review's residuals) · 2026-12-02 → 12-03 (reattribution slice 5a built, PR #1291: ADR-0123, `db/097`; #1292–#1303 filed, #673 and #1211 commented) · 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1290 filed, #1116 and #1269 commented) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Session date:** 2026-12-16 → 12-17 (the window's frame designed, planned and built on draft PR #1399; #1401 filed; the maintainer's two rulings on the dashboard's medication lines taken) · 2026-12-05 → 12-06 (slice 5b-2 designed, approved, planned and built on PR #1308: ADR-0125, `db/098`; #1309, #1310 (the whole-branch review's residuals) and #1311 (the final review's) filed; the maintainer's rulings on both taken; PR #1312 for the residuals that needed none) · 2026-12-05 (reattribution slice 5b-1 built, PR #1304: ADR-0124; #1305 filed for 5b-2, #1307 the final review's residuals) · 2026-12-02 → 12-03 (reattribution slice 5a built, PR #1291: ADR-0123, `db/097`; #1292–#1303 filed, #673 and #1211 commented) · 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1290 filed, #1116 and #1269 commented) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
 **Spec:** **v0.127** (newest ADR-0125, the marks say who countersigned and what was undone; reattribution slices 2, 3, 4a, 4b, 5a, 5b-1 and 5b-2 built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **98**, window floor **98** (`db/098`, draft PR #1308; 97 `db/097`, PR #1291, unchanged by PR #1304; 96 `db/096`, PR #1280; 95 `db/095`, PR #1275; 94 `db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,

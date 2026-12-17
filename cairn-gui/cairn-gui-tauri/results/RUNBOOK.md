@@ -2202,8 +2202,8 @@ her part that went in unsigned on chart B (her review group also holds Nurse A's
 review row uses). Re-require co-signing for Dr P (the first console line above) and have her
 sign **six** one-part notes on chart A, P1 to P6 in order. Name `dr-b`: "Waiting for you: 7".
 
-- [ ] From the front door: *Open note* on P1's row. Chart A opens, scrolled to that note, which has the focus
-      (VoiceOver reads it). The menu is closed.
+- [ ] From the front door: *Open note* on P1's row. Chart A opens on the *Past notes* tab, scrolled to that note,
+      which has the focus (VoiceOver reads it). The menu is closed.
 - [ ] As `dr-b` on chart B: *New note*, type `later`. With the draft still being typed into, *Open note* on P2's row.
       The typing is saved (section 19's `parts`), the front door shows for a moment, then chart A opens on P2. Once
       the note pane draws, "Waiting for you: 8" (the new draft is hers).
@@ -2271,13 +2271,13 @@ IPC and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*The pe
 
 ## 27. The allergy list: the strip and its form (allergy slice 1, ADR-0096)
 
-The slice's gestures: the **allergy strip**, one line in the patient identity header that is never blank; **Show all
-allergies**, a `<details>` that opens the full lists, the two "none known" buttons and the form in place; the form's
-**Sign**; and the strip's own **No known allergies** / **No known drug allergies (NKDA)** buttons, shown while nothing
-has been asked. Paper counterpart: the allergy box on the drug chart and the red sticker on the folder: write
-"Penicillin — anaphylaxis 2014", or "NKDA", and initial it. A `--mock` window reads "Allergies not yet asked" and
-refuses every write ("fixture mode: …"), which is enough for the labels and the Tab order; everything else is live
-only.
+The slice's gestures: the **allergy strip**, one line in the patient identity header that is never blank; **Show
+all**, which opens the *Allergies* tab with the full lists, the two "none known" buttons and the form (before the
+window's frame, section 46, a `<details>` named *Show all allergies* that opened in place); the form's **Sign**; and
+the strip's own **No known allergies** / **No known drug allergies (NKDA)** buttons, shown while nothing has been
+asked. Paper counterpart: the allergy box on the drug chart and the red sticker on the folder: write "Penicillin —
+anaphylaxis 2014", or "NKDA", and initial it. A `--mock` window reads "Allergies not yet asked" and refuses every
+write ("fixture mode: …"), which is enough for the labels and the Tab order; everything else is live only.
 
 **Budgets (the slice plan's §1.2, design §6).**
 
@@ -2320,12 +2320,14 @@ between runs of one gesture.
       known drug allergies (NKDA)* beside it. While the chart is read it says "Reading the allergy list…", never a
       blank line.
 - [ ] As `nurse-a`, press *No known drug allergies (NKDA)* on the strip. The strip reads **"NKDA (asked {today}) ·
-      other allergies: not yet asked"**, its two buttons are gone, and "Recorded." shows on the allergy status line, under *Show all allergies*.
-- [ ] *Show all allergies*, then the form: *Other substance*, *Substance* `latex`, *Allergy*, *Urticaria (hives)*,
-      *Seen documented*, *Sign*. The strip reads **"NKDA (asked {today}) · Other: latex → urticaria"** (the "Allergy: "
-      prefix dropped under "Other:"), now prominent: the warning colour, the bold weight and a bar at its left edge.
-- [ ] `$A2`: press *No known allergies* on the strip. It reads **"No known allergies (asked {today})"**; *Show all
-      allergies* opens on "No known allergies — asked {today} by {nurse-a's display name}".
+      other allergies: not yet asked"**, its two buttons are gone, and "Recorded." shows on the allergy status line,
+      under the strip and above *Show all*.
+- [ ] *Show all*, then, in the *Allergies* tab, the form: *Other substance*, *Substance* `latex`, *Allergy*,
+      *Urticaria (hives)*, *Seen documented*, *Sign*. The strip reads **"NKDA (asked {today}) · Other: latex →
+      urticaria"** (the "Allergy: " prefix dropped under "Other:"), now prominent: the warning colour, the bold weight
+      and a bar at its left edge.
+- [ ] `$A2`: press *No known allergies* on the strip. It reads **"No known allergies (asked {today})"**; *Show all*
+      opens the *Allergies* tab on "No known allergies — asked {today} by {nurse-a's display name}".
 - [ ] On `$A2`, the timed entry below (penicillin) and then an adverse effect: *Drug*, `metformin`, *Adverse
       effect*, *GI upset*, "What happened, in words" `loose bowel motions`, *When* `2019`, *Patient stated*,
       *Sign*. The strip reads **"Allergy: penicillin → anaphylaxis · 2014 · no known other allergies (asked {today})
@@ -2394,7 +2396,7 @@ two buttons), and the statement shows only under "Previously recorded", ending w
 
 - [ ] The strip is read with the identity header, as one line, and its new text is announced after a sign without
       taking the focus.
-- [ ] *Show all allergies* is reached by Tab and opens with Space or Enter.
+- [ ] *Show all* is reached by Tab, and Space or Enter opens the *Allergies* tab.
 - [ ] Each toggle row is read with its label ("Allergen:", "What kind:", "What happened:", "Source:"), and each
       button with its pressed state ("selected" or not). A pressed toggle is visible without colour (its outline and
       weight change).
@@ -2421,7 +2423,7 @@ hand here; they are pinned by `allergies_tests.rs`'s `an_interrupted_sign_is_not
 
 ## 28. Correct, de-label and entered in error on the allergy list (allergy slice 2, ADR-0097)
 
-The slice's gestures, all in the expanded list (*Show all allergies*): **Correct** on a live line, which fills the
+The slice's gestures, all in the *Allergies* tab's list (*Show all*): **Correct** on a live line, which fills the
 entry form from the line as recorded and says "Correcting: …" above it, then the form's *Sign*; **De-label** on a live
 line, which opens one inline row under it (*Tolerated*, *When*, *Note (optional)*, *Sign*, *Cancel*); **Entered in
 error** on a live line, a historical line or a "none known" line, an inline row (*Reason (optional)*, *Sign*,
@@ -2620,7 +2622,7 @@ The slice's gestures:
   - a hit carries the loud **Allergy** tag beside the drug's name and its words on a row under the line;
   - a previous adverse effect is a muted row;
   - a line some live allergy could not be verified against carries the small **not checked** tag and no words.
-- **The review status.** A group that is not clinically reviewed is said in the expanded allergy list only:
+- **The review status.** A group that is not clinically reviewed is said in the *Allergies* tab's list only:
   " (drug group not clinically reviewed)".
 
 Paper counterpart: write "Penicillin — anaphylaxis" in the drug chart's allergy box. The prescriber or pharmacist then
@@ -2725,13 +2727,13 @@ Launch as section 3 on `$K1` with `--key-hold-seconds 900`, and unlock the termi
 **Measurement 1: the pick and the words, through the real `med_list` command** (ADR-0098 (d): no test drives the
 whole command against a real drugref; this measurement does).
 
-- [ ] **The pick.** On `$K1`, open *Show all allergies* and press *Drug*, then type `pe`: no list. Type `n`: within
+- [ ] **The pick.** On `$K1`, open the *Allergies* tab and press *Drug*, then type `pe`: no list. Type `n`: within
       a blink, a list. With the real drugref, `pen`, `penic`, `penicillin` and `penicillins` each list the group
       **first**, reading "Penicillins (allergy group)" with no second "(group)", then drugs (ruling F2, #1057).
 - [ ] Choose the group with ↓ and Enter. The field reads "Penicillins (allergy group)" and the list closes. Under the
       field, with no hover, a line reads **"Coded as: Penicillins (allergy group)"** (ruling F3). Press
       *Allergy*, *Anaphylaxis*, *Seen documented*, *Sign*. The strip reads "Allergy: Penicillins (allergy group) →
-      anaphylaxis" with no suffix. The expanded list line ends **" (drug group not clinically reviewed)"**, because
+      anaphylaxis" with no suffix. The *Allergies* tab's line ends **" (drug group not clinically reviewed)"**, because
       the group is `structural-seed`.
 - [ ] **The medication list, redrawn without a refresh** (the act re-reads it). Each line reads as follows, and every
       tag and every row of words shows with no click or hover:
@@ -5382,3 +5384,180 @@ marks drawn and visible (computed display and visibility on the element and ever
 newline, markup and 4 000 characters set as one text node forging no element, no button on any new mark, the
 list emptied by `clearMoveMarks`. WebKit, the real Tauri window, its IPC and VoiceOver were not seen.
 `TEMPLATE.md` carries a matching block (*What the charts' readers see*).
+
+## 46. The window's frame: the note beside the tabs, the dashboard and its alerts (window-frame design, 2026-12-16)
+
+**What this section is for.** The window was one column: a clinician writing a note scrolled away from it to read the
+medications or an older note, and back. The frame keeps the note on screen and puts the chart's content in tabs
+beside it: a title bar; a rail on the left (*Find another patient* while a chart is open, and *Staff*); while a chart
+is open, a dashboard across the top (the patient, the allergies, *Health issues*, *Current medications* by name,
+*Alerts and warnings*); under it the note being written on the left and the tabs on the right, with a splitter under
+the dashboard and one between the note and the tabs; and a bottom line (the outcome and *Read this chart again*). The
+tabs are *Open chart for patient…* (the front door; the selected tab whenever no chart is open), *Medications*, *Past
+notes*, *Allergies*, *Identity* and *Staff*. It adds no event, door, command or database file. Paper counterpart: the
+open folder on the desk; the progress-note page lies in front of the writer, the medication chart or an older note is
+laid beside it, and the cover's identity and allergy stickers stay in view. Paper *N* = 1 (lay another page beside
+the note) → forced *M* = 0 (reading signs nothing and writes no event) → window *K* = 1 (press a tab), 0 when the
+page wanted is already showing; the one-column window took 2 (scroll away, scroll back), the note out of sight in
+between. **Live** for the stopwatch, the medication lines and the warnings; a `--mock` window opened with `--patient`
+(section 3) is enough for the regions, the tabs, the splitters and the remembered layout. **Not yet run by a human;
+every box below is open.**
+
+**Where earlier sections' controls now are.** Sections 1–45 were written for the one-column window; their location
+words were corrected where the frame made them untrue. What they name now sits in a tab, and an act that moves focus
+into a tab opens that tab first:
+
+| Tab | What it holds |
+|---|---|
+| *Open chart for patient…* | the front door: find, register (and *Register a training patient instead…*), the possible-duplicate tray, the countersigner's tray |
+| *Medications* | the possible-duplicate banner, *Warnings about this chart*, the medication pane (*Start medication*, *Already taking*, the unsigned list, *Sign ticked lines*), the medication table, the sign-off button |
+| *Past notes* | the signed notes, and beside them the move slips and marks and the discarded drafts |
+| *Allergies* | the full lists, the two "none known" buttons and the form (the strip stays in the dashboard, with *Show all*) |
+| *Identity* | how this record's charts are linked, *Same person as…*, and the two comparison panels |
+| *Staff* | *Enrol staff*, *Forgotten passphrase*, *Superuser: enrollers and keys*, *Supervision: who supervises whom*, *My supervisees*, *Change my passphrase* |
+
+The note pane on the left holds the drafts, *New note* and the editor. The rail's *Staff* opens the *Staff* tab, with
+or without a chart open.
+
+**Budgets (the plan's §1.2).**
+
+| Gesture | Start | Stop | Budget |
+|---|---|---|---|
+| Check a medication while writing a note | a second person names a drug on the chart | its dose read aloud | **≤ 2 s**, the note still in view |
+| Lay the medication list beside the note | — | — | **1 press** (0 when *Medications* is showing) |
+| Learn of a warning raised in a tab that is not showing | — | — | **0 acts** (listed in the dashboard, spoken once) |
+
+**A figure outside its budget, a note that leaves the screen or loses a word, or anything to remember across the
+switch is the finding — file an issue; never adjust the budget.**
+
+**Setup.** Section 29's Setup A and Setup B (which bring sections 0 and 2, section 16's Setup and Measurement 2,
+`nurse-a`, and the `cnode`, `achart`, `dr` and `cmed` functions). Build the node and the window from this checkout
+and re-run section 0's `provision-window-role` (this build itself adds no database file). Then:
+
+```bash
+F1=$(achart "Frame Unasked" 1987-07-07)   # allergies never asked; amoxicillin and metformin charted at the console
+F2=$(achart "Frame Strip" 1988-08-08)     # a long allergy strip
+for c in "$F1" "$F2"; do [ -n "$c" ] || echo "a registration failed — read the output above" >&2; done
+cmed "$F1" amoxicillin; cmed "$F1" metformin
+```
+
+On `$F2`, record four allergies in the window (*Other substance*, *Substance* `latex`, *Allergy*, *Rash*, *Seen
+documented*, *Sign*; then `nickel`, `iodine` and `sticking plaster` the same way), so that its strip is long; note how
+many lines it takes. Launch as section 3 on the section 2 chart with `--key-hold-seconds 900`, unlock the terminal and
+name `nurse-a` in who's here.
+
+**Measurement 1 — the note beside the medications (the stopwatch).**
+
+- [ ] At launch, with no chart open: no dashboard and no note pane; the tabs are *Open chart for patient…*
+      (selected) and *Staff*; the rail shows *Staff* only.
+- [ ] Open the section 2 chart. The dashboard is across the top, the note pane on the left, the tabs on the right
+      (*Medications* selected on a first run), the bottom line under them. *Open chart for patient…* is no longer
+      a tab, and the rail shows *Find another patient*.
+- [ ] *New note*, type two sentences, do not sign. Choose *Past notes*. A second person names one of the chart's
+      drugs; start the stopwatch then, press *Medications*, read that drug's dose aloud, stop. Five runs, a different
+      drug each time, choosing *Past notes* again between runs. Record each figure, and that the note and its two
+      sentences stayed on screen throughout.
+- [ ] The same with *Medications* already showing: 0 presses. Record the figure.
+- [ ] Visit every tab and come back: the note's text is intact. *Show all* in the dashboard opens *Allergies*;
+      the rail's *Staff* opens *Staff*.
+- [ ] *Find another patient* from *Past notes*: the chart closes and *Open chart for patient…* is selected. Open the
+      chart again: it opens on *Past notes*, the chart tab last chosen.
+- [ ] Narrow the window (it opens at 1000 × 720) below 60rem, 960 px at the default text size: the dashboard's
+      sections, the note pane and the tab pane stack in that order, the splitters are gone, the tabs are still tabs,
+      and the page scrolls as one.
+
+**Measurement 2 — the splitters and the remembered layout (what the headless walk cannot see).**
+
+- [ ] **They move in the real window.** Focus the dashboard's splitter (*Dashboard height*): ↑ and ↓ move it 2
+      points, Home and End to its limits. Focus the note and tabs splitter (*Note and tabs divide*): ← and → move it.
+      The panes move on screen, not only the value: the window's content policy (`style-src 'self'`) must let the
+      positions through. A value that changes while nothing moves is the finding.
+- [ ] Neither splitter can squeeze the patient's name, the kind band or the allergy strip off screen; the note and
+      tabs divide stops at 20% and 80%.
+- [ ] **A real mouse.** Drag each splitter: it follows the pointer and stays where it is let go.
+- [ ] **A cancelled drag.** Mid-drag, press Escape; in a second try, leave the window with the button still held.
+      The window gives Escape no meaning in a drag, so the splitter should go on following the pointer until the
+      button is released. Record where it ends each time, and that quitting and relaunching shows it there. A
+      splitter that jumps away from where it stopped is the finding.
+- [ ] **Quitting and relaunching.** Move both splitters, choose *Allergies*, quit the window and launch it again,
+      then open a chart: both splitters are where they were left and the chart opens on *Allergies*. **If the layout
+      is back at the default** (dashboard 25%, panes half and half, *Medications*), record that the layout lasts for
+      the session only, and file an issue.
+- [ ] **A long strip on a small window.** Open `$F2`. Shrink the window step by step and record the size at which the
+      note pane stops being usable (the editor cannot be read or typed into without scrolling the page). Nothing
+      is cut off: when the dashboard's heads are taller than the window, the page scrolls and the bottom line can
+      still be reached. This is a measurement for the later restyle, not a defect to fix here.
+
+**Measurement 3 — the medications in the dashboard.**
+
+- [ ] On the section 2 chart, *Current medications* lists each current drug by name, never a dose. Each of the three
+      charted lines the sign-off will sign ends `— needs signing` and carries *Sign…*; it is **not** greyed.
+- [ ] In *Medications*, *Already taking*, type a line for a drug not on the chart, Enter. Choose *Past notes*: the
+      dashboard lists it after the chart's lines, greyed, ending `— unsigned`, and ` · not checked` while the node
+      has not read the line and checked it against the allergies. It carries *Sign…* too.
+- [ ] Withhold a drug (section 15): its entry reads `— withheld` beside the name.
+- [ ] On `$F1` before anything else: no entry carries `warning`. On a freshly registered chart with no medications:
+      `No current medications.` While a chart's list has not been read, or could not be drawn, the section says
+      `No medication list is shown.`, never `No current medications.` (record it if you see it).
+
+**Measurement 4 — *Sign…* in the dashboard.** As built, *Sign…* opens the line where it is signed and signs nothing
+itself.
+
+- [ ] With *Past notes* showing, press *Sign…* on a charted line that needs signing: *Medications* opens, the focus is
+      on that line's row, and nothing was signed (the line still ends `— needs signing`, no passphrase was asked for).
+- [ ] Press *Sign…* on Measurement 3's unsigned line: *Medications* opens with the focus on its tick box (on the line
+      itself while the box cannot be ticked), and nothing was signed.
+- [ ] With VoiceOver, *Sign…* is read as *Sign {drug}: open the medication list*.
+
+**Measurement 5 — a warning raised in a tab that is not showing.** Turn VoiceOver on (⌘F5) before the first box.
+
+- [ ] Open `$F1` and choose *Allergies* (so *Medications* is not showing). Record the Penicillins allergy as section
+      29 does (*Drug*, `penicillin`, choose "Penicillins (allergy group)", *Allergy*, *Anaphylaxis*, *Seen
+      documented*, *Sign*). The act re-reads the medication list: *Alerts and warnings* gains a line led by
+      `amoxicillin` and the mark's words, and amoxicillin's entry in *Current medications* carries `warning`.
+- [ ] VoiceOver speaks the new line **once**, without the focus moving.
+- [ ] Press *Read this chart again*: the chart is read again, the line stays, and **nothing** is spoken.
+- [ ] Press the line in *Alerts and warnings*: *Medications* opens with the focus on amoxicillin's row. Press
+      `warning` on its entry: the same.
+- [ ] Choose *Allergies* again and mark the penicillin line *Entered in error* (section 28). The amoxicillin line
+      leaves *Alerts and warnings* and the `warning` leaves its entry. With VoiceOver's own navigation (VO-Right)
+      through *Alerts and warnings*, nothing of it can still be read; with no other warning on the chart the section
+      reads *No warnings on this chart*.
+- [ ] **The duplicate banner's line** (needs a chart with a possible duplicate open, section 11's Setup; without one,
+      mark it *not run*): with *Medications* not showing, the line reads `Possible duplicate records (1)` (or
+      `(1+)` when the banner says more are not shown), and it is **never** spoken. Pressing it opens *Medications*
+      at the banner.
+
+**Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
+
+- [ ] **The regions in order.** F6 moves the focus to the first control of the next region, wrapping: the title bar,
+      the rail, the dashboard, the note, the tabs (with no chart open: the title bar, the rail, the tabs); Shift+F6
+      goes back. A region with no control showing is passed over. With the who's-here picker or the lock up, F6 does
+      nothing.
+- [ ] **The tabs.** VoiceOver reads the tab list *Sections*, each tab with its position and whether it is selected.
+      ← and → move between the tabs shown, wrapping; Home and End go to the ends; the panel follows.
+- [ ] **The splitters**, reached by keyboard: each is read with its name (*Dashboard height*, *Note and tabs
+      divide*) and its value, which changes as the arrows move it. With the heads taller than the window
+      (Measurement 2's small window) the dashboard's value can exceed 100: record what VoiceOver speaks.
+- [ ] **Plain Tab.** macOS can let Tab move only through text fields (System Settings, Keyboard, *Keyboard
+      navigation*); this was so before the frame. With the setting as you found it, record what Tab reaches. Then
+      record that F6 and the arrow keys still reach the rail, the tabs and the dashboard's buttons, and how each
+      splitter is reached (Tab, or not at all); repeat with the setting turned on.
+- [ ] `warning` is read as *Warning on {drug}*.
+- [ ] No dialog appears at any point.
+
+**Chromium and WebKit.** The window is WebKit (Tauri on macOS). Compare each step above with the headless walk
+(below), and note any difference, especially focus after a tab opens and after a splitter is dragged.
+
+**What could not be run here.** Every stopwatch figure, the VoiceOver pass, plain Tab under the macOS setting, the
+real window's content policy, a real mouse, a drag cancelled in the real window and the layout across a restart need
+the window and a human. The source guards (`frame_webview_tests.rs` and the guards updated beside it) pin the regions'
+order in the markup, each tab's panel and ARIA wiring, every alerts source inside a tab panel, `#outcome` and
+`#reread` outside them, `#close-chart`'s one listener, and that browser storage holds one key, `cairn.frame.layout`,
+with `dash`, `split` and `tab` and no person's identity. The webview was walked headlessly in **Chromium and WebKit**
+against a stubbed `invoke` (the house recipe; the walk is scratch, not committed, and PR #1399's body carries its
+summary): every tab visited with the note's text intact, every alerts source raised in a hidden tab and its line
+seen, a line said once and pressed to its warning, a flagged and a withheld line in the summary, both splitters moved
+by keyboard and dragged by a scripted mouse, the layout restored after a reload, the chart closed from *Past notes*
+and from *Staff*, an unsigned line's *Sign…*, and the narrow window. The real Tauri window, its IPC and VoiceOver
+were not seen. `TEMPLATE.md` carries a matching block (*The window's frame*).

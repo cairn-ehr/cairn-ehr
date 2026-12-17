@@ -87,9 +87,15 @@ local-authoring-only by design, and this window is already on the right side of 
 ## What this window deliberately does not do (yet)
 
 No John-Doe registration path, no identifier entry at registration
-([#672](https://github.com/cairn-ehr/cairn-ehr/issues/672)), no dose editing, no prescribing, no
-reconciliation, and no allergies. The pane/routing/freshness state machine in `cairn-gui-shell` survived
-the iced retirement and is tested but not yet wired.
+([#672](https://github.com/cairn-ehr/cairn-ehr/issues/672)), no dose editing, no prescribing and no
+reconciliation; the dashboard's *Health issues* says the window does not record them yet (#1209).
+
+The window's frame (the dashboard across the top, the rail, the note beside the tabs:
+[design](../../docs/superpowers/specs/2026-12-16-window-frame-design.md)) is the window's own:
+`src-ui/frame.js` keeps its layout, one per terminal, in browser storage, and nothing in the node knows
+it. The pane/routing/freshness state machine in `cairn-gui-shell` survived the iced retirement and is
+tested but still not wired, and neither is the manifest (`cairn-gui-manifest`). Wiring them, with the
+layout kept in the node, is the frame design's approach C, deferred.
 
 The §1.2 paper-parity **stopwatch figures** are human acts, one numbered section per slice in
 [`results/RUNBOOK.md`](results/RUNBOOK.md) (section 8 for the front door); `docs/HANDOVER.md` says which

@@ -650,7 +650,7 @@ Steps: read the allergies paper *N* = 0 → forced *M* = 0 → observed \_\_ · 
 | Accessibility check | Verdict | Notes |
 |---|---|---|
 | The strip read with the header; its new text announced without taking focus | | |
-| *Show all allergies* by Tab, opens with Space or Enter | | |
+| *Show all* by Tab; Space or Enter opens the Allergies tab | | |
 | Each toggle row read with its label, each button with its pressed state; pressed visible without colour | | |
 | Each text field read by its label | | |
 | A field refusal read when it appears and with its field | | |
@@ -729,7 +729,7 @@ expected: no click). Passphrase retypes after a refusal on a shared terminal: \_
 | `pen` / `penic` / `penicillin` / `penicillins` list the group first, reading "Penicillins (allergy group)" once (#1057) | | |
 | Choosing the group fills the name, closes the list and shows "Coded as: Penicillins (allergy group)" under the field | | |
 | `amox`, ↓, Enter shows "Coded as: amoxapine (drug)"; one typed letter removes the line; Sign empties it | | |
-| Group-coded entry: expanded line ends " (drug group not clinically reviewed)"; the strip has no suffix | | |
+| Group-coded entry: the Allergies tab's line ends " (drug group not clinically reviewed)"; the strip has no suffix | | |
 | `$K1`: amoxicillin and flucloxacillin **Allergy** + "… is a Penicillins (allergy group); …"; cephalexin and metformin no tag; Augmentin **not checked** | | |
 | `$K2`: amoxicillin "Allergy recorded: …"; flucloxacillin "… in the same group as amoxicillin (…)"; metformin muted note only | | |
 | `$K3`: a typed allergen, then codeine (in no group): every line **not checked**, none marked | | |
@@ -1249,3 +1249,44 @@ none / how it was built ___
 | VoiceOver beside the notes: the list's label and count; each line, *Why:*, *Move:* where present | | |
 | A reason with a newline or markup is read as plain text | | |
 | Opening another chart empties the list | | |
+
+## The window's frame (window-frame design, runbook §46)
+
+Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` · macOS *Keyboard navigation*: off / on
+
+| Figure | n | median | slowest | Budget | Inside? |
+|---|---|---|---|---|---|
+| A drug named → its dose read aloud, from *Past notes* (1 press) | 5 | | | ≤ 2 s | |
+| The same, *Medications* already showing (0 presses) | ≥ 1 | | | ≤ 2 s | |
+| Window size at which the note pane stops being usable, `$F2`'s long strip | 1 | | | measured | |
+
+| Behaviour | Verdict | Notes |
+|---|---|---|
+| No chart: *Open chart for patient…* selected, *Staff* the only other tab, the rail shows *Staff* only | | |
+| A chart: dashboard on top, note left, tabs right, bottom line; *Find another patient* in the rail | | |
+| The note and its text stay on screen through every run and every tab | | |
+| *Find another patient* from a tab: *Open chart for patient…*; the next chart opens on the tab last chosen | | |
+| Narrow window: stacked in order, splitters gone, tabs still tabs | | |
+| The splitters move on screen by keys (the content policy lets them through) | | |
+| No splitter squeezes the name, band or strip off screen; the divide stops at 20% and 80% | | |
+| A real mouse drags each splitter | | |
+| A drag with Escape, and one leaving the window: where each ended, kept after a relaunch | | |
+| The layout after quitting and relaunching (if lost: "lasts for the session", issue filed) | | |
+| Heads taller than the window: nothing cut, the page scrolls to the bottom line | | |
+| Charted lines that need signing: `— needs signing`, *Sign…*, not greyed | | |
+| *Sign…* on a charted line: *Medications* opens at its row; nothing signed | | |
+| An unsigned line: greyed, `— unsigned`, ` · not checked` until checked | | |
+| *Sign…* on an unsigned line: the tick box (or the line) has the focus; nothing signed | | |
+| Names only, no dose; `— withheld` beside a withheld drug | | |
+| `No current medications.` on an empty chart; `No medication list is shown.` only with no list on screen | | |
+| A warning raised in a hidden tab: listed, spoken once | | |
+| *Read this chart again*: nothing spoken again | | |
+| The alert's line and `warning` open *Medications* at the row | | |
+| Resolved: the line goes; nothing of it readable in *Alerts and warnings* | | |
+| The duplicate banner's line: `(N)` or `(N+)`, never spoken | | |
+| F6 / Shift+F6: the regions in order; nothing under the picker or the lock | | |
+| The tabs read with position and state; arrows, Home, End | | |
+| The splitters read with name and value; what VoiceOver speaks with heads taller than the window | | |
+| Plain Tab: what it reaches, setting off and on; how each splitter is reached | | |
+| *Sign…* and `warning` read with their drug | | |
+| No dialog | | |
