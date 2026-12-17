@@ -54,7 +54,7 @@ fn a_list_sign_in_flight_is_waited_for_and_said_in_the_picker() {
         "{line}"
     );
     assert!(js_fn(WHOS_HERE_JS, "switchWhosHere").contains("await signsSettled();"));
-    // The press (the tab's button and a dashboard entry alike: frame_webview_tests.rs's
+    // The press (the tab's button and a dashboard entry alike: frame_dashboard_webview_tests.rs's
     // `one_press_for_the_list_sign`).
     let press = js_fn(LIST_JS, "pressMedListSign");
     let flag = position(press, "medListSignInFlight = true;");

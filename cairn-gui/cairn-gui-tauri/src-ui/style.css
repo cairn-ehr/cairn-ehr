@@ -943,7 +943,7 @@ main {
   color: var(--muted);
 }
 
-/* The tab's sign-off, under the summary's heading: apart from the names it signs. */
+/* The tab's sign-off, straight after the lines it signs: apart from the unsigned lines below. */
 #dash-sign-off {
   margin: 0.25rem 0;
 }

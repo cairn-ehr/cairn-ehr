@@ -114,6 +114,13 @@
                      so a long line is never cut. -->
                 <p id="kind-band" role="status" hidden></p>
                 <h1 id="patient-heading">Medications</h1>
+                <!-- Where the member lines would be, when their identities could not be read: the
+                     medication list is still shown (a clinician must always be able to read), and this
+                     says it is combined, that no member's identity state is known, and why. An alert,
+                     not a polite status: it is the one place an under-review member would otherwise
+                     have said so. In the pinned head, under the name: it qualifies the name, so it never
+                     scrolls out of sight. -->
+                <p id="linked-charts-error" role="alert" hidden></p>
               </div>
               <div class="dash-body">
                 <p id="identity-born"></p>
@@ -126,12 +133,6 @@
                      alike, for a chart linked to nothing, which reads exactly as it always did. -->
                 <p id="linked-charts-label" hidden>This record combines linked charts, each with its own identity:</p>
                 <ul id="linked-charts" aria-labelledby="linked-charts-label" hidden></ul>
-                <!-- Where the member lines would be, when their identities could not be read: the
-                     medication list is still shown (a clinician must always be able to read), and this
-                     says it is combined, that no member's identity state is known, and why. An alert,
-                     not a polite status: it is the one place an under-review member would otherwise
-                     have said so. -->
-                <p id="linked-charts-error" role="alert" hidden></p>
               </div>
             </section>
             <section id="dash-allergies" class="dash-section" aria-label="Allergies">
@@ -147,11 +148,12 @@
                     <button type="button" class="allergy-none" data-scope="drug">No known drug allergies (NKDA)</button>
                   </span>
                 </div>
+                <!-- Under the strip, not in the tab: a press on the strip's own buttons says its outcome
+                     here even while the Allergies tab is not the one showing. Pinned with the strip, so
+                     the outcome of a press is never scrolled away from the buttons that made it. -->
+                <p id="allergy-status" role="status" aria-live="polite"></p>
               </div>
               <div class="dash-body">
-                <!-- Beside the strip, not in the tab: a press on the strip's own buttons says its outcome
-                     here even while the Allergies tab is not the one showing. -->
-                <p id="allergy-status" role="status" aria-live="polite"></p>
                 <button id="dash-allergies-all" type="button">Show all</button>
               </div>
             </section>
@@ -161,22 +163,23 @@
                 <p>This window does not record health issues yet.</p>
               </div>
             </section>
-            <!-- The medication summary (design §6): the current drugs by name (a dose is read on its
-                 line, with its status and signature, in the Medications tab), but a line the
+            <!-- The medication summary (design §5.3): the current drugs by name (a dose is read on
+                 its line, with its status and signature, in the Medications tab), but a line the
                  sign-off will sign is shown whole, and #dash-sign-off is the tab's sign-off, there
-                 and then. A line with a warning carries a "warning" button to it; the unsigned
-                 lines are listed whole, greyed, saying "unsigned" in words, each with "Sign" (that
-                 line alone) or, where it cannot be signed here, "Open in list…". Above the names, a
-                 copy of the chart's own warnings ("this list may be incomplete"), so the names are
-                 never read without them. dash_meds.js draws it. -->
+                 and then, straight after the lines it signs (as #sign-off follows the table), so it
+                 scrolls with them. A line with a warning carries a "warning" button to it; the
+                 unsigned lines are listed whole, greyed, saying "unsigned" in words, each with "Sign"
+                 (that line alone) or, where it cannot be signed here, "Open in list…". Above the
+                 names, pinned, a copy of the chart's own warnings ("this list may be incomplete"), so
+                 the names are never read without them. dash_meds.js draws it. -->
             <section id="dash-meds" class="dash-section" aria-labelledby="dash-meds-heading">
               <div class="dash-head">
                 <h2 id="dash-meds-heading">Current medications</h2>
                 <ul id="dash-med-warnings" aria-label="Warnings about this chart"></ul>
-                <button id="dash-sign-off" type="button" hidden></button>
               </div>
               <div class="dash-body">
                 <ul id="dash-med-list"></ul>
+                <button id="dash-sign-off" type="button" hidden></button>
                 <ul id="dash-med-unsigned" aria-label="Unsigned medication lines"></ul>
                 <p id="dash-med-empty">No medication list is shown.</p>
               </div>
@@ -184,10 +187,14 @@
             <!-- Every chart-level warning that lives in a tab, mirrored (design §6), so none is
                  visible only in a tab that is not showing. Each line opens its tab at the warning.
                  dashboard.js draws it from the warnings themselves; the list makes no sound, and
-                 the hidden line under it says a warning raised in a tab that is not showing. -->
+                 the hidden line under it says a warning raised in a tab that is not showing. The
+                 heading is pinned and carries the count ("Alerts and warnings (3)"; bare when none),
+                 so a dashboard dragged short still says that warnings are listed below it. -->
             <section id="dash-alerts" class="dash-section" aria-labelledby="dash-alerts-heading">
+              <div class="dash-head">
+                <h2 id="dash-alerts-heading">Alerts and warnings<span id="dash-alerts-count"></span></h2>
+              </div>
               <div class="dash-body">
-                <h2 id="dash-alerts-heading">Alerts and warnings</h2>
                 <ul id="dash-alerts-list"></ul>
                 <p id="dash-alerts-none">No warnings on this chart</p>
                 <p id="dash-alerts-say" class="visually-hidden" role="status" aria-live="polite"></p>

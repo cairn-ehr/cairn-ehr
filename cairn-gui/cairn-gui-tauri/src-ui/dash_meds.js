@@ -1,4 +1,4 @@
-// The dashboard's medication summary (design 2026-12-16-window-frame-design.md §6), split from
+// The dashboard's medication summary (design 2026-12-16-window-frame-design.md §5.3), split from
 // dashboard.js, which keeps the alerts mirror, the redraw and the one observer that queues it.
 //
 // - The current drugs BY NAME, each line with a warning marked. A dose is read on its line, beside
@@ -10,23 +10,25 @@
 //   gestures: an unsigned entry's "Sign" runs the list's Sign for that one line
 //   (med_list_sign.js's `pressMedListSign`), and `#dash-sign-off` presses the tab's `#sign-off`.
 //   One press signs exactly what the dashboard shows, never more, and is never silent. Where a
-//   line cannot be signed from here, its button is "Open in list…" and signs nothing.
+//   line cannot be signed from here, its button is "Open in list…" and signs nothing. A line's
+//   Sign pressed within 0.8 s of the entries changing signs nothing either: it was aimed at what
+//   was there before (`DASH_READ_GUARD_MS`).
 // - main.js's `drawList` hands it the rows it drew (`drawDashMeds`), and the redraw is queued with
 //   every other (dashboard.js's `queueDashRedraw`, which calls the drawing functions here).
 //
 // Reads main.js's `el`, `cell`, `say`, `displayedPatient` and `renderedPatient`, frame.js's
 // `revealInTab`, dashboard.js's `queueDashRedraw`, `alertText`, `shownInTab`, `focusInTab`,
-// `lineWarnings`, `unsignedWarnings`, `unsignedWords`, `listedUnsigned`, `medRowOf` and
-// `unsignedItemOf`, allergy_tags.js's `nameCell` and `NOT_CHECKED_TAG`, notes.js's
-// `signInFlight`, med_list.js's `medLines`, `medList`, `medEditingLine`, `drawnTicked`,
-// `tickDisabled` and `tickMedLine`, med_list_sign.js's `pressMedListSign` and `ownsTheList`,
-// med_list_versions.js's `isSetAside`, and dashboard.js's `redrawDash` — all inside functions,
-// after every script has loaded.
+// `focusHeading`, `lineWarnings`, `unsignedWarnings`, `unsignedWords`, `listedUnsigned`,
+// `medRowOf` and `unsignedItemOf`, allergy_tags.js's `nameCell` and `NOT_CHECKED_TAG`, notes.js's
+// `signInFlight`, chart_stale.js's `sentences`, med_list.js's `medLines`, `medList`,
+// `medEditingLine`, `drawnTicked`, `tickDisabled`, `tickMedLine` and `MED_LIST_UNTICKED`,
+// med_list_sign.js's `pressMedListSign` and `ownsTheList`, med_list_versions.js's `isSetAside`,
+// and dashboard.js's `redrawDash` — all inside functions, after every script has loaded.
 // Loads right after dashboard.js (whose alerts read `dashMedRows`); it decides nothing clinical
 // and calls no command.
 "use strict";
 
-/** The medication summary's sentences and words (design §6). */
+/** The medication summary's sentences and words (design §5.3). */
 const DASH_MEDS_NONE = "No current medications.";
 const DASH_MEDS_NOT_SHOWN = "No medication list is shown.";
 const DASH_WARNING = "warning";
@@ -37,6 +39,20 @@ const DASH_SIGN = "Sign";
 const DASH_OPEN = "Open in list…";
 /** A line of the chart's list that the sign-off will sign: on the record, not yet signed. */
 const DASH_NEEDS_SIGNING = "needs signing";
+/** What a line's Sign says when it is pressed inside the read guard: it signed nothing. */
+const DASH_JUST_CHANGED = "The medication summary has just changed. Read the line, then press Sign again.";
+
+/**
+ * How long the unsigned entries must have stood still before a line's Sign may sign (ms), as
+ * funnel.js's PROMPT_READ_GUARD_MS guards Register. A redraw can land just before the click: an
+ * entry comes or goes and the one under the pointer is another line, or its words change, or its
+ * "Open in list…" turns into "Sign". A press inside the window was aimed at what was there before,
+ * so it ticks and signs nothing and says so; the next press, once the entries were read, signs.
+ */
+const DASH_READ_GUARD_MS = 800;
+
+/** When `#dash-med-unsigned` last changed (`Date.now()`), for the read guard. */
+let dashUnsignedChangedAt = 0;
 
 /**
  * The rows of the list on screen (main.js's `drawList`), or null while none is: not read yet, a
@@ -56,7 +72,9 @@ const dashDrawn = new Map();
  * button with the same words, else the one in the same place (a "Sign" just pressed reads "Open
  * in list…" while the Sign is in flight, and the clinician stays on it). Never a "Sign" they were
  * not already on: an Enter meant for "Open in list…" or "warning" must not sign. Then the entry
- * itself takes the focus, so it is neither lost to the page nor handed to a signature.
+ * itself takes the focus, so it is neither lost to the page nor handed to a signature; and when
+ * the entry is gone (its line signed, removed), the section's heading does. Every list drawn here
+ * is in `#dash-meds`.
  */
 function showItems(list, items) {
   const drawn = items.map(([key, li]) => key + "\t" + li.textContent).join("\n");
@@ -78,6 +96,8 @@ function showItems(list, items) {
   } else if (entry) {
     entry.tabIndex = -1;
     entry.focus();
+  } else {
+    focusHeading("dash-meds-heading");
   }
 }
 
@@ -109,14 +129,14 @@ function drawChartWarningCopy() {
  * The dose of a line the sign-off will sign, as the table words it (its `dose_cell`). Called ONLY
  * for such a line: it is signed from the dashboard (`#dash-sign-off`), so it is read whole here
  * first. Any other dose read off the dashboard, away from its line, its status and its signature,
- * is the hazard (design §6).
+ * is the hazard (design §5.3).
  */
 function doseToSign(row) {
   return row.dose_cell;
 }
 
 /**
- * The drugs by name (design §6): each line that is current, that the sign-off will sign (every
+ * The drugs by name (design §5.3): each line that is current, that the sign-off will sign (every
  * line it signs is on the dashboard, whatever its status), or that carries a warning (a ceased
  * line with a flag must still be seen). Its words are the name cell's own (the drug, its source
  * chart on a combined record, its allergy tag), then its status when that is not "current": a
@@ -150,8 +170,9 @@ function drawDashMedList() {
 /**
  * `#dash-sign-off`: the tab's sign-off, there and then. It mirrors `#sign-off` — its words and its
  * `disabled` — and is hidden while that cannot sign (nothing to sign off, a list being read, a
- * stale chart: chart_stale.js takes it away) or no list is drawn. Every line it signs is listed
- * above it, whole (`drawDashMedList`).
+ * stale chart: chart_stale.js takes it away) or no list is drawn. It sits straight after the lines
+ * it signs, each listed whole (`drawDashMedList`), and scrolls with them: it is never read apart
+ * from them.
  */
 function drawDashSignOff() {
   const tab = el("sign-off");
@@ -160,12 +181,8 @@ function drawDashSignOff() {
   here.textContent = tab.textContent;
   here.disabled = tab.disabled;
   here.hidden = tab.disabled || dashMedRows === null;
-  if (focused && here.hidden) {
-    // Its sign-off done (or taken away): the clinician stays in the section, not at the page's top.
-    const heading = el("dash-meds-heading");
-    heading.tabIndex = -1;
-    heading.focus();
-  }
+  // Its sign-off done (or taken away): the clinician stays in the section, not at the page's top.
+  if (focused && here.hidden) focusHeading("dash-meds-heading");
 }
 
 /**
@@ -189,14 +206,14 @@ el("dash-sign-off").addEventListener("click", pressDashSignOff);
 /**
  * "Open in list…" on an unsigned entry: the line's tick box, in the Medications tab, where the
  * tick and Sign sit beside the line's warnings and read-back. It ticks and signs nothing. A box
- * that cannot be ticked yet (the line not read, or waiting for its reason) cannot take focus: the
- * line does.
+ * that cannot be ticked yet (the line not read, or waiting for its reason) or is not shown (a line
+ * set aside has none, med_list_versions.js) cannot take focus: the line does.
  */
 function openUnsigned(id) {
   const li = unsignedItemOf(id);
   if (!li) return;
   const tick = li.querySelector('input[type="checkbox"]');
-  if (tick.disabled) focusInTab(li);
+  if (tick.disabled || tick.hidden) focusInTab(li);
   else revealInTab(tick).focus();
 }
 
@@ -211,13 +228,24 @@ function rowWords(node) {
 }
 
 /**
+ * The row's state words (`drawLine`'s `r.state`), less "not ticked: Sign leaves it unsigned": that
+ * is true of the tab's Sign and false of the entry's own, which ticks the line before it signs.
+ * Every other state (unfinished, a duplicate) is kept.
+ */
+function entryState(r) {
+  const words = rowWords(r.state).split(" · ");
+  return words.filter((words) => words !== MED_LIST_UNTICKED).join(" · ");
+}
+
+/**
  * An unsigned line whole, in the Medications tab's own words, so it is read before it is signed
  * from here: its press word and its words as typed, then what med_list.js's `drawLine` shows on
  * its row — the read-back, the tag, each mark and warning note, the reason given against a
- * warning (it is signed with the line), its state, its note, and med_list_versions.js's source and
- * what it restores. Read off the row, so they are the tab's words exactly; a part the row hides is
- * left out. The typed words and the reason are the line's own, as typed: the row shows them in
- * controls (its text button hides while the editor is open on the line).
+ * warning (it is signed with the line), its state (`entryState`), its note, and
+ * med_list_versions.js's source and what it restores. Read off the row, so they are the tab's
+ * words exactly; a part the row hides is left out. The typed words and the reason are the line's
+ * own, as typed: the row shows them in controls (its text button hides while the editor is open
+ * on the line).
  */
 function wholeLine(line) {
   const r = line.row;
@@ -225,7 +253,7 @@ function wholeLine(line) {
   const reasoned = !r.reasonRow.hidden && line.reason.trim() !== "";
   const reason = reasoned ? rowWords(r.reasonRow) + ": " + line.reason.trim() : "";
   const parts = [r.readback, r.tag, ...r.marks.children].map(rowWords);
-  parts.push(reason, rowWords(r.state), rowWords(r.note));
+  parts.push(reason, entryState(r), rowWords(r.note));
   if (r.own) parts.push(rowWords(r.own.source), rowWords(r.own.restores));
   const shown = parts.filter((words) => words !== "");
   return [rowWords(r.kind) + " " + typedWords(line), ...shown].join(" · ");
@@ -250,14 +278,18 @@ function signableHere(line) {
  * as drawn. The entry is redrawn a queued task after the tab, so at the press it is asked again:
  * when the line's words are no longer `shown` (a re-read added a warning the entry does not show
  * yet), the dashboard is redrawn now and the line opened in the list, and nothing is ticked or
- * signed; a line that can no longer be signed from here is opened in the list too. Otherwise a
- * line not drawn ticked is ticked first — the vouch a hand tick makes, for the warnings the entry
- * shows — then the tab's own Sign runs for this line alone. The words it settles with are said in
- * the bottom line, so a press made with another tab showing is never silent — unless the bottom
- * line changed during the press and already says them (a re-read may have added what changed,
- * which must not be cut). Words left there by an earlier act never count: the same refusal twice
- * is said twice. Not once the chart is left or another person is here: the next read, or the
- * who's-here picker (whos_here.js's `signOutcomeLine`), says them where they belong.
+ * signed; a line that can no longer be signed from here is opened in the list too. A press within
+ * `DASH_READ_GUARD_MS` of the entries changing ticks and signs nothing and says so: it was aimed
+ * at what was there before. Otherwise a line not drawn ticked is ticked first — the vouch a hand
+ * tick makes, for the warnings the entry shows — then the tab's own Sign runs for this line alone.
+ * The words it settles with are said in the bottom line, so a press made with another tab showing
+ * is never silent. When the bottom line changed during the press, a re-read wrote it (a stale
+ * refusal re-reads: the chart read again, and what changed): it is never cut, and the words are
+ * added to it only if it lacks them. They are compared as chart_stale.js's `sentences` writes them,
+ * capitalised and closed, since Rust's refusals are not. Words left there by an earlier act never
+ * count: the same refusal twice is said twice. Not once the chart is left or another person is
+ * here: the next read, or the who's-here picker (whos_here.js's `signOutcomeLine`), says them
+ * where they belong.
  */
 async function signLine(line, shown) {
   if (signInFlight()) return; // one act at a time, as the tab's own Sign
@@ -270,6 +302,11 @@ async function signLine(line, shown) {
     openUnsigned(line.id);
     return;
   }
+  if (Date.now() - dashUnsignedChangedAt < DASH_READ_GUARD_MS) {
+    say(""); // cleared first: the same words pressed twice are said twice
+    say(DASH_JUST_CHANGED);
+    return;
+  }
   const patient = displayedPatient;
   const writer = medList.writer;
   const before = el("outcome").textContent;
@@ -278,9 +315,17 @@ async function signLine(line, shown) {
   const said = await pressMedListSign(line.id);
   if (!said || patient !== displayedPatient || !ownsTheList(writer)) return;
   const now = el("outcome").textContent;
-  // The same words set again are no change to the page, so nothing is announced: cleared first.
-  if (now === before) say("");
-  if (now === before || !now.includes(said.words)) say(said.words);
+  const kept = now.includes(said.words) || now.includes(sentences(said.words));
+  if (now !== before) {
+    // A re-read wrote the line during the press: never cut it; add the words only if it lacks them.
+    if (!kept) say(sentences(now, said.words));
+    return;
+  }
+  // Unchanged: an earlier act's words, or the same words set again, which is no change to the
+  // page and so announces nothing. Cleared first, then said: the line as it stands when it already
+  // says them (so what a re-read added stays), else the words.
+  say("");
+  say(kept ? now : said.words);
 }
 
 /**
@@ -332,7 +377,10 @@ function drawDashUnsigned() {
     li.append(" ", unsignedButton(line, shown));
     return [line.id, li];
   });
+  const before = dashDrawn.get("dash-med-unsigned");
   showItems(el("dash-med-unsigned"), items);
+  // Entries came, went, were reworded or a button flipped: the read guard starts again.
+  if (dashDrawn.get("dash-med-unsigned") !== before) dashUnsignedChangedAt = Date.now();
 }
 
 /**

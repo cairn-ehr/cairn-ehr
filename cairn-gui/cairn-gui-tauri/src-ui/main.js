@@ -279,7 +279,7 @@ function drawList(pane, patient) {
     body.append(...renderRow(row));
   }
   dropUndrawnStat(view.rows); // an open stat row whose line went (med_stat.js)
-  drawDashMeds(view.rows); // the dashboard's summary of the rows just drawn (dashboard.js)
+  drawDashMeds(view.rows); // the dashboard's summary of the rows just drawn (dash_meds.js)
   restoreReasons(typed);
   rereadAtNextHoldChange(view.next_hold_change, patient); // a W starts and ends with the clock (holds.js)
 
@@ -336,7 +336,7 @@ function clearDrawnList() {
   setMessage(el("chart-elsewhere"), "");
   el("chart-warnings").hidden = true;
   setMessage(el("empty-message"), "");
-  drawDashMeds(null); // no list on screen: the dashboard says so (dashboard.js)
+  drawDashMeds(null); // no list on screen: the dashboard says so (dash_meds.js)
 }
 
 /**

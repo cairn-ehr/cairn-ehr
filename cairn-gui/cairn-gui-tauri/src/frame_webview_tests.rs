@@ -49,12 +49,12 @@ const REGIONS: [(&str, &[&str]); 15] = [
         &[
             "kind-band",
             "patient-heading",
+            "linked-charts-error",
             "identity-born",
             "identity-trust",
             "identity-id",
             "linked-charts-label",
             "linked-charts",
-            "linked-charts-error",
         ],
     ),
     (
@@ -68,6 +68,7 @@ const REGIONS: [(&str, &[&str]); 15] = [
             "dash-meds-heading",
             "dash-med-warnings",
             "dash-med-list",
+            "dash-sign-off",
             "dash-med-unsigned",
             "dash-med-empty",
         ],
@@ -76,6 +77,7 @@ const REGIONS: [(&str, &[&str]); 15] = [
         "<section id=\"dash-alerts\"",
         &[
             "dash-alerts-heading",
+            "dash-alerts-count",
             "dash-alerts-list",
             "dash-alerts-none",
             "dash-alerts-say",
@@ -148,6 +150,31 @@ const REGIONS: [(&str, &[&str]); 15] = [
 pub(crate) fn tag_at<'a>(text: &'a str, needle: &str) -> &'a str {
     let at = position(text, needle);
     &text[at..at + position(&text[at..], ">")]
+}
+
+/// What must stay in sight sits in its section's pinned head, which never scrolls (design §5.3):
+/// the outcome of a press on the allergy strip's own buttons, under the strip; why a combined
+/// record's member identities are not shown, under the name; and the alerts heading, which carries
+/// the count (`dashboard.js`'s `drawAlertList`), so a dashboard dragged short never hides that a
+/// warning is listed.
+#[test]
+fn what_must_stay_in_sight_sits_in_a_pinned_head() {
+    for (section, id) in [
+        ("dash-patient", "linked-charts-error"),
+        ("dash-allergies", "allergy-status"),
+        ("dash-alerts", "dash-alerts-heading"),
+        ("dash-alerts", "dash-alerts-count"),
+    ] {
+        let start = position(INDEX_HTML, &format!("<section id=\"{section}\""));
+        let ends = start + position(&INDEX_HTML[start..], "</section>");
+        let head = start + position(&INDEX_HTML[start..], "<div class=\"dash-head\">");
+        let body = start + position(&INDEX_HTML[start..], "<div class=\"dash-body\">");
+        let at = position(INDEX_HTML, &format!("id=\"{id}\""));
+        assert!(
+            head < at && at < body && body < ends,
+            "#{id} sits in #{section}'s head"
+        );
+    }
 }
 
 /// The markup's order is the order on screen (design §5.7, §3: "DOM order is clinical"). A screen

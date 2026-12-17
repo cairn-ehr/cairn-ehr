@@ -44,7 +44,7 @@ pub struct MedListRowView {
     /// translated label must never change which drugs a caller counts as current (PR #707
     /// review). The words are read by main.js's row styling (`data-ceased`, `data-withheld`),
     /// tied to these exact words by the tauri crate's `the_row_draws_the_w_and_its_controls`,
-    /// and by dashboard.js's medication summary, which shows any word but "current" beside
+    /// and by dash_meds.js's medication summary, which shows any word but "current" beside
     /// the drug's name.
     pub status_label: String,
     /// True while the drug is active — the typed fact `status_label` words.

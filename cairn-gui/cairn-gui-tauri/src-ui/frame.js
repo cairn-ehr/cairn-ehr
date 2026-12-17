@@ -6,7 +6,7 @@
 //   it keep working while it is not showing).
 // - `revealInTab` is the one way an act moves focus into another tab: that tab opens first, or the
 //   focus would land on a hidden element (link.js, unlink.js, med_list_delabel.js, person_menu.js,
-//   funnel.js, leave_chart.js, whos_here.js and dashboard.js call it).
+//   funnel.js, leave_chart.js, whos_here.js, dashboard.js and dash_meds.js call it).
 // - The chart open/close rule: a chart opens on the chart tab last chosen; its close always shows
 //   "Open chart for patient…". Whether a chart is open is `#chart-view`'s `hidden`, set by the
 //   scripts that open and close it (funnel.js, leave_chart.js); this file only watches it.

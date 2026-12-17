@@ -211,6 +211,17 @@ function focusInTab(node) {
 }
 
 /**
+ * Focus a section's heading (`id`): where focus goes when the entry or line it was on is gone,
+ * so it is never lost to the page (a keyboard user would start again from the top) and never
+ * handed to a control the clinician did not choose. `tabIndex = -1` lets the heading take it.
+ */
+function focusHeading(id) {
+  const heading = el(id);
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
+/**
  * One line of the list: a button with the warning's words, which opens it in its tab. The source
  * is looked up again when it is pressed: a line's table row is re-made on every read, and the
  * list is not redrawn for that (its key is the same).
@@ -231,8 +242,10 @@ function alertItem(line) {
  * take focus off a line the clinician is on (and a re-read re-makes every table row, the source
  * of a line's own warning, without changing its key). When it does change, a line that had focus
  * and is still listed gets it back (its key is the same; its button is new), so a keyboard user
- * resting on one warning is not thrown to the top of the page by another coming or going. "No
- * warnings on this chart" shows only when it is empty.
+ * resting on one warning is not thrown to the top of the page by another coming or going; one
+ * whose line resolved goes to the section's heading. "No warnings on this chart" shows only when
+ * it is empty. The pinned heading carries the count, so a dashboard dragged short still says that
+ * warnings are listed below it.
  */
 function drawAlertList(lines) {
   const same =
@@ -244,7 +257,9 @@ function drawAlertList(lines) {
   list.replaceChildren(...lines.map(alertItem));
   const back = lines.findIndex((line) => line.key === focused);
   if (back >= 0) list.children[back].querySelector("button").focus();
+  else if (focused !== null) focusHeading("dash-alerts-heading");
   el("dash-alerts-none").hidden = lines.length > 0;
+  el("dash-alerts-count").textContent = lines.length > 0 ? " (" + lines.length + ")" : "";
 }
 
 /**
