@@ -518,11 +518,19 @@ fn dashboard_js_keeps_no_store_and_no_dialog() {
 /// The medication summary is drawn with the list it summarises (design §6): every list drawn
 /// redraws it, every list taken down takes it down (`clearDrawnList` serves a closed chart and a
 /// list that could not be drawn alike), and each drawn line is marked so a warning can find it.
+///
+/// The hand-off QUEUES the redraw, never runs it (Review Focus 4): main.js is mid-draw when it
+/// calls, and a redraw then would see a warning it is about to show again (`drawList` takes
+/// `#chart-unshown` down, `showUnshownList` puts it back) as gone and back, and say it again on
+/// every re-read; and a throw in the dashboard would abort main.js's own drawing.
 #[test]
 fn the_list_draws_the_dashboard_with_it() {
     assert!(js_fn(MAIN_JS, "drawList").contains("drawDashMeds(view.rows);"));
     assert!(js_fn(MAIN_JS, "clearDrawnList").contains("drawDashMeds(null);"));
     assert!(js_fn(MAIN_JS, "renderRow").contains("tr.dataset.medGroup = row.group_id;"));
+    let hand_off = js_fn(DASHBOARD_JS, "drawDashMeds");
+    assert!(hand_off.contains("queueDashRedraw();"), "{hand_off}");
+    assert!(!hand_off.contains("redrawDash();"), "{hand_off}");
 }
 
 /// What counts as a warning on a medication line is said in ONE place, `lineWarnings`, so a later
@@ -547,7 +555,8 @@ fn a_line_warning_is_general() {
 /// read off the dashboard, away from its line, its status and its signature, is the hazard.
 #[test]
 fn the_summary_names_and_does_not_dose() {
-    assert!(js_fn(DASHBOARD_JS, "drawDashMeds").contains("redrawDash();"));
+    assert!(js_fn(DASHBOARD_JS, "drawDashMeds").contains("queueDashRedraw();"));
+    assert!(js_fn(DASHBOARD_JS, "queueDashRedraw").contains("redrawDash();"));
     assert!(js_fn(DASHBOARD_JS, "redrawDash").contains("drawDashMedList();"));
     let drawn = js_fn(DASHBOARD_JS, "drawDashMedList");
     assert!(drawn.contains("row.current"), "{drawn}");
@@ -566,6 +575,7 @@ fn the_dashboard_sentences() {
         ("DASH_WARNING", "warning"),
         ("DASH_UNSIGNED", "unsigned"),
         ("DASH_SIGN", "Sign…"),
+        ("DASH_NEEDS_SIGNING", "needs signing"),
     ] {
         assert_eq!(js_const(DASHBOARD_JS, name), words, "{name}");
     }
@@ -587,7 +597,12 @@ fn the_dashboard_never_signs() {
 fn an_unsigned_line_says_so_in_words() {
     let drawn = js_fn(DASHBOARD_JS, "drawDashUnsigned");
     assert!(drawn.contains("DASH_UNSIGNED"), "{drawn}");
-    assert!(drawn.contains("DASH_SIGN"), "{drawn}");
+    // Silence never reads as checked: the tab's own "not checked" word, until the node has
+    // checked the line against the allergies.
+    assert!(drawn.contains("NOT_CHECKED_TAG"), "{drawn}");
+    // "Sign…" is made in one place, for an unsigned line and a line awaiting signature alike.
+    assert!(drawn.contains("signButton("), "{drawn}");
+    assert!(js_fn(DASHBOARD_JS, "signButton").contains("DASH_SIGN"));
     let unsigned = position(
         INDEX_HTML,
         "<ul id=\"dash-med-unsigned\" aria-label=\"Unsigned medication lines\">",
@@ -607,4 +622,16 @@ fn dashboard_js_reads_only_fields_the_row_has() {
     for field in read {
         assert!(row.get(&field).is_some(), "row.{field} is not sent: {row}");
     }
+}
+
+/// A line of the chart's list that a sign-off will sign is not signed yet, and the summary never
+/// lets it read as signed: it says "needs signing" and carries "Sign…" to its row. The words are
+/// the dashboard's own, never `row.vouch_label`, which is long and carries key ids.
+#[test]
+fn a_line_awaiting_signature_says_so() {
+    let drawn = js_fn(DASHBOARD_JS, "drawDashMedList");
+    assert!(drawn.contains("row.will_be_signed"), "{drawn}");
+    assert!(drawn.contains("DASH_NEEDS_SIGNING"), "{drawn}");
+    assert!(drawn.contains("signButton("), "{drawn}");
+    assert!(!DASHBOARD_JS.contains("row.vouch_label"));
 }

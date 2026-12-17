@@ -2,9 +2,11 @@
 // dashboard shows that no node read gives it, drawn from what the tabs already show.
 //
 // - The medication summary: the current drugs BY NAME, never a dose (a dose is read on its line,
-//   beside its status and signature), each line with a warning marked; the unsigned lines, greyed
-//   and saying so in words, each with "Sign…", which opens the list and signs nothing; and above
-//   the names a copy of the chart's own warnings. main.js's `drawList` hands it the rows it drew.
+//   beside its status and signature), each line with a warning marked and each the sign-off will
+//   sign saying "needs signing"; the unsigned lines, greyed and saying so in words ("not checked"
+//   too, until the node has checked them). Both kinds awaiting a signature carry "Sign…", which
+//   opens the list and signs nothing; and above the names a copy of the chart's own warnings.
+//   main.js's `drawList` hands it the rows it drew, and the redraw is queued with every other.
 // - The alerts: every chart-level warning that lives in a tab, mirrored, and every warning on a
 //   medication line, so that no warning is visible only in a tab that is not showing (the
 //   design's first anti-goal).
@@ -43,6 +45,8 @@ const DASH_MEDS_NOT_SHOWN = "No medication list is shown.";
 const DASH_WARNING = "warning";
 const DASH_UNSIGNED = "unsigned";
 const DASH_SIGN = "Sign…";
+/** A line of the chart's list that the sign-off will sign: on the record, not yet signed. */
+const DASH_NEEDS_SIGNING = "needs signing";
 
 /**
  * The rows of the list on screen (main.js's `drawList`), or null while none is: not read yet, a
@@ -151,6 +155,14 @@ function unsignedWords(line) {
   return line.view ? drugWords(line.view.parts) || typed : typed;
 }
 
+/**
+ * The unsigned lines the summary lists: those with words. A line just pressed, nothing typed yet,
+ * is not a medication yet; listing it would read " — unsigned" with a nameless "Sign…".
+ */
+function listedUnsigned() {
+  return medLines.filter((line) => unsignedWords(line) !== "");
+}
+
 /** The table row main.js's `renderRow` drew for line `group`, or null. Looked up each time:
  *  every read re-makes the rows. */
 function medRowOf(group) {
@@ -178,7 +190,7 @@ function medAlertLines() {
       lines.push({ key: "med:" + row.group_id + "\n" + text, text, source: tr, ambient: false });
     }
   }
-  for (const line of medLines) {
+  for (const line of listedUnsigned()) {
     const li = unsignedItemOf(line.id);
     for (const warning of li ? unsignedWarnings(line) : []) {
       const text = unsignedWords(line) + " (unsigned): " + warning;
@@ -218,26 +230,33 @@ function focusInTab(node) {
   node.focus();
 }
 
-/** One line of the list: a button with the warning's words, which opens it in its tab. */
+/**
+ * One line of the list: a button with the warning's words, which opens it in its tab. The source
+ * is looked up again when it is pressed: a line's table row is re-made on every read, and the
+ * list is not redrawn for that (its key is the same).
+ */
 function alertItem(line) {
   const button = cell("button", line.text, { type: "button" });
-  button.addEventListener("click", () => focusInTab(line.source));
+  button.addEventListener("click", () => {
+    const now = alertLines().find((other) => other.key === line.key);
+    if (now) focusInTab(now.source);
+  });
   const li = document.createElement("li");
   li.append(button);
   return li;
 }
 
 /**
- * Draw the list, only when its lines changed: a redraw that rebuilt the same lines would take
- * focus off a line the clinician is on. When it does change, a line that had focus and is still
+ * Draw the list, only when its lines' keys changed: a redraw that rebuilt the same lines would
+ * take focus off a line the clinician is on (and a re-read re-makes every table row, the source
+ * of a line's own warning, without changing its key). When it does change, a line that had focus and is still
  * listed gets it back (its key is the same; its button is new), so a keyboard user resting on one
  * warning is not thrown to the top of the page by another coming or going. "No warnings on this
  * chart" shows only when it is empty.
  */
 function drawAlertList(lines) {
   const same =
-    lines.length === drawnAlerts.length &&
-    lines.every((line, i) => line.key === drawnAlerts[i].key && line.source === drawnAlerts[i].source);
+    lines.length === drawnAlerts.length && lines.every((line, i) => line.key === drawnAlerts[i].key);
   if (same) return;
   const list = el("dash-alerts-list");
   const at = [...list.children].findIndex((li) => li.contains(document.activeElement));
@@ -296,15 +315,23 @@ function showItems(list, items) {
 }
 
 /**
- * The "warning" button on a summary entry, named for its line. `target` finds the line when it
- * is pressed (the line's element may have been re-made since), and focus moves onto it.
+ * The "Sign…" button on a summary entry, named for its line: `open` takes the clinician to where
+ * the line is signed. It signs nothing itself.
  */
-function warningButton(name, target) {
+function signButton(name, open) {
+  const label = "Sign " + name + ": open the medication list";
+  const button = cell("button", DASH_SIGN, { type: "button", "aria-label": label });
+  button.addEventListener("click", open);
+  return button;
+}
+
+/**
+ * The "warning" button on a summary entry, named for its line. `open` finds the line when it is
+ * pressed (the line's element may have been re-made since) and moves focus onto it.
+ */
+function warningButton(name, open) {
   const button = cell("button", DASH_WARNING, { type: "button", "aria-label": "Warning on " + name });
-  button.addEventListener("click", () => {
-    const node = target();
-    if (node) focusInTab(node);
-  });
+  button.addEventListener("click", open);
   return button;
 }
 
@@ -326,23 +353,29 @@ function drawChartWarningCopy() {
  * The drugs by name (design §6): each line that is current, or that carries a warning (a ceased
  * line with a flag must still be seen). Its words are the name cell's own (the drug, its source
  * chart on a combined record, its allergy tag), then its status when that is not "current": a
- * reworded label makes every entry say its status, never hides one. Then the sentence for no
- * entry, which tells "no list on screen" from "no current medications".
+ * reworded label makes every entry say its status, never hides one. A line the sign-off will
+ * sign says "needs signing" and carries "Sign…" to its row, so it never reads as signed (it is
+ * on the record, so it is not greyed). Then the sentence for no entry, which tells "no list on
+ * screen" from "no current medications".
  */
 function drawDashMedList() {
   const rows = (dashMedRows || []).filter((row) => row.current || lineWarnings(row).length > 0);
   const items = rows.map((row) => {
     const status = row.status_label === "current" ? "" : " — " + row.status_label;
-    const li = cell("li", nameCell(row).textContent + status);
-    if (lineWarnings(row).length > 0) {
-      li.append(" ", warningButton(row.primary, () => medRowOf(row.group_id)));
-    }
+    const signing = row.will_be_signed ? " — " + DASH_NEEDS_SIGNING : "";
+    const li = cell("li", nameCell(row).textContent + status + signing);
+    const open = () => {
+      const tr = medRowOf(row.group_id);
+      if (tr) focusInTab(tr);
+    };
+    if (lineWarnings(row).length > 0) li.append(" ", warningButton(row.primary, open));
+    if (row.will_be_signed) li.append(" ", signButton(row.primary, open));
     return [row.group_id, li];
   });
   showItems(el("dash-med-list"), items);
   const empty = el("dash-med-empty");
   empty.textContent = dashMedRows === null ? DASH_MEDS_NOT_SHOWN : DASH_MEDS_NONE;
-  empty.hidden = dashMedRows !== null && (rows.length > 0 || medLines.length > 0);
+  empty.hidden = dashMedRows !== null && (rows.length > 0 || listedUnsigned().length > 0);
 }
 
 /**
@@ -359,21 +392,24 @@ function openUnsigned(id) {
 }
 
 /**
- * The unsigned lines (med_list.js's `medLines`, in list order), greyed by the stylesheet and
- * saying "unsigned" in words, as each stands now: the node's reading once it has read the line,
- * the words as typed until then. Each ends with "Sign…"; one with a warning carries "warning".
+ * The unsigned lines with words (med_list.js's `medLines`, in list order), greyed by the
+ * stylesheet and saying "unsigned" in words, as each stands now: the node's reading once it has
+ * read the line, the words as typed until then. Until the node has checked the line against the
+ * allergies (not read yet, or read unverified) it says the tab's own "not checked": silence never
+ * reads as checked. Each ends with "Sign…"; one with a warning carries "warning" first.
  */
 function drawDashUnsigned() {
-  const items = medLines.map((line) => {
+  const items = listedUnsigned().map((line) => {
     const words = unsignedWords(line);
-    const li = cell("li", words + " — " + DASH_UNSIGNED);
+    const unchecked = !line.view || line.view.check.unverified ? " · " + NOT_CHECKED_TAG : "";
+    const li = cell("li", words + " — " + DASH_UNSIGNED + unchecked);
     if (unsignedWarnings(line).length > 0) {
-      li.append(" ", warningButton(words, () => unsignedItemOf(line.id)));
+      li.append(" ", warningButton(words, () => {
+        const item = unsignedItemOf(line.id);
+        if (item) focusInTab(item);
+      }));
     }
-    const name = "Sign " + words + ": open the medication list";
-    const sign = cell("button", DASH_SIGN, { type: "button", "aria-label": name });
-    sign.addEventListener("click", () => openUnsigned(line.id));
-    li.append(" ", sign);
+    li.append(" ", signButton(words, () => openUnsigned(line.id)));
     return [line.id, li];
   });
   showItems(el("dash-med-unsigned"), items);
@@ -381,11 +417,14 @@ function drawDashUnsigned() {
 
 /**
  * main.js's hand-off: `rows` is the list it just drew, or null when it took the list down. Kept
- * for every later redraw (a warning shown, a tab selected, an unsigned line typed), drawn now.
+ * for every later redraw (a warning shown, a tab selected, an unsigned line typed). The redraw is
+ * QUEUED, never run here: main.js is mid-draw (a list that fails takes `#chart-unshown` down, then
+ * puts it back), and a redraw now would see the warning gone and back and say it again; a throw
+ * here would also abort main.js's own drawing.
  */
 function drawDashMeds(rows) {
   dashMedRows = rows;
-  redrawDash();
+  queueDashRedraw();
 }
 
 /** Redraw the dashboard's derived sections from the tabs and the lists as they stand now. */
