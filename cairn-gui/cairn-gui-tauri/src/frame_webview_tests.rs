@@ -26,6 +26,13 @@ const FUNNEL_JS: &str = include_str!("../src-ui/funnel.js");
 const LEAVE_CHART_JS: &str = include_str!("../src-ui/leave_chart.js");
 const WHOS_HERE_JS: &str = include_str!("../src-ui/whos_here.js");
 const DASHBOARD_JS: &str = include_str!("../src-ui/dashboard.js");
+/// The dashboard's medication summary, split from dashboard.js (the size cap).
+const DASH_MEDS_JS: &str = include_str!("../src-ui/dash_meds.js");
+/// Both of the dashboard's scripts: a rule about "the dashboard" holds in each.
+const DASHBOARD_SCRIPTS: [(&str, &str); 2] = [
+    ("dashboard.js", DASHBOARD_JS),
+    ("dash_meds.js", DASH_MEDS_JS),
+];
 const MED_STAT_JS: &str = include_str!("../src-ui/med_stat.js");
 
 /// The chart-level warnings that live in a tab and are mirrored in the dashboard's alerts
@@ -510,9 +517,13 @@ fn dashboard_js_keeps_no_store_and_no_dialog() {
         "prompt(",
         "setAttribute(\"style\"",
     ] {
-        assert!(!DASHBOARD_JS.contains(banned), "dashboard.js uses {banned}");
+        for (name, js) in DASHBOARD_SCRIPTS {
+            assert!(!js.contains(banned), "{name} uses {banned}");
+        }
     }
-    assert!(DASHBOARD_JS.lines().count() < 500);
+    for (name, js) in DASHBOARD_SCRIPTS {
+        assert!(js.lines().count() < 500, "{name}");
+    }
 }
 
 /// The medication summary is drawn with the list it summarises (design §6): every list drawn
@@ -528,7 +539,7 @@ fn the_list_draws_the_dashboard_with_it() {
     assert!(js_fn(MAIN_JS, "drawList").contains("drawDashMeds(view.rows);"));
     assert!(js_fn(MAIN_JS, "clearDrawnList").contains("drawDashMeds(null);"));
     assert!(js_fn(MAIN_JS, "renderRow").contains("tr.dataset.medGroup = row.group_id;"));
-    let hand_off = js_fn(DASHBOARD_JS, "drawDashMeds");
+    let hand_off = js_fn(DASH_MEDS_JS, "drawDashMeds");
     assert!(hand_off.contains("queueDashRedraw();"), "{hand_off}");
     assert!(!hand_off.contains("redrawDash();"), "{hand_off}");
 }
@@ -541,10 +552,14 @@ fn a_line_warning_is_general() {
     let general = js_fn(DASHBOARD_JS, "lineWarnings");
     for field in ["row.flags", "row.allergy_marks"] {
         assert!(general.contains(field), "lineWarnings lacks {field}");
+        let read: usize = DASHBOARD_SCRIPTS
+            .iter()
+            .map(|(_, js)| js.matches(field).count())
+            .sum();
         assert_eq!(
-            DASHBOARD_JS.matches(field).count(),
+            read,
             general.matches(field).count(),
-            "dashboard.js reads {field} outside lineWarnings"
+            "the dashboard reads {field} outside lineWarnings"
         );
     }
 }
@@ -555,14 +570,16 @@ fn a_line_warning_is_general() {
 /// read off the dashboard, away from its line, its status and its signature, is the hazard.
 #[test]
 fn the_summary_names_and_does_not_dose() {
-    assert!(js_fn(DASHBOARD_JS, "drawDashMeds").contains("queueDashRedraw();"));
+    assert!(js_fn(DASH_MEDS_JS, "drawDashMeds").contains("queueDashRedraw();"));
     assert!(js_fn(DASHBOARD_JS, "queueDashRedraw").contains("redrawDash();"));
     assert!(js_fn(DASHBOARD_JS, "redrawDash").contains("drawDashMedList();"));
-    let drawn = js_fn(DASHBOARD_JS, "drawDashMedList");
+    let drawn = js_fn(DASH_MEDS_JS, "drawDashMedList");
     assert!(drawn.contains("row.current"), "{drawn}");
     assert!(drawn.contains("nameCell(row).textContent"), "{drawn}");
     for dose in ["row.dose", "row.dose_cell", "row.sig"] {
-        assert!(!DASHBOARD_JS.contains(dose), "dashboard.js reads {dose}");
+        for (name, js) in DASHBOARD_SCRIPTS {
+            assert!(!js.contains(dose), "{name} reads {dose}");
+        }
     }
 }
 
@@ -577,7 +594,7 @@ fn the_dashboard_sentences() {
         ("DASH_SIGN", "Sign…"),
         ("DASH_NEEDS_SIGNING", "needs signing"),
     ] {
-        assert_eq!(js_const(DASHBOARD_JS, name), words, "{name}");
+        assert_eq!(js_const(DASH_MEDS_JS, name), words, "{name}");
     }
 }
 
@@ -586,7 +603,9 @@ fn the_dashboard_sentences() {
 #[test]
 fn the_dashboard_never_signs() {
     for banned in ["invoke(", "signMedList", "tickMedLine"] {
-        assert!(!DASHBOARD_JS.contains(banned), "dashboard.js uses {banned}");
+        for (name, js) in DASHBOARD_SCRIPTS {
+            assert!(!js.contains(banned), "{name} uses {banned}");
+        }
     }
 }
 
@@ -595,14 +614,14 @@ fn the_dashboard_never_signs() {
 /// signed one, as the unsigned lines sit under the table on paper.
 #[test]
 fn an_unsigned_line_says_so_in_words() {
-    let drawn = js_fn(DASHBOARD_JS, "drawDashUnsigned");
+    let drawn = js_fn(DASH_MEDS_JS, "drawDashUnsigned");
     assert!(drawn.contains("DASH_UNSIGNED"), "{drawn}");
     // Silence never reads as checked: the tab's own "not checked" word, until the node has
     // checked the line against the allergies.
     assert!(drawn.contains("NOT_CHECKED_TAG"), "{drawn}");
     // "Sign…" is made in one place, for an unsigned line and a line awaiting signature alike.
     assert!(drawn.contains("signButton("), "{drawn}");
-    assert!(js_fn(DASHBOARD_JS, "signButton").contains("DASH_SIGN"));
+    assert!(js_fn(DASH_MEDS_JS, "signButton").contains("DASH_SIGN"));
     let unsigned = position(
         INDEX_HTML,
         "<ul id=\"dash-med-unsigned\" aria-label=\"Unsigned medication lines\">",
@@ -617,7 +636,7 @@ fn an_unsigned_line_says_so_in_words() {
 fn dashboard_js_reads_only_fields_the_row_has() {
     let shown = build_view(&sample_chart()).rows;
     let row = serde_json::to_value(&shown[0]).unwrap();
-    let read = fields_read_in(DASHBOARD_JS, "row");
+    let read = fields_read_in(&format!("{DASHBOARD_JS}\n{DASH_MEDS_JS}"), "row");
     assert!(read.contains("current"), "the scan found {read:?}");
     for field in read {
         assert!(row.get(&field).is_some(), "row.{field} is not sent: {row}");
@@ -629,9 +648,11 @@ fn dashboard_js_reads_only_fields_the_row_has() {
 /// the dashboard's own, never `row.vouch_label`, which is long and carries key ids.
 #[test]
 fn a_line_awaiting_signature_says_so() {
-    let drawn = js_fn(DASHBOARD_JS, "drawDashMedList");
+    let drawn = js_fn(DASH_MEDS_JS, "drawDashMedList");
     assert!(drawn.contains("row.will_be_signed"), "{drawn}");
     assert!(drawn.contains("DASH_NEEDS_SIGNING"), "{drawn}");
     assert!(drawn.contains("signButton("), "{drawn}");
-    assert!(!DASHBOARD_JS.contains("row.vouch_label"));
+    for (name, js) in DASHBOARD_SCRIPTS {
+        assert!(!js.contains("row.vouch_label"), "{name}");
+    }
 }
