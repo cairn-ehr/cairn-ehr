@@ -49,6 +49,8 @@ mod drug_pick_webview_tests;
 mod duplicates;
 mod enrol;
 #[cfg(test)]
+mod frame_dashboard_webview_tests;
+#[cfg(test)]
 mod frame_webview_tests;
 mod funnel;
 mod hold;
