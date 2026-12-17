@@ -17,7 +17,7 @@
 // `resetFrontDoor` and `failureText`, notes.js's `signsSettled`/`signInFlight`, notes_save.js's
 // `notesSaved`, med_list.js's `medListSaved`, person_menu.js's `SETTLED_WELL`/`refreshMenuCount`,
 // worklist.js's `refreshTray`, link.js's / unlink.js's panel closers and update.js's
-// `updateAfterClose`, and frame.js's `revealInTab` — all read when called.
+// `updateAfterClose`, and frame.js's `revealInTab` and `chartIsOpen` — all read when called.
 "use strict";
 
 /**
@@ -82,10 +82,12 @@ async function leaveChart(menuReadFollows) {
   // re-read is of this chart. Clearing `displayedPatient` before it would make the answer think
   // its chart was left, and say it nowhere — or on the next patient's chart.
   await signsSettled();
+  const wasOpen = chartIsOpen(); // frame.js
   displayedPatient = null;
   clearChart();
   // As in `enterChart`: the panel must not survive the chart under it. `false` — focus heads for
-  // the front door, not `#same-person`, which is hidden with the rest of `#chart-view`.
+  // the front door, not `#same-person`, which is in the Identity tab: the stylesheet hides that
+  // tab's panel with every chart-only part once `#chart-view` is hidden.
   if (typeof closeLinkPanel === "function" && !el("link-panel").hidden) closeLinkPanel(false);
   if (typeof closeUnlinkPanel === "function" && !el("unlink-panel").hidden) closeUnlinkPanel(false);
   say("");
@@ -103,7 +105,9 @@ async function leaveChart(menuReadFollows) {
   el("chart-view").hidden = true;
   el("front-door").hidden = false;
   resetFrontDoor();
-  revealInTab(el("browse-name")).focus();
+  // To the search after a chart closed. With none open (a who's-here switch from the Staff tab)
+  // nothing closed, so the tab stays as it was; the picker takes the focus next.
+  if (wasOpen) revealInTab(el("browse-name")).focus();
   void refreshTray();
   // person_menu.js: a saved draft may have moved the count
   if (!menuReadFollows) void refreshMenuCount();

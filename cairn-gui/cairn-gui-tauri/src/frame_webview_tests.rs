@@ -9,7 +9,7 @@
 //! (`crate::source_guard`) and pins the ORDER or the CHOICE the frame is. The behaviour was walked
 //! headlessly (a stub `invoke`, in Chromium and WebKit) when it was written — see the PR that added
 //! this file.
-use crate::source_guard::{js_const, position};
+use crate::source_guard::{js_const, js_fn, position};
 
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
 const STYLE_CSS: &str = include_str!("../src-ui/style.css");
@@ -21,8 +21,6 @@ const PERSON_MENU_JS: &str = include_str!("../src-ui/person_menu.js");
 const FUNNEL_JS: &str = include_str!("../src-ui/funnel.js");
 const LEAVE_CHART_JS: &str = include_str!("../src-ui/leave_chart.js");
 const WHOS_HERE_JS: &str = include_str!("../src-ui/whos_here.js");
-const ALLERGIES_JS: &str = include_str!("../src-ui/allergies.js");
-const ALLERGY_OVERLAYS_JS: &str = include_str!("../src-ui/allergy_overlays.js");
 
 /// The six tabs, by `data-tab` (the manifest's `TabId` where one exists, design §5.4).
 const TABS: [&str; 6] = [
@@ -290,27 +288,19 @@ fn a_focus_into_a_tab_opens_the_tab_first() {
         (PERSON_MENU_JS, "person_menu.js", "revealInTab(target).scrollIntoView();"),
         (FUNNEL_JS, "funnel.js", "revealInTab(el(\"browse-name\")).focus();"),
         (LEAVE_CHART_JS, "leave_chart.js", "revealInTab(el(\"browse-name\")).focus();"),
+        // Closing the picker is not a move into a tab: focus goes to the search only where its
+        // tab already shows (with Staff open and no chart, the tab stays as it was).
         (
             WHOS_HERE_JS,
             "whos_here.js",
-            "revealInTab(el(displayedPatient === null ? \"browse-name\" : \"whos-here-switch\")).focus();",
+            "el(displayedPatient === null && !el(\"panel-open-chart\").hidden ? \"browse-name\" : \"whos-here-switch\").focus();",
         ),
         (WHOS_HERE_JS, "whos_here.js", "revealInTab(b).focus();"),
     ] {
         assert!(script.contains(call), "{name} lacks `{call}`");
     }
-    for (script, name) in [
-        (LINK_JS, "link.js"),
-        (UNLINK_JS, "unlink.js"),
-        (MED_LIST_DELABEL_JS, "med_list_delabel.js"),
-        (PERSON_MENU_JS, "person_menu.js"),
-        (FUNNEL_JS, "funnel.js"),
-        (LEAVE_CHART_JS, "leave_chart.js"),
-        (WHOS_HERE_JS, "whos_here.js"),
-        (ALLERGIES_JS, "allergies.js"),
-        (ALLERGY_OVERLAYS_JS, "allergy_overlays.js"),
-        (FRAME_JS, "frame.js"),
-    ] {
+    // Every script, read from disk, so a new one cannot bring the `<details>` back unguarded.
+    for (name, script) in crate::leave_chart_webview_tests::scripts() {
         assert!(
             !script.contains("el(\"allergy-details\").open"),
             "{name} still opens the allergy list as a <details>"
@@ -325,4 +315,94 @@ fn frame_js_loads_before_the_boot() {
     let tag = position(INDEX_HTML, "<script src=\"frame.js\"></script>");
     assert!(position(INDEX_HTML, "<script src=\"main.js\"></script>") < tag);
     assert!(tag < position(INDEX_HTML, "<script src=\"funnel.js\"></script>"));
+}
+
+/// The two splitters (design §7, the WAI-ARIA window-splitter pattern): focusable separators that
+/// say which way they move and what they size. The dashboard's sits under the dashboard, inside
+/// `#chart-view` (it goes with the chart); the note/tabs divide sits between the note pane and the
+/// tab pane, so the markup's order is still the order on screen (design §5.7).
+#[test]
+fn the_splitters_are_separators() {
+    for (id, attributes) in [
+        (
+            "dash-splitter",
+            [
+                "aria-orientation=\"horizontal\"",
+                "aria-label=\"Dashboard height\"",
+                "aria-controls=\"identity\"",
+            ],
+        ),
+        (
+            "pane-splitter",
+            [
+                "aria-orientation=\"vertical\"",
+                "aria-label=\"Note and tabs divide\"",
+                "aria-controls=\"notes\"",
+            ],
+        ),
+    ] {
+        let tag = tag_at(
+            INDEX_HTML,
+            &format!("<div id=\"{id}\" role=\"separator\" tabindex=\"0\""),
+        );
+        for attribute in attributes {
+            assert!(tag.contains(attribute), "{tag} lacks {attribute}");
+        }
+        assert!(
+            INDEX_HTML.contains(&format!("{tag}></div>")),
+            "{tag} is empty"
+        );
+    }
+    let dash = position(INDEX_HTML, "<div id=\"dash-splitter\"");
+    assert!(position(INDEX_HTML, "</header>") < dash);
+    assert!(dash < position(INDEX_HTML, "<section id=\"notes\""));
+    // `#chart-view` closes at the first `</section>` after the note pane's own.
+    let notes = position(INDEX_HTML, "<section id=\"notes\"");
+    let notes_end = notes + position(&INDEX_HTML[notes..], "</section>") + 1;
+    let chart_view_end = notes_end + position(&INDEX_HTML[notes_end..], "</section>");
+    let pane = position(INDEX_HTML, "<div id=\"pane-splitter\"");
+    assert!(chart_view_end < pane);
+    assert!(pane < position(INDEX_HTML, "<div id=\"tab-pane\""));
+}
+
+/// One layout per terminal (design §8), in browser storage that is never encrypted: it holds the
+/// three sizes and nothing that names a person. A layout per person would write every user's staff
+/// ID to this terminal's disk in the clear (design §3); it waits for the node (approach C). So
+/// frame.js reads and writes one key, with exactly the three values, and no other script touches
+/// browser storage at all.
+#[test]
+fn the_layout_holds_no_identity() {
+    assert_eq!(FRAME_JS.matches("localStorage").count(), 2);
+    assert!(FRAME_JS.contains("localStorage.getItem(LAYOUT_KEY)"));
+    assert!(FRAME_JS.contains(
+        "localStorage.setItem(LAYOUT_KEY, JSON.stringify({ dash: layout.dash, split: layout.split, tab: layout.tab }))"
+    ));
+    assert_eq!(js_const(FRAME_JS, "LAYOUT_KEY"), "cairn.frame.layout");
+    for (name, script) in crate::leave_chart_webview_tests::scripts() {
+        for store in ["sessionStorage", "indexedDB"] {
+            assert!(!script.contains(store), "{name} uses {store}");
+        }
+        if name != "frame.js" {
+            assert!(!script.contains("localStorage"), "{name} uses localStorage");
+        }
+    }
+}
+
+/// The window's content policy is `style-src 'self'`: a `style` attribute would be refused, but a
+/// property set through the style object is not. So the splitters move through it.
+#[test]
+fn positions_go_through_the_style_object() {
+    assert!(FRAME_JS.contains(".style.setProperty(\"--dash\""));
+    assert!(FRAME_JS.contains(".style.setProperty(\"--split\""));
+}
+
+/// F6 moves between the regions (design §7), but never out from under the who's-here picker or
+/// the terminal lock: while they are up, `<main>` is inert and focus belongs to them.
+#[test]
+fn f6_stays_out_from_under_the_picker() {
+    let cycle = js_fn(FRAME_JS, "cycleRegion");
+    assert!(
+        position(cycle, ".inert") < position(cycle, ".focus("),
+        "{cycle}"
+    );
 }

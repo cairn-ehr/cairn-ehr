@@ -183,15 +183,17 @@ async function openPicker(then, signed) {
 
 /**
  * Close the picker (Esc or Back: the claim stays as it was; or after a pick). Focus goes back to
- * the page — "Who's here?" over a chart, the search at the front door — never left on a hidden
- * element. A pick's next step (the offer, New note) may move it on.
+ * the page — the search when the front door's tab is showing, else "Who's here?" — never left on
+ * a hidden element. A pick's next step (the offer, New note) may move it on.
  */
 function closePicker() {
   afterPick = null;
   setMessage(el("whos-here-signed"), "");
   el("whos-here-picker").hidden = true;
   document.querySelector("main").inert = !el("terminal-lock").hidden;
-  revealInTab(el(displayedPatient === null ? "browse-name" : "whos-here-switch")).focus();
+  // The search only where it is showing: with no chart open and the Staff tab up, closing the
+  // picker leaves that tab as it was (the act was "close the picker", not "go to the front door").
+  el(displayedPatient === null && !el("panel-open-chart").hidden ? "browse-name" : "whos-here-switch").focus();
 }
 
 /** The people matching the search, by name or staff ID, recent people first (the node's order). */

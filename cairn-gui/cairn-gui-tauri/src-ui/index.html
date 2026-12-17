@@ -163,7 +163,11 @@
             </section>
             <!-- #dash-meds: Task 4.  #dash-alerts: Task 3. -->
           </header>
-          <!-- #dash-splitter: Task 2 -->
+          <!-- The dashboard's height (design §7, the WAI-ARIA window-splitter pattern): dragged, or
+               moved by the arrow keys, Home and End once focused. Never shorter than the dashboard's
+               pinned heads, so the name, the kind band and the allergy strip stay on screen (frame.js). -->
+          <div id="dash-splitter" role="separator" tabindex="0" aria-orientation="horizontal"
+               aria-label="Dashboard height" aria-controls="identity"></div>
 
           <!-- The progress notes (slice 3a): the paper chart's progress-note page. The note being
                written: open drafts, then one editor (the signed notes are the Past notes tab's).
@@ -193,7 +197,10 @@
             <p id="note-status" role="status" aria-live="polite"></p>
           </section>
         </section>
-        <!-- #pane-splitter: Task 2 -->
+        <!-- The note and tabs divide: as the dashboard's splitter, across. Shown only with a chart
+             open, when there is a note pane to divide from the tabs (style.css). -->
+        <div id="pane-splitter" role="separator" tabindex="0" aria-orientation="vertical"
+             aria-label="Note and tabs divide" aria-controls="notes"></div>
 
         <!-- The tabs (design §5.4, WAI-ARIA tabs): the content read beside the note. Inactive panels
              are hidden with `hidden` and stay in the document; frame.js selects them. -->

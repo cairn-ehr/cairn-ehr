@@ -801,7 +801,8 @@ tr[data-stat="true"] td {
    its top, the note and the tab pane side by side, the bottom line across its foot. The markup is
    in this order too (§5.7), so the eye, the Tab key and a screen reader meet the regions alike.
    `--dash` (the dashboard's height) and `--split` (the note's width) are the two sizes the
-   splitters move. */
+   splitters move; frame.js sets them through the style object (the content policy refuses a
+   `style` attribute) and keeps `--dash` no shorter than the dashboard's pinned heads. */
 body {
   display: flex;
   flex-direction: column;
@@ -838,13 +839,39 @@ main {
   grid-area: work;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--split) minmax(0, 1fr);
-  grid-template-rows: var(--dash) minmax(0, 1fr) auto;
+  grid-template-columns: var(--split) auto minmax(0, 1fr);
+  grid-template-rows: var(--dash) auto minmax(0, 1fr) auto;
   grid-template-areas:
-    "dash dash"
-    "note tabs"
-    "bottom bottom";
-  gap: 0 1rem;
+    "dash dash dash"
+    "dash-split dash-split dash-split"
+    "note pane-split tabs"
+    "bottom bottom bottom";
+  gap: 0 0.5rem;
+}
+
+/* The splitters (design §7): a strip to grab beside the line it moves, the pointer's shape saying
+   which way. A touch drag moves the splitter, not the page. */
+#dash-splitter,
+#pane-splitter {
+  touch-action: none;
+}
+
+#dash-splitter {
+  grid-area: dash-split;
+  height: 0.5rem;
+  cursor: row-resize;
+}
+
+#pane-splitter {
+  grid-area: pane-split;
+  width: 0.5rem;
+  border-left: 1px solid var(--line);
+  cursor: col-resize;
+}
+
+/* With no chart open there is no note pane to divide from the tabs. */
+#chart-view[hidden] ~ #pane-splitter {
+  display: none;
 }
 
 /* #chart-view holds the dashboard and the note; laid out as if they were the workspace's own, so
@@ -860,6 +887,7 @@ main {
   display: flex;
   gap: 1rem;
   min-height: 0;
+  margin-bottom: 0; /* the splitter below is the gap; frame.js's minimum counts no margin */
   overflow: hidden;
 }
 
@@ -965,6 +993,11 @@ main {
 
   #identity {
     flex-direction: column;
+  }
+
+  #dash-splitter,
+  #pane-splitter {
+    display: none;
   }
 
   .dash-section + .dash-section {
