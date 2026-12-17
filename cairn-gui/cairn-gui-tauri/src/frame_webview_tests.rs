@@ -175,6 +175,23 @@ fn what_must_stay_in_sight_sits_in_a_pinned_head() {
             "#{id} sits in #{section}'s head"
         );
     }
+    // A head that never scrolls cannot hold sentences of unbounded length: the chart's warnings,
+    // copied above the names, top the summary's body and scroll with them (the alerts list them
+    // too). The summary's head holds its heading alone.
+    let meds = position(INDEX_HTML, "<section id=\"dash-meds\"");
+    let head = meds + position(&INDEX_HTML[meds..], "<div class=\"dash-head\">");
+    let body = meds + position(&INDEX_HTML[meds..], "<div class=\"dash-body\">");
+    let held: Vec<&str> = INDEX_HTML[head..body].split_whitespace().collect();
+    assert_eq!(
+        held.join(" "),
+        "<div class=\"dash-head\"> <h2 id=\"dash-meds-heading\">Current medications</h2> </div>"
+    );
+    let warnings = position(INDEX_HTML, "<ul id=\"dash-med-warnings\"");
+    let list = position(INDEX_HTML, "<ul id=\"dash-med-list\">");
+    assert!(
+        body < warnings && warnings < list,
+        "#dash-med-warnings tops the summary's body"
+    );
 }
 
 /// The markup's order is the order on screen (design §5.7, §3: "DOM order is clinical"). A screen

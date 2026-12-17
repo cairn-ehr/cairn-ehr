@@ -113,8 +113,10 @@ function warningButton(name, open) {
 
 /**
  * The chart's own warnings ("this list may be incomplete"), copied above the names so the summary
- * is never read without them: one item per warning shown in the Medications tab. Not a live
- * region: the alerts list carries the same warnings, and its announcer says them.
+ * is never read without them: one item per warning shown in the Medications tab. At the top of
+ * the section's scrolling body, not its pinned head: a head that never scrolls cannot hold
+ * sentences of any length (three of them filled a whole short window). Not a live region: the
+ * alerts list carries the same warnings, and its announcer says them.
  */
 function drawChartWarningCopy() {
   const items = [];

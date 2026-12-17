@@ -169,15 +169,18 @@
                  and then, straight after the lines it signs (as #sign-off follows the table), so it
                  scrolls with them. A line with a warning carries a "warning" button to it; the
                  unsigned lines are listed whole, greyed, saying "unsigned" in words, each with "Sign"
-                 (that line alone) or, where it cannot be signed here, "Open in list…". Above the
-                 names, pinned, a copy of the chart's own warnings ("this list may be incomplete"), so
-                 the names are never read without them. dash_meds.js draws it. -->
+                 (that line alone) or, where it cannot be signed here, "Open in list…". At the top of
+                 the body, above the names, a copy of the chart's own warnings ("this list may be
+                 incomplete"), so the names are never read without them. It scrolls with them, never
+                 pinned: a head that never scrolls cannot hold sentences of any length, and the
+                 alerts list and announce the same warnings. The head holds the heading alone.
+                 dash_meds.js draws it. -->
             <section id="dash-meds" class="dash-section" aria-labelledby="dash-meds-heading">
               <div class="dash-head">
                 <h2 id="dash-meds-heading">Current medications</h2>
-                <ul id="dash-med-warnings" aria-label="Warnings about this chart"></ul>
               </div>
               <div class="dash-body">
+                <ul id="dash-med-warnings" aria-label="Warnings about this chart"></ul>
                 <ul id="dash-med-list"></ul>
                 <button id="dash-sign-off" type="button" hidden></button>
                 <ul id="dash-med-unsigned" aria-label="Unsigned medication lines"></ul>
