@@ -913,6 +913,18 @@ main {
   overflow: auto;
 }
 
+/* The alerts (design §6): each line a button that opens the warning's tab. It reads as a line of
+   the list, not a control bar: the words wrap, start at the left, and nothing is cut. */
+#dash-alerts-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+#dash-alerts-list button {
+  text-align: left;
+  white-space: normal;
+}
+
 #notes {
   grid-area: note;
   min-height: 0;

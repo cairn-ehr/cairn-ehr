@@ -161,7 +161,19 @@
                 <p>This window does not record health issues yet.</p>
               </div>
             </section>
-            <!-- #dash-meds: Task 4.  #dash-alerts: Task 3. -->
+            <!-- #dash-meds: Task 4. -->
+            <!-- Every chart-level warning that lives in a tab, mirrored (design §6), so none is
+                 visible only in a tab that is not showing. Each line opens its tab at the warning.
+                 dashboard.js draws it from the warnings themselves; the list makes no sound, and
+                 the hidden line under it says a warning raised in a tab that is not showing. -->
+            <section id="dash-alerts" class="dash-section" aria-labelledby="dash-alerts-heading">
+              <div class="dash-body">
+                <h2 id="dash-alerts-heading">Alerts and warnings</h2>
+                <ul id="dash-alerts-list"></ul>
+                <p id="dash-alerts-none">No warnings on this chart</p>
+                <p id="dash-alerts-say" class="visually-hidden" role="status" aria-live="polite"></p>
+              </div>
+            </section>
           </header>
           <!-- The dashboard's height (design §7, the WAI-ARIA window-splitter pattern): dragged, or
                moved by the arrow keys, Home and End once focused. Never shorter than the dashboard's
@@ -784,6 +796,7 @@
     <script src="waiting.js"></script>
     <script src="main.js"></script>
     <script src="frame.js"></script>
+    <script src="dashboard.js"></script>
     <script src="allergy_tags.js"></script>
     <script src="signer.js"></script>
     <script src="notes_save.js"></script>

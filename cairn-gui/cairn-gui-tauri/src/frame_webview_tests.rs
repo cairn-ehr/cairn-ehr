@@ -21,6 +21,26 @@ const PERSON_MENU_JS: &str = include_str!("../src-ui/person_menu.js");
 const FUNNEL_JS: &str = include_str!("../src-ui/funnel.js");
 const LEAVE_CHART_JS: &str = include_str!("../src-ui/leave_chart.js");
 const WHOS_HERE_JS: &str = include_str!("../src-ui/whos_here.js");
+const DASHBOARD_JS: &str = include_str!("../src-ui/dashboard.js");
+const MED_STAT_JS: &str = include_str!("../src-ui/med_stat.js");
+
+/// The chart-level warnings that live in a tab and are mirrored in the dashboard's alerts
+/// (design §6), by id. `role="alert"` elements inside a tab panel are mirrored too, by selector.
+const ALERT_SOURCES: [&str; 13] = [
+    "chart-stale",
+    "chart-unshown",
+    "chart-incomplete",
+    "chart-withheld",
+    "chart-elsewhere",
+    "allergy-check-failed",
+    "versions-not-read",
+    "stat-not-read",
+    "possible-duplicates",
+    "record-links-error",
+    "notes-withheld",
+    "link-problems",
+    "unlink-problems",
+];
 
 /// The six tabs, by `data-tab` (the manifest's `TabId` where one exists, design §5.4).
 const TABS: [&str; 6] = [
@@ -38,7 +58,7 @@ const CHART_TABS: [&str; 4] = ["medications", "past-notes", "allergies", "demogr
 /// Each region's opening needle, in screen order, and the ids the design puts in it, in their
 /// order (design §5.1–§5.5). A region's slice runs to the next region's needle, so an element
 /// that drifted into a neighbour is red here.
-const REGIONS: [(&str, &[&str]); 13] = [
+const REGIONS: [(&str, &[&str]); 14] = [
     (
         "<div id=\"title-bar\">",
         &["provisioning", "node-wait", "whos-here-bar", "session"],
@@ -62,6 +82,15 @@ const REGIONS: [(&str, &[&str]); 13] = [
         &["allergy-strip", "allergy-status", "dash-allergies-all"],
     ),
     ("<section id=\"dash-issues\"", &["dash-issues-heading"]),
+    (
+        "<section id=\"dash-alerts\"",
+        &[
+            "dash-alerts-heading",
+            "dash-alerts-list",
+            "dash-alerts-none",
+            "dash-alerts-say",
+        ],
+    ),
     (
         "<section id=\"notes\"",
         &[
@@ -406,4 +435,68 @@ fn f6_stays_out_from_under_the_picker() {
         position(cycle, ".inert") < position(cycle, ".focus("),
         "{cycle}"
     );
+}
+
+/// The alerts mirror every chart-level warning that lives in a tab (design §6), so each source
+/// must really be in a tab: one in the dashboard or the note pane would be on screen already, and
+/// one outside the tab pane would never be the warning a line opens. A source made at runtime
+/// names the script that makes it and where it puts it.
+#[test]
+fn every_alert_source_sits_in_a_tab_panel() {
+    let named = js_const(DASHBOARD_JS, "ALERT_SOURCES");
+    let ids: Vec<&str> = named.split(", ").collect();
+    let want: Vec<String> = ALERT_SOURCES.iter().map(|id| format!("#{id}")).collect();
+    assert_eq!(ids, want, "dashboard.js mirrors exactly these sources");
+    assert!(MED_STAT_JS.contains("id: \"stat-not-read\""));
+    assert!(MED_STAT_JS.contains("el(\"versions-not-read\").after(p)"));
+    let start = position(INDEX_HTML, "<div id=\"tab-pane\"");
+    let end = position(INDEX_HTML, "<div id=\"bottom-line\"");
+    let tabs = &INDEX_HTML[start..end];
+    for id in ALERT_SOURCES.iter().filter(|id| **id != "stat-not-read") {
+        assert!(
+            tabs.contains(&format!("id=\"{id}\"")),
+            "#{id} is in the tab pane"
+        );
+    }
+}
+
+/// The duplicate banner is ambient by specification (§5.12, design §6): it takes no focus, makes
+/// no sound and is never re-popped. Its mirror stays as quiet: the alerts list is not a live
+/// region (only `#dash-alerts-say` speaks, and never for an ambient line), and the banner itself
+/// never becomes one.
+#[test]
+fn the_duplicate_banner_stays_silent() {
+    assert_eq!(js_const(DASHBOARD_JS, "AMBIENT"), "#possible-duplicates");
+    assert!(INDEX_HTML.contains("<ul id=\"dash-alerts-list\"></ul>"));
+    let banner = tag_at(INDEX_HTML, "<section id=\"possible-duplicates\"");
+    assert!(!banner.contains("role=\"alert\""), "{banner}");
+}
+
+/// An empty alerts section says so in words (design §6): a blank section could be read as "not
+/// yet drawn" or "nothing to say", and only one of those is true.
+#[test]
+fn the_alerts_section_is_never_blank() {
+    assert!(INDEX_HTML.contains("<p id=\"dash-alerts-none\">No warnings on this chart</p>"));
+    assert!(INDEX_HTML.contains(
+        "<p id=\"dash-alerts-say\" class=\"visually-hidden\" role=\"status\" aria-live=\"polite\"></p>"
+    ));
+}
+
+/// dashboard.js only draws: it keeps nothing in browser storage (design §3, §8), opens no dialog
+/// (principle 3), sets no inline style (the content policy is `style-src 'self'`) and stays under
+/// the house's 500 lines.
+#[test]
+fn dashboard_js_keeps_no_store_and_no_dialog() {
+    for banned in [
+        "localStorage",
+        "sessionStorage",
+        "indexedDB",
+        "confirm(",
+        "alert(",
+        "prompt(",
+        "setAttribute(\"style\"",
+    ] {
+        assert!(!DASHBOARD_JS.contains(banned), "dashboard.js uses {banned}");
+    }
+    assert!(DASHBOARD_JS.lines().count() < 500);
 }
