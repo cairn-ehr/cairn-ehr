@@ -13,6 +13,16 @@
   chart, or register one only if nothing fits. The chart (#chart-view) always opens under the
   identity header — the wrong-chart affordance is possession, visible at every later step, never
   a confirmation dialog (principle 3).
+
+  THE FRAME (design 2026-12-16-window-frame-design.md §5). <main> holds, in this order — the
+  order they are read on screen, and so the order a screen reader and the Tab key meet them:
+  the title bar (#title-bar: who's here, the signer strip, the node's state); the rail
+  (#rail: Find another patient, Staff); then the workspace (#workspace): #chart-view (the
+  dashboard, which is the identity header, then the current note, #notes), the tab pane
+  (#tab-pane: the tab list and its six panels, the front door inside the first), and the
+  bottom line (#bottom-line: the outcome line and "Read this chart again"). The chart's tabs and
+  the bottom line are marked chart-only, the front door's tab door-only; style.css hides each in
+  the state it does not belong to, and frame.js selects the tabs.
 -->
 <html lang="en">
   <head>
@@ -35,634 +45,771 @@
       <p id="update-note" role="status" hidden></p>
     </div>
     <main inert>
-      <!-- Whether this node may write at all (asked at boot and after a search that succeeded while it warns, #654, #882), or why the window could
-           not start. Above everything, because it qualifies every act on both surfaces. -->
-      <p id="provisioning" role="status" hidden></p>
-      <!-- A command still unanswered after 2 s (waiting.js, #875). The line is the meaning; the
-           emptying bar is a second channel, hidden from assistive technology. -->
-      <div id="node-wait" hidden>
-        <p id="node-wait-line" role="status" aria-live="polite"></p>
-        <div id="node-wait-track" aria-hidden="true"><div id="node-wait-fill"></div></div>
+      <div id="title-bar">
+        <!-- Whether this node may write at all (asked at boot and after a search that succeeded while it warns, #654, #882), or why the window could
+             not start. Above everything, because it qualifies every act on both surfaces. -->
+        <p id="provisioning" role="status" hidden></p>
+        <!-- A command still unanswered after 2 s (waiting.js, #875). The line is the meaning; the
+             emptying bar is a second channel, hidden from assistive technology. -->
+        <div id="node-wait" hidden>
+          <p id="node-wait-line" role="status" aria-live="polite"></p>
+          <div id="node-wait-track" aria-hidden="true"><div id="node-wait-fill"></div></div>
+        </div>
+
+        <!-- Who's here (slice 3b-1): the terminal's CLAIM of who is at the keyboard — never a
+             sign-in, and never needed to read a chart. Full width, the name large; a change is
+             announced politely. "Who's here?" and Ctrl+Shift+H (Cmd+Shift+H) switch it: the chart
+             closes, its typing saved, before a name is picked (whos_here.js). -->
+        <section id="whos-here-bar" aria-label="Who's here">
+          <p id="whos-here-name" role="status" aria-live="polite">Checking who's here…</p>
+          <p id="person-menu-status" role="status" aria-live="polite" hidden></p>
+          <details id="person-menu" hidden>
+            <summary id="person-menu-count"></summary>
+            <div id="person-menu-body"></div>
+          </details>
+          <button id="whos-here-switch" type="button" aria-keyshortcuts="Control+Shift+H Meta+Shift+H">Who's here?</button>
+        </section>
+
+        <!-- Who is signed in, and whether a key is held. ALWAYS visible (outside both surfaces). Ambient, never modal: the clinician
+             should see the lock, not discover it when a signature is refused. -->
+        <section id="session" aria-labelledby="session-heading">
+          <h2 id="session-heading" class="visually-hidden">Signing key</h2>
+          <p id="lock-state" role="status" aria-live="polite">Checking signing key…</p>
+          <!-- Who signs the next act. Optional when a key is held (key hold > 0), otherwise typed
+               for each act; the passphrase is emptied after every write (signer.js). -->
+          <form id="signer">
+            <label for="staff-id">Staff ID</label>
+            <input id="staff-id" type="text" list="recent-signers" autocomplete="off" />
+            <datalist id="recent-signers"></datalist>
+            <label for="signer-passphrase">Passphrase</label>
+            <input id="signer-passphrase" type="password" autocomplete="off" />
+            <button id="forget-key" type="button" hidden>Lock</button>
+            <p id="signer-hint" hidden></p>
+            <!-- When a staff ID is typed (or after an act signed with a held key, none typed): "…'s key
+                 stops signing on …" for a key still unconfirmed under the site's expiry (signer.js). -->
+            <p id="signer-notice" role="status" hidden></p>
+          </form>
+        </section>
       </div>
 
-      <!-- Who's here (slice 3b-1): the terminal's CLAIM of who is at the keyboard — never a
-           sign-in, and never needed to read a chart. Full width, the name large; a change is
-           announced politely. "Who's here?" and Ctrl+Shift+H (Cmd+Shift+H) switch it: the chart
-           closes, its typing saved, before a name is picked (whos_here.js). -->
-      <section id="whos-here-bar" aria-label="Who's here">
-        <p id="whos-here-name" role="status" aria-live="polite">Checking who's here…</p>
-        <p id="person-menu-status" role="status" aria-live="polite" hidden></p>
-        <details id="person-menu" hidden>
-          <summary id="person-menu-count"></summary>
-          <div id="person-menu-body"></div>
-        </details>
-        <button id="whos-here-switch" type="button" aria-keyshortcuts="Control+Shift+H Meta+Shift+H">Who's here?</button>
-      </section>
+      <!-- The rail (design §5.2): always on screen. Find another patient closes this chart first,
+           so it is shown only while one is open (frame.js); Staff opens the Staff tab. -->
+      <nav id="rail" aria-label="Window">
+        <button id="close-chart" type="button" hidden>Find another patient</button>
+        <button id="rail-staff" type="button">Staff</button>
+      </nav>
 
-      <!-- Who is signed in, and whether a key is held. ALWAYS visible (outside both surfaces). Ambient, never modal: the clinician
-           should see the lock, not discover it when a signature is refused. -->
-      <section id="session" aria-labelledby="session-heading">
-        <h2 id="session-heading" class="visually-hidden">Signing key</h2>
-        <p id="lock-state" role="status" aria-live="polite">Checking signing key…</p>
-        <!-- Who signs the next act. Optional when a key is held (key hold > 0), otherwise typed
-             for each act; the passphrase is emptied after every write (signer.js). -->
-        <form id="signer">
-          <label for="staff-id">Staff ID</label>
-          <input id="staff-id" type="text" list="recent-signers" autocomplete="off" />
-          <datalist id="recent-signers"></datalist>
-          <label for="signer-passphrase">Passphrase</label>
-          <input id="signer-passphrase" type="password" autocomplete="off" />
-          <button id="forget-key" type="button" hidden>Lock</button>
-          <p id="signer-hint" hidden></p>
-          <!-- When a staff ID is typed (or after an act signed with a held key, none typed): "…'s key
-               stops signing on …" for a key still unconfirmed under the site's expiry (signer.js). -->
-          <p id="signer-notice" role="status" hidden></p>
-        </form>
-      </section>
-
-      <!-- Enrol staff (sign-in slice 1). A superuser vouches through the signer strip above; the
-           new member types their OWN passphrase here, twice. Both passphrase fields are emptied
-           after every attempt (enrol.js). Optional, collapsed: it is not part of a chart's flow. -->
-      <details id="enrol-staff">
-        <summary>Enrol staff</summary>
-        <form id="enrol-form" autocomplete="off">
-          <p>A superuser or an enroller enters their own staff ID and passphrase in the signer strip above. The new member types their own new passphrase below. Only a superuser can enrol an admin or a superuser.</p>
-          <label for="enrol-staff-id">New staff ID</label>
-          <input id="enrol-staff-id" type="text" autocomplete="off" />
-          <label for="enrol-name">Display name</label>
-          <input id="enrol-name" type="text" autocomplete="off" />
-          <label for="enrol-role">Role</label>
-          <select id="enrol-role">
-            <option value="clinician">clinician</option>
-            <option value="nurse">nurse</option>
-            <option value="student">student</option>
-            <option value="admin">admin</option>
-            <option value="superuser">superuser</option>
-          </select>
-          <label for="enrol-phone">Phone (a phone or an email is needed)</label>
-          <input id="enrol-phone" type="text" autocomplete="off" aria-describedby="enrol-contact-note" />
-          <label for="enrol-email">Email</label>
-          <input id="enrol-email" type="text" autocomplete="off" aria-describedby="enrol-contact-note" />
-          <p id="enrol-contact-note">A personal mobile or an outside email address: it must work without any hospital login.</p>
-          <label for="enrol-passphrase">New passphrase</label>
-          <input id="enrol-passphrase" type="password" autocomplete="off" />
-          <label for="enrol-passphrase-again">New passphrase again</label>
-          <input id="enrol-passphrase-again" type="password" autocomplete="off" />
-          <label for="enrol-hint">Passphrase hint (optional)</label>
-          <input id="enrol-hint" type="text" autocomplete="off" />
-          <p id="enrol-hint-warning">Colleagues at a shared terminal can read this hint.</p>
-          <button type="submit">Enrol</button>
-          <p id="enrol-status" role="status" aria-live="polite" hidden></p>
-        </form>
-      </details>
-
-      <!-- Forgotten passphrase (sign-in slice 2). A superuser or an enroller vouches through the
-           signer strip; the member types a NEW passphrase twice. Emptied after every attempt
-           (rekey.js). A superuser is re-keyed at the console, never here. Name and contact are
-           needed only when the vault has no row for the member (after a restore, §5.8), and only a
-           superuser may re-key such a member. -->
-      <details id="rekey-staff">
-        <summary>Forgotten passphrase</summary>
-        <form id="rekey-form" autocomplete="off">
-          <p>A superuser or an enroller enters their own staff ID and passphrase in the signer strip above. The member types a new passphrase below. Their old passphrase stops working. Name and contact may stay blank to keep what is on record. After a restore, only a superuser can re-key a member, and the name and a contact are needed.</p>
-          <label for="rekey-staff-id">Staff ID</label>
-          <input id="rekey-staff-id" type="text" autocomplete="off" />
-          <label for="rekey-role">Role</label>
-          <select id="rekey-role">
-            <option value="clinician">clinician</option>
-            <option value="nurse">nurse</option>
-            <option value="student">student</option>
-            <option value="admin">admin</option>
-          </select>
-          <label for="rekey-name">Display name (blank keeps the one on record)</label>
-          <input id="rekey-name" type="text" autocomplete="off" />
-          <label for="rekey-phone">Phone (blank keeps the one on record)</label>
-          <input id="rekey-phone" type="text" autocomplete="off" aria-describedby="rekey-contact-note" />
-          <label for="rekey-email">Email (blank keeps the one on record)</label>
-          <input id="rekey-email" type="text" autocomplete="off" aria-describedby="rekey-contact-note" />
-          <p id="rekey-contact-note">A personal mobile or an outside email address: it must work without any hospital login.</p>
-          <label for="rekey-passphrase">New passphrase</label>
-          <input id="rekey-passphrase" type="password" autocomplete="off" />
-          <label for="rekey-passphrase-again">New passphrase again</label>
-          <input id="rekey-passphrase-again" type="password" autocomplete="off" />
-          <label for="rekey-hint">Passphrase hint (optional)</label>
-          <input id="rekey-hint" type="text" autocomplete="off" />
-          <button type="submit">Give a new key</button>
-          <p id="rekey-status" role="status" aria-live="polite" hidden></p>
-        </form>
-      </details>
-
-      <!-- The superuser's panel (sign-in slice 2). Grants and the unconfirmed-keys worklist; the
-           lists are read with no credential, and the superuser authenticates through the signer
-           strip for every write (superuser.js). -->
-      <details id="superuser-panel">
-        <summary>Superuser: enrollers and keys</summary>
-        <p>A superuser enters their own staff ID and passphrase in the signer strip above, then presses a button.</p>
-        <h3>Who may enrol staff, and who may countersign moves to another chart</h3>
-        <ul id="superuser-grants"></ul>
-        <h3>Keys waiting for a superuser</h3>
-        <ul id="superuser-keys"></ul>
-        <p id="superuser-keys-empty" hidden>No keys are waiting.</p>
-        <p id="superuser-status" role="status" aria-live="polite" hidden></p>
-      </details>
-
-      <!-- Supervision (sign-in slice 3c-3a). The assigner's panel: a superuser, or a member holding
-           the right to assign supervision, links supervisors and requires co-signing. "My
-           supervisees": the person named in who's here lifts a supervisee's co-signing or steps
-           away. Lists are read with no credential; every act goes through the signer strip, and
-           the node decides whether it is allowed (supervision.js). -->
-      <details id="supervision-panel">
-        <summary>Supervision: who supervises whom</summary>
-        <p>A superuser, or a member with the right to assign supervision, enters their own staff ID and passphrase in the signer strip above, then presses a button.</p>
-        <ul id="supervision-staff"></ul>
-        <p id="supervision-status" role="status" aria-live="polite" hidden></p>
-      </details>
-      <details id="my-supervisees">
-        <summary>My supervisees</summary>
-        <p>The people supervised by the person named in who's here. Enter your own staff ID and passphrase in the signer strip above, then press a button.</p>
-        <ul id="my-supervisees-list"></ul>
-        <p id="my-supervisees-empty" hidden>You supervise nobody here.</p>
-        <p id="my-supervisees-status" role="status" aria-live="polite" hidden></p>
-      </details>
-
-      <!-- Change my passphrase (sign-in slice 2). The member's own current passphrase goes through
-           the counted door; all three passphrases are emptied after every attempt (reseal.js). -->
-      <details id="change-passphrase">
-        <summary>Change my passphrase</summary>
-        <form id="reseal-form" autocomplete="off">
-          <label for="reseal-staff-id">Staff ID</label>
-          <input id="reseal-staff-id" type="text" autocomplete="off" />
-          <label for="reseal-current">Current passphrase</label>
-          <input id="reseal-current" type="password" autocomplete="off" />
-          <label for="reseal-new">New passphrase</label>
-          <input id="reseal-new" type="password" autocomplete="off" />
-          <label for="reseal-new-again">New passphrase again</label>
-          <input id="reseal-new-again" type="password" autocomplete="off" />
-          <label for="reseal-hint">Passphrase hint (optional)</label>
-          <input id="reseal-hint" type="text" autocomplete="off" />
-          <button type="submit">Change passphrase</button>
-          <p id="reseal-status" role="status" aria-live="polite" hidden></p>
-        </form>
-      </details>
-
-      <section id="front-door" aria-labelledby="find-heading" hidden>
-        <h1 id="find-heading">Find a patient</h1>
-
-        <!-- After a pick: the chart this person last opened here, OFFERED as one pre-focused
-             button, never auto-opened. Esc or a search dismisses it (whos_here.js). -->
-        <section id="whos-here-offer" aria-label="Your last chart at this terminal" hidden>
-          <button id="whos-here-return" type="button"></button>
-        </section>
-
-        <form id="browse-form" autocomplete="off">
-          <label for="browse-name">Part of a name</label>
-          <input id="browse-name" type="text" />
-          <label for="browse-dob">Date of birth (optional)</label>
-          <input id="browse-dob" type="text" placeholder="YYYY-MM-DD" />
-        </form>
-        <!-- Partiality and failure BEFORE the list, never after it. -->
-        <p id="browse-status" role="status" aria-live="polite"></p>
-        <p id="browse-incomplete" hidden></p>
-        <!-- The browse list scrolls: it carries no signed claim. -->
-        <ul id="browse-list" aria-label="Existing charts matching this search"></ul>
-
-        <h2 id="register-heading">Not on file? Register a new patient</h2>
-        <!-- Registering a TRAINING patient (ADR-0115) is an act of its own, entered here and
-             never a tick box beside Register: a tick box is one stray click from marking a real
-             patient's chart as invented, and that mark cannot be changed. Pressing the first
-             button turns the form below into the training form: the band appears above it and
-             stays for as long as the form is the training form, and the Register button says
-             what it will make. The second button turns it back. funnel.js wires both. -->
-        <button id="training-start" type="button">Register a training patient instead…</button>
-        <div id="training-form-band" hidden>
-          <p id="training-band" role="status">SYNTHETIC PATIENT — not a real person. This form now registers a training patient. That cannot be changed afterwards, and the chart can never be linked to a real patient's.</p>
-          <button id="training-stop" type="button">Back to registering a real patient</button>
-        </div>
-        <form id="register-form" aria-labelledby="register-heading" autocomplete="off">
-          <!-- ONE free name field: no given/family split, which is one culture's name model
-               (ADR-0014). The same typed string is searched and registered. -->
-          <label for="reg-name">Name, as the patient gives it</label>
-          <input id="reg-name" type="text" />
-          <label for="reg-dob">Date of birth — YYYY, YYYY-MM or YYYY-MM-DD, or leave blank if unknown</label>
-          <input id="reg-dob" type="text" />
-          <p id="prompt-status" role="status" aria-live="polite"></p>
-          <!-- Why the step-3 search is partial. OUTSIDE #prompt on purpose: a partial search
-               that showed nobody hides #prompt, and that is exactly when the reason must still
-               be read — "not finished" and "nobody matched" lead to opposite acts. -->
-          <p id="prompt-incomplete" hidden></p>
-
-          <!-- The step-3 prompt. It does NOT scroll: a registration attests exactly these rows
-               as displayed, so every row must actually be visible. -->
-          <section id="prompt" aria-labelledby="prompt-heading" hidden>
-            <h3 id="prompt-heading">Could this be one of these existing patients?</h3>
-            <ol id="prompt-list"></ol>
-          </section>
-
-          <button id="register" type="submit">Register new patient</button>
-          <p id="register-outcome" role="status" aria-live="polite"></p>
-        </form>
-
-        <!-- The records clerk's possible-duplicate tray (R5b, #680). Below the find and register
-             forms (DOM order is clinical: the desk's work comes first); closed by default, its
-             summary the count. Never role="alert", never takes focus. Hidden only when nothing is
-             open AND the duplicate check is current (worklist/view.rs).
-             The status line (why the count may not be the whole truth: check not yet run,
-             stalled...) sits OUTSIDE the <details> on purpose: inside it, a collapsed tray would
-             show a bare "(0)" and hide the very reason that 0 is not "none" (principle 4). -->
-        <p id="duplicate-tray-status" hidden></p>
-        <details id="duplicate-tray" hidden>
-          <summary id="duplicate-tray-summary"></summary>
-          <p id="duplicate-tray-error" role="status" hidden></p>
-          <ol id="duplicate-tray-list" aria-label="Possible duplicates, newest first"></ol>
-          <p id="duplicate-tray-more" hidden></p>
-        </details>
-
-        <!-- The countersigner's tray (reattribution slice 5b-1, #1301): every move waiting for a
-             second signature on this node, both patients named. Below the duplicate tray, built
-             the same way: closed by default, its summary the count, hidden only when nothing waits
-             (countersign_tray/view.rs). Never role="alert", never takes focus. -->
-        <p id="countersign-tray-status" hidden></p>
-        <!-- The outcome of a countersign or decline sits OUTSIDE the <details>, as the duplicate
-             tray's status line does: settling the last waiting move hides the tray, and the
-             sentence saying what happened must stay on screen. -->
-        <div id="countersign-tray-outcome" role="status" hidden></div>
-        <details id="countersign-tray" hidden>
-          <summary id="countersign-tray-summary"></summary>
-          <p id="countersign-tray-error" role="status" hidden></p>
-          <ol id="countersign-tray-list" aria-label="Moves waiting for a second signature"></ol>
-        </details>
-      </section>
-
-      <section id="chart-view" hidden>
-        <!-- Who this chart belongs to, on screen for as long as the chart is. -->
-        <header id="identity" aria-label="Patient on this chart">
-          <!-- What KIND of chart this is, when it is not known to be a real person's (ADR-0115):
-               a synthetic (training) patient, or a chart whose registration this node does not
-               hold. First in the header, above the name it qualifies, and there for as long as
-               the chart is open: it has no close button and nothing hides it but a real
-               person's chart. Worded in Rust (kind_band); empty and hidden otherwise. It wraps,
-               so a long line is never cut. -->
-          <p id="kind-band" role="status" hidden></p>
-          <h1 id="patient-heading">Medications</h1>
-          <p id="identity-born"></p>
-          <p id="identity-trust"></p>
-          <p id="identity-id"></p>
-          <!-- The allergy list (allergy slice 1): the paper folder's red sticker. One terse line,
-               always on screen with the name it belongs to, worded in Rust — never blank, so "not
-               yet asked" is never mistaken for "none". "Show all" opens the full lists and the
-               form in place, never a dialog. allergies.js draws and wires all of it. -->
-          <div id="allergy-strip" role="status">
-            <span id="allergy-strip-text">Reading the allergy list…</span>
-            <span id="allergy-strip-none" hidden>
-              <button type="button" class="allergy-none" data-scope="all">No known allergies</button>
-              <button type="button" class="allergy-none" data-scope="drug">No known drug allergies (NKDA)</button>
-            </span>
-          </div>
-          <details id="allergy-details">
-            <summary>Show all allergies</summary>
-            <ul id="allergy-standing" aria-label="Standing statements" hidden></ul>
-            <p id="allergy-drug-label" hidden>Drug allergies:</p>
-            <ul id="allergy-drug" aria-labelledby="allergy-drug-label" hidden></ul>
-            <p id="allergy-other-label" hidden>Other allergies:</p>
-            <ul id="allergy-other" aria-labelledby="allergy-other-label" hidden></ul>
-            <p id="allergy-adverse-label" hidden>Adverse effects:</p>
-            <ul id="allergy-adverse" aria-labelledby="allergy-adverse-label" hidden></ul>
-            <!-- What no longer stands, muted and never the sticker, each list under its own heading
-                 (hidden with its list) so no struck line sits under "Other allergies:". Each line's
-                 text is Rust's; allergies.js draws them. -->
-            <p id="allergy-previously-label" hidden>Previously recorded:</p>
-            <ul id="allergy-previously" aria-labelledby="allergy-previously-label" hidden></ul>
-            <p id="allergy-historical-label" hidden>Historically reported (de-labelled):</p>
-            <ul id="allergy-historical" aria-labelledby="allergy-historical-label" hidden></ul>
-            <p id="allergy-entered-in-error-label" hidden>Entered in error:</p>
-            <ul id="allergy-entered-in-error" aria-labelledby="allergy-entered-in-error-label" hidden></ul>
-            <p id="allergy-ignored-label" hidden>Not counted:</p>
-            <ul id="allergy-ignored" aria-labelledby="allergy-ignored-label" hidden></ul>
-            <!-- The buttons a line carries (allergy_overlays.js clones the ones it needs; their
-                 accessible name adds the line's text). -->
-            <template id="allergy-line-buttons">
-              <button type="button" class="allergy-write" data-act="correct">Correct</button>
-              <button type="button" class="allergy-write" data-act="delabel">De-label</button>
-              <button type="button" class="allergy-write" data-act="error">Entered in error</button>
-              <button type="button" class="allergy-write" data-act="withdraw">Withdraw de-label</button>
-            </template>
-            <!-- The inline rows a line's De-label / Entered in error / Withdraw de-label opens under
-                 it (allergy_overlays.js clones one; one open at a time). Never a dialog: the row and
-                 one Sign are the whole act; Escape or Cancel closes it, signing nothing. -->
-            <template id="allergy-delabel-template">
-              <div class="allergy-overlay-row" role="group">
-                <label>Tolerated <input type="text" data-field="tolerated" /></label>
-                <ul data-field="pick" role="listbox" aria-label="Drugs" hidden></ul>
-                <p data-note="pick-hint" class="allergy-quiet" hidden></p>
-                <p data-note="coded-as" class="allergy-quiet" aria-live="polite" hidden></p>
-                <label>When — leave empty if not known <input type="text" data-field="date" size="30" placeholder="2019 · 03/2019 · 14/03/2019" /></label>
-                <label>Note (optional) <input type="text" data-field="text" /></label>
-                <button type="button" class="allergy-write" data-act="sign">Sign</button>
-                <button type="button" data-act="cancel">Cancel</button>
-                <p class="allergy-field-error" role="alert" hidden></p>
+      <div id="workspace">
+        <section id="chart-view" hidden>
+          <!-- Who this chart belongs to, on screen for as long as the chart is: the dashboard, its
+               sections side by side, each a head that never scrolls over a body that does. -->
+          <header id="identity" aria-label="Patient on this chart">
+            <section id="dash-patient" class="dash-section" aria-label="Patient">
+              <div class="dash-head">
+                <!-- What KIND of chart this is, when it is not known to be a real person's (ADR-0115):
+                     a synthetic (training) patient, or a chart whose registration this node does not
+                     hold. First in the header, above the name it qualifies, and there for as long as
+                     the chart is open: it has no close button and nothing hides it but a real
+                     person's chart. Worded in Rust (kind_band); empty and hidden otherwise. It wraps,
+                     so a long line is never cut. -->
+                <p id="kind-band" role="status" hidden></p>
+                <h1 id="patient-heading">Medications</h1>
               </div>
-            </template>
-            <!-- The retract row's first sentence is shown only when the line struck has earlier
-                 versions (they go with it); its second only when that line can be corrected. -->
-            <template id="allergy-retract-template">
-              <div class="allergy-overlay-row" role="group">
-                <p class="allergy-quiet" data-note="earlier" hidden>This strikes the line and its earlier versions.<span data-note="undo"> To undo a correction, press Correct and record it as it was.</span></p>
-                <label>Reason (optional) <input type="text" data-field="text" /></label>
-                <button type="button" class="allergy-write" data-act="sign">Sign</button>
-                <button type="button" data-act="cancel">Cancel</button>
-                <p class="allergy-field-error" role="alert" hidden></p>
+              <div class="dash-body">
+                <p id="identity-born"></p>
+                <p id="identity-trust"></p>
+                <p id="identity-id"></p>
+                <!-- A chart linked to others (ADR-0076) opens as ONE combined record: two paper folders
+                     clipped together. Each member chart's OWN identity line is listed — no winner is
+                     chosen, because the disagreement is often the typo that made the duplicate — and
+                     every medication row names the chart it came from. Hidden, label and list
+                     alike, for a chart linked to nothing, which reads exactly as it always did. -->
+                <p id="linked-charts-label" hidden>This record combines linked charts, each with its own identity:</p>
+                <ul id="linked-charts" aria-labelledby="linked-charts-label" hidden></ul>
+                <!-- Where the member lines would be, when their identities could not be read: the
+                     medication list is still shown (a clinician must always be able to read), and this
+                     says it is combined, that no member's identity state is known, and why. An alert,
+                     not a polite status: it is the one place an under-review member would otherwise
+                     have said so, and it is spoken when it appears. In the body, not the pinned head:
+                     a long sentence plus a raw error (chart_set/mod.rs) would fill a head that never
+                     scrolls. -->
+                <p id="linked-charts-error" role="alert" hidden></p>
               </div>
-            </template>
-            <p>
-              <button type="button" class="allergy-none" data-scope="all">No known allergies</button>
-              <button type="button" class="allergy-none" data-scope="drug">No known drug allergies (NKDA)</button>
-            </p>
-            <!-- One entry, as the clinician would write it on the sticker. Every choice is a row of
-                 toggle buttons (aria-pressed); "Allergy or Adverse effect" and "What happened" start
-                 with NOTHING pressed — the clinician chooses (design §3.2's anti-goal). A refusal
-                 lands as text under its own field. -->
-            <!-- Shown while the form corrects a line (its Correct button): the line's own text,
-                 and the way out, which empties the form. When a re-read no longer has that line
-                 live, the correction is suspended: Sign is down and the second sentence says why. -->
-            <div id="allergy-correcting" hidden>
-              <p id="allergy-correcting-line">Correcting: <span id="allergy-correcting-text"></span></p>
-              <p id="allergy-correcting-gone" hidden>The line you were correcting has changed on the record, or its chart's link came into doubt — press Correct on its current line if it has one, or Cancel correction.</p>
-              <button type="button" id="allergy-correct-cancel">Cancel correction</button>
+            </section>
+            <section id="dash-allergies" class="dash-section" aria-label="Allergies">
+              <div class="dash-head">
+                <!-- The allergy list (allergy slice 1): the paper folder's red sticker. One terse line,
+                     always on screen with the name it belongs to, worded in Rust — never blank, so "not
+                     yet asked" is never mistaken for "none". "Show all" opens the Allergies tab, with
+                     the full lists and the form, never a dialog. allergies.js draws and wires all of it. -->
+                <div id="allergy-strip" role="status">
+                  <span id="allergy-strip-text">Reading the allergy list…</span>
+                  <span id="allergy-strip-none" hidden>
+                    <button type="button" class="allergy-none" data-scope="all">No known allergies</button>
+                    <button type="button" class="allergy-none" data-scope="drug">No known drug allergies (NKDA)</button>
+                  </span>
+                </div>
+                <!-- Under the strip, not in the tab: a press on the strip's own buttons says its outcome
+                     here even while the Allergies tab is not the one showing. Pinned with the strip, so
+                     the outcome of a press is never scrolled away from the buttons that made it. -->
+                <p id="allergy-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="dash-body">
+                <button id="dash-allergies-all" type="button">Show all</button>
+              </div>
+            </section>
+            <section id="dash-issues" class="dash-section" aria-labelledby="dash-issues-heading">
+              <div class="dash-body">
+                <h2 id="dash-issues-heading">Health issues</h2>
+                <p>This window does not record health issues yet.</p>
+              </div>
+            </section>
+            <!-- The medication summary (design §5.3): the current drugs by name (a dose is read on
+                 its line, with its status and signature, in the Medications tab), but a line the
+                 sign-off will sign is shown whole, and #dash-sign-off is the tab's sign-off, there
+                 and then, straight after the lines it signs (as #sign-off follows the table), so it
+                 scrolls with them. A line with a warning carries a "warning" button to it; the
+                 unsigned lines are listed whole, greyed, saying "unsigned" in words, each with "Sign"
+                 (that line alone) or, where it cannot be signed here, "Open in list…". At the top of
+                 the body, above the names, a copy of the chart's own warnings ("this list may be
+                 incomplete"), so the names are never read without them. It scrolls with them, never
+                 pinned: a head that never scrolls cannot hold sentences of any length, and the
+                 alerts list and announce the same warnings. The head holds the heading alone.
+                 dash_meds.js draws it. -->
+            <section id="dash-meds" class="dash-section" aria-labelledby="dash-meds-heading">
+              <div class="dash-head">
+                <h2 id="dash-meds-heading">Current medications</h2>
+              </div>
+              <div class="dash-body">
+                <ul id="dash-med-warnings" aria-label="Warnings about this chart"></ul>
+                <ul id="dash-med-list"></ul>
+                <button id="dash-sign-off" type="button" hidden></button>
+                <ul id="dash-med-unsigned" aria-label="Unsigned medication lines"></ul>
+                <p id="dash-med-empty">No medication list is shown.</p>
+              </div>
+            </section>
+            <!-- Every chart-level warning that lives in a tab, mirrored (design §6), so none is
+                 visible only in a tab that is not showing. Each line opens its tab at the warning.
+                 dashboard.js draws it from the warnings themselves; the list makes no sound, and
+                 the hidden line under it says a warning raised in a tab that is not showing. The
+                 heading is pinned and carries the count ("Alerts and warnings (3)"; bare when none),
+                 so a dashboard dragged short still says that warnings are listed below it. -->
+            <section id="dash-alerts" class="dash-section" aria-labelledby="dash-alerts-heading">
+              <div class="dash-head">
+                <h2 id="dash-alerts-heading">Alerts and warnings<span id="dash-alerts-count"></span></h2>
+              </div>
+              <div class="dash-body">
+                <ul id="dash-alerts-list"></ul>
+                <p id="dash-alerts-none">No warnings on this chart</p>
+                <p id="dash-alerts-say" class="visually-hidden" role="status" aria-live="polite"></p>
+              </div>
+            </section>
+          </header>
+          <!-- The dashboard's height (design §7, the WAI-ARIA window-splitter pattern): dragged, or
+               moved by the arrow keys, Home and End once focused. Never shorter than the dashboard's
+               pinned heads, so the name, the kind band and the allergy strip stay on screen (frame.js). -->
+          <div id="dash-splitter" role="separator" tabindex="0" aria-orientation="horizontal"
+               aria-label="Dashboard height" aria-controls="identity"></div>
+
+          <!-- The progress notes (slice 3a): the paper chart's progress-note page. The note being
+               written: open drafts, then one editor (the signed notes are the Past notes tab's).
+               Saved as it is typed and signed in one press, never behind a dialog (principle 3).
+               notes.js draws and wires it. -->
+          <section id="notes" aria-labelledby="notes-heading">
+            <h2 id="notes-heading">Progress notes</h2>
+            <p id="notes-error" role="alert" hidden></p>
+            <ul id="note-drafts"></ul>
+            <button id="new-note" type="button">New note</button>
+            <div id="note-editor" hidden>
+              <!-- What an addendum draft adds to (slice 3c-1), worded in Rust; hidden for a new note. -->
+              <p id="note-adds-to" hidden></p>
+              <!-- What its signature also covers of the writer's earlier unsigned parts (slice 3c-2),
+                   worded in Rust; hidden when nothing. Information, never a question. -->
+              <p id="note-covers" hidden></p>
+              <!-- A draft's parts by other writers (or the claim's own earlier ones), read-only
+                   above the editor, each headed by its claimed writer (notes.js). -->
+              <ol id="note-parts" aria-label="Written so far on this note"></ol>
+              <label for="note-text">Progress note</label>
+              <textarea id="note-text" rows="8"></textarea>
+              <label for="note-when">When it happened — leave empty if it is now</label>
+              <!-- One row under the page: when, and the two acts. The page above takes the rest of
+                   the pane (style.css). -->
+              <div class="note-actions">
+                <input id="note-when" type="datetime-local" />
+                <button id="note-sign" type="button">Sign note</button>
+                <button id="note-discard" type="button">Discard draft</button>
+              </div>
             </div>
-            <form id="allergy-form" autocomplete="off">
-              <div class="allergy-choice" data-field="allergen_kind" role="group" aria-labelledby="allergy-allergen-kind-label" aria-describedby="allergy-allergen-kind-error">
-                <span id="allergy-allergen-kind-label">Allergen:</span>
-                <button type="button" data-value="drug" aria-pressed="false">Drug</button>
-                <button type="button" data-value="other" aria-pressed="false">Other substance</button>
-              </div>
-              <p id="allergy-allergen-kind-error" class="allergy-field-error" role="alert" hidden></p>
-              <label for="allergy-term">Substance</label>
-              <input id="allergy-term" type="text" aria-describedby="allergy-term-error" role="combobox" aria-autocomplete="list" aria-controls="allergy-pick" aria-expanded="false" />
-              <!-- The drug pick (drug_pick.js): options while the allergen is a Drug, or the hint when this terminal has no drug list. -->
-              <ul id="allergy-pick" role="listbox" aria-label="Drugs and drug groups" hidden></ul>
-              <p id="allergy-pick-hint" class="allergy-quiet" hidden></p>
-              <!-- What a held coding will sign the entry as (drug_pick.js's setHeldCoding; ruling F3). -->
-              <p id="allergy-coded-as" class="allergy-quiet" aria-live="polite" hidden></p>
-              <p id="allergy-term-error" class="allergy-field-error" role="alert" hidden></p>
-              <div class="allergy-choice" data-field="kind" role="group" aria-labelledby="allergy-kind-label" aria-describedby="allergy-kind-error">
-                <span id="allergy-kind-label">What kind:</span>
-                <button type="button" data-value="allergy" aria-pressed="false">Allergy</button>
-                <button type="button" data-value="adverse-effect" aria-pressed="false">Adverse effect</button>
-              </div>
-              <p id="allergy-kind-error" class="allergy-field-error" role="alert" hidden></p>
-              <div class="allergy-choice" data-field="category" role="group" aria-labelledby="allergy-category-label" aria-describedby="allergy-category-error">
-                <span id="allergy-category-label">What happened:</span>
-                <button type="button" data-value="anaphylaxis" aria-pressed="false">Anaphylaxis</button>
-                <button type="button" data-value="angioedema" aria-pressed="false">Angioedema</button>
-                <button type="button" data-value="urticaria" aria-pressed="false">Urticaria (hives)</button>
-                <button type="button" data-value="rash" aria-pressed="false">Rash</button>
-                <button type="button" data-value="gi-upset" aria-pressed="false">GI upset</button>
-                <button type="button" data-value="other" aria-pressed="false">Other</button>
-                <button type="button" data-value="not-known" aria-pressed="false">Not known</button>
-              </div>
-              <p id="allergy-category-error" class="allergy-field-error" role="alert" hidden></p>
-              <label for="allergy-reaction-text">What happened, in words (optional)</label>
-              <input id="allergy-reaction-text" type="text" />
-              <label for="allergy-onset">When — leave empty if not known</label>
-              <input id="allergy-onset" type="text" size="30" aria-describedby="allergy-onset-error" placeholder="2019 · 03/2019 · 14/03/2019" />
-              <p id="allergy-onset-error" class="allergy-field-error" role="alert" hidden></p>
-              <div class="allergy-choice" data-field="source" role="group" aria-labelledby="allergy-source-label" aria-describedby="allergy-source-error">
-                <span id="allergy-source-label">Source:</span>
-                <button type="button" data-value="patient-stated" aria-pressed="false">Patient stated</button>
-                <button type="button" data-value="seen-documented" aria-pressed="false">Seen documented</button>
-                <button type="button" data-value="another-record" aria-pressed="false">From another record</button>
-              </div>
-              <p id="allergy-source-error" class="allergy-field-error" role="alert" hidden></p>
-              <button id="allergy-sign" type="button">Sign</button>
-            </form>
-          </details>
-          <!-- Outside the <details>: a press on the strip's own buttons says its outcome here even
-               while the lists are closed. -->
-          <p id="allergy-status" role="status" aria-live="polite"></p>
-          <!-- A chart linked to others (ADR-0076) opens as ONE combined record: two paper folders
-               clipped together. Each member chart's OWN identity line is listed — no winner is
-               chosen, because the disagreement is often the typo that made the duplicate — and
-               every medication row below names the chart it came from. Hidden, label and list
-               alike, for a chart linked to nothing, which reads exactly as it always did. -->
-          <p id="linked-charts-label" hidden>This record combines linked charts, each with its own identity:</p>
-          <ul id="linked-charts" aria-labelledby="linked-charts-label" hidden></ul>
-          <!-- Where the member lines would be, when their identities could not be read: the list
-               below is still shown (a clinician must always be able to read), and this says it is
-               combined, that no member's identity state is known, and why. An alert, not a polite
-               status: it is the one place an under-review member would otherwise have said so. -->
-          <p id="linked-charts-error" role="alert" hidden></p>
-          <!-- The links that join this record's charts (R2b-2, R6): one line per link, each with
-               its own "Review this link…", then one per bridged "different people" judgement, with
-               "Review this judgement…". Per PAIR, never per chart — in A–C–B only a human can say
-               which clip is wrong (principle 2). Hidden for a chart linked to nothing. -->
-          <p id="record-links-label" hidden>How these charts are linked:</p>
-          <ul id="record-links" aria-labelledby="record-links-label" hidden></ul>
-          <p id="record-links-error" role="alert" hidden></p>
-          <button id="same-person" type="button">Same person as…</button>
-          <button id="close-chart" type="button">Find another patient</button>
-        </header>
-
-        <!-- Always there, whatever state the list is in: a read that failed (the list, the links,
-             the duplicate banner) names this button as the way out. Paper has no "stale" folder,
-             but it has the clinician's hand to fetch it again — this is that hand (#797). Its
-             click is wired in chart_stale.js. -->
-        <button id="reread" type="button">Read this chart again</button>
-
-        <!-- "Same person as…" (R2b-1). An ordinary section, never a dialog: nothing blocks the
-             chart, and closing it just hides it. DOM ORDER IS CLINICAL — the disagreeing facts
-             come before the table, so a screen reader meets them first. Its safety is what it
-             SHOWS; there is no "are you sure?" (principle 3). -->
-        <section id="link-panel" aria-labelledby="link-heading" hidden>
-          <h2 id="link-heading" tabindex="-1">Is this the same person as another chart?</h2>
-          <form id="link-search" autocomplete="off">
-            <label for="link-name">Part of a name</label>
-            <input id="link-name" type="text" />
-            <label for="link-dob">Date of birth (optional)</label>
-            <input id="link-dob" type="text" placeholder="YYYY-MM-DD" />
-          </form>
-          <p id="link-search-status" role="status" aria-live="polite"></p>
-          <ul id="link-candidates" aria-label="Other patients matching this search"></ul>
-          <p id="link-problems" role="alert" hidden></p>
-          <ul id="link-findings" role="alert" aria-label="Facts that disagree between the two records" hidden></ul>
-          <table id="link-table" hidden>
-            <caption>The two records, side by side</caption>
-            <thead></thead>
-            <tbody></tbody>
-          </table>
-          <section id="link-other-meds-section" aria-labelledby="link-other-meds-heading" hidden>
-            <h3 id="link-other-meds-heading">On the other record — not part of this one until linked</h3>
-            <ul id="link-other-meds-notes"></ul>
-            <ul id="link-other-meds"></ul>
+            <p id="note-status" role="status" aria-live="polite"></p>
           </section>
-          <button id="link-confirm" type="button" hidden>Link — same person</button>
-          <!-- Offered only on a comparison opened from the banner's Review (R5a). -->
-          <button id="link-different" type="button" hidden>Different people — not the same person</button>
-          <p id="link-status" role="status" aria-live="polite"></p>
-          <button id="link-close" type="button">Close comparison</button>
         </section>
+        <!-- The note and tabs divide: as the dashboard's splitter, across. Shown only with a chart
+             open, when there is a note pane to divide from the tabs (style.css). -->
+        <div id="pane-splitter" role="separator" tabindex="0" aria-orientation="vertical"
+             aria-label="Note and tabs divide" aria-controls="notes"></div>
 
-        <!-- "Not the same person" (R2b-2). Its own section, never a mode of the link panel: one
-             panel with two verbs could show one verb's button over the other's comparison. -->
-        <section id="unlink-panel" aria-labelledby="unlink-heading" hidden>
-          <h2 id="unlink-heading" tabindex="-1">Are these two charts the same person?</h2>
-          <p id="unlink-problems" role="alert" hidden></p>
-          <ul id="unlink-findings" role="alert" aria-label="Facts that disagree between the two charts" hidden></ul>
-          <table id="unlink-table" hidden>
-            <caption>The two linked charts, side by side</caption>
-            <thead></thead>
-            <tbody></tbody>
-          </table>
-          <p id="unlink-same-note" hidden></p>
-          <button id="unlink-same" type="button" hidden></button>
-          <button id="unlink-confirm" type="button" hidden>Unlink — not the same person</button>
-          <p id="unlink-status" role="status" aria-live="polite" hidden></p>
-          <button id="unlink-close" type="button">Close comparison</button>
-        </section>
-
-
-        <!-- The possible-duplicate banner (R5a, #680). AMBIENT, never a modal and never
-             role="alert": it takes no focus, makes no sound and is never re-popped (§5.12). It sits
-             ABOVE the list it qualifies (DOM order is clinical). Hidden only when this record is
-             checked and nothing is open — an absent banner never means "unknown". The other
-             chart's lines are someone else's until a human links the two: they are drawn here,
-             never in #med-table, and can never be signed or ceased. -->
-        <section id="possible-duplicates" aria-labelledby="duplicates-heading" hidden>
-          <h2 id="duplicates-heading">Possible duplicate records</h2>
-          <p id="duplicates-error" hidden></p>
-          <ul id="duplicates-entries"></ul>
-          <p id="duplicates-more" hidden></p>
-          <ul id="duplicates-checks" aria-label="Duplicate check for this record" hidden></ul>
-        </section>
-
-        <!-- The two ADR-0060 reports, and #801's could-not-be-shown warning. Empty and hidden
-             when there is nothing to say: a warning that fires on every chart is a warning nobody
-             reads. -->
-        <section id="chart-warnings" aria-labelledby="warnings-heading" hidden>
-          <h2 id="warnings-heading">Warnings about this chart</h2>
-          <!-- A list the record changed under, whose re-read failed (#797, chart_stale.js's
-               markListStale): the rows stay up, flagged; the next list drawn clears it. -->
-          <p id="chart-stale" hidden></p>
-          <!-- A list that was read but could not be drawn (#801, main.js's showUnshownList). Never
-               shown beside the two reports below (the fault clears them); what matters is that it
-               sits in this section, above the table. -->
-          <p id="chart-unshown" hidden></p>
-          <p id="chart-incomplete" hidden></p>
-          <p id="chart-withheld" hidden></p>
-          <!-- This patient's entries on ANOTHER chart's line (#848): no row here can carry it. -->
-          <p id="chart-elsewhere" hidden></p>
-        </section>
-
-        <!-- The allergy read failed: the list below was not checked against allergies (main.js's drawList). -->
-        <p id="allergy-check-failed" class="allergy-prominent" role="status" hidden></p>
-        <!-- The set-aside versions read failed: none is drawn under its line (chart_versions.rs's VERSIONS_NOT_READ). -->
-        <p id="versions-not-read" role="status" hidden></p>
-
-        <!-- Charting medications (med_chart.js, med_list.js): "Start medication" or "Already
-             taking" adds a line to this chart's unsigned list, kept for the person named in who's
-             here; each line has its tick and its Remove, and one Sign charts the ticked lines.
-             The press is sent as charted_as. Shown only over a drawn list on a writable chart
-             (never fixture mode). Warnings, the reason and every refusal sit on the line, never
-             in a dialog (principle 3). -->
-        <section id="med-chart" aria-label="Chart a medication" hidden>
-          <div id="med-chart-buttons" role="group" aria-label="Chart a medication">
-            <button type="button" data-value="started-here" aria-pressed="false">Start medication</button>
-            <button type="button" data-value="pre-existing" aria-pressed="false">Already taking</button>
+        <!-- The tabs (design §5.4, WAI-ARIA tabs): the content read beside the note. Inactive panels
+             are hidden with `hidden` and stay in the document; frame.js selects them. -->
+        <div id="tab-pane">
+          <div id="tabs" role="tablist" aria-label="Sections">
+            <button role="tab" id="tab-open-chart" data-tab="open-chart" aria-controls="panel-open-chart"
+                    aria-selected="true" class="door-only" type="button">Open chart for patient…</button>
+            <button role="tab" id="tab-medications" data-tab="medications" aria-controls="panel-medications"
+                    aria-selected="false" tabindex="-1" class="chart-only" type="button">Medications</button>
+            <button role="tab" id="tab-past-notes" data-tab="past-notes" aria-controls="panel-past-notes"
+                    aria-selected="false" tabindex="-1" class="chart-only" type="button">Past notes</button>
+            <button role="tab" id="tab-allergies" data-tab="allergies" aria-controls="panel-allergies"
+                    aria-selected="false" tabindex="-1" class="chart-only" type="button">Allergies</button>
+            <button role="tab" id="tab-demographics" data-tab="demographics" aria-controls="panel-demographics"
+                    aria-selected="false" tabindex="-1" class="chart-only" type="button">Identity</button>
+            <button role="tab" id="tab-staff" data-tab="staff" aria-controls="panel-staff"
+                    aria-selected="false" tabindex="-1" type="button">Staff</button>
           </div>
-          <div id="med-line-row" hidden>
-            <label for="med-line">Medication, then dose and how often (a combination: amox + clav)</label>
-            <input id="med-line" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="med-pick" aria-expanded="false" aria-describedby="med-line-status" />
-            <span id="med-line-tag" hidden></span>
-            <ul id="med-pick" role="listbox" aria-label="Drugs" hidden></ul>
-            <p id="med-pick-hint" class="allergy-quiet" hidden></p>
-            <p id="med-coded-as" class="allergy-quiet" aria-live="polite" hidden></p>
-            <p id="med-readback" aria-live="polite" hidden></p>
-            <ul id="med-line-marks"></ul>
-            <p id="med-line-status" class="allergy-field-error" role="alert" hidden></p>
+
+          <div id="panel-open-chart" role="tabpanel" aria-labelledby="tab-open-chart" class="door-only">
+            <section id="front-door" aria-labelledby="find-heading" hidden>
+              <h1 id="find-heading">Find a patient</h1>
+
+              <!-- After a pick: the chart this person last opened here, OFFERED as one pre-focused
+                   button, never auto-opened. Esc or a search dismisses it (whos_here.js). -->
+              <section id="whos-here-offer" aria-label="Your last chart at this terminal" hidden>
+                <button id="whos-here-return" type="button"></button>
+              </section>
+
+              <form id="browse-form" autocomplete="off">
+                <label for="browse-name">Part of a name</label>
+                <input id="browse-name" type="text" />
+                <label for="browse-dob">Date of birth (optional)</label>
+                <input id="browse-dob" type="text" placeholder="YYYY-MM-DD" />
+              </form>
+              <!-- Partiality and failure BEFORE the list, never after it. -->
+              <p id="browse-status" role="status" aria-live="polite"></p>
+              <p id="browse-incomplete" hidden></p>
+              <!-- The browse list scrolls: it carries no signed claim. -->
+              <ul id="browse-list" aria-label="Existing charts matching this search"></ul>
+
+              <h2 id="register-heading">Not on file? Register a new patient</h2>
+              <!-- Registering a TRAINING patient (ADR-0115) is an act of its own, entered here and
+                   never a tick box beside Register: a tick box is one stray click from marking a real
+                   patient's chart as invented, and that mark cannot be changed. Pressing the first
+                   button turns the form below into the training form: the band appears above it and
+                   stays for as long as the form is the training form, and the Register button says
+                   what it will make. The second button turns it back. funnel.js wires both. -->
+              <button id="training-start" type="button">Register a training patient instead…</button>
+              <div id="training-form-band" hidden>
+                <p id="training-band" role="status">SYNTHETIC PATIENT — not a real person. This form now registers a training patient. That cannot be changed afterwards, and the chart can never be linked to a real patient's.</p>
+                <button id="training-stop" type="button">Back to registering a real patient</button>
+              </div>
+              <form id="register-form" aria-labelledby="register-heading" autocomplete="off">
+                <!-- ONE free name field: no given/family split, which is one culture's name model
+                     (ADR-0014). The same typed string is searched and registered. -->
+                <label for="reg-name">Name, as the patient gives it</label>
+                <input id="reg-name" type="text" />
+                <label for="reg-dob">Date of birth — YYYY, YYYY-MM or YYYY-MM-DD, or leave blank if unknown</label>
+                <input id="reg-dob" type="text" />
+                <p id="prompt-status" role="status" aria-live="polite"></p>
+                <!-- Why the step-3 search is partial. OUTSIDE #prompt on purpose: a partial search
+                     that showed nobody hides #prompt, and that is exactly when the reason must still
+                     be read — "not finished" and "nobody matched" lead to opposite acts. -->
+                <p id="prompt-incomplete" hidden></p>
+
+                <!-- The step-3 prompt. It does NOT scroll: a registration attests exactly these rows
+                     as displayed, so every row must actually be visible. -->
+                <section id="prompt" aria-labelledby="prompt-heading" hidden>
+                  <h3 id="prompt-heading">Could this be one of these existing patients?</h3>
+                  <ol id="prompt-list"></ol>
+                </section>
+
+                <button id="register" type="submit">Register new patient</button>
+                <p id="register-outcome" role="status" aria-live="polite"></p>
+              </form>
+
+              <!-- The records clerk's possible-duplicate tray (R5b, #680). Below the find and register
+                   forms (DOM order is clinical: the desk's work comes first); closed by default, its
+                   summary the count. Never role="alert", never takes focus. Hidden only when nothing is
+                   open AND the duplicate check is current (worklist/view.rs).
+                   The status line (why the count may not be the whole truth: check not yet run,
+                   stalled...) sits OUTSIDE the <details> on purpose: inside it, a collapsed tray would
+                   show a bare "(0)" and hide the very reason that 0 is not "none" (principle 4). -->
+              <p id="duplicate-tray-status" hidden></p>
+              <details id="duplicate-tray" hidden>
+                <summary id="duplicate-tray-summary"></summary>
+                <p id="duplicate-tray-error" role="status" hidden></p>
+                <ol id="duplicate-tray-list" aria-label="Possible duplicates, newest first"></ol>
+                <p id="duplicate-tray-more" hidden></p>
+              </details>
+
+              <!-- The countersigner's tray (reattribution slice 5b-1, #1301): every move waiting for a
+                   second signature on this node, both patients named. Below the duplicate tray, built
+                   the same way: closed by default, its summary the count, hidden only when nothing waits
+                   (countersign_tray/view.rs). Never role="alert", never takes focus. -->
+              <p id="countersign-tray-status" hidden></p>
+              <!-- The outcome of a countersign or decline sits OUTSIDE the <details>, as the duplicate
+                   tray's status line does: settling the last waiting move hides the tray, and the
+                   sentence saying what happened must stay on screen. -->
+              <div id="countersign-tray-outcome" role="status" hidden></div>
+              <details id="countersign-tray" hidden>
+                <summary id="countersign-tray-summary"></summary>
+                <p id="countersign-tray-error" role="status" hidden></p>
+                <ol id="countersign-tray-list" aria-label="Moves waiting for a second signature"></ol>
+              </details>
+            </section>
           </div>
-          <!-- Batch charting slice 2a: "From:" is set once above the list; each line typed after it
-               takes it (a line can change its own). Options are med_list_versions.js's. -->
-          <p id="med-list-from" hidden>
-            <label for="med-list-from-preset">From:</label>
-            <select id="med-list-from-preset"></select>
-            <input id="med-list-from-detail" type="text" autocomplete="off" aria-label="From: the document or person" placeholder="the document or person (GP letter, dated Aug 2025)" />
-          </p>
-          <p id="med-list-writer" hidden></p>
-          <ol id="med-list" aria-label="Unsigned medication lines"></ol>
-          <p id="med-list-elsewhere" hidden>
-            <span id="med-list-elsewhere-words"></span>
-            <button id="med-list-take" type="button">Continue here</button>
-          </p>
-          <p id="med-list-versions-note" hidden></p>
-          <button id="med-list-sign" type="button" hidden>Sign ticked lines</button>
-          <p id="med-list-status" class="allergy-field-error" role="alert" hidden></p>
-          <!-- Not a live region: the chart's own outcome line (#outcome) says it once (review M6). -->
-          <p id="med-list-outcome" hidden></p>
-        </section>
 
-        <table id="med-table">
-          <caption>
-            Current and ceased medications, with the clinician responsible for each
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Medication</th>
-              <th scope="col">Dose</th>
-              <th scope="col">Status</th>
-              <th scope="col">Signature</th>
-              <th scope="col">Stop or withhold</th>
-            </tr>
-          </thead>
-          <tbody id="med-rows"></tbody>
-        </table>
+          <div id="panel-medications" role="tabpanel" aria-labelledby="tab-medications" class="chart-only" hidden>
+            <!-- The possible-duplicate banner (R5a, #680). AMBIENT, never a modal and never
+                 role="alert": it takes no focus, makes no sound and is never re-popped (§5.12). It sits
+                 ABOVE the list it qualifies (DOM order is clinical). Shown only when there is a
+                 possible duplicate to read beside the list (an entry, or a "more" line) or its read
+                 failed (Rust's banner_silent): absent here means no candidate is open for this record,
+                 NOT "checked" — whether the check has run is said in the Identity tab's
+                 #duplicate-check and in the dashboard's alerts (the maintainer's ruling 2026-12-18,
+                 human pass). The other chart's lines are someone else's until a human links the two:
+                 they are drawn here, never in #med-table, and can never be signed or ceased. -->
+            <section id="possible-duplicates" aria-labelledby="duplicates-heading" hidden>
+              <h2 id="duplicates-heading">Possible duplicate records</h2>
+              <p id="duplicates-error" hidden></p>
+              <ul id="duplicates-entries"></ul>
+              <p id="duplicates-more" hidden></p>
+            </section>
 
-        <p id="empty-message"></p>
+            <!-- The two ADR-0060 reports, and #801's could-not-be-shown warning. Empty and hidden
+                 when there is nothing to say: a warning that fires on every chart is a warning nobody
+                 reads. -->
+            <section id="chart-warnings" aria-labelledby="warnings-heading" hidden>
+              <h2 id="warnings-heading">Warnings about this chart</h2>
+              <!-- A list the record changed under, whose re-read failed (#797, chart_stale.js's
+                   markListStale): the rows stay up, flagged; the next list drawn clears it. -->
+              <p id="chart-stale" hidden></p>
+              <!-- A list that was read but could not be drawn (#801, main.js's showUnshownList). Never
+                   shown beside the two reports below (the fault clears them); what matters is that it
+                   sits in this section, above the table. -->
+              <p id="chart-unshown" hidden></p>
+              <p id="chart-incomplete" hidden></p>
+              <p id="chart-withheld" hidden></p>
+              <!-- This patient's entries on ANOTHER chart's line (#848): no row here can carry it. -->
+              <p id="chart-elsewhere" hidden></p>
+            </section>
 
-        <button id="sign-off" type="button">Loading…</button>
+            <!-- The allergy read failed: the list below was not checked against allergies (main.js's drawList). -->
+            <p id="allergy-check-failed" class="allergy-prominent" role="status" hidden></p>
+            <!-- The set-aside versions read failed: none is drawn under its line (chart_versions.rs's VERSIONS_NOT_READ). -->
+            <p id="versions-not-read" role="status" hidden></p>
 
-        <!-- Outcomes land here rather than in a dialog: an act's result is information, and a
-             box the clinician must dismiss is a step paper never charges them (principle 3). -->
-        <p id="outcome" role="status" aria-live="polite"></p>
+            <!-- Charting medications (med_chart.js, med_list.js): "Start medication" or "Already
+                 taking" adds a line to this chart's unsigned list, kept for the person named in who's
+                 here; each line has its tick and its Remove, and one Sign charts the ticked lines.
+                 The press is sent as charted_as. Shown only over a drawn list on a writable chart
+                 (never fixture mode). Warnings, the reason and every refusal sit on the line, never
+                 in a dialog (principle 3). -->
+            <section id="med-chart" aria-label="Chart a medication" hidden>
+              <div id="med-chart-buttons" role="group" aria-label="Chart a medication">
+                <button type="button" data-value="started-here" aria-pressed="false">Start medication</button>
+                <button type="button" data-value="pre-existing" aria-pressed="false">Already taking</button>
+              </div>
+              <div id="med-line-row" hidden>
+                <label for="med-line">Medication, then dose and how often (a combination: amox + clav)</label>
+                <input id="med-line" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="med-pick" aria-expanded="false" aria-describedby="med-line-status" />
+                <span id="med-line-tag" hidden></span>
+                <ul id="med-pick" role="listbox" aria-label="Drugs" hidden></ul>
+                <p id="med-pick-hint" class="allergy-quiet" hidden></p>
+                <p id="med-coded-as" class="allergy-quiet" aria-live="polite" hidden></p>
+                <p id="med-readback" aria-live="polite" hidden></p>
+                <ul id="med-line-marks"></ul>
+                <p id="med-line-status" class="allergy-field-error" role="alert" hidden></p>
+              </div>
+              <!-- Batch charting slice 2a: "From:" is set once above the list; each line typed after it
+                   takes it (a line can change its own). Options are med_list_versions.js's. -->
+              <p id="med-list-from" hidden>
+                <label for="med-list-from-preset">From:</label>
+                <select id="med-list-from-preset"></select>
+                <input id="med-list-from-detail" type="text" autocomplete="off" aria-label="From: the document or person" placeholder="the document or person (GP letter, dated Aug 2025)" />
+              </p>
+              <p id="med-list-writer" hidden></p>
+              <ol id="med-list" aria-label="Unsigned medication lines"></ol>
+              <p id="med-list-elsewhere" hidden>
+                <span id="med-list-elsewhere-words"></span>
+                <button id="med-list-take" type="button">Continue here</button>
+              </p>
+              <p id="med-list-versions-note" hidden></p>
+              <button id="med-list-sign" type="button" hidden>Sign ticked lines</button>
+              <p id="med-list-status" class="allergy-field-error" role="alert" hidden></p>
+              <!-- Not a live region: the chart's own outcome line (#outcome) says it once (review M6). -->
+              <p id="med-list-outcome" hidden></p>
+            </section>
 
-        <!-- The progress notes (slice 3a): the paper chart's progress-note page. Signed notes,
-             then open drafts, then one editor. Saved as it is typed and signed in one press,
-             never behind a dialog (principle 3). notes.js draws and wires it. -->
-        <section id="notes" aria-labelledby="notes-heading">
-          <h2 id="notes-heading">Progress notes</h2>
-          <p id="notes-withheld" hidden></p>
-          <p id="notes-error" role="alert" hidden></p>
-          <ol id="note-list"></ol>
-          <!-- What a move left here (reattribution slice 5a): a slip for each note moved away, a line
-               for each move declined, taken back or in effect uncounted that no note here shows
-               (slice 5b-2), a line for each note waiting to be moved here, and the last Move's or
-               Withdraw's outcome, with "Open …" once a note moved. Rust words every mark
-               (notes_move.js). -->
-          <ul id="note-slips" aria-label="Moved to another patient's chart"></ul>
-          <ul id="note-move-exceptions" aria-label="Moves that are not in effect or not final"></ul>
-          <div id="note-arriving"></div>
-          <div id="note-move-outcome" hidden></div>
-          <!-- Discarded drafts (slice 3b-2b): one closed line each, never a note (notes_discard.js). -->
-          <ul id="note-discards" aria-label="Discarded drafts"></ul>
-          <ul id="note-drafts"></ul>
-          <button id="new-note" type="button">New note</button>
-          <div id="note-editor" hidden>
-            <!-- What an addendum draft adds to (slice 3c-1), worded in Rust; hidden for a new note. -->
-            <p id="note-adds-to" hidden></p>
-            <!-- What its signature also covers of the writer's earlier unsigned parts (slice 3c-2),
-                 worded in Rust; hidden when nothing. Information, never a question. -->
-            <p id="note-covers" hidden></p>
-            <!-- A draft's parts by other writers (or the claim's own earlier ones), read-only
-                 above the editor, each headed by its claimed writer (notes.js). -->
-            <ol id="note-parts" aria-label="Written so far on this note"></ol>
-            <label for="note-text">Progress note</label>
-            <textarea id="note-text" rows="8"></textarea>
-            <label for="note-when">When it happened — leave empty if it is now</label>
-            <input id="note-when" type="datetime-local" />
-            <button id="note-sign" type="button">Sign note</button>
-            <button id="note-discard" type="button">Discard draft</button>
+            <table id="med-table">
+              <caption>
+                Current and ceased medications, with the clinician responsible for each
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Medication</th>
+                  <th scope="col">Dose</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Signature</th>
+                  <th scope="col">Stop or withhold</th>
+                </tr>
+              </thead>
+              <tbody id="med-rows"></tbody>
+            </table>
+
+            <p id="empty-message"></p>
+
+            <button id="sign-off" type="button">Loading…</button>
           </div>
-          <p id="note-status" role="status" aria-live="polite"></p>
-        </section>
-      </section>
+
+          <div id="panel-past-notes" role="tabpanel" aria-labelledby="tab-past-notes" class="chart-only" hidden>
+            <p id="notes-withheld" hidden></p>
+            <ol id="note-list"></ol>
+            <!-- What a move left here (reattribution slice 5a): a slip for each note moved away, a line
+                 for each move declined, taken back or in effect uncounted that no note here shows
+                 (slice 5b-2), a line for each note waiting to be moved here, and the last Move's or
+                 Withdraw's outcome, with "Open …" once a note moved. Rust words every mark
+                 (notes_move.js). -->
+            <ul id="note-slips" aria-label="Moved to another patient's chart"></ul>
+            <ul id="note-move-exceptions" aria-label="Moves that are not in effect or not final"></ul>
+            <div id="note-arriving"></div>
+            <div id="note-move-outcome" hidden></div>
+            <!-- Discarded drafts (slice 3b-2b): one closed line each, never a note (notes_discard.js). -->
+            <ul id="note-discards" aria-label="Discarded drafts"></ul>
+          </div>
+
+          <div id="panel-allergies" role="tabpanel" aria-labelledby="tab-allergies" class="chart-only" hidden>
+            <div id="allergy-details">
+              <ul id="allergy-standing" aria-label="Standing statements" hidden></ul>
+              <p id="allergy-drug-label" hidden>Drug allergies:</p>
+              <ul id="allergy-drug" aria-labelledby="allergy-drug-label" hidden></ul>
+              <p id="allergy-other-label" hidden>Other allergies:</p>
+              <ul id="allergy-other" aria-labelledby="allergy-other-label" hidden></ul>
+              <p id="allergy-adverse-label" hidden>Adverse effects:</p>
+              <ul id="allergy-adverse" aria-labelledby="allergy-adverse-label" hidden></ul>
+              <!-- What no longer stands, muted and never the sticker, each list under its own heading
+                   (hidden with its list) so no struck line sits under "Other allergies:". Each line's
+                   text is Rust's; allergies.js draws them. -->
+              <p id="allergy-previously-label" hidden>Previously recorded:</p>
+              <ul id="allergy-previously" aria-labelledby="allergy-previously-label" hidden></ul>
+              <p id="allergy-historical-label" hidden>Historically reported (de-labelled):</p>
+              <ul id="allergy-historical" aria-labelledby="allergy-historical-label" hidden></ul>
+              <p id="allergy-entered-in-error-label" hidden>Entered in error:</p>
+              <ul id="allergy-entered-in-error" aria-labelledby="allergy-entered-in-error-label" hidden></ul>
+              <p id="allergy-ignored-label" hidden>Not counted:</p>
+              <ul id="allergy-ignored" aria-labelledby="allergy-ignored-label" hidden></ul>
+              <!-- The buttons a line carries (allergy_overlays.js clones the ones it needs; their
+                   accessible name adds the line's text). -->
+              <template id="allergy-line-buttons">
+                <button type="button" class="allergy-write" data-act="correct">Correct</button>
+                <button type="button" class="allergy-write" data-act="delabel">De-label</button>
+                <button type="button" class="allergy-write" data-act="error">Entered in error</button>
+                <button type="button" class="allergy-write" data-act="withdraw">Withdraw de-label</button>
+              </template>
+              <!-- The inline rows a line's De-label / Entered in error / Withdraw de-label opens under
+                   it (allergy_overlays.js clones one; one open at a time). Never a dialog: the row and
+                   one Sign are the whole act; Escape or Cancel closes it, signing nothing. -->
+              <template id="allergy-delabel-template">
+                <div class="allergy-overlay-row" role="group">
+                  <label>Tolerated <input type="text" data-field="tolerated" /></label>
+                  <ul data-field="pick" role="listbox" aria-label="Drugs" hidden></ul>
+                  <p data-note="pick-hint" class="allergy-quiet" hidden></p>
+                  <p data-note="coded-as" class="allergy-quiet" aria-live="polite" hidden></p>
+                  <label>When — leave empty if not known <input type="text" data-field="date" size="30" placeholder="2019 · 03/2019 · 14/03/2019" /></label>
+                  <label>Note (optional) <input type="text" data-field="text" /></label>
+                  <button type="button" class="allergy-write" data-act="sign">Sign</button>
+                  <button type="button" data-act="cancel">Cancel</button>
+                  <p class="allergy-field-error" role="alert" hidden></p>
+                </div>
+              </template>
+              <!-- The retract row's first sentence is shown only when the line struck has earlier
+                   versions (they go with it); its second only when that line can be corrected. -->
+              <template id="allergy-retract-template">
+                <div class="allergy-overlay-row" role="group">
+                  <p class="allergy-quiet" data-note="earlier" hidden>This strikes the line and its earlier versions.<span data-note="undo"> To undo a correction, press Correct and record it as it was.</span></p>
+                  <label>Reason (optional) <input type="text" data-field="text" /></label>
+                  <button type="button" class="allergy-write" data-act="sign">Sign</button>
+                  <button type="button" data-act="cancel">Cancel</button>
+                  <p class="allergy-field-error" role="alert" hidden></p>
+                </div>
+              </template>
+              <p>
+                <button type="button" class="allergy-none" data-scope="all">No known allergies</button>
+                <button type="button" class="allergy-none" data-scope="drug">No known drug allergies (NKDA)</button>
+              </p>
+              <!-- One entry, as the clinician would write it on the sticker. Every choice is a row of
+                   toggle buttons (aria-pressed); "Allergy or Adverse effect" and "What happened" start
+                   with NOTHING pressed — the clinician chooses (design §3.2's anti-goal). A refusal
+                   lands as text under its own field. -->
+              <!-- Shown while the form corrects a line (its Correct button): the line's own text,
+                   and the way out, which empties the form. When a re-read no longer has that line
+                   live, the correction is suspended: Sign is down and the second sentence says why. -->
+              <div id="allergy-correcting" hidden>
+                <p id="allergy-correcting-line">Correcting: <span id="allergy-correcting-text"></span></p>
+                <p id="allergy-correcting-gone" hidden>The line you were correcting has changed on the record, or its chart's link came into doubt — press Correct on its current line if it has one, or Cancel correction.</p>
+                <button type="button" id="allergy-correct-cancel">Cancel correction</button>
+              </div>
+              <form id="allergy-form" autocomplete="off">
+                <div class="allergy-choice" data-field="allergen_kind" role="group" aria-labelledby="allergy-allergen-kind-label" aria-describedby="allergy-allergen-kind-error">
+                  <span id="allergy-allergen-kind-label">Allergen:</span>
+                  <button type="button" data-value="drug" aria-pressed="false">Drug</button>
+                  <button type="button" data-value="other" aria-pressed="false">Other substance</button>
+                </div>
+                <p id="allergy-allergen-kind-error" class="allergy-field-error" role="alert" hidden></p>
+                <label for="allergy-term">Substance</label>
+                <input id="allergy-term" type="text" aria-describedby="allergy-term-error" role="combobox" aria-autocomplete="list" aria-controls="allergy-pick" aria-expanded="false" />
+                <!-- The drug pick (drug_pick.js): options while the allergen is a Drug, or the hint when this terminal has no drug list. -->
+                <ul id="allergy-pick" role="listbox" aria-label="Drugs and drug groups" hidden></ul>
+                <p id="allergy-pick-hint" class="allergy-quiet" hidden></p>
+                <!-- What a held coding will sign the entry as (drug_pick.js's setHeldCoding; ruling F3). -->
+                <p id="allergy-coded-as" class="allergy-quiet" aria-live="polite" hidden></p>
+                <p id="allergy-term-error" class="allergy-field-error" role="alert" hidden></p>
+                <div class="allergy-choice" data-field="kind" role="group" aria-labelledby="allergy-kind-label" aria-describedby="allergy-kind-error">
+                  <span id="allergy-kind-label">What kind:</span>
+                  <button type="button" data-value="allergy" aria-pressed="false">Allergy</button>
+                  <button type="button" data-value="adverse-effect" aria-pressed="false">Adverse effect</button>
+                </div>
+                <p id="allergy-kind-error" class="allergy-field-error" role="alert" hidden></p>
+                <div class="allergy-choice" data-field="category" role="group" aria-labelledby="allergy-category-label" aria-describedby="allergy-category-error">
+                  <span id="allergy-category-label">What happened:</span>
+                  <button type="button" data-value="anaphylaxis" aria-pressed="false">Anaphylaxis</button>
+                  <button type="button" data-value="angioedema" aria-pressed="false">Angioedema</button>
+                  <button type="button" data-value="urticaria" aria-pressed="false">Urticaria (hives)</button>
+                  <button type="button" data-value="rash" aria-pressed="false">Rash</button>
+                  <button type="button" data-value="gi-upset" aria-pressed="false">GI upset</button>
+                  <button type="button" data-value="other" aria-pressed="false">Other</button>
+                  <button type="button" data-value="not-known" aria-pressed="false">Not known</button>
+                </div>
+                <p id="allergy-category-error" class="allergy-field-error" role="alert" hidden></p>
+                <label for="allergy-reaction-text">What happened, in words (optional)</label>
+                <input id="allergy-reaction-text" type="text" />
+                <label for="allergy-onset">When — leave empty if not known</label>
+                <input id="allergy-onset" type="text" size="30" aria-describedby="allergy-onset-error" placeholder="2019 · 03/2019 · 14/03/2019" />
+                <p id="allergy-onset-error" class="allergy-field-error" role="alert" hidden></p>
+                <div class="allergy-choice" data-field="source" role="group" aria-labelledby="allergy-source-label" aria-describedby="allergy-source-error">
+                  <span id="allergy-source-label">Source:</span>
+                  <button type="button" data-value="patient-stated" aria-pressed="false">Patient stated</button>
+                  <button type="button" data-value="seen-documented" aria-pressed="false">Seen documented</button>
+                  <button type="button" data-value="another-record" aria-pressed="false">From another record</button>
+                </div>
+                <p id="allergy-source-error" class="allergy-field-error" role="alert" hidden></p>
+                <button id="allergy-sign" type="button">Sign</button>
+              </form>
+            </div>
+          </div>
+
+          <div id="panel-demographics" role="tabpanel" aria-labelledby="tab-demographics" class="chart-only" hidden>
+            <!-- The links that join this record's charts (R2b-2, R6): one line per link, each with
+                 its own "Review this link…", then one per bridged "different people" judgement, with
+                 "Review this judgement…". Per PAIR, never per chart — in A–C–B only a human can say
+                 which clip is wrong (principle 2). Hidden for a chart linked to nothing. -->
+            <p id="record-links-label" hidden>How these charts are linked:</p>
+            <ul id="record-links" aria-labelledby="record-links-label" hidden></ul>
+            <p id="record-links-error" role="alert" hidden></p>
+            <!-- The duplicate check's state (duplicates/view.rs check_lines): whether the node's
+                 matcher worker has checked this record since its identity details last changed. It
+                 sits right BEFORE "Same person as…" because that is when a clinician deciding whether
+                 two charts are one person needs it: "not yet checked" is a reason to look by hand.
+                 Nothing here to press — the worker runs the check, never a clinician. AMBIENT, as
+                 the banner is: never role="alert", no focus, no sound. Hidden when it has no lines
+                 (the maintainer's ruling 2026-12-18, human pass). -->
+            <section id="duplicate-check" aria-labelledby="duplicate-check-heading" hidden>
+              <h2 id="duplicate-check-heading">Duplicate check</h2>
+              <ul id="duplicates-checks" aria-label="Duplicate check for this record"></ul>
+            </section>
+            <button id="same-person" type="button">Same person as…</button>
+
+            <!-- "Same person as…" (R2b-1). An ordinary section, never a dialog: nothing blocks the
+                 chart, and closing it just hides it. DOM ORDER IS CLINICAL — the disagreeing facts
+                 come before the table, so a screen reader meets them first. Its safety is what it
+                 SHOWS; there is no "are you sure?" (principle 3). -->
+            <section id="link-panel" aria-labelledby="link-heading" hidden>
+              <h2 id="link-heading" tabindex="-1">Is this the same person as another chart?</h2>
+              <form id="link-search" autocomplete="off">
+                <label for="link-name">Part of a name</label>
+                <input id="link-name" type="text" />
+                <label for="link-dob">Date of birth (optional)</label>
+                <input id="link-dob" type="text" placeholder="YYYY-MM-DD" />
+              </form>
+              <p id="link-search-status" role="status" aria-live="polite"></p>
+              <ul id="link-candidates" aria-label="Other patients matching this search"></ul>
+              <p id="link-problems" role="alert" hidden></p>
+              <ul id="link-findings" role="alert" aria-label="Facts that disagree between the two records" hidden></ul>
+              <table id="link-table" hidden>
+                <caption>The two records, side by side</caption>
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+              <section id="link-other-meds-section" aria-labelledby="link-other-meds-heading" hidden>
+                <h3 id="link-other-meds-heading">On the other record — not part of this one until linked</h3>
+                <ul id="link-other-meds-notes"></ul>
+                <ul id="link-other-meds"></ul>
+              </section>
+              <button id="link-confirm" type="button" hidden>Link — same person</button>
+              <!-- Offered only on a comparison opened from the banner's Review (R5a). -->
+              <button id="link-different" type="button" hidden>Different people — not the same person</button>
+              <p id="link-status" role="status" aria-live="polite"></p>
+              <button id="link-close" type="button">Close comparison</button>
+            </section>
+
+            <!-- "Not the same person" (R2b-2). Its own section, never a mode of the link panel: one
+                 panel with two verbs could show one verb's button over the other's comparison. -->
+            <section id="unlink-panel" aria-labelledby="unlink-heading" hidden>
+              <h2 id="unlink-heading" tabindex="-1">Are these two charts the same person?</h2>
+              <p id="unlink-problems" role="alert" hidden></p>
+              <ul id="unlink-findings" role="alert" aria-label="Facts that disagree between the two charts" hidden></ul>
+              <table id="unlink-table" hidden>
+                <caption>The two linked charts, side by side</caption>
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+              <p id="unlink-same-note" hidden></p>
+              <button id="unlink-same" type="button" hidden></button>
+              <button id="unlink-confirm" type="button" hidden>Unlink — not the same person</button>
+              <p id="unlink-status" role="status" aria-live="polite" hidden></p>
+              <button id="unlink-close" type="button">Close comparison</button>
+            </section>
+          </div>
+
+          <div id="panel-staff" role="tabpanel" aria-labelledby="tab-staff" hidden>
+            <!-- Enrol staff (sign-in slice 1). A superuser vouches through the signer strip above; the
+                 new member types their OWN passphrase here, twice. Both passphrase fields are emptied
+                 after every attempt (enrol.js). Optional, collapsed: it is not part of a chart's flow. -->
+            <details id="enrol-staff">
+              <summary>Enrol staff</summary>
+              <form id="enrol-form" autocomplete="off">
+                <p>A superuser or an enroller enters their own staff ID and passphrase in the signer strip above. The new member types their own new passphrase below. Only a superuser can enrol an admin or a superuser.</p>
+                <label for="enrol-staff-id">New staff ID</label>
+                <input id="enrol-staff-id" type="text" autocomplete="off" />
+                <label for="enrol-name">Display name</label>
+                <input id="enrol-name" type="text" autocomplete="off" />
+                <label for="enrol-role">Role</label>
+                <select id="enrol-role">
+                  <option value="clinician">clinician</option>
+                  <option value="nurse">nurse</option>
+                  <option value="student">student</option>
+                  <option value="admin">admin</option>
+                  <option value="superuser">superuser</option>
+                </select>
+                <label for="enrol-phone">Phone (a phone or an email is needed)</label>
+                <input id="enrol-phone" type="text" autocomplete="off" aria-describedby="enrol-contact-note" />
+                <label for="enrol-email">Email</label>
+                <input id="enrol-email" type="text" autocomplete="off" aria-describedby="enrol-contact-note" />
+                <p id="enrol-contact-note">A personal mobile or an outside email address: it must work without any hospital login.</p>
+                <label for="enrol-passphrase">New passphrase</label>
+                <input id="enrol-passphrase" type="password" autocomplete="off" />
+                <label for="enrol-passphrase-again">New passphrase again</label>
+                <input id="enrol-passphrase-again" type="password" autocomplete="off" />
+                <label for="enrol-hint">Passphrase hint (optional)</label>
+                <input id="enrol-hint" type="text" autocomplete="off" />
+                <p id="enrol-hint-warning">Colleagues at a shared terminal can read this hint.</p>
+                <button type="submit">Enrol</button>
+                <p id="enrol-status" role="status" aria-live="polite" hidden></p>
+              </form>
+            </details>
+
+            <!-- Forgotten passphrase (sign-in slice 2). A superuser or an enroller vouches through the
+                 signer strip; the member types a NEW passphrase twice. Emptied after every attempt
+                 (rekey.js). A superuser is re-keyed at the console, never here. Name and contact are
+                 needed only when the vault has no row for the member (after a restore, §5.8), and only a
+                 superuser may re-key such a member. -->
+            <details id="rekey-staff">
+              <summary>Forgotten passphrase</summary>
+              <form id="rekey-form" autocomplete="off">
+                <p>A superuser or an enroller enters their own staff ID and passphrase in the signer strip above. The member types a new passphrase below. Their old passphrase stops working. Name and contact may stay blank to keep what is on record. After a restore, only a superuser can re-key a member, and the name and a contact are needed.</p>
+                <label for="rekey-staff-id">Staff ID</label>
+                <input id="rekey-staff-id" type="text" autocomplete="off" />
+                <label for="rekey-role">Role</label>
+                <select id="rekey-role">
+                  <option value="clinician">clinician</option>
+                  <option value="nurse">nurse</option>
+                  <option value="student">student</option>
+                  <option value="admin">admin</option>
+                </select>
+                <label for="rekey-name">Display name (blank keeps the one on record)</label>
+                <input id="rekey-name" type="text" autocomplete="off" />
+                <label for="rekey-phone">Phone (blank keeps the one on record)</label>
+                <input id="rekey-phone" type="text" autocomplete="off" aria-describedby="rekey-contact-note" />
+                <label for="rekey-email">Email (blank keeps the one on record)</label>
+                <input id="rekey-email" type="text" autocomplete="off" aria-describedby="rekey-contact-note" />
+                <p id="rekey-contact-note">A personal mobile or an outside email address: it must work without any hospital login.</p>
+                <label for="rekey-passphrase">New passphrase</label>
+                <input id="rekey-passphrase" type="password" autocomplete="off" />
+                <label for="rekey-passphrase-again">New passphrase again</label>
+                <input id="rekey-passphrase-again" type="password" autocomplete="off" />
+                <label for="rekey-hint">Passphrase hint (optional)</label>
+                <input id="rekey-hint" type="text" autocomplete="off" />
+                <button type="submit">Give a new key</button>
+                <p id="rekey-status" role="status" aria-live="polite" hidden></p>
+              </form>
+            </details>
+
+            <!-- The superuser's panel (sign-in slice 2). Grants and the unconfirmed-keys worklist; the
+                 lists are read with no credential, and the superuser authenticates through the signer
+                 strip for every write (superuser.js). -->
+            <details id="superuser-panel">
+              <summary>Superuser: enrollers and keys</summary>
+              <p>A superuser enters their own staff ID and passphrase in the signer strip above, then presses a button.</p>
+              <h3>Who may enrol staff, and who may countersign moves to another chart</h3>
+              <ul id="superuser-grants"></ul>
+              <h3>Keys waiting for a superuser</h3>
+              <ul id="superuser-keys"></ul>
+              <p id="superuser-keys-empty" hidden>No keys are waiting.</p>
+              <p id="superuser-status" role="status" aria-live="polite" hidden></p>
+            </details>
+
+            <!-- Supervision (sign-in slice 3c-3a). The assigner's panel: a superuser, or a member holding
+                 the right to assign supervision, links supervisors and requires co-signing. "My
+                 supervisees": the person named in who's here lifts a supervisee's co-signing or steps
+                 away. Lists are read with no credential; every act goes through the signer strip, and
+                 the node decides whether it is allowed (supervision.js). -->
+            <details id="supervision-panel">
+              <summary>Supervision: who supervises whom</summary>
+              <p>A superuser, or a member with the right to assign supervision, enters their own staff ID and passphrase in the signer strip above, then presses a button.</p>
+              <ul id="supervision-staff"></ul>
+              <p id="supervision-status" role="status" aria-live="polite" hidden></p>
+            </details>
+            <details id="my-supervisees">
+              <summary>My supervisees</summary>
+              <p>The people supervised by the person named in who's here. Enter your own staff ID and passphrase in the signer strip above, then press a button.</p>
+              <ul id="my-supervisees-list"></ul>
+              <p id="my-supervisees-empty" hidden>You supervise nobody here.</p>
+              <p id="my-supervisees-status" role="status" aria-live="polite" hidden></p>
+            </details>
+
+            <!-- Change my passphrase (sign-in slice 2). The member's own current passphrase goes through
+                 the counted door; all three passphrases are emptied after every attempt (reseal.js). -->
+            <details id="change-passphrase">
+              <summary>Change my passphrase</summary>
+              <form id="reseal-form" autocomplete="off">
+                <label for="reseal-staff-id">Staff ID</label>
+                <input id="reseal-staff-id" type="text" autocomplete="off" />
+                <label for="reseal-current">Current passphrase</label>
+                <input id="reseal-current" type="password" autocomplete="off" />
+                <label for="reseal-new">New passphrase</label>
+                <input id="reseal-new" type="password" autocomplete="off" />
+                <label for="reseal-new-again">New passphrase again</label>
+                <input id="reseal-new-again" type="password" autocomplete="off" />
+                <label for="reseal-hint">Passphrase hint (optional)</label>
+                <input id="reseal-hint" type="text" autocomplete="off" />
+                <button type="submit">Change passphrase</button>
+                <p id="reseal-status" role="status" aria-live="polite" hidden></p>
+              </form>
+            </details>
+          </div>
+        </div>
+
+        <!-- The bottom line (design §5.5): on screen while a chart is, across the workspace and never
+             scrolled away, because acts in every tab report here and failure sentences name the
+             button beside it. -->
+        <div id="bottom-line" class="chart-only">
+          <!-- Outcomes land here rather than in a dialog: an act's result is information, and a
+               box the clinician must dismiss is a step paper never charges them (principle 3). -->
+          <p id="outcome" role="status" aria-live="polite"></p>
+          <!-- Always there while a chart is, whatever state the list is in: a read that failed (the
+               list, the links, the duplicate banner) names this button as the way out. Paper has no
+               "stale" folder, but it has the clinician's hand to fetch it again — this is that hand
+               (#797). Its click is wired in chart_stale.js. -->
+          <button id="reread" type="button">Read this chart again</button>
+        </div>
+      </div>
     </main>
     <!-- The who's-here picker (slice 3b-1): a full-screen region over the page, never a dialog
          box. A type-ahead over the staff directory by name or staff ID, recent people first, and
@@ -695,6 +842,9 @@
     </div>
     <script src="waiting.js"></script>
     <script src="main.js"></script>
+    <script src="frame.js"></script>
+    <script src="dashboard.js"></script>
+    <script src="dash_meds.js"></script>
     <script src="allergy_tags.js"></script>
     <script src="signer.js"></script>
     <script src="notes_save.js"></script>

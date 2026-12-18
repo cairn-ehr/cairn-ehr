@@ -1,15 +1,18 @@
 // The possible-duplicate banner (repair path R5a, #680). Decides nothing but whether "Different
-// people" and Review are visible, and words nothing but what Rust cannot see: the banner failing
-// to DRAW, its own read failing (#745 — the lead-in to the backend's refusal, or the whole of an
-// IPC failure, via funnel.js's `failureText`), and no medication list being on screen
-// to compare against (`NO_LIST_TO_COMPARE`, `REVIEW_WAITS_FOR_LIST`). Every other sentence comes
-// from Rust (`duplicates/view.rs`), every check from the backend (`duplicates/mod.rs`), and
-// whether the banner hides is Rust's `silent`. Classic script, loaded after main.js and
-// BEFORE funnel.js (whose last line starts `boot()`, whose first render calls `renderDuplicates`:
-// an absent banner must never be possible, so this is guaranteed by load order, not by a typeof
-// guard). It shares the global scope; link.js's `sendJudgement`, `compare`, `compared`,
-// `compareToken`, `openLinkPanel` and `linkOpener` are used only at call time, long after link.js
-// has loaded.
+// people" and Review are visible, and words nothing but what Rust cannot see: the banner failing to
+// DRAW, its own read failing (#745 — the lead-in to the backend's refusal, or the whole of an IPC
+// failure, via funnel.js's `failureText`), and no medication list being on screen to compare
+// against (`NO_LIST_TO_COMPARE`, `REVIEW_WAITS_FOR_LIST`). Every other sentence comes from Rust
+// (`duplicates/view.rs`), every check from the backend (`duplicates/mod.rs`), and whether the
+// banner hides is Rust's `banner_silent`. The section is drawn in two places (the maintainer's
+// ruling 2026-12-18, human pass): the banner (entries, "more", error) on the medication list, and
+// the check's state lines in the Identity tab's `#duplicate-check`, beside "Same person as…" — they
+// say only whether the node's matcher worker has checked this record, with nothing for a clinician
+// to press. Classic script, loaded after main.js and BEFORE funnel.js (whose last line starts
+// `boot()`, whose first render calls `renderDuplicates`: an absent banner must never be possible,
+// so this is guaranteed by load order, not by a typeof guard). It shares the global scope;
+// link.js's `sendJudgement`, `compare`, `compared`, `compareToken`, `openLinkPanel` and
+// `linkOpener` are used only at call time, long after link.js has loaded.
 //
 // It keeps no state of its own: it sets which buttons are visible, and tells link.js which Review
 // opened the panel (`linkOpener`, where Close returns focus). Review reuses the "Same person as…"
@@ -42,19 +45,20 @@ const REVIEW_WAITS_FOR_LIST =
   'is still being read. If it could not be read, press "Read this chart again".';
 
 /**
- * Draw a `DuplicateSection`. Hidden only when Rust says it has nothing to say (`silent`, which is
- * "checked, none open"): never re-derived here from the other fields, where a new field would
- * silently fall outside the rule (#745 point 5).
+ * Draw a `DuplicateSection`: the banner on the medication list, and the check's state in the
+ * Identity tab. The banner hides when Rust says it has nothing to say there (`banner_silent`: no
+ * entry, no "more" line, no error), never re-derived here from the other fields, where a new
+ * field would silently fall outside the rule (#745 point 5). The check's section hides when it
+ * has no lines: an empty LABELLED list is still announced ("Duplicate check for this record, 0
+ * items").
  */
 function renderDuplicates(section) {
   setMessage(el("duplicates-error"), section.error || "");
   el("duplicates-entries").replaceChildren(...section.entries.map(duplicateItem));
   setMessage(el("duplicates-more"), section.more || "");
-  const checks = el("duplicates-checks");
-  checks.replaceChildren(...section.check_lines.map((t) => cell("li", t)));
-  // An empty LABELLED list is still announced ("Duplicate check for this record, 0 items").
-  checks.hidden = section.check_lines.length === 0;
-  el("possible-duplicates").hidden = section.silent;
+  el("duplicates-checks").replaceChildren(...section.check_lines.map((t) => cell("li", t)));
+  el("duplicate-check").hidden = section.check_lines.length === 0;
+  el("possible-duplicates").hidden = section.banner_silent;
 }
 
 /** Empty the banner (a chart change; never one patient's banner under another's header). */
@@ -65,11 +69,12 @@ function clearDuplicates() {
 /**
  * A banner with no entries, saying only `error` (or nothing). The ONE section this file builds
  * itself, so its shape is written once and pinned against what Rust sends
- * (`duplicates/webview_tests.rs`). `silent` is Rust's rule (`DuplicateSection::is_silent`) for a
- * section with no entries, `more` or check lines: hidden only when there is no error to say.
+ * (`duplicates/webview_tests.rs`). `silent` and `banner_silent` are Rust's rules
+ * (`DuplicateSection::is_silent`, `is_banner_silent`) for a section with no entries, `more` or
+ * check lines: both true only when there is no error to say.
  */
 function emptyBanner(error) {
-  return { entries: [], more: null, error, check_lines: [], silent: !error };
+  return { entries: [], more: null, error, check_lines: [], silent: !error, banner_silent: !error };
 }
 
 /**

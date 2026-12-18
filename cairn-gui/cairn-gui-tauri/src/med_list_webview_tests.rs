@@ -214,7 +214,7 @@ fn two_lines_then_one_sign() {
     let sign = js_fn(LIST_JS, "signMedList");
     let ticked = position(
         sign,
-        "const ticked = medLines.filter(drawnTicked).map((line) => line.id);",
+        "const ticked = only ? [only] : medLines.filter(drawnTicked).map((line) => line.id);",
     );
     let flush = position(
         sign,
@@ -227,7 +227,7 @@ fn two_lines_then_one_sign() {
         "{sign}"
     );
     assert!(sign.contains("ticked: ticked,"), "{sign}");
-    assert!(LIST_JS.contains("medListSigning = signMedList()"));
+    assert!(LIST_JS.contains("medListSigning = signMedList(only)"));
     let tag = position(INDEX_HTML, "<script src=\"med_list.js\"></script>");
     assert!(position(INDEX_HTML, "<script src=\"med_chart.js\"></script>") < tag);
     let sign_tag = position(INDEX_HTML, "<script src=\"med_list_sign.js\"></script>");
@@ -310,10 +310,14 @@ fn a_start_mark_keeps_the_box_disabled_until_a_reason() {
     );
     let draw = js_fn(LIST_JS, "drawLine");
     assert!(
-        draw.contains(
-            "r.tick.disabled = blocked || !v || (waitsForReason(line) && !r.tick.checked);"
-        ),
+        draw.contains("r.tick.disabled = tickDisabled(line);"),
         "{draw}"
+    );
+    assert!(
+        js_fn(LIST_JS, "tickDisabled").contains(
+            "return ownBlocked() || !line.view || (waitsForReason(line) && !drawnTicked(line));"
+        ),
+        "the box's one rule"
     );
     assert!(
         draw.contains("r.reasonRow.hidden = !needsReasonOn(line);"),

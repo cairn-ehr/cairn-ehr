@@ -211,8 +211,9 @@ fn duplicates_js_reads_no_field_the_backend_does_not_send() {
     // #737: losing either read draws a nameless heading or hides the entry's status.
     let entry_reads = fields_read_in(js, "entry");
     assert!(entry_reads.contains("heading") && entry_reads.contains("status"));
-    // #745 point 5: the banner hides on Rust's `silent`, never on a JS-side conjunction.
-    assert!(fields_read_in(js, "section").contains("silent"));
+    // #745 point 5: the banner hides on Rust's `banner_silent` (the maintainer's ruling
+    // 2026-12-18: check lines alone leave it down), never on a JS-side conjunction.
+    assert!(fields_read_in(js, "section").contains("banner_silent"));
 }
 
 /// #736: "Different people" on an accepted pair is refused, wording and `Retry::Never`.

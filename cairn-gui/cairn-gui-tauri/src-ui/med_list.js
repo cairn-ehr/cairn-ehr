@@ -18,8 +18,8 @@
 // `splitLine`, `learnWords`, `isDirectionWord`, `drawReadBack`, `drawMarks`, `LINE_NOT_CHECKED`,
 // `closeMedLine`, `medEditorSnapshot`, `focusPress`, `lineContent`), before med_list_sign.js and
 // med_list_versions.js (`drawLineVersions`, `drawListVersions`, `signsAtSign`,
-// `unmarkVersionsOf`), and before whos_here.js (whose `showClaim` calls `medListClaimChanged`).
-// It shares main.js's `el`, `cell`, `setMessage`, `say`, `invoke`,
+// `unmarkVersionsOf`, `ownBlocked`), and before whos_here.js (whose `showClaim` calls
+// `medListClaimChanged`). It shares main.js's `el`, `cell`, `setMessage`, `say`, `invoke`,
 // `renderedPatient`, `renderedCharts`, `displayedPatient`, `chartReadRevision`, `drawnRevision`,
 // `render`, `readMedList`, `refresh`; chart_stale.js's `listMarkedStale`, `sayAfterDraw`,
 // `behindTheRecord`; signer.js's `signerCredential`, `clearSigner`, `fixtureMode`; funnel.js's
@@ -124,6 +124,12 @@ function needsReasonOn(line) {
 
 function waitsForReason(line) {
   return needsReasonOn(line) && line.reason.trim() === "";
+}
+
+/** The box's one rule (`drawLine`; the dashboard's Sign asks it too). No tick before the node has
+ *  read the words: a tick vouches for the warnings drawn on it, and none are before (review M4). */
+function tickDisabled(line) {
+  return ownBlocked() || !line.view || (waitsForReason(line) && !drawnTicked(line));
 }
 
 /** The drug as Rust read it: each part's pick, or its words. */
@@ -305,9 +311,7 @@ function drawLine(line) {
   const text = line.snapshot ? line.snapshot.text : line.content.line_text;
   const blocked = medSigning || medList === null || medList.elsewhere !== null;
   r.tick.checked = drawnTicked(line);
-  // No tick until the node has read the line's words (`v`): a tick vouches for the warnings drawn
-  // on it, and before that read none are drawn, so it would vouch for nothing (review M4).
-  r.tick.disabled = blocked || !v || (waitsForReason(line) && !r.tick.checked);
+  r.tick.disabled = tickDisabled(line);
   r.tick.setAttribute("aria-label", "Tick to sign: " + text);
   r.kind.textContent = MED_PRESS_WORDS[line.content.charted_as] + ": ";
   r.text.textContent = text;

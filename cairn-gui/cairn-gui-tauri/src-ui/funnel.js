@@ -28,7 +28,8 @@
 // Loaded after main.js as a classic script, so these are shared globals: `el`, `setMessage`,
 // `refresh`, `clearChart`, `say` and `invoke` (read), and `displayedPatient` (WRITTEN here and in
 // leave_chart.js — it is how every chart command names the chart on screen,
-// `AppState::displayed_patient`).
+// `AppState::displayed_patient`). frame.js's `revealInTab` opens the front door's tab before the
+// boot focuses its search.
 "use strict";
 
 /** How long typing must pause before a search runs (ms). */
@@ -490,7 +491,7 @@ async function boot() {
     enterChart(status.chart);
   } else {
     el("front-door").hidden = false;
-    el("browse-name").focus();
+    revealInTab(el("browse-name")).focus();
     void refreshTray();
   }
 }

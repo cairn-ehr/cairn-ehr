@@ -1,7 +1,8 @@
 // The allergy list on the chart (allergy slice 1): the paper folder's red sticker. One terse line
 // in the patient identity header (`#allergy-strip`), always on screen with the name it belongs to;
-// "Show all" opens, in place, the full lists, the two "none known" buttons and the form for one
-// entry. Never a dialog (principle 3).
+// the full lists, the two "none known" buttons and the form for one entry are the Allergies tab
+// (`#allergy-details`), which the dashboard's "Show all" opens (frame.js). Never a dialog
+// (principle 3).
 //
 // What the node does, not this file (cairn-gui-tauri's `allergies.rs`, tested there): every
 // sentence on the strip and in the lists, which list an entry belongs to and whether it is
@@ -412,7 +413,6 @@ function clearAllergies() {
   stripSays(ALLERGY_READING, false);
   resetAllergyForm();
   sayAllergy("");
-  el("allergy-details").open = false;
   syncAllergyButtons();
 }
 

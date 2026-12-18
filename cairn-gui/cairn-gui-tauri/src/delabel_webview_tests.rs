@@ -48,9 +48,10 @@ fn the_offer_is_a_button_with_rusts_words_and_no_dialog() {
     not_hidden_by_css(".med-list-delabel");
 }
 
-/// A press opens the row (prefilled with the offer's drug, its coding and the date the line can
-/// claim, `prefillDate`) and signs nothing:
-/// the function never reaches `invoke`.
+/// A press opens the Allergies tab at the line (`revealInTab`, since the window's frame: the list
+/// is a tab, no longer a `<details>` to open) and the row (prefilled with the offer's drug, its
+/// coding and the date the line can claim, `prefillDate`), and signs nothing: the function never
+/// reaches `invoke`.
 #[test]
 fn a_press_opens_the_delabel_row_prefilled_and_signs_nothing() {
     let press = js_fn(OFFER_JS, "pressDelabelOffer");
@@ -59,7 +60,7 @@ fn a_press_opens_the_delabel_row_prefilled_and_signs_nothing() {
         "tolerated: offer.tolerated",
         "coding: offer.coding",
         "line.content.charted_as",
-        "el(\"allergy-details\").open = true;",
+        "revealInTab(li).scrollIntoView({ block: \"nearest\" });",
     ] {
         assert!(press.contains(step), "{step}: {press}");
     }

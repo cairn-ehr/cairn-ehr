@@ -329,7 +329,7 @@ Steps: writing and signing paper *N* = 3 → forced *M* = 3 → observed *K* = \
 | Behaviour | Verdict | Notes |
 |---|---|---|
 | Text that looks like markup signs and reads back exactly as typed; stored escaped | | |
-| No stated time: "no stated time · writing began …", basis `recording-started`; a stated time: "(stated)" | | |
+| No stated time: "… no stated time · writing began HH:MM {date}", basis `recording-started`; a stated time: "… HH:MM {date} (stated)" | | |
 | `recording_ended` is the last keystroke, not the press | | |
 | A partly typed time refuses Sign with its sentence; the saved stated time is kept | | |
 | The editor and time field are read-only while a Sign is in flight | | |
@@ -383,7 +383,7 @@ observed \_\_ · finishing elsewhere with nobody named 1 → 2 → observed \_\_
 | Hot key, picker and offer complete by keyboard alone; focus never left on a hidden element | | |
 | The bar read once per change, never per poll | | |
 | A colleague's part read "unverified Nurse A"; an unknown writer "writer not known" | | |
-| A signed note's byline read "written by unverified Nurse A · signed by Dr B" (#973) | | |
+| A signed note read "unverified Nurse A, {time and date}", its trail's byline "written by unverified Nurse A · signed by Dr B" (#973) | | |
 | No dialog | | |
 
 ## A draft left untouched goes in unsigned (GUI sign-in slice 3b-2a, runbook §20)
@@ -403,7 +403,7 @@ observed \_\_.
 |---|---|---|
 | Before due: "goes into the record unsigned at HH:MM if nobody types in it", matching `due` | | |
 | Two writers: two node-signed notes, `drafted` + `recorded`, the second `addendum-to` the first; `by_timer` | | |
-| Read "written by ?Nurse A · went in unsigned"; never "signed by" | | |
+| One note, "?Nurse A, …" and "?Dr B, …" over their texts, "includes an unsigned part" under the first line; the trail "written by ?Nurse A · went in unsigned"; never "signed by" | | |
 | Service stopped: the chart reads and the draft says overdue (ADR-0109) | | |
 | Typing into a committed draft: the committed sentence, a new draft; after editing the saved text, all kept | | |
 | Sign on a committed draft: "had already gone into the record unsigned — nothing was signed" | | |
@@ -459,21 +459,21 @@ a linked chart's note 3 → 3 → observed \_\_ (#993).
 | Behaviour | Verdict | Notes |
 |---|---|---|
 | Add opens the editor with "Adding to the note of …"; with nobody named, the picker asks first | | |
-| The addendum signs inside the note: Nurse A's heading and "every part signed" ABOVE the text, a closed "2 parts"; `refs` names the note | | |
-| The addendum's seam line, "Added: signed by Dr B · {its time}", sits before its text; the note keeps its place | | |
+| The addendum signs inside the note: "Nurse A, {time and date}" ABOVE her text, no "signed by" or "every part signed" on the face, a closed "2 parts" holding them; `refs` names the note | | |
+| The addendum's own line, "Dr B, {its time and date}", sits before its text; the note keeps its place | | |
 | Sign pressed inside the debounce: still an addendum, never a new note | | |
 | A restart mid-addendum: the draft reopens with its line and signs inside the note | | |
 | Two addenda signed at once on two terminals: both inside the one note, in order begun | | |
-| A timer-committed addendum: "includes an unsigned part" with no press; its seam reads "Added: written by ?… · went in unsigned · …" | | |
-| The orphan: heading "Adds to a note not shown here · …"; the draft begun before the `DELETE` reads "Adding to a note not shown here"; one note again after the reproject | | |
+| A timer-committed addendum: "includes an unsigned part" under the first line with no press; its own line "?…, {its time and date}", "went in unsigned" in the trail | | |
+| The orphan: first line "Adds to a note not shown here · …"; the draft begun before the `DELETE` reads "Adding to a note not shown here"; one note again after the reproject | | |
 | WebKit (the real window) against the headless walk: any difference noted (a stale button: #994) | | |
 
 | Accessibility check | Verdict | Notes |
 |---|---|---|
 | *Add to this note* by keyboard, read as "Add to this note: {time}"; none on a linked chart's note | | |
 | "{n} parts" read as collapsed; opened by Space/Enter; each part's heading and text read | | |
-| The "Adding to …" line read; the heading and state line read before the text | | |
-| Each seam read before its part, with that part's writer and time; a claimed name heard "unverified …" | | |
+| The "Adding to …" line read; the first line and any trouble under it read before the text | | |
+| Each part's own line read before its text, with that part's writer, time and date; a claimed name heard "unverified …" | | |
 | No dialog | | |
 
 ## Sign off a note, and sign your own earlier part later (GUI sign-in slice 3c-2, runbook §23)
@@ -494,17 +494,17 @@ observed \_\_ · seeing a student's part not yet countersigned 0 → 0 → obser
 | Another student's co-sign leaves "— not co-signed"; a student on their own note is told "already signed every part" | | |
 | A colleague's addendum lands after the note was shown: "This note changed since it was shown …"; nothing written | | |
 | Nothing opens, and no other press starts, while a sign-off is in flight | | |
-| The covers line names the writer's own unsigned part; Sign says it "now reads as signed"; the state line drops "includes an unsigned part" | | |
+| The covers line names the writer's own unsigned part; Sign says it "now reads as signed"; the face drops "includes an unsigned part", the trail's state reads "every part signed" | | |
 | A restart mid-addendum: the draft reopens with its covers line | | |
 | Who's here A, strip B: "1 listed part(s) were not covered …"; A's part stays unsigned | | |
 | "signed off by Dr B" on a note with a timer part | | |
-| "(signer unconfirmed)" on an unconfirmed key's part, gone after *Confirm* | | |
+| "(signer unconfirmed)" on an unconfirmed key's part, and under the first line after its sign-off of a two-part note; gone after *Confirm* | | |
 | WebKit (the real window) against the headless walk: any difference noted (#994, #1001) | | |
 
 | Accessibility check | Verdict | Notes |
 |---|---|---|
 | *Sign off this note* by keyboard, read as "Sign off this note: {time}" | | |
-| "(student) — not co-signed", "(signer unconfirmed)" and each vouch read with the heading | | |
+| "(student) — not co-signed" and "(signer unconfirmed)" read under the first line; each vouch read in the trail | | |
 | The covers line read after "Adding to …" and before the text box | | |
 | The outcome lines read when they appear | | |
 | No dialog | | |
@@ -521,7 +521,7 @@ observed \_\_.
 
 | Behaviour | Verdict | Notes |
 |---|---|---|
-| After *Repudiate key* and a re-key, each part reads "(key had been repudiated) — counts as unsigned"; the state line "includes an unsigned part"; *Sign off this note* offered | | |
+| After *Repudiate key* and a re-key, under each note's first line with nothing opened, each of her parts "(key had been repudiated) — counts as unsigned", led on a longer note by "includes an unsigned part; "; *Sign off this note* offered | | |
 | A colleague's sign-off: "· signed off by Dr B", `attested` (never `co-signed`), the part still "counts as unsigned", no "signed off by" state | | |
 | The colleague's second press: "already signed every part" (#1008, known) | | |
 | The real person is offered the press, not "already signed"; "· re-signed by Nurse A"; the mark and "includes an unsigned part" gone | | |
@@ -533,7 +533,7 @@ observed \_\_.
 
 | Accessibility check | Verdict | Notes |
 |---|---|---|
-| "(key had been repudiated) — counts as unsigned" and "· re-signed by …" read with the heading | | |
+| Each part's "(key had been repudiated) — counts as unsigned" read under the first line (after "includes an unsigned part" on a longer note); "· re-signed by …" in the trail | | |
 | "includes an unsigned part" read before the text | | |
 | *Sign off this note* by keyboard, read as "Sign off this note: {time}" | | |
 | No dialog | | |
@@ -572,7 +572,7 @@ observed \_\_.
 | Both panels by keyboard; every button read with its whose-row name; the link field named | | |
 | Each act's sentence read when it appears | | |
 | *Co-sign as reviewed* by keyboard, read as "Co-sign as reviewed: {time}" | | |
-| "— not co-signed (no supervisor recorded)" read with the heading | | |
+| "— not co-signed (no supervisor recorded)" read under the first line, before the text | | |
 | No dialog | | |
 
 ## The person menu: "Waiting for you" (GUI sign-in slice 3c-3c, runbook §26)
@@ -650,7 +650,7 @@ Steps: read the allergies paper *N* = 0 → forced *M* = 0 → observed \_\_ · 
 | Accessibility check | Verdict | Notes |
 |---|---|---|
 | The strip read with the header; its new text announced without taking focus | | |
-| *Show all allergies* by Tab, opens with Space or Enter | | |
+| *Show all* by Tab; Space or Enter opens the Allergies tab | | |
 | Each toggle row read with its label, each button with its pressed state; pressed visible without colour | | |
 | Each text field read by its label | | |
 | A field refusal read when it appears and with its field | | |
@@ -729,7 +729,7 @@ expected: no click). Passphrase retypes after a refusal on a shared terminal: \_
 | `pen` / `penic` / `penicillin` / `penicillins` list the group first, reading "Penicillins (allergy group)" once (#1057) | | |
 | Choosing the group fills the name, closes the list and shows "Coded as: Penicillins (allergy group)" under the field | | |
 | `amox`, ↓, Enter shows "Coded as: amoxapine (drug)"; one typed letter removes the line; Sign empties it | | |
-| Group-coded entry: expanded line ends " (drug group not clinically reviewed)"; the strip has no suffix | | |
+| Group-coded entry: the Allergies tab's line ends " (drug group not clinically reviewed)"; the strip has no suffix | | |
 | `$K1`: amoxicillin and flucloxacillin **Allergy** + "… is a Penicillins (allergy group); …"; cephalexin and metformin no tag; Augmentin **not checked** | | |
 | `$K2`: amoxicillin "Allergy recorded: …"; flucloxacillin "… in the same group as amoxicillin (…)"; metformin muted note only | | |
 | `$K3`: a typed allergen, then codeine (in no group): every line **not checked**, none marked | | |
@@ -1249,3 +1249,56 @@ none / how it was built ___
 | VoiceOver beside the notes: the list's label and count; each line, *Why:*, *Move:* where present | | |
 | A reason with a newline or markup is read as plain text | | |
 | Opening another chart empties the list | | |
+
+## The window's frame (window-frame design, runbook §46)
+
+Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` · macOS *Keyboard navigation*: off / on
+
+| Figure | n | median | slowest | Budget | Inside? |
+|---|---|---|---|---|---|
+| A drug named → its dose read aloud, from *Past notes* (1 press) | 5 | | | ≤ 2 s | |
+| The same, *Medications* already showing (0 presses) | ≥ 1 | | | ≤ 2 s | |
+| Window size at which the note pane stops being usable, `$F2`'s long strip | 1 | | | measured | |
+| The line left (Enter) → *Sign* in the dashboard → the outcome read in the bottom line (1 press) | 5 | | | recorded | |
+
+| Behaviour | Verdict | Notes |
+|---|---|---|
+| No chart: *Open chart for patient…* selected, *Staff* the only other tab, the rail shows *Staff* only | | |
+| A chart: dashboard on top, note left, tabs right, bottom line; *Find another patient* in the rail | | |
+| The note and its text stay on screen through every run and every tab | | |
+| *Past notes* reads as notes: each part "{writer}, {time and date}" then its text; no "signed by", "every part signed" or "Added:" on the face; "{n} parts" at the foot opens on the state and the bylines; an unsigned part's "includes an unsigned part" under the first line (human pass 2026-12-18) | | |
+| *Find another patient* from a tab: *Open chart for patient…*; the next chart opens on the tab last chosen | | |
+| *Show all* in the dashboard opens *Allergies*; the rail's *Staff* opens *Staff* | | |
+| Narrow window: stacked in order, splitters gone, tabs still tabs | | |
+| The splitters move on screen by keys (the content policy lets them through) | | |
+| No splitter squeezes the name, band, strip and its outcome line, or the alerts heading off screen; the divide stops at 20% and 80% | | |
+| A real mouse drags each splitter | | |
+| A drag with Escape, and one leaving the window: where each ended, kept after a relaunch | | |
+| The layout after quitting and relaunching (if lost: "lasts for the session", issue filed) | | |
+| Heads taller than the window: nothing cut, the page scrolls to the bottom line | | |
+| Names only, no dose, except a line needing signing: name, dose, `— needs signing`, each warning; not greyed; no Sign of its own | | |
+| The tab's sign-off repeated straight after the lines needing signing, in the same words; it scrolls with them | | |
+| An unsigned line: whole in the tab's words, greyed, `— unsigned`, `not checked` until checked; *Sign* or *Open in list…* | | |
+| `— withheld` after a withheld drug's name (after its dose on a line needing signing) | | |
+| `$F1` before its allergy: no entry carries `warning` | | |
+| `No current medications.` on an empty chart; `No medication list is shown.` only with no list on screen | | |
+| *Sign*, pressed once: that line alone charted, the outcome in the bottom line, the note in view, the tab unchanged; every entry *Open in list…* while in flight (seen? a missed glimpse is not a failure) | | |
+| *Sign* within 0.8 s of the summary changing: "The medication summary has just changed…" added to the bottom line, nothing charted; the next press charts (seen? tries: \_\_) | | |
+| The entry never says "not ticked"; its row in *Medications* does. A tick made by a refused dashboard *Sign* stays; the tab's next Sign takes the line | | |
+| A wrong passphrase twice: the refusal spoken both times (once or twice per press?); the focus after a keyboard press (never on *Sign*) and after a mouse press (where?) | | |
+| *Open in list…*: a line being typed and a line in the editor (looked at, not pressed); reason owed, any line set aside, another terminal — each press opens the line and signs nothing; the set-aside line's own press focuses the line | | |
+| A press on changed words signs nothing | not run (no hand can make it) | |
+| The dashboard's sign-off, pressed by keyboard: the tab's sign-off runs, outcome said, tab unchanged; it hides and the focus goes to the heading | | |
+| A warning raised in a hidden tab: listed, spoken once; the heading's count `(N)` goes up | | |
+| *Read this chart again*: nothing spoken again | | |
+| The alert's line and `warning` open *Medications* at the row | | |
+| Resolved: the line goes; nothing of it readable in *Alerts and warnings*; no count with none listed | | |
+| The duplicate banner's line: `(N)` or `(N+)`, never spoken | | |
+| The duplicate check's line: its words, never spoken, opens *Identity* at *Duplicate check*; no banner on *Medications* without a possible duplicate | | |
+| F6 / Shift+F6: the regions in order; nothing under the picker or the lock | | |
+| The tabs read with position and state; arrows, Home, End | | |
+| The splitters read with name and value; what VoiceOver speaks with heads taller than the window | | |
+| Plain Tab: what it reaches, setting off and on | | |
+| Which keys reach the rail, the tabs, each splitter, *Show all*, each alert line, `warning`, *Sign*, *Open in list…* and the sign-off (F6, arrows, Option+Tab); any reached by none | | |
+| *Sign* read as *Sign: {words}*, *Open in list…* as *Open in list: {words}*, `warning` as *Warning on {drug}* | | |
+| No dialog | | |

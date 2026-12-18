@@ -126,8 +126,8 @@ function noteItem(note) {
 /**
  * A note's byline and time as one paragraph. A screen reader skips a bare `?`, and a paragraph's
  * aria-label is not read, so the shown byline is hidden from it and the spoken one ("written by
- * unverified Nurse A", #973) from the eye. Shared with
- * notes_compound.js, which draws it ABOVE a compound's text.
+ * unverified Nurse A", #973) from the eye. Drawn in a note's audit trail (notes_compound.js),
+ * under each part's text.
  */
 function bylineOf(note) {
   const byline = document.createElement("p");

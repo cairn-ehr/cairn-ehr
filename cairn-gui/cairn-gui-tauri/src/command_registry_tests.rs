@@ -49,6 +49,9 @@ fn webview_calls() -> BTreeSet<&'static str> {
     let webview = [
         ("waiting.js", include_str!("../src-ui/waiting.js")),
         ("main.js", include_str!("../src-ui/main.js")),
+        ("frame.js", include_str!("../src-ui/frame.js")),
+        ("dashboard.js", include_str!("../src-ui/dashboard.js")),
+        ("dash_meds.js", include_str!("../src-ui/dash_meds.js")),
         ("signer.js", include_str!("../src-ui/signer.js")),
         ("notes_save.js", include_str!("../src-ui/notes_save.js")),
         (
