@@ -522,8 +522,9 @@ register one more chart (`C=$(reg)`) and re-open A within five minutes **of regi
 check running — 1 chart waiting." although A itself is checked: a duplicate registered after A's
 check can only be proposed when IT is checked, so without the line "no banner" would mean "not yet
 known". Since the human pass of 2026-12-18 the banner on *Medications* shows only a possible
-duplicate, never the check's state. Later than five minutes the node correctly reads "Duplicate check is behind —
-…; 1 chart waiting." instead (no worker ran) — a slow re-open, not a failure of this check.
+duplicate, never the check's state. Later than five minutes the node correctly reads "Duplicate
+check is behind — …; 1 chart waiting." instead (no worker ran) — a slow re-open, not a failure of
+this check.
 Then drain once (`cairn-matcher watch --once`) and re-open A: the line is gone, and C, being a
 near-duplicate, now shows as a banner entry. A whole-population re-check alone (a matcher update)
 never brings this line onto a checked chart.

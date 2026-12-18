@@ -40,7 +40,9 @@ fn the_one_section_the_window_builds_has_every_field_the_backend_sends() {
         .cloned()
         .collect();
     assert_eq!(keys, sent, "emptyBanner's literal: {literal}");
-    assert!(literal.contains("silent: !error"), "{literal}");
+    // Each flag on its own: "banner_silent: !error" alone would also match "silent: !error".
+    assert!(literal.contains(" silent: !error,"), "{literal}");
+    assert!(literal.contains("banner_silent: !error"), "{literal}");
     // ONE place builds a section: a second literal is a second copy of the shape to drift. Code
     // lines only — prose ("Never silent: …") is not a literal.
     let code_lines_setting_silent = DUPLICATES_JS

@@ -3,7 +3,8 @@
 //!
 //! The banner is AMBIENT (§5.12): it never takes focus, never re-pops, and is never a modal.
 //! What it may never do is be ABSENT when something is unknown — an empty section must only
-//! ever mean "checked, none open". So every failed read below becomes a worded line, and
+//! ever mean "checked, none open" (the section, not the banner: the banner may be down while the
+//! check lines say "unknown" in the Identity tab). So every failed read below becomes a worded line, and
 //! [`check_lines`] says when this record's check has not run, reusing R4's own sentences.
 //!
 //! The section is drawn in two places (the maintainer's ruling of 2026-12-18, human pass): its
