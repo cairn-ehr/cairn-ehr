@@ -18,7 +18,11 @@ carrying the search that preceded it, whose attestation *names* the displayed ca
 counting them ([ADR-0061](docs/spec/decisions/0061-registration-is-an-act-that-carries-its-search.md);
 its precedence rule **is enforced** — db/005 step 8b refuses any chart whose first event is not its
 registration, closing the bypass, #345 — at the STRICT door only, since a peer's clinical event
-legitimately precedes the registration that licenses it). So work is now a **mix of building the
+legitimately precedes the registration that licenses it). Since 2026-10 the **GUI milestone** has landed on the
+window — sign-in through a human **key vault**, progress notes (drafts, addenda, sign-off, supervision and the
+mandatory co-sign), the allergy list and its drug check, medication charting — followed by synthetic training
+patients and **reattribution** of misfiled entries (ADR-0083 → ADR-0125); what a clinician or administrator can do
+today is written up in the **User guide** (`docs/users/`). So work is now a **mix of building the
 clinical product slice-by-slice** (graduating the proven
 event/floor/projection spine into real product code, brainstorm→spec→plan→TDD) **and continued design
 work** (clinical case-mining, stress-testing the data model, refining spec prose). There is a Rust/Cargo

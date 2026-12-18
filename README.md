@@ -5,7 +5,7 @@
 Offline-first, vendor-independent electronic health record. Keeps working through any network
 outage, runs anywhere from a Raspberry Pi to a hospital cluster, and belongs to no vendor.
 
-**License:** AGPL-3.0 · **Status:** Spec complete; proving viability via spikes · **Database:** PostgreSQL ≥ 18
+**License:** AGPL-3.0 · **Status:** Architecture complete; first clinical surface under construction — **not yet released for clinical use** · **Database:** PostgreSQL ≥ 18
 
 *The name:* a cairn is a hand-built stack of stones that marks the safe path — needing no power,
 no network, no infrastructure, standing alone in the wilderness and still doing its job. Cairns
@@ -128,19 +128,37 @@ smallest.
 
 ## What this is (and isn't), right now
 
-**This is** a completed architecture specification, now being proven viable through
-proof-of-concept code. The design was worked out deliberately and from clinical first
+**This is** a completed architecture specification and an **early, working clinical
+application** built on it. The design was worked out deliberately and from clinical first
 principles, because the decisions that matter most — the data model, the identity system, the
-synchronization semantics — are the ones that are ruinously expensive to get wrong later. With
-that spec settled, the hardest mechanisms are being validated in working spikes: a walking
-skeleton whose append-only sync was proven over a real intermittent satellite link, a first
-node that federates with its neighbours, and the safety layer tested against a deliberately
-hostile AI agent.
+synchronization semantics — are the ones that are ruinously expensive to get wrong later. Its
+hardest mechanisms were then proven in spikes (append-only sync over a real intermittent satellite
+link; a safety layer that held against a deliberately hostile AI agent; PostgreSQL on an Android
+phone), and since mid-2026 the proven pieces have been graduating into product code, slice by slice.
 
-**This is not yet** a product you can install. There is no clinical application today — the
-spikes prove the architecture holds; they are not the EHR. Most contribution right now is still
-design work: clinical case-mining, stress-testing the data model, and refining the spec, plus
-the build-prep spikes.
+Today a Cairn node — PostgreSQL plus the `cairn-node` daemon, with a desktop reference window —
+lets a clinic:
+
+- **find or register a patient** through a search-before-create front door, with unknown values
+  recordable as unknown, unidentified ("John Doe") patients, and marked training patients;
+- **review and link possible duplicates** without ever merging them, and **move an entry filed in
+  the wrong chart** to the right one, with both charts saying so;
+- **sign in per act** with a passphrase (clinicians' signing keys live in a key vault, not on
+  disk), write **progress notes** with autosaved drafts, addenda, sign-off, supervision and
+  mandatory co-signing;
+- keep an **allergy list** and **chart medications**, checked against coded drug allergies;
+- **sync between nodes** by set-union, back up, and **restore** a node from a backup medium.
+
+**This is not yet** a product to run in a clinic. There are no prescriptions (printed or
+electronic), orders or results yet, open findings from whole-project reviews must be closed first,
+and the release channel that would ship signed builds to terminals does not exist yet. Nothing here
+should hold real patient data. Contribution today is a mix of building the clinical product,
+reviewing it, and continued design work (clinical case-mining, stress-testing the data model).
+
+**Documentation:** the published site at [docs.cairn-ehr.org](https://docs.cairn-ehr.org) holds
+the [User guide](docs/users/index.md) (for clinicians and site administrators), the
+[Developer manual](docs/developers/index.md), and the canonical
+[architecture spec](docs/spec/index.md) with its [decision log](docs/spec/decisions/README.md).
 
 ---
 
@@ -169,9 +187,10 @@ failure mode from the front line is a genuine contribution.
 
 **How to contribute, and how the project is governed:** see
 **[CONTRIBUTING.md](CONTRIBUTING.md)** and the full
-**[Governance & Contributing](docs/principles/GOVERNANCE.md)** document. In short: the architecture
-spec is complete and the code so far is proof-of-concept spikes proving viability; most contribution
-today is still design work (spec refinement and clinical case-mining) plus build-prep; contributions are
+**[Governance & Contributing](docs/principles/GOVERNANCE.md)** document; to get a build running,
+start with the [Developer manual](docs/developers/index.md). In short: the architecture spec is
+complete and the first clinical surface is being built slice by slice, test first; clinical
+case-mining and review are as welcome as code; contributions are
 AGPL-3.0, inbound = outbound, under the [DCO](https://developercertificate.org/) (`git commit -s`)
 with **no CLA**; and the mission is the tie-breaker.
 

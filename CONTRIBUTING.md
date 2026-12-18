@@ -11,8 +11,10 @@ A few essentials up front:
   — is a genuine contribution, no code required. Open an issue.
 - **The architecture spec is complete; the first clinical surface is under construction.** Much
   contribution is still design work on the Markdown spec under `docs/spec/`, but there is now a Rust/Cargo
-  workspace (`crates/`, `extensions/`, `db/`) and an advisory Python matcher (`matcher/`), both with tests
-  and CI gates (see *Continuous integration* below). Load-bearing decisions are recorded as immutable
+  workspace (`crates/`, `extensions/`, `db/`), a Tauri 2 reference window (`cairn-gui/`) and an advisory
+  Python matcher (`matcher/`), all with tests and CI gates (see *Continuous integration* below). The
+  [Developer manual](docs/developers/index.md) gets a build green; the [User guide](docs/users/index.md)
+  shows what the product does today. Load-bearing decisions are recorded as immutable
   [ADRs](docs/spec/decisions/README.md) — read the relevant one before reopening a settled question.
 - **AGPL-3.0, inbound = outbound, DCO not CLA.** Contributions are under the
   [AGPL-3.0](LICENSE); sign off every commit (`git commit -s`) per the

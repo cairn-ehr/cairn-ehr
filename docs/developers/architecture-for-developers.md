@@ -109,7 +109,8 @@ flowchart TD
 - **`cairn-event`** — the safety-critical wire core. Signs the *bytes* and never re-serializes for
   verification; multihash content-addressing carries the algorithm with the digest. It also holds
   the **pure event builders** (demographics, registration, identity, medication, note, discard,
-  sensitivity, safety) and their legibility twins, and the `SCHEMA_GENERATION` constant.
+  allergy, reattribution, sensitivity, safety) and their legibility twins, and the
+  `SCHEMA_GENERATION` constant.
 - **`cairn-wire`** — the clinical-plane sync protocol (wire types, framing) and the **transport
   seam**: the same puller can read from a network peer or a backup medium.
 - **`cairn-medium`** — the backup-medium container format
@@ -119,19 +120,27 @@ flowchart TD
 - **`cairn-sync`** — the clinical-plane sync daemon: set-union pull/apply through the remote door,
   re-offering quarantined events (`requeue`), and the preemptible lazy blob tier.
 - **`cairn-node`** — the thin node daemon and **library**: sealed Ed25519 keystore, pairing/mTLS,
-  node-plane sync, backup/restore, the human key vault, and the orchestration every client calls
-  (patient search/registration, chart linking, medication, notes). Its CLI is the console.
+  node-plane sync, backup/restore, the human key vault, the terminal service the keyless window
+  relies on, and the orchestration every client calls (patient search/registration, chart linking,
+  medication, allergies, notes, reattribution). Its CLI is the console.
 - **`cairn-medication-view`, `cairn-patient-search`** — pure, shared read models (what a candidate
   *is*, what a sign-off *attests*), so the node and the window cannot disagree.
 - **`cairn-db-keepalive`** — dead-peer TCP settings shared by the node and sync daemons.
+- **`cairn-release`, `cairn-terminal-install`** — signed window releases and the root-owned
+  installer that lets a Raspberry Pi terminal follow its node
+  ([ADR-0112](../spec/decisions/0112-a-terminal-follows-its-node.md)).
 - **`db/`** — the numbered migrations that *are* the enforcement floor (layer 2).
 - **`cairn_pgx`** — the small Rust extension that runs inside Postgres.
 - **`cairn-matcher`** — the advisory probabilistic patient-matcher. It only **scores and proposes**;
   it can never auto-link or auto-reject. The hard, safety-critical *veto* lives in the database
   (`db/016_match_veto.sql`), not in Python.
 - **`cairn-gui`** — the reference window: the search-before-create front door, the chart (identity
-  header, medications, progress notes), duplicate review, and sign-in. Every clinical display
-  decision is made in Rust view models under `cargo test`; the webview only renders.
+  header, allergies, medications, progress notes), duplicate review, sign-in and the person menu,
+  the countersigner's tray, and the superuser panel. It holds **no node key**: acts that need the
+  node's signature (registering a patient, committing an overdue draft) go through the
+  **terminal service** ([ADR-0109](../spec/decisions/0109-the-terminal-service-and-the-keyless-window.md)).
+  Every clinical display decision is made in Rust view models under `cargo test`; the webview only
+  renders.
 
 ---
 
@@ -225,8 +234,8 @@ projection-winner policy per field. Once you understand one slice, you understan
 
 ## 8. A clinical write today: born sealed, signed by a human
 
-The clinical streams built since (`clinical.medication`, `clinical.note`) keep the same spine and add
-four things you must know before touching them:
+The clinical streams built since (`clinical.medication`, `clinical.note`, `clinical.allergy`) keep
+the same spine and add four things you must know before touching them:
 
 1. **Bodies are born sealed** ([ADR-0052](../spec/decisions/0052-born-sealed-clinical-bodies.md)).
    Every clinical body is encrypted at write under a per-event key wrapped for the node. This is
@@ -256,8 +265,16 @@ Around them sit the other cross-cutting mechanisms a clinical slice plugs into: 
 ([ADR-0062](../spec/decisions/0062-the-sensitivity-stream-and-the-inverted-unknown.md),
 [ADR-0063](../spec/decisions/0063-the-safety-projection-and-the-seal-as-coarsening-boundary.md)),
 **linked charts read as one** ([ADR-0076](../spec/decisions/0076-duplicate-repair-a-linked-chart-reads-as-one-and-a-human-judgement-outranks-a-machine.md)),
-and **partial validity** — a defect on one line never invalidates another
-([ADR-0060](../spec/decisions/0060-partial-validity-a-defect-on-one-line-never-invalidates-another.md)).
+**partial validity** — a defect on one line never invalidates another
+([ADR-0060](../spec/decisions/0060-partial-validity-a-defect-on-one-line-never-invalidates-another.md)),
+**reattribution** — a statement filed in the wrong chart moves whole, by an overlay both charts
+read, never by editing either
+([ADR-0118](../spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md)), and
+**synthetic patients** — a training chart is marked at registration for life, and the floor refuses
+to link it to a real one
+([ADR-0115](../spec/decisions/0115-a-patient-is-marked-synthetic-at-registration.md)). A new
+clinical stream owes each of these an answer: how it reads over a linked set, how its statement
+moves, and how the window marks it on a synthetic chart.
 
 ---
 

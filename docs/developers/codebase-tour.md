@@ -159,7 +159,9 @@ lines. Read it top-down:
 
 1. `crates/cairn-node/src/note/mod.rs` — the module map: `draft` (the one deliberately *mutable*
    store, never synced or signed), `whos_here` (who a terminal may name as writing — a claim, never a
-   sign-in), `sign`, `commit` (the quarantine), `discard`, `read`.
+   sign-in), `sign`, `commit` (the quarantine), `discard`, `read`, then the later slices' `compound`
+   (a note with its addenda reads as one), `vouch` / `review` / `cosign` (sign-off, supervision and
+   the mandatory co-sign) and `menu` (the person menu).
 2. `crates/cairn-event/src/note.rs` — the pure body + twin builder, as in Step 2.
 3. `crates/cairn-node/src/note/sign.rs` — read the **one-transaction shape** in its header: save the
    text on screen, spend the draft, build one note per writer's part, submit each through the strict
@@ -171,13 +173,29 @@ lines. Read it top-down:
    clinician's key comes from for that one act: the passphrase is checked *inside* Postgres, every
    guess counted, the seed returned into a zeroizing buffer
    ([ADR-0083](../spec/decisions/0083-the-human-key-vault.md)).
-5. `db/064_clinical_note.sql` (the stream's floor and projection) and `db/065`–`db/069` (drafts,
-   parts, the quarantine commit, the discard) — then the matching block in
-   [Durable rules](durable-rules.md), which lists the traps in exactly these files.
+5. `db/064_clinical_note.sql` (the stream's floor and projection) and `db/065`–`db/073` (drafts,
+   parts, the quarantine commit, the discard, the addendum, attestation, supervision, the person
+   menu) — then the matching block in [Durable rules](durable-rules.md), which lists the traps in
+   exactly these files.
 
-For the older, larger stream, `crates/cairn-node/src/medication/` + `db/031`–`db/042`, `db/059`,
-`db/060` follow the same spine with more verbs (dose change, reconciliation, attestation, coding,
-withhold/release, cessation with a reason).
+Two sibling streams follow the same spine with more verbs:
+
+- **Medication** — `crates/cairn-node/src/medication/` + `db/031`–`db/042`, `db/059`, `db/060` and
+  the charting slices `db/077`–`db/082` (charting one line or a list under one signature, set-aside
+  versions, the warning threshold, a stat dose given; dose change, reconciliation, attestation,
+  coding, withhold/release, cessation with a reason).
+- **Allergy** — `crates/cairn-node/src/allergy/` + `db/074`–`db/076`: the list, its overlays, and
+  `check.rs`, the drug-allergy check a medication charting runs against drugref-coded allergens.
+  Read its durable-rules block before touching the check: drugref owns the fold (Cairn keeps no
+  drug-family rules of its own), and a line that was not verified always says *not checked* —
+  silence must never read as *checked and safe*.
+
+**Reattribution** (`crates/cairn-node/src/reattribution*.rs`, `cairn_event::reattribution`,
+`db/091`–`db/098`) is the cross-cutting one: it moves a misfiled statement of any of those streams to
+the right chart **by overlay**, never by editing, with `cairn_statement_of` (db/095) as the one
+definition of what a statement is
+([ADR-0118](../spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md) →
+[ADR-0125](../spec/decisions/0125-the-marks-say-who-countersigned-and-what-was-undone.md)).
 
 **Takeaway:** a clinical write is a demographic write plus a sealed body, a human signer released
 from the vault for one act, and a draft that is not an event until it is signed.
@@ -214,17 +232,24 @@ operation. Grouped:
 
 - **Node setup:** `init` (mint a sealed keypair + genesis), `identity`, `status` (honest assembly
   state), `seal-key`, `establish-local-state-key`, `establish-unwrap-key`,
-  `provision-runtime-role`, `provision-window-role`, `enroll-device-actor`.
+  `provision-runtime-role`, `provision-window-role`, `provision-terminal-service-role`,
+  `enroll-device-actor`.
+- **Terminals and releases** ([ADR-0109](../spec/decisions/0109-the-terminal-service-and-the-keyless-window.md)
+  → [ADR-0112](../spec/decisions/0112-a-terminal-follows-its-node.md)): `terminal-service` (the
+  long-running service the keyless window relies on), `gateway-setup`, `admit-terminal`,
+  `revoke-terminal`, `list-terminals`, `release-intake`, `release-status`.
 - **Federation:** `pair-offer` / `pair-accept`, `peers`, `unpeer`, `serve`, `run`, `quarantine`,
   `ack-quarantine`.
 - **Durability** ([ADR-0026](../spec/decisions/0026-node-durability-and-disaster-recovery.md)):
   `backup`, `verify-backup`, `restore`.
-- **Staff and the vault:** `enroll-human`, `vault-bootstrap-superuser`, `vault-rekey-superuser`,
-  `vault-repudiate-superuser-key`, `vault-set-terminal-passphrase`, `vault-set-unconfirmed-expiry`,
-  `note-set-quarantine`.
+- **Staff, the vault and site policy:** `enroll-human`, `vault-bootstrap-superuser`,
+  `vault-rekey-superuser`, `vault-repudiate-superuser-key`, `vault-set-terminal-passphrase`,
+  `vault-set-unconfirmed-expiry`, `supervision-set`, `supervision-list`, `countersigner-set`,
+  `countersigner-list`, `note-set-quarantine`, `medication-set-warning-threshold`.
 - **Patients and identity:** `patient-search`, `patient-register`, `patient-demographics`, `register-john-doe`,
   `identify-patient`, `link-charts`, `unlink-charts`, `assert-identity-evidence`,
-  `assert-observed-evidence`, `apply-auto-candidates`, `duplicate-check`.
+  `assert-observed-evidence`, `apply-auto-candidates`, `duplicate-check`, and reattribution's
+  `reattribute`, `reattribution-countersign`, `reattribution-withdraw`, `reattribution-pending`.
 - **Medication:** `medication-assert`, `-change-dose`, `-correct-dose`, `-cease`, `-withhold`,
   `-release`, `-code`, `-code-correct`, `-reconcile`, `-separate`, `-attest`, `-list`, `-sign-off`.
   These are **not a clinical surface**: no allergy check, so no warning, no override and no marks

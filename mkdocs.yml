@@ -104,6 +104,22 @@ nav:
       - The chart that stays up — designing a fractal EHR: essays/designing-a-fractal-ehr.md
       - A health record that assumes the network will fail: essays/a-health-record-that-assumes-the-network-will-fail.md
       - How Cairn synchronizes data — a walkthrough: essays/sync-walkthrough.md
+  - User Guide:
+      - users/index.md
+      - Key ideas: users/key-ideas.md
+      - For clinicians:
+          - Signing in: users/signing-in.md
+          - Finding and registering patients: users/finding-and-registering-patients.md
+          - Duplicates and linked charts: users/duplicates-and-linked-charts.md
+          - Progress notes: users/progress-notes.md
+          - Allergies: users/allergies.md
+          - Medications: users/medications.md
+          - Moving a misfiled entry: users/moving-a-misfiled-entry.md
+      - For site administrators:
+          - Setting up a node: users/admin-setting-up-a-node.md
+          - Staff and roles: users/admin-staff-and-roles.md
+          - Backup and recovery: users/admin-backup-and-recovery.md
+          - Sync and maintenance: users/admin-sync-and-maintenance.md
   - Developer Manual:
       - developers/index.md
       - Getting started: developers/getting-started.md

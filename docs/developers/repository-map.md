@@ -14,7 +14,7 @@ cairn-ehr/
 ├── scripts/           the local test gate, PG-cluster resolver, measurement + CI tools [supporting]
 ├── docs/              spec, ADRs, principles, spikes, and this manual                 [load-bearing]
 ├── web/               the public landing page (separate from the docs site)           [load-bearing]
-├── packaging/         name-reservation stubs for crates.io / npm / PyPI               [supporting]
+├── packaging/         terminal packaging (systemd units) + registry name stubs       [supporting]
 ├── poc/               frozen proof-of-concept spikes                                  [reference only]
 ├── scratch/           working sketches / notes                                        [reference only]
 ├── assets/            shared image/brand assets                                       [supporting]
@@ -38,15 +38,17 @@ are separate cargo trees with their own commands ([Getting started](getting-star
 
 | Crate | Role |
 |---|---|
-| **`cairn-event`** | **Wire core (layer 1), safety-critical.** Canonical CBOR, COSE_Sign1/Ed25519 sign + verify, multihash addressing, the `EventSigner` seam, sealing, and the **pure event builders + twins** for every stream (`demographics`, `registration`, `identity`, `john_doe`, `evidence`, `medication/`, `note`, `note_discard`, `sensitivity`, `safety`, `attachment`). Also `schema_generation.rs`. |
+| **`cairn-event`** | **Wire core (layer 1), safety-critical.** Canonical CBOR, COSE_Sign1/Ed25519 sign + verify, multihash addressing, the `EventSigner` seam, sealing, and the **pure event builders + twins** for every stream (`demographics`, `registration`, `identity`, `identity_evidence`, `john_doe`, `evidence`, `medication/` (assert, dose, charting, given, withhold, cessation, coding, set-aside, …), `note`, `note_attestation`, `note_discard`, `allergy`, `allergy_overlay`, `reattribution`, `reattribution_followup`, `sensitivity`, `safety`, `attachment`, `release_sig`). Also `schema_generation.rs` (`SCHEMA_GENERATION` and the window floor ledger). |
 | **`cairn-wire`** | The clinical-plane sync protocol: wire types, framing, paging, and the **transport seam** (`tcp.rs` for a peer, `medium.rs` for a backup medium). |
 | **`cairn-medium`** | The backup-medium container format: segments, chunks, the hash chain, attestation, health. |
 | **`cairn-keystore`** | The at-rest key-file layer (`seal.rs`: Argon2id + AEAD) shared by `cairn-node` and `cairn-sync`. |
 | **`cairn-sync`** | The clinical-plane sync daemon: set-union pull/apply via the remote door, paged pulls, `requeue` of penned events, the lazy blob tier. |
-| **`cairn-node`** | **The node daemon and library.** CLI (`src/main.rs`), keystore + pairing + mTLS (`pairing.rs`, `transport.rs`), node-plane sync (`sync.rs`), backup/restore (`backup*`, `restore*`, `localstate*`), the key vault (`vault.rs`, `vault_admin.rs`, `enroll.rs`, `actor_enrolment.rs`), the window's connection posture (`conn_posture.rs`, `window_access.rs`), and the clinical orchestration: `patient/` (search, registration, compare), `chart_link*` (link/unlink), `duplicate_*`, `john_doe.rs`, `identify.rs`, `medication/`, `note/` (draft, who's-here, sign, quarantine commit, discard, read), `sensitivity/`, `safety.rs`, `shred.rs`. |
+| **`cairn-node`** | **The node daemon and library.** CLI (`src/main.rs`), keystore + pairing + mTLS (`pairing.rs`, `transport.rs`), node-plane sync (`sync.rs`, `sync/`), backup/restore (`backup*`, `restore*`, `localstate*`), the key vault and staff (`vault.rs`, `vault_admin.rs`, `enroll.rs`, `actor_enrolment.rs`, `supervision_admin.rs`), the window's connection posture and floor (`conn_posture.rs`, `window_access.rs`, `window_floor.rs`), the terminal service and its gateway (`terminal_service/`, `terminal_link/`, `release_intake.rs`), and the clinical orchestration: `patient/` (search, registration, compare), `chart_link*` (link/unlink), `duplicate_*`, `john_doe.rs`, `identify.rs`, `medication/`, `note/` (draft, who's-here, sign, quarantine commit, discard, addendum, sign-off, read), `allergy/` (the list, its overlays, the drug check), `reattribution*.rs` (moving a misfiled statement, countersign, the marks), `sensitivity/`, `safety.rs`, `shred.rs`. |
 | **`cairn-medication-view`** | Pure medication read model + the one definition of what a sign-off attests (`sign_off_targets`), shared by node and window. `--features fixtures` builds test fixtures. |
 | **`cairn-patient-search`** | Pure patient-search read model: what a candidate *is*, the ranking, what a registration attests. |
 | **`cairn-db-keepalive`** | Dead-peer TCP settings for a Postgres connection, shared by `cairn-node` and `cairn-sync`. |
+| **`cairn-release`** | Signed window releases ([ADR-0055](../spec/decisions/0055-distribution-trust-root-governance-chained-root-document.md), [ADR-0112](../spec/decisions/0112-a-terminal-follows-its-node.md)): the release/root document shapes, the pure verifier both the node's intake and the terminal's installer call, and the steward's `cairn-release` tool (genesis, rotate, assemble). |
+| **`cairn-terminal-install`** | The root-owned installer on a Raspberry Pi terminal (Unix only): verifies a staged window release against the terminal's own pin, test-runs it unprivileged, swaps it in atomically. Its systemd units live in `packaging/terminal/`. |
 
 `crates/cairn-node/tests/` is the best catalogue of what the node can do — each file is an end-to-end
 scenario, named for the behaviour it pins (`note_sign.rs`, `vault_floor.rs`,
@@ -81,7 +83,7 @@ dependency runs one way: `cairn-gui/*` may depend on `crates/*`, never the rever
 | **`cairn-gui-funnel`** | The §5.3/§5.8 search-before-create funnel's rules, as pure functions. |
 | **`cairn-gui-live`** | The funnel's ports backed by a real node's database (DB-gated tests). |
 | **`cairn-gui-data`** | The data-port traits the window reads through, and the `--mock` fixture implementation. |
-| **`cairn-gui-tabs/*`** | Per-tab view models; `cairn-gui-tab-medications` owns every medication display decision and its accessibility contract. |
+| **`cairn-gui-tabs/*`** | Per-tab view models; `cairn-gui-tab-medications` owns every medication display decision and its accessibility contract (`-demographics` and `-note` are early iced-era contracts). |
 | **`cairn-gui-tab`, `cairn-gui-shell`, `cairn-gui-manifest`** | The framework-agnostic tab/pane/routing state and site-manifest model that survived the iced retirement ([Spike 0004](../spikes/0004-iced-reference-ui-viability.md)); tested, partly not yet wired into the window. |
 
 ---
@@ -100,6 +102,12 @@ Numbered SQL migrations, loaded in order by `cairn-node` on connect (the `SCHEMA
 | `031`–`043` | `clinical.medication` (assert, dose, reconciliation, attestation, coding), **born-sealed bodies** (`037`), the schema stamp (`038`), the projection registry, clock-confidence grade, deferred re-adjudication |
 | `044`–`060` | gesture timing, **registration + search** and the registration-first rule, the sensitivity stream and safety projection, restore doors, the substitution guard, person charts (linked sets), match pending, withhold + cessation reasons |
 | `061`–`069` | the **human key vault**, the window's own role, enrollers, the `clinical.note` stream, note drafts and their parts, the quarantine commit, the audited discard |
+| `070`–`073` | the note's addendum (compound note), attestation (vouch / sign-off), **supervision** and the mandatory co-sign, the person menu |
+| `074`–`076` | `clinical.allergy`: the list, its overlays (correct, de-label, entered in error, differing accounts), the drugref read door behind the medication check |
+| `077`–`082` | **charting a medication**: one line, a list under one signature, set-aside versions and settling them, the warning threshold, a stat dose ordered then given |
+| `083`–`087` | the **terminal service** (keyless window), the pinned terminal gateway, the **window floor**, the signed-release store, vouched attesters |
+| `088`–`090` | **synthetic (training) patients**, the matcher's own role, training registration |
+| `091`–`098` | **reattribution** — moving a misfiled statement by overlay: the doors, the countersigner capability and countersign, the streams, medication lines, the window's move, the marks on both charts |
 | `tests/*.sql` | SQL-level mirrors of the floor's rules — run **only** via `scripts/run-db-sql-tests.sh` (they are destructive) |
 | `bench/` | micro-benchmarks |
 
@@ -143,7 +151,10 @@ The matcher **only scores and proposes**. The hard veto that can actually stop a
 | `codeql-alerts.sh` | Read the open CodeQL alerts (read-only). |
 | `check_closing_keywords.py`, `collect_pr_text.sh` | The closing-keyword guard CI runs on every PR. |
 | `measure_*.py`, `bench-reproject.sh` | Measurement rigs (DR restore, patient search, prompt truncation, reprojection). |
-| `techdebt-loop.sh` | The tech-debt elimination driver (one fresh session per issue). |
+| `techdebt-loop.sh` | The tech-debt elimination driver (one fresh headless session per `loop:ready` issue; its skills are `.claude/skills/techdebt-loop` and `techdebt-next`). |
+| `import_synthetic_cohort.py` | Loads a SyntheticHealthData cohort through `cairn-node`'s own verbs as **synthetic** charts ([ADR-0115](../spec/decisions/0115-a-patient-is-marked-synthetic-at-registration.md)); its header is its runbook. |
+| `macos-patch-pgx-dylib.py` | macOS-only local workaround for a mis-aligned `libcairn_pgx.dylib` from one Xcode linker; refuses unless the defect is present. Never used by CI. |
+| `hooks/` | `claude-stop-unpushed-work.sh`, the agent Stop hook enforcing house rule 8 (no unpushed, un-PR'd branch). Git hooks live in `.githooks/` (enable with `git config core.hooksPath .githooks`). |
 | `mutations/` | Throwaway per-PR mutation-testing harnesses, kept so a plan's mutation ledger is reproducible. |
 | `tests/` | Tests for the scripts themselves (CI runs them). |
 
@@ -162,6 +173,7 @@ The matcher **only scores and proposes**. The hard veto that can actually stop a
 | `docs/code_reviews/` | whole-project review reports | reference |
 | `docs/essays/` | long-form narrative pieces (published on the site) | narrative |
 | `docs/developers/` | **this manual**, including [Durable rules](durable-rules.md) | practical guide |
+| `docs/users/` | the [User guide](../users/index.md) — for clinicians using the reference window and for site administrators | practical guide |
 | `docs/ROADMAP.md` | the foundation build order + progress | disposable scaffolding |
 | `docs/HANDOVER.md` | the current-session snapshot (**read first each session**) | disposable scaffolding |
 | `docs/superpowers/` | per-slice `specs/` (designs) + `plans/` (TDD task lists) | working artifacts |
@@ -183,7 +195,9 @@ The matcher **only scores and proposes**. The hard veto that can actually stop a
   and `db/`.
 - **`scratch/`** — working sketches and notes (e.g. UI sketches). Reference only.
 - **`web/`** — the public landing page, deployed separately (Cloudflare Pages) from the docs site.
-- **`packaging/`** — placeholder packages that reserve the project's names on crates.io, npm and PyPI.
+- **`packaging/`** — `terminal/` holds what a Raspberry Pi terminal needs to follow its node (the
+  installer's systemd path + service units, the kiosk unit, the first hand `install.sh`); `crates/`,
+  `npm/` and `pypi/` are placeholder packages that reserve the project's names on the registries.
 - **`assets/`** — shared brand/image assets.
 
 ---

@@ -55,9 +55,11 @@ the code in front of you.
    traps, each with the test that pins it. Not a cover-to-cover read: **read the block for any code
    you are about to touch.**
 8. **[Glossary](glossary.md)** — every Cairn-specific term in one place (HLC, the twin, the floor,
-   the two doors, born-sealed, the key vault, a draft, a slice…).
+   the two doors, born-sealed, the key vault, a draft, reattribution, a slice…).
 
-You don't have to read all of it before contributing. Read 1 and 2, skim 3–5, and come back.
+You don't have to read all of it before contributing. Read 1 and 2, skim 3–5, and come back. To
+see the product from the other side — what a clinician presses and what a site administrator runs —
+read the [User guide](../users/index.md).
 
 ---
 
@@ -70,18 +72,36 @@ in the [ADR log](../spec/decisions/README.md); the current spec version is state
 construction** on the `cairn-node` crate, built slice by slice. In broad strokes, what exists:
 
 - **The event core, the in-DB floor and federation** — signed events, the strict and remote doors,
-  node-plane and clinical-plane sync, backup and disaster-recovery restore.
-- **Patient identity** — demographics, the advisory matcher and its in-DB veto, the identity
-  algebra (link, unlink, dispute, identify, repudiate), John Doe, registration as an act that
-  carries its search, and the duplicate repair path.
-- **Clinical content** — `clinical.medication` and `clinical.note` (progress notes with drafts), all
-  under **born-sealed bodies** and **per-write human authorship**, plus the sensitivity stream and
-  the safety projection.
+  node-plane and clinical-plane sync, backup and disaster-recovery restore, generic reprojection, and
+  admission of event types a node does not yet understand.
+- **Patient identity** — demographics, the advisory matcher (with a per-node commit-time duplicate
+  worker) and its in-DB veto, the identity algebra (link, unlink, dispute, identify, repudiate), John
+  Doe, registration as an act that carries its search, the duplicate repair path, **synthetic
+  (training) patients** marked at registration, and **reattribution**: a note, allergy line,
+  demographic entry or medication line filed in the wrong chart moves whole, by overlay, with a
+  countersignature where the rules require one.
+- **Clinical content**, all under **born-sealed bodies** and **per-write human authorship**:
+  - `clinical.note` — progress notes with autosaved drafts, several writers' parts, the quarantine
+    commit, an audited discard, addenda, vouch and sign-off, supervision and the mandatory co-sign;
+  - `clinical.allergy` — the allergy list, its overlays (correct, de-label, entered in error,
+    differing accounts) and drug-allergy coding against drugref, which drives a check when a
+    medication is charted;
+  - `clinical.medication` — charting one line or a whole list under one signature, set-aside
+    versions, a site warning threshold, a stat dose ordered then given, dose changes, withhold /
+    release and cessation with a reason;
+  - the sensitivity stream and the safety projection.
 - **A runnable reference window** (`cairn-gui/`, Tauri 2) — the search-before-create front door,
-  the chart, duplicate review, the clinicians' **key vault** and sign-in, and the note editor.
+  the chart read as one across linked charts, duplicate review, the clinicians' **key vault** and
+  sign-in, the person menu, notes, allergies, medications, the countersigner's tray, and the
+  superuser and supervision panels. It runs keyless beside a **terminal service**, and a Raspberry
+  Pi terminal can follow its node's **signed window releases**.
 
-There are still **no allergies, prescriptions, orders, or results**, and no native API yet. Don't
-assume build/run instructions beyond what this manual and `cairn-node --help` describe.
+Still **not built**: printed or electronic prescriptions (in this release "prescribe" means
+*charted*), orders, results, problem lists, received documents, and the native API. Nothing is
+released for clinical use: a pilot is gated on the open findings of the whole-project reviews and on
+the release-channel genesis ceremony. What a clinician or site administrator can do today is written
+up in the [User guide](../users/index.md); don't assume build/run instructions beyond it, this
+manual and `cairn-node --help`.
 
 Two living documents track the moving edge — and because they move, this manual deliberately does
 **not** restate their contents, it points at them:
@@ -125,8 +145,10 @@ discipline that keeps it true:
   - add a rule a later change could undo in good faith → its block in [Durable rules](durable-rules.md),
     with the test that pins it;
   - build a new **clinical stream** or a new reference-window surface → the
-    [Codebase tour](codebase-tour.md) if it changes the recommended reading path, and the
-    "where the project is" list above;
+    [Codebase tour](codebase-tour.md) if it changes the recommended reading path, the
+    "where the project is" list above, and the [User guide](../users/index.md) page a clinician or
+    administrator would look for it in (a gesture the guide does not describe does not exist for
+    them);
   - introduce a **new core concept** worth a newcomer knowing → [Glossary](glossary.md) and, if it
     changes the mental model, [Architecture for developers](architecture-for-developers.md).
 - **The site build is strict.** `mkdocs build --strict` runs on every PR (see

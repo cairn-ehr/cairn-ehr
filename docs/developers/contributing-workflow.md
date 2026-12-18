@@ -179,7 +179,10 @@ run them.
 - **The live build front** moves; HANDOVER names it. In November 2026 it was the **GUI milestone** —
   sign in, find or register a patient, demographics, a progress note, an allergy, a charted
   medication, sign off, sign out — built as numbered sign-in/authorship slices on the reference
-  window and the note stream. The [Codebase tour](codebase-tour.md) walks the code under it.
+  window and the note stream. In December 2026 it was **reattribution** (moving a misfiled entry)
+  and the findings of the 2026-11-28 whole-project review that gate any pilot. The
+  [Codebase tour](codebase-tour.md) walks the code under it, and the [User guide](../users/index.md)
+  shows what it looks like from the clinician's side.
 - **Good first contributions** that don't require deep context: clinical case-mining (above); a
   runbook pass (above); docs fixes (including to *this manual* when it drifts); and the small
   recorded follow-ups filed as GitHub issues, many of which name the exact file and test.

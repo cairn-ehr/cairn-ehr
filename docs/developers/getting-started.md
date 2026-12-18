@@ -279,6 +279,14 @@ Every pull request runs the workflows in `.github/workflows/`. In short:
   crypto-naming trap.
 - **`closing-keywords.yml`** — refuses a PR title/body/commit that would make GitHub close an issue
   the text says is *not* closed.
+- **`release-build.yml`** — not a PR check: run by hand or on a `release-*` tag, it builds the
+  **unsigned** aarch64 Debian artifacts of a window release for Raspberry Pi terminals. Signing is an
+  offline act of the steward; CI holds no signing secret
+  ([ADR-0112](../spec/decisions/0112-a-terminal-follows-its-node.md)).
+
+`rust.yml` also runs the tests for the scripts themselves (`scripts/tests/`): the PG-cluster
+resolver, the git hooks, the tech-debt loop driver (with `claude` and `gh` stubbed) and the
+measurement rigs.
 
 **Which of these are required checks, and which only advise**, is tabled in the root
 `CONTRIBUTING.md` (*Continuous integration — the required checks*). Treat a red advisory job as a

@@ -270,6 +270,85 @@ medium and one recovery secret, nothing about the dead node
 ([ADR-0026](../spec/decisions/0026-node-durability-and-disaster-recovery.md),
 [ADR-0067](../spec/decisions/0067-a-restore-reads-the-clinical-plane.md)).
 
+### Addendum / compound note / vouch / sign-off
+A signed note is never edited; **adding to it** writes a new part that names the one before, and a
+note with all its later parts reads as one **compound note**, like a paper entry with an addendum
+written underneath ([ADR-0091](../spec/decisions/0091-the-compound-note-and-the-addendum.md)). A
+**vouch** is a separately signed `clinical.note-attestation.asserted` that one clinician stands behind
+a part; **Sign off this note** writes one vouch per part the presser has not yet signed, and is
+offered until one non-student clinician has signed or vouched for every part
+([ADR-0092](../spec/decisions/0092-the-vouch-and-the-sign-off.md)).
+
+### Supervision / co-sign
+Who supervises whom is a record of ops on `actor_event`. A supervisee's part that needs a co-sign
+shows *not co-signed* until a supervisor vouches for it; a supervisor can also **co-sign as
+reviewed** a supervisee's note that owed none
+([ADR-0094](../spec/decisions/0094-supervision-and-the-mandatory-co-sign.md),
+[ADR-0107](../spec/decisions/0107-supervision-on-the-nodes-hlc.md)). Set at the console
+(`supervision-set`) or from the window's supervision panel.
+
+### Person menu
+The menu on the name in *who's here*: what waits for that clinician's signature, their co-signature,
+and their review, sorted by the same rules the notes' bylines use
+([ADR-0095](../spec/decisions/0095-the-person-menu.md)).
+
+### Allergy list / overlays / differing accounts
+`clinical.allergy` is the allergy list (a "no known allergies" statement included). It is changed
+only by **overlays** — correct, de-label, entered in error — and two clinicians' disagreeing
+accounts of one allergy both stand as **differing accounts** rather than one overwriting the other
+([ADR-0096](../spec/decisions/0096-the-allergy-list.md),
+[ADR-0097](../spec/decisions/0097-allergy-overlays-and-differing-accounts.md)). A drug allergy coded
+against drugref drives the check run when a medication is charted
+([ADR-0098](../spec/decisions/0098-allergy-coding-and-the-medication-check.md)).
+
+### Charting / set-aside version / warning threshold / hold
+In this release **charting** a medication records that it is taken or started; it is not a
+prescription ([ADR-0099](../spec/decisions/0099-charting-a-medication.md)). A list can be charted
+under one signature ([ADR-0100](../spec/decisions/0100-charting-a-list-under-one-signature.md));
+when two sources disagree about a drug, the version not charted is kept as a **set-aside version**
+that can later be restored or marked *checked: not current*
+([ADR-0102](../spec/decisions/0102-set-aside-versions-and-the-source-of-a-line.md),
+[ADR-0103](../spec/decisions/0103-settling-a-set-aside-version.md)). The site's **warning
+threshold** says which check findings warn at charting; it can only be lowered from *allergy hit*
+to include *adverse effect*, never switched off
+([ADR-0104](../spec/decisions/0104-the-warning-threshold.md)). A **withhold** is a time-bounded
+**hold** on a drug with a required end (an instant, or *until reviewed*), ended by a release that
+names it ([ADR-0081](../spec/decisions/0081-medication-withhold-is-a-time-bounded-hold.md)).
+
+### Terminal service / keyless window / gateway / window floor / signed release
+The window holds **no node key**: the long-running `cairn-node terminal-service` does the two acts
+that need one (registering a patient, committing an overdue draft)
+([ADR-0109](../spec/decisions/0109-the-terminal-service-and-the-keyless-window.md)). A window on
+another machine reaches the database only through the service's **gateway**, pinned in both
+directions ([ADR-0110](../spec/decisions/0110-the-pinned-terminal-gateway.md)). The **window floor**
+(`WINDOW_FLOOR_GENERATION`) is the oldest window a node still serves, so upgrading a node does not
+strand its terminals ([ADR-0111](../spec/decisions/0111-an-older-window-works-above-a-floor.md)); a
+Raspberry Pi terminal then fetches the steward's **signed release** from its own node
+([ADR-0112](../spec/decisions/0112-a-terminal-follows-its-node.md)).
+
+### Synthetic (training) patient
+A patient marked *synthetic* at registration stays marked for the chart's life. The floor refuses a
+link across the real/synthetic line, the matcher never proposes one, and the window bands and marks
+every row naming such a patient
+([ADR-0115](../spec/decisions/0115-a-patient-is-marked-synthetic-at-registration.md)).
+
+### Reattribution / countersigner / marks
+Moving a statement (a note, an allergy line, a demographic entry, a medication line) that was filed
+in the wrong chart. It moves **whole, by overlay**: nothing is edited, and both charts can read
+what happened ([ADR-0118](../spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md)).
+Some moves need a **countersignature** from a staff member a superuser has granted the
+**countersigner** capability; a withdraw always wins
+([ADR-0119](../spec/decisions/0119-reattribution-tier-3-is-the-two-person-rule.md),
+[ADR-0120](../spec/decisions/0120-the-countersigner-capability-and-withdraw.md)). The **marks** are
+what each chart shows afterwards: moved here, waiting, countersigned by whom, declined, withdrawn
+([ADR-0123](../spec/decisions/0123-the-window-moves-a-note.md) →
+[ADR-0125](../spec/decisions/0125-the-marks-say-who-countersigned-and-what-was-undone.md)).
+
+### Tech-debt loop
+`scripts/techdebt-loop.sh` triages open issues into `loop:*` labels and works each `loop:ready`
+issue in a fresh headless agent session through plan → TDD → review → PR. It must not run while a
+human session holds the same checkout (one cargo lock, one `test_serial_guard` lock).
+
 ### Paper-parity benchmark (N → M → K)
 The section every clinical-surface slice plan carries (house rule 7): the paper counterpart's step
 count *N*, the steps the architecture forces *M*, and the steps the UI targets *K*. `M > N` is an
@@ -283,6 +362,6 @@ file before you change it.
 
 ### Reference window
 The steward's own UI (`cairn-gui/cairn-gui-tauri`, Tauri 2): the funnel, the chart, duplicate
-review, notes and sign-in. It has no privilege another UI could not have, runs on its own
+review, notes, allergies, medications, sign-in, the countersigner's tray and the superuser panel. It has no privilege another UI could not have, runs on its own
 low-privilege login, and makes every clinical display decision in tested Rust; `--mock` runs it on
 fixtures with no database.
