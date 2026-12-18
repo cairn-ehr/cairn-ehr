@@ -335,10 +335,9 @@ pub async fn sign_off_medication_list(
     // (see below), and a door write must never run at REPEATABLE READ (db/005's custody note).
     // The two reads are two snapshots; comparing them is the point (issue #335).
     //
-    // SAFETY NOTE (untested, issue #333): the race that triggers the mismatch refusal below has
-    // no DB coverage (the refusal itself — wording and `Stale` scope — is unit-tested on
-    // `ensure_same_targets`). Forcing it needs a second connection writing a medication event
-    // for this patient in the narrow window between the two reads.
+    // Both refusals below are driven through a database in `tests/signoff_between_reads.rs`
+    // (#333): a second connection holds the `hlc_state` row lock the mint above waits on, and
+    // commits its write once this gesture is stuck there, so the write lands between the reads.
     let second_read = in_snapshot(client, async |tx| {
         list_patient_medications(tx, patient).await
     })
@@ -348,8 +347,7 @@ pub async fn sign_off_medication_list(
     // changes whose drugs are on the list. Checked before the target compare because it is
     // the more specific diagnosis — such a change usually moves the targets too, and "the
     // linked charts changed" tells the clinician WHY the list is different. Same best-effort
-    // caveat as the target compare below (two reads, two snapshots, issue #335), and the same
-    // #333 coverage gap: forcing it needs a second connection writing a link in that window.
+    // caveat as the target compare below (two reads, two snapshots, issue #335).
     ensure_same_charts(
         &first_read.charts,
         &second_read.charts,
@@ -488,7 +486,8 @@ pub async fn sign_off_medication_list(
 }
 
 /// Pure tests for the set rules this module adds. The DB-backed behaviour of the gesture
-/// lives in `crates/cairn-node/tests/medication_signoff.rs` (one chart) and
-/// `crates/cairn-node/tests/combined_signoff.rs` (a chart set, ADR-0076).
+/// lives in `crates/cairn-node/tests/medication_signoff.rs` (one chart),
+/// `crates/cairn-node/tests/combined_signoff.rs` (a chart set, ADR-0076) and
+/// `crates/cairn-node/tests/signoff_between_reads.rs` (a write landing between the two reads).
 #[cfg(test)]
 mod tests;
