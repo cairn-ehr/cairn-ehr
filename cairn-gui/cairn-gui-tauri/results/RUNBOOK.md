@@ -1337,6 +1337,17 @@ drafts() { psql "$CONN" -c "SELECT left(p.narrative, 40) AS narrative, d.termina
 - [ ] **The setup hook filled the terminal id.** After the first launch the file holds one UUID, and it is the same
       after a relaunch. A note typed straight after launch saves (no "this window is still starting" sentence).
 
+> [!NOTE]
+> **How *Past notes* reads a note, since the human pass of 2026-12-18.** Each part of a note reads "{its writer},
+> {its time and date}" (e.g. "Nurse A, 19:30 18 Dec 2026 (stated)", or "Nurse A, no stated time · writing began 19:30
+> 18 Dec 2026"), then its text, part after part. A note's byline ("signed by …", "written by ?… · signed by …", each
+> " · co-signed by …", " · signed off by …", " · signed later by …" or " · re-signed by …", then " · {its time}") and
+> its state line ("every part signed", "signed off by …") are read in its audit trail: the "1 part" or "{n} parts"
+> disclosure at the note's foot, closed until opened. Trouble stays on the face, once, under the first line, in the
+> node's words: "includes an unsigned part" or "includes a part whose signature this node cannot verify", and the full
+> byline (without its time) of a one-part note, or of a signed part, that is not signed, still owes a co-sign, or was
+> signed under an unconfirmed key. Where a box in sections 18–26 quotes a byline or a state line, read it there.
+
 **Measurement 1 — open the editor (≤ 1 s).** Press *New note*. Five runs (sign or reopen between runs: one draft is
 written at a time).
 
@@ -1347,10 +1358,12 @@ written at a time).
 seconds, then type the strip's Staff ID and passphrase and press *Sign note*. Five runs, with and without a time in
 *When it happened*.
 
-- [ ] The listed note reads **exactly as typed**, with "signed by" nurse-a's name. `notes` shows the escaped narrative
+- [ ] The listed note reads **exactly as typed**, under "{nurse-a's name}, {its time and date}"; its trail (*1 part*)
+      reads "signed by" her name. `notes` shows the escaped narrative
       (`BP \<90, …`). Nothing was refused.
-- [ ] With no time stated: the note reads "no stated time · writing began HH:MM", and `notes` shows
-      `recording-started` with `t_effective` = `recording_started`. With a time: "HH:MM (stated)", basis `stated`.
+- [ ] With no time stated: the note's line reads "… no stated time · writing began HH:MM {date}", and `notes` shows
+      `recording-started` with `t_effective` = `recording_started`. With a time: "… HH:MM {date} (stated)", basis
+      `stated`.
 - [ ] `recording_ended` is the last keystroke, not the press of Sign (the two-second wait shows as a gap).
 - [ ] The press → outcome share of the gesture, and `ui_gesture_timing`'s `note-sign` row (section 5).
 - [ ] **A partly typed time.** Type only part of *When it happened* (a date with no hour) and press *Sign note*: "the
@@ -1383,8 +1396,10 @@ seconds, then type the strip's Staff ID and passphrase and press *Sign note*. Fi
 - [ ] *New note*, *Progress note*, *When it happened* and *Sign note* are reachable and usable by keyboard alone;
       Enter in the time field signs nothing.
 - [ ] *Progress note* and "When it happened — leave empty if it is now" are announced by their labels.
-- [ ] Each listed note is read with its text, then its grade and time ("signed by …", "authorship claimed, not verified
-      here" or "writer not known"). On a doubted linked pair (section 13's rig), the withheld-notes sentence is read.
+- [ ] Each listed note is read part by part: its writer, time and date, then its text. A grade that is trouble
+      ("authorship claimed, not verified here", "writer not known") is read under the first line; "signed by …" only in
+      the trail, with its time, once *1 part* is opened. On a doubted linked pair (section 13's rig), the
+      withheld-notes sentence is read.
 - [ ] The status line (`#note-status`) is read once per change. **Record whether the sign sentence is read twice**:
       it lands on `#note-status` and on the chart's `#outcome`, both live regions.
 - [ ] No dialog appears at any point, and nothing takes focus on its own after a sign or a re-read.
@@ -1507,8 +1522,9 @@ cases the plan's step counts left out. Count the acts and time each one, five ru
       alone; after the picker closes focus is on *Who's here?* (a chart open) or the search (no chart), never lost.
 - [ ] The bar is read once when the name changes, and not at each lock-state poll.
 - [ ] A colleague's part is read as "unverified Nurse A", then its text; a part with no writer as "writer not known".
-- [ ] A signed note Nurse A typed and Dr B signed is read "written by unverified Nurse A · signed by Dr B" (#973),
-      never with a bare "question mark"; one signed under "Don't know" reads "writer not known · signed by Dr B".
+- [ ] A signed note Nurse A typed and Dr B signed is read "unverified Nurse A, {its time and date}", and in its trail
+      "written by unverified Nurse A · signed by Dr B" (#973), never with a bare "question mark"; one signed under
+      "Don't know" reads "writer not known, …", and in its trail "writer not known · signed by Dr B".
 - [ ] No dialog appears at any point.
 
 **Not a fault: a part 2 refused at a peer** ([#948](https://github.com/cairn-ehr/cairn-ehr/issues/948), until it is
@@ -1571,8 +1587,10 @@ the log in a second terminal with `\watch 1` on `went`'s query. Five runs.
       the node key, the second an `addendum-to` the first (`signed`). `parts` and
       `revs` are empty. `by_timer` is true on the FIRST note's row only (the spend names the first event;
       the second's reads empty).
-- [ ] Open chart A: two notes, read "written by ?Nurse A · went in unsigned" and "written by ?Dr B · went in
-      unsigned". No "signed by" anywhere on them.
+- [ ] Open chart A: one note of two parts (the second adds to the first), read "?Nurse A, {its time and date}" and
+      "?Dr B, {its time and date}" over their texts, with "includes an unsigned part" under the first line; its trail
+      reads "written by ?Nurse A · went in unsigned" and "written by ?Dr B · went in unsigned". No "signed by"
+      anywhere on it.
 
 > [!NOTE]
 > **Measurement 2 is retired (ADR-0109).** The window no longer commits before a chart read, so an overdue draft
@@ -1724,9 +1742,10 @@ casing and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Thr
 ## 22. Add to a note, and read a note with its parts (GUI sign-in slice 3c-1, ADR-0091)
 
 The slice's gestures: **Add to this note** on a signed note of the chart on screen, then type and *Sign note* with
-section 16's strip; and reading a **compound note**: the first writer's heading and a state line ABOVE one text, each
-later part led by a seam line ("Added: {its writer} · {its time}"), and a closed **"{n} parts"** disclosure holding
-each part with its own heading. Paper counterpart: writing below an entry
+section 16's strip; and reading a **compound note**: part after part, each part's "{its writer}, {its time and date}"
+line above its text, any trouble ("includes an unsigned part") under the first line, and at the foot a closed **"{n}
+parts"** disclosure, the audit trail, holding the state line and each part with its own heading (since the human pass
+of 2026-12-18; until then a heading, a state line and "Added: …" seam lines). Paper counterpart: writing below an entry
 on the progress sheet and signing; the page reads as one entry, and the handwriting shows who wrote which lines.
 **Live only**: a `--mock` window holds no notes and refuses every note write ("fixture mode…").
 
@@ -1736,11 +1755,11 @@ on the progress sheet and signing; the page reads as one entry, and the handwrit
 |---|---|---|---|
 | Add to a note and sign it, credential included | the first keystroke in the strip's Staff ID | the addendum inside the note, the editor closed | **≤ 3 s** (Sign's, section 16) |
 | Open a compound's parts | the press on "{n} parts" | every part's heading and text on screen | **≤ 1 s** |
-| See that a note includes an unsigned part | — | — | **0 acts** (the state line) |
+| See that a note includes an unsigned part | — | — | **0 acts** (the line under its first line) |
 
 Steps: adding to a note and signing it paper *N* = 3 (find the entry, write below it, sign) → forced *M* = 3 (*Add to
 this note*, type, Sign + the strip) → target *K* = 3; reading a note with additions 0 → 0 → 0; seeing who wrote which
-part, and when, 0 → 0 → 0 (each later part's seam line); adding to a linked chart's note 3 → 3 →
+part, and when, 0 → 0 → 0 (each part's own line); adding to a linked chart's note 3 → 3 →
 **4** (open that chart first; a UI limit, #993). The write half is timed by the node (`gesture_kind = 'note-sign'`,
 section 5). **A figure outside its budget, or an `M > N`, is the finding — file an issue; never adjust the budget.**
 
@@ -1757,11 +1776,11 @@ one.
 - [ ] Type `reviewed, plan unchanged`, then the strip's Staff ID and passphrase, then *Sign note*. Record the time
       from the first keystroke in the Staff ID until the addendum shows inside Nurse A's note (budget ≤ 3 s), and
       `ui_gesture_timing`'s `note-sign` row.
-- [ ] No dialog. The chart shows ONE note: Nurse A's heading ("signed by Nurse A · {its time}") and "every part
-      signed" ABOVE its text, never under the addendum's words; the addendum follows Nurse A's text after its seam
-      line, "Added: signed by Dr B · {the addendum's time}"; then a closed "2 parts". `signed` shows the addendum's
-      `refs` as `[{"rel": "addendum-to", "event": <Nurse A's note>}]`. The note keeps its place in the list (it is
-      placed by Nurse A's time, not the addendum's).
+- [ ] No dialog. The chart shows ONE note: "Nurse A, {its time and date}" ABOVE her text, then "Dr B, {the addendum's
+      time and date}" above the addendum's words, with no "signed by" and no "every part signed" on its face; then a
+      closed "2 parts", which opens on "every part signed" and each part's byline. `signed` shows the addendum's `refs`
+      as `[{"rel": "addendum-to", "event": <Nurse A's note>}]`. The note keeps its place in the list (it is placed by
+      Nurse A's time, not the addendum's).
 - [ ] Press *Sign note* within half a second of the last keystroke of a new addendum: it still lands inside the note,
       never as a new note.
 - [ ] Close the window mid-addendum (text typed, not signed) and relaunch: the draft reopens with its "Adding to …"
@@ -1772,8 +1791,8 @@ one.
 **Measurement 2 — read a note with its parts (≤ 1 s).** Let a draft added to a note go in by the timer (section 20,
 quarantine set low), so one part went in unsigned.
 
-- [ ] The note's state line reads "includes an unsigned part" with no press, and the timer's part's seam line names
-      its writer with the `?` and "went in unsigned" ("Added: written by ?{its writer} · went in unsigned · …").
+- [ ] "includes an unsigned part" reads under the note's first line with no press, and the timer's part's own line
+      names its writer with the `?` ("?{its writer}, {its time and date}"); its "went in unsigned" is in the trail.
 - [ ] Press "3 parts" (or however many): record the time until every part's heading and text are on screen (budget
       ≤ 1 s). Each part reads with its own writer and how it went in ("went in unsigned" for the timer's part).
 
@@ -1782,7 +1801,7 @@ note* on Nurse A's note (Setup's), type a line and leave the draft unsigned, wit
 few minutes so the timer does not commit it. Then, as the owner, hide Nurse A's note from the read:
 `psql "$CONN" -c "DELETE FROM clinical_note WHERE event_id = '<Nurse A's note>'"`. Reopen the chart.
 
-- [ ] The addendum shows as a note of its own, its heading led by "Adds to a note not shown here · ", never as an
+- [ ] The addendum shows as a note of its own, its first line led by "Adds to a note not shown here · ", never as an
       ordinary note. The unsigned draft started before the `DELETE` reads "Adding to a note not shown here".
 - [ ] Put the row back (`psql "$CONN" -c "SELECT cairn_reproject('clinical.note.')"`) and reopen the chart: one note
       again.
@@ -1793,10 +1812,10 @@ few minutes so the timer does not commit it. Then, as the owner, hide Nurse A's 
       {the note's time}", so a list of notes is not a list of identical buttons. A linked chart's note has none.
 - [ ] The "{n} parts" disclosure is read as collapsed; Space or Enter opens it, and each part's heading and text are
       read; a claimed name reads "unverified …" (section 19).
-- [ ] The "Adding to …" line is read with the editor; the heading and the state line are read BEFORE the note's text.
-- [ ] Each seam line is read before its part's text, naming that part's writer and time; a claimed name reads
-      "Added: written by unverified …", never a bare `?`. Tab and the arrow keys reach no seam as a control (it is
-      text).
+- [ ] The "Adding to …" line is read with the editor; the note's first line, and any trouble under it, are read BEFORE
+      the note's text.
+- [ ] Each part's own line is read before its text, naming that part's writer, time and date; a claimed name reads
+      "unverified …", never a bare `?`. Tab and the arrow keys reach no such line as a control (it is text).
 - [ ] No dialog appears at any point.
 
 **Chromium and WebKit.** The window is WebKit (Tauri on macOS). Compare each step above with the headless walk
@@ -1809,7 +1828,8 @@ run against throwaway databases by the slice's DB-gated tests, and the window's 
 DB-gated tests (CI never runs those, #905). The compound, "Add to this note", the "Adding to …" line, a reopened
 addendum draft and the target on every save and Sign were walked headlessly in Chromium and WebKit (Playwright,
 against a stubbed `invoke`; sign-in slice 3c-1, Task 6), and the heading-above-the-text order and the seam lines
-again in the final fix wave; the real Tauri window, its argument casing (`addendumTo`)
+again in the final fix wave; the face of 2026-12-18 (each part's line over its text, trouble under the first line, the
+trail at the foot) in section 46's walk; the real Tauri window, its argument casing (`addendumTo`)
 and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Add to a note*).
 
 ## 23. Sign off a note, and sign your own earlier part later (GUI sign-in slice 3c-2, ADR-0092)
@@ -1828,7 +1848,7 @@ student's entry, and a nurse who comes back, writes a line and signs, covering h
 |---|---|---|---|
 | Sign off a note, credential included | the first keystroke in the strip's Staff ID | "Signed off — …" on screen and the byline re-read | **≤ 3 s** (Sign's, section 16) |
 | Finish your own unsigned note | the press of *Add to this note* | the addendum inside the note, the earlier part reading "signed later by …" | Sign's **≤ 3 s** from the strip's first keystroke |
-| See that a student's part is not yet countersigned | — | — | **0 acts** (the byline) |
+| See that a student's part is not yet countersigned | — | — | **0 acts** (the byline, on the note's face while the co-sign is owed) |
 
 Steps: countersigning a note paper *N* = 2 (read, sign) → forced *M* = 2 (*Sign off this note*, the strip's
 passphrase) → target *K* = 2; finishing one's own unsigned note 3 → 3 (*Add to this note*, type, Sign) → 3; seeing
@@ -1850,14 +1870,16 @@ vouches() { psql "$CONN" -c "SELECT a.target, a.act, a.role, m.staff_id AS by, a
 **Measurement 1 — sign off a student's note (≤ 3 s).** As `sam`: *New note*, `obs stable, BP 120/80`, a stated time,
 *Sign note*. Five runs, each on a new note of Sam's.
 
-- [ ] Sam's note reads "signed by Sam (student) — not co-signed (no supervisor recorded) · {its time}" (the suffix since
+- [ ] Sam's note reads "Sam, {its time and date}" and, under it, "signed by Sam (student) — not co-signed (no
+      supervisor recorded)" (the suffix since
       slice 3c-3a: nobody supervises Sam, section 25) and offers *Sign off this note*. A note `dr-b` signed alone offers
       none.
 - [ ] As `dr-b` (who's here and the strip): record the time from the first keystroke in the strip's Staff ID, through
       the press of *Sign off this note*, until "Signed off — every part of this note now carries your signature."
       shows and the note is re-read (budget ≤ 3 s), and `ui_gesture_timing`'s `note-sign-off` row.
-- [ ] No dialog. The byline now reads "signed by Sam (student) · co-signed by Dr B", with no "— not co-signed", and
-      the button is gone. `vouches` shows one row: Sam's note, `sign-off`, `co-signed`, by `dr-b`, on Sam's chart.
+- [ ] No dialog. The line under "Sam, …" is gone; the trail's byline reads "signed by Sam (student) · co-signed by Dr
+      B", with no "— not co-signed", and the button is gone. `vouches` shows one row: Sam's note, `sign-off`,
+      `co-signed`, by `dr-b`, on Sam's chart.
 - [ ] Sue presses *Sign off this note* on another of Sam's notes: it reads "… · co-signed by Sue (student)" and STILL
       "— not co-signed", and the button stays. With no supervisor recorded, only a non-student's co-sign clears the mark
       (ADR-0094 decision 13).
@@ -1878,8 +1900,9 @@ it go in by the timer (section 20, quarantine set low; put it back above a few m
       signature also covers your earlier unsigned part of this note: begun {its time}" (or its stated time with
       "(stated)", if one was stated). It is text, not a question, and nothing is asked before the press.
 - [ ] Type `reviewed, all done`, fill the strip as `nurse-a`, press *Sign note*: "Signed — the note is on the chart.
-      Your earlier unsigned part now reads as signed." Record the time (budget ≤ 3 s). The first part's byline now
-      ends " · signed later by Nurse A", and the state line reads "every part signed", not "includes an unsigned part".
+      Your earlier unsigned part now reads as signed." Record the time (budget ≤ 3 s). The note's face no longer reads
+      "includes an unsigned part"; in its trail the first part's byline ends " · signed later by Nurse A" and the
+      state line reads "every part signed".
 - [ ] Close the window mid-addendum (text typed, not signed) and relaunch. The draft reopens with its "Adding to …"
       line AND its covers line, and its Sign covers the part.
 - [ ] **Review Focus 1.** Repeat with a fresh unsigned part of `nurse-a`'s. Who's here names `nurse-a`, but fill the
@@ -1896,8 +1919,9 @@ it go in by the timer (section 20, quarantine set low; put it back above a few m
 
 - [ ] *Sign off this note* is reached by Tab and pressed with Space or Enter. VoiceOver reads it as "Sign off this
       note: {the note's time}", so a list of notes is not a list of identical buttons.
-- [ ] The byline's "(student) — not co-signed", "(signer unconfirmed)" and each " · co-signed by …" / " · signed
-      later by …" are read with the note's heading. A claimed name still reads "unverified …" (section 19).
+- [ ] The trouble words "(student) — not co-signed" and "(signer unconfirmed)" are read under the note's first line,
+      before its text; each " · co-signed by …" / " · signed later by …" is read in the trail. A claimed name still
+      reads "unverified …" (section 19).
 - [ ] The covers line is read with the editor, after the "Adding to …" line and before the text box.
 - [ ] The outcome lines ("Signed off — …", "This note changed …", "You have already signed …") are read when they
       appear.
@@ -1930,7 +1954,7 @@ an entry signed by an impostor is annotated, never torn out, and the real clinic
 | Gesture | Start | Stop | Budget |
 |---|---|---|---|
 | Re-sign one's own repudiated part, credential included | the first keystroke in the strip's Staff ID | "Signed off — …" on screen and the byline re-read | **≤ 3 s** (Sign's, section 16) |
-| See that a part's signature no longer counts | — | — | **0 acts** (the byline) |
+| See that a part's signature no longer counts | — | — | **0 acts** (the byline, or the state line, on the note's face) |
 
 Steps: seeing that a part's signature no longer counts paper *N* = 1 (find and read the annotation) → forced *M* =
 0 → target *K* = 0; the real person re-signing 2 (read, sign) → 2 (*Sign off this note*, the strip's passphrase) →
@@ -1993,9 +2017,10 @@ a new key from the re-key form."). `conf` says `repudiated` for her. Re-key her 
 
 **Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
 
-- [ ] The byline's "(key had been repudiated) — counts as unsigned" is read with the note's heading, and so is each
-      " · re-signed by …". The spoken form is the shown one (a claimed name still reads "unverified …").
-- [ ] The state line "includes an unsigned part" is read before the text.
+- [ ] A one-part note's "(key had been repudiated) — counts as unsigned" is read under its first line; in the trail,
+      every part's, and each " · re-signed by …". The spoken form is the shown one (a claimed name still reads
+      "unverified …").
+- [ ] A longer note's "includes an unsigned part" is read under its first line, before the text.
 - [ ] *Sign off this note* is reached by Tab and read as "Sign off this note: {the note's time}".
 - [ ] No dialog appears at any point.
 
@@ -2025,7 +2050,7 @@ a supervisor initialling a registrar's entry as read. **Live only**, like sectio
 |---|---|---|---|
 | A supervision act, credential included | the first keystroke in the strip's Staff ID | the act's sentence on screen and the list re-read | **≤ 3 s** (Sign's, section 16) |
 | Co-sign as reviewed, credential included | the first keystroke in the strip's Staff ID | "Your review signature was recorded — …" on screen and the byline re-read | **≤ 3 s** (Sign's, section 16) |
-| See that a part still needs its supervisor | — | — | **0 acts** (the byline) |
+| See that a part still needs its supervisor | — | — | **0 acts** (the byline, on the note's face) |
 
 Steps: record "B supervises C" paper *N* = 1 (write it on the list) → forced *M* = 1 (one act, the strip's
 passphrase counted with it) → target *K* = 1; set or lift co-signing 1 → 1 → 1; co-sign a reviewed note from the
@@ -2069,15 +2094,16 @@ re-read.
 
 **Measurement 2 — the mark, and only a supervisor clears it.** Dr P needs co-signing and `dr-b` supervises her.
 
-- [ ] As `dr-p`: *New note*, `obs stable`, *Sign note*. It reads "signed by Dr P — not co-signed · {its time}" and
+- [ ] As `dr-p`: *New note*, `obs stable`, *Sign note*. It reads "Dr P, {its time and date}" and, under it, "signed
+      by Dr P — not co-signed", and
       offers *Sign off this note*. Pressed by `dr-p` herself: "You have already signed every part of this note.
       Nothing more was signed." (ADR-0094 (i)).
 - [ ] As `dr-c`: *Sign off this note*. The byline reads "signed by Dr P — not co-signed · co-signed by Dr C" and the
       button stays: Dr C is not her supervisor. `vouches` shows Dr C's row as `sign-off`, `co-signed`. Note how the
       success line "Signed off — every part of this note now carries your signature." reads beside a mark that
       stayed (the reading #1012 records for a repudiated part).
-- [ ] As `dr-b`: *Sign off this note*. It reads "signed by Dr P · co-signed by Dr C · co-signed by Dr B", and the
-      button is gone.
+- [ ] As `dr-b`: *Sign off this note*. The line under "Dr P, …" is gone, its trail reads "signed by Dr P · co-signed
+      by Dr C · co-signed by Dr B", and the button is gone.
 - [ ] As `dr-p`, sign a second note. Then, with `dr-b` named in who's here and in the strip, open *My supervisees*:
       Dr P's row offers *Lift co-signing* and *Step away*. Press *Lift co-signing*: "dr-p no longer needs notes
       co-signed. Notes signed while it was required still need a co-signature if they have none." The second note
@@ -2113,7 +2139,7 @@ re-read.
       supervising Dr P". Enter in the link field does nothing (ADR-0094 (h)): press the button.
 - [ ] Each act's sentence is read when it appears (the panels' status lines are live regions).
 - [ ] *Co-sign as reviewed* is reached by Tab and read as "Co-sign as reviewed: {the note's time}".
-- [ ] "— not co-signed (no supervisor recorded)" is read with the note's heading.
+- [ ] "— not co-signed (no supervisor recorded)" is read under the note's first line, before its text.
 - [ ] No dialog appears at any point.
 
 **Chromium and WebKit.** The window is WebKit (Tauri on macOS). This slice adds webview code (`supervision.js`, the
@@ -5415,7 +5441,7 @@ into a tab opens that tab first:
 |---|---|
 | *Open chart for patient…* | the front door: find, register (and *Register a training patient instead…*), the possible-duplicate tray, the countersigner's tray |
 | *Medications* | the possible-duplicate banner (when there is a possible duplicate), *Warnings about this chart*, the medication pane (*Start medication*, *Already taking*, the unsigned list, *Sign ticked lines*), the medication table, the sign-off button |
-| *Past notes* | the signed notes, and beside them the move slips and marks and the discarded drafts |
+| *Past notes* | the signed notes, each read part by part ("{its writer}, {its time and date}", then the text) with its audit trail at its foot, and beside them the move slips and marks and the discarded drafts |
 | *Allergies* | the full lists, the two "none known" buttons and the form (the strip stays in the dashboard, with *Show all*) |
 | *Identity* | how this record's charts are linked, the duplicate check's state (*Duplicate check*), *Same person as…*, and the two comparison panels |
 | *Staff* | *Enrol staff*, *Forgotten passphrase*, *Superuser: enrollers and keys*, *Supervision: who supervises whom*, *My supervisees*, *Change my passphrase* |
@@ -5469,6 +5495,11 @@ name (section 8): the section 2 chart is *Bench Patient*.
       rail's *Staff* opens *Staff*.
 - [ ] *Find another patient* from *Past notes*: the chart closes and *Open chart for patient…* is selected. Open the
       chart again: it opens on *Past notes*, the chart tab last chosen.
+- [ ] **Past notes reads as notes** (the maintainer's ruling, human pass of 2026-12-18). Add to a note (section 22) and
+      open *Past notes*: each part reads "{its writer}, {its time and date}", then its text, part after part, with no
+      "signed by", "every part signed" or "Added:" on the face; "2 parts" at the note's foot opens on the state and
+      each part's byline. On a note with an unsigned part (section 22's Measurement 2), "includes an unsigned part"
+      reads under its first line with nothing opened. Record whether the tab reads as a page of progress notes.
 - [ ] Narrow the window (it opens at 1000 × 720) below 60rem, 960 px at the default text size: the dashboard's
       sections, the note pane and the tab pane stack in that order, the splitters are gone, the tabs are still tabs,
       and the page scrolls as one.
@@ -5671,7 +5702,8 @@ entry or alert line goes, the entry without the tab's "not ticked", and the dash
 signs, its words checked at the press, the focus to the heading when it hides), and at 1000 × 720 with three chart
 warnings, a three-allergy strip and an allergy outcome line, the outcome, the note and the tabs all on screen (the
 warnings' copy scrolls with the names; the tallest pinned head is then the allergies', about 278 px, left for the visual
-restyle). 70 steps in each engine, all passing. The real Tauri window, its IPC and VoiceOver were not seen. Every entry
-reading *Open in list…* while a Sign is in flight is pinned by that walk (a stubbed Sign held open until released); by
-hand it lasts one round trip, so Measurement 4 asks only for a glimpse. `TEMPLATE.md` carries a matching block (*The
-window's frame*).
+restyle), and *Past notes* read as notes (each part's writer, time and date over its text, no signature words on the
+face, trouble under the first line, the trail at the foot). 77 steps in each engine, all passing. The real Tauri window,
+its IPC and VoiceOver were not seen. Every entry reading *Open in list…* while a Sign is in flight is pinned by that
+walk (a stubbed Sign held open until released); by hand it lasts one round trip, so Measurement 4 asks only for a
+glimpse. `TEMPLATE.md` carries a matching block (*The window's frame*).

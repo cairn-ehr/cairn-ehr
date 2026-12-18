@@ -33,11 +33,12 @@
 > scroll with the names. The tallest head is now the allergies' (about 278 px at that size with a three-allergy strip
 > and a status line), left for the visual restyle. The human pass (2026-12-18) split the possible-duplicate banner:
 > *Medications* shows it only for a possible duplicate, and the duplicate check's state sits in *Identity*, before *Same
-> person as…*, and in the alerts. Then a human owes **RUNBOOK §46** (the ≤ 2 s stopwatch, signing from the dashboard,
-> VoiceOver, plain Tab under the macOS setting, a real drag, the layout across a restart). Filed: **#1401** (`main.js`
-> and `funnel.js` are 513 lines, over the 500-line cap; `med_list.js` is at 498) and **#1402** (the final review's minor
-> items, none fixed in the PR). **Next, each its own step:** the visual restyle (its own design), then new tabs as their
-> data arrives.
+> person as…*, and in the alerts; and *Past notes* now reads each part as "{writer}, {time and date}" over its text, the
+> signature words in the "{n} parts" trail at the note's foot unless they say trouble (`notes_face.rs`). Then a human
+> owes **RUNBOOK §46** (the ≤ 2 s stopwatch, signing from the dashboard, VoiceOver, plain Tab under the macOS setting, a
+> real drag, the layout across a restart). Filed: **#1401** (`main.js` and `funnel.js` are 513 lines, over the 500-line
+> cap; `med_list.js` is at 498) and **#1402** (the final review's minor items, none fixed in the PR). **Next, each its
+> own step:** the visual restyle (its own design), then new tabs as their data arrives.
 
 > [!IMPORTANT]
 > **⇒ THE NEXT GOAL (maintainer, 2026-10-31): a GUI milestone** — register a clinician as a user, log in, search /

@@ -329,7 +329,7 @@ Steps: writing and signing paper *N* = 3 → forced *M* = 3 → observed *K* = \
 | Behaviour | Verdict | Notes |
 |---|---|---|
 | Text that looks like markup signs and reads back exactly as typed; stored escaped | | |
-| No stated time: "no stated time · writing began …", basis `recording-started`; a stated time: "(stated)" | | |
+| No stated time: "… no stated time · writing began HH:MM {date}", basis `recording-started`; a stated time: "… HH:MM {date} (stated)" | | |
 | `recording_ended` is the last keystroke, not the press | | |
 | A partly typed time refuses Sign with its sentence; the saved stated time is kept | | |
 | The editor and time field are read-only while a Sign is in flight | | |
@@ -383,7 +383,7 @@ observed \_\_ · finishing elsewhere with nobody named 1 → 2 → observed \_\_
 | Hot key, picker and offer complete by keyboard alone; focus never left on a hidden element | | |
 | The bar read once per change, never per poll | | |
 | A colleague's part read "unverified Nurse A"; an unknown writer "writer not known" | | |
-| A signed note's byline read "written by unverified Nurse A · signed by Dr B" (#973) | | |
+| A signed note read "unverified Nurse A, {time and date}", its trail's byline "written by unverified Nurse A · signed by Dr B" (#973) | | |
 | No dialog | | |
 
 ## A draft left untouched goes in unsigned (GUI sign-in slice 3b-2a, runbook §20)
@@ -403,7 +403,7 @@ observed \_\_.
 |---|---|---|
 | Before due: "goes into the record unsigned at HH:MM if nobody types in it", matching `due` | | |
 | Two writers: two node-signed notes, `drafted` + `recorded`, the second `addendum-to` the first; `by_timer` | | |
-| Read "written by ?Nurse A · went in unsigned"; never "signed by" | | |
+| One note, "?Nurse A, …" and "?Dr B, …" over their texts, "includes an unsigned part" under the first line; the trail "written by ?Nurse A · went in unsigned"; never "signed by" | | |
 | Service stopped: the chart reads and the draft says overdue (ADR-0109) | | |
 | Typing into a committed draft: the committed sentence, a new draft; after editing the saved text, all kept | | |
 | Sign on a committed draft: "had already gone into the record unsigned — nothing was signed" | | |
@@ -459,21 +459,21 @@ a linked chart's note 3 → 3 → observed \_\_ (#993).
 | Behaviour | Verdict | Notes |
 |---|---|---|
 | Add opens the editor with "Adding to the note of …"; with nobody named, the picker asks first | | |
-| The addendum signs inside the note: Nurse A's heading and "every part signed" ABOVE the text, a closed "2 parts"; `refs` names the note | | |
-| The addendum's seam line, "Added: signed by Dr B · {its time}", sits before its text; the note keeps its place | | |
+| The addendum signs inside the note: "Nurse A, {time and date}" ABOVE her text, no "signed by" or "every part signed" on the face, a closed "2 parts" holding them; `refs` names the note | | |
+| The addendum's own line, "Dr B, {its time and date}", sits before its text; the note keeps its place | | |
 | Sign pressed inside the debounce: still an addendum, never a new note | | |
 | A restart mid-addendum: the draft reopens with its line and signs inside the note | | |
 | Two addenda signed at once on two terminals: both inside the one note, in order begun | | |
-| A timer-committed addendum: "includes an unsigned part" with no press; its seam reads "Added: written by ?… · went in unsigned · …" | | |
-| The orphan: heading "Adds to a note not shown here · …"; the draft begun before the `DELETE` reads "Adding to a note not shown here"; one note again after the reproject | | |
+| A timer-committed addendum: "includes an unsigned part" under the first line with no press; its own line "?…, {its time and date}", "went in unsigned" in the trail | | |
+| The orphan: first line "Adds to a note not shown here · …"; the draft begun before the `DELETE` reads "Adding to a note not shown here"; one note again after the reproject | | |
 | WebKit (the real window) against the headless walk: any difference noted (a stale button: #994) | | |
 
 | Accessibility check | Verdict | Notes |
 |---|---|---|
 | *Add to this note* by keyboard, read as "Add to this note: {time}"; none on a linked chart's note | | |
 | "{n} parts" read as collapsed; opened by Space/Enter; each part's heading and text read | | |
-| The "Adding to …" line read; the heading and state line read before the text | | |
-| Each seam read before its part, with that part's writer and time; a claimed name heard "unverified …" | | |
+| The "Adding to …" line read; the first line and any trouble under it read before the text | | |
+| Each part's own line read before its text, with that part's writer, time and date; a claimed name heard "unverified …" | | |
 | No dialog | | |
 
 ## Sign off a note, and sign your own earlier part later (GUI sign-in slice 3c-2, runbook §23)
@@ -494,7 +494,7 @@ observed \_\_ · seeing a student's part not yet countersigned 0 → 0 → obser
 | Another student's co-sign leaves "— not co-signed"; a student on their own note is told "already signed every part" | | |
 | A colleague's addendum lands after the note was shown: "This note changed since it was shown …"; nothing written | | |
 | Nothing opens, and no other press starts, while a sign-off is in flight | | |
-| The covers line names the writer's own unsigned part; Sign says it "now reads as signed"; the state line drops "includes an unsigned part" | | |
+| The covers line names the writer's own unsigned part; Sign says it "now reads as signed"; the face drops "includes an unsigned part", the trail's state reads "every part signed" | | |
 | A restart mid-addendum: the draft reopens with its covers line | | |
 | Who's here A, strip B: "1 listed part(s) were not covered …"; A's part stays unsigned | | |
 | "signed off by Dr B" on a note with a timer part | | |
@@ -504,7 +504,7 @@ observed \_\_ · seeing a student's part not yet countersigned 0 → 0 → obser
 | Accessibility check | Verdict | Notes |
 |---|---|---|
 | *Sign off this note* by keyboard, read as "Sign off this note: {time}" | | |
-| "(student) — not co-signed", "(signer unconfirmed)" and each vouch read with the heading | | |
+| "(student) — not co-signed" and "(signer unconfirmed)" read under the first line; each vouch read in the trail | | |
 | The covers line read after "Adding to …" and before the text box | | |
 | The outcome lines read when they appear | | |
 | No dialog | | |
@@ -533,7 +533,7 @@ observed \_\_.
 
 | Accessibility check | Verdict | Notes |
 |---|---|---|
-| "(key had been repudiated) — counts as unsigned" and "· re-signed by …" read with the heading | | |
+| "(key had been repudiated) — counts as unsigned" (one part) or "includes an unsigned part" read under the first line; "· re-signed by …" in the trail | | |
 | "includes an unsigned part" read before the text | | |
 | *Sign off this note* by keyboard, read as "Sign off this note: {time}" | | |
 | No dialog | | |
@@ -572,7 +572,7 @@ observed \_\_.
 | Both panels by keyboard; every button read with its whose-row name; the link field named | | |
 | Each act's sentence read when it appears | | |
 | *Co-sign as reviewed* by keyboard, read as "Co-sign as reviewed: {time}" | | |
-| "— not co-signed (no supervisor recorded)" read with the heading | | |
+| "— not co-signed (no supervisor recorded)" read under the first line, before the text | | |
 | No dialog | | |
 
 ## The person menu: "Waiting for you" (GUI sign-in slice 3c-3c, runbook §26)
@@ -1266,6 +1266,7 @@ Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` 
 | No chart: *Open chart for patient…* selected, *Staff* the only other tab, the rail shows *Staff* only | | |
 | A chart: dashboard on top, note left, tabs right, bottom line; *Find another patient* in the rail | | |
 | The note and its text stay on screen through every run and every tab | | |
+| *Past notes* reads as notes: each part "{writer}, {time and date}" then its text; no "signed by", "every part signed" or "Added:" on the face; "{n} parts" at the foot opens on the state and the bylines; an unsigned part's "includes an unsigned part" under the first line (human pass 2026-12-18) | | |
 | *Find another patient* from a tab: *Open chart for patient…*; the next chart opens on the tab last chosen | | |
 | *Show all* in the dashboard opens *Allergies*; the rail's *Staff* opens *Staff* | | |
 | Narrow window: stacked in order, splitters gone, tabs still tabs | | |

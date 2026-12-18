@@ -252,6 +252,14 @@ press, since the node's matcher worker runs the check, so they sit in *Identity*
 before *Same person as…*, and in the alerts section. Accepted cost: *Medications* no longer says "not
 checked" beside the list; an absent banner there means no candidate is open, never "checked".
 
+**Past notes reads as notes, the audit at the foot** (the maintainer's ruling 2026-12-18, human pass). Each
+part of a note reads "{its writer}, {its time and date}" (time first, the date always written, an unstated
+time still "no stated time · writing began …" per ADR-0087 decision 2), then its text, part after part.
+Signature words ("signed by …", "every part signed", "Added: …", vouches) are the audit trail's: the
+"{n} parts" disclosure at the note's foot, closed by default, "1 part" on a one-part note so no byline is
+lost. They leave the face only while all is well: an unsigned or unverifiable part, a co-sign still owed or
+an unconfirmed key stays on it in the node's words, once, under the first line (`notes_face.rs`).
+
 Inactive tab panels are hidden with the `hidden` attribute and stay in the document.
 
 **With no chart open** (maintainer, 2026-12-17) the dashboard, the note pane and the four chart tabs are
