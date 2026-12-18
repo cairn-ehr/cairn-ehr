@@ -969,6 +969,20 @@ main {
   min-height: 10rem;
 }
 
+/* What the draft adds to and what its signature covers: one line of small print over the page,
+   which is what needs the room (human pass, 2026-12-18). The words carry it, not the size. */
+#note-adds-to,
+#note-covers {
+  font-size: 0.85rem;
+  margin: 0 0 0.25rem;
+}
+
+/* An empty list in the note pane (no drafts, no earlier parts) takes no space. */
+#note-drafts:empty,
+#note-parts:empty {
+  display: none;
+}
+
 /* A flex column stretches its children: New note stays a button, not a bar. */
 #new-note {
   align-self: flex-start;
