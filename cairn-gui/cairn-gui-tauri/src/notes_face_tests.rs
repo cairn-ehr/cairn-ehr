@@ -4,8 +4,9 @@
 use super::*;
 use crate::notes::compound::tests::{id, note, one, signed, view_of, OPENED};
 use crate::notes::tests::{bne, utc};
+use cairn_event::note_attestation::{VouchAct, VouchRole};
 use cairn_node::note::view::{NoteGrade, PartWriter};
-use cairn_node::note::vouch_read::Signer;
+use cairn_node::note::vouch_read::{PartVouch, Signer};
 
 /// Time first, then the date, always — today too, unlike `view::instant`, which drops today's
 /// date: the face line reads alike on every note, as the maintainer's example does. An unstated
@@ -58,6 +59,11 @@ fn the_author_is_who_wrote_the_part() {
     assert_eq!(author(&typed), same("someone not named here"));
     typed.writer = PartWriter::NotKnown;
     assert_eq!(author(&typed), same("writer not known"));
+    // A student's own part keeps "(student)": who wrote it, as "Sam (MS3)" on paper, not a
+    // signature state (the controller's ruling, fix round 1).
+    let mut sam = note(4, OPENED, None, 0, signed("Sam"));
+    sam.signed_by = Some(student_signer("Sam", false));
+    assert_eq!(author(&sam), same("Sam (student)"));
     let claimed = note(3, OPENED, None, 0, NoteGrade::Claimed);
     assert_eq!(
         author(&claimed),
@@ -156,8 +162,8 @@ fn student_signer(name: &str, unconfirmed: bool) -> Signer {
 
 /// Signature words leave the face only while all is well. When they are not — a part unsigned or
 /// unverifiable, a co-sign still owed, a signer's key unconfirmed — the node's own words stay on
-/// the face, once, under the first line: the compound's state, and the full byline of each signed
-/// part still in trouble; for a one-part note, its full byline.
+/// the face, once, under the first line: the compound's state, then the full byline of EVERY part
+/// in trouble, so each names itself (fix round 1); for a one-part note, its full byline.
 #[test]
 fn trouble_stays_on_the_face() {
     // All well: nothing on the face; "every part signed" is still said, in the trail.
@@ -177,10 +183,12 @@ fn trouble_stays_on_the_face() {
         note(1, OPENED, None, 0, signed("Dr Ada")),
         unsigned.clone(),
     ]));
-    assert_eq!(v.trouble.as_deref(), Some("includes an unsigned part"));
     assert_eq!(
-        v.trouble_spoken.as_deref(),
-        Some("includes an unsigned part")
+        (v.trouble.as_deref(), v.trouble_spoken.as_deref()),
+        (
+            Some("includes an unsigned part; written by ?Nurse A · went in unsigned"),
+            Some("includes an unsigned part; written by unverified Nurse A · went in unsigned")
+        )
     );
 
     // One part, unsigned: its full byline, heard with "unverified".
@@ -227,10 +235,118 @@ fn trouble_stays_on_the_face() {
     assert_eq!(
         v.trouble.as_deref(),
         Some(
-            "includes an unsigned part; signed by Cy (student) — not co-signed (no supervisor \
-             recorded)"
+            "includes an unsigned part; writer not known; signed by Cy (student) — not co-signed \
+             (no supervisor recorded)"
         )
     );
     // Whatever the face says, the trail holds every part, root first.
     assert_eq!(v.parts[0].event_id, id(1).to_string());
+}
+
+/// A standing signer, `name`, of actor `actor-{name}` (the actor `note` gives a signer).
+fn standing(name: &str, unconfirmed: bool) -> Signer {
+    Signer {
+        actor: format!("actor-{name}"),
+        name: name.into(),
+        student: false,
+        unconfirmed,
+        repudiated: false,
+    }
+}
+
+/// A vouch on a part: `act` with `role`, by `by`.
+fn vouch(act: VouchAct, role: VouchRole, by: Signer) -> PartVouch {
+    PartVouch {
+        event_id: id(90),
+        act,
+        role,
+        by,
+        at: utc("2025-11-02T18:00:00Z"),
+        counter: 0,
+        by_supervisor: false,
+        writer_supervised: false,
+    }
+}
+
+/// Fix round 1, Critical 1: in a note of two or more parts, a part signed under a since-repudiated
+/// key that its writer has not re-signed names itself on the face, beside the state — the reader
+/// must see WHY the name carries no weight (ADR-0093), not only that some part is unsigned. Once
+/// re-signed it reads clean.
+#[test]
+fn a_repudiated_part_names_itself_on_the_face_until_re_signed() {
+    let mut bo = note(2, OPENED, Some(1), 10, signed("Dr Bo"));
+    bo.signed_by = Some(Signer {
+        repudiated: true,
+        ..standing("Dr Bo", false)
+    });
+    let ada = || note(1, OPENED, None, 0, signed("Dr Ada"));
+    let v = view_of(&one(vec![ada(), bo.clone()]));
+    assert_eq!(
+        v.trouble.as_deref(),
+        Some(
+            "includes an unsigned part; signed by Dr Bo (key had been repudiated) — counts as \
+             unsigned"
+        )
+    );
+    // Re-signed by the same person under a standing key: all well, nothing on the face.
+    bo.vouches.push(vouch(
+        VouchAct::SignOff,
+        VouchRole::Attested,
+        standing("Dr Bo", false),
+    ));
+    let v = view_of(&one(vec![ada(), bo]));
+    assert_eq!((v.trouble, v.trouble_spoken), (None, None));
+}
+
+/// Fix round 1: a part whose signature this node cannot verify, in a note of two parts — the
+/// state, then the part's own words.
+#[test]
+fn an_unverifiable_part_names_itself_on_the_face() {
+    let v = view_of(&one(vec![
+        note(1, OPENED, None, 0, signed("Dr Ada")),
+        note(2, OPENED, Some(1), 10, NoteGrade::Claimed),
+    ]));
+    assert_eq!(
+        v.trouble.as_deref(),
+        Some(
+            "includes a part whose signature this node cannot verify; authorship claimed, not \
+             verified here"
+        )
+    );
+}
+
+/// Fix round 1, Critical 2: a vouch under an unconfirmed key is trouble — a later sign-off by it,
+/// or a co-sign by it — whatever the part's own signer: its words carry "(signer unconfirmed)" and
+/// must not hide in the trail. Over-reporting is the safe direction.
+#[test]
+fn a_vouch_by_an_unconfirmed_key_is_trouble() {
+    for (act, role, how) in [
+        (VouchAct::SignOff, VouchRole::Attested, "signed off"),
+        (VouchAct::SignOff, VouchRole::CoSigned, "co-signed"),
+    ] {
+        let mut bo = note(2, OPENED, Some(1), 10, signed("Dr Bo"));
+        bo.vouches.push(vouch(act, role, standing("Dr Cy", true)));
+        let v = view_of(&one(vec![note(1, OPENED, None, 0, signed("Dr Ada")), bo]));
+        assert_eq!(
+            v.trouble,
+            Some(format!(
+                "signed by Dr Bo · {how} by Dr Cy (signer unconfirmed)"
+            )),
+            "{how}"
+        );
+    }
+}
+
+/// "signed off by …" is all-well: the trail says it, the face does not.
+#[test]
+fn a_signed_off_note_has_nothing_on_its_face() {
+    let mut bo = note(2, OPENED, Some(1), 10, signed("Dr Bo"));
+    bo.vouches.push(vouch(
+        VouchAct::SignOff,
+        VouchRole::Attested,
+        standing("Dr Ada", false),
+    ));
+    let v = view_of(&one(vec![note(1, OPENED, None, 0, signed("Dr Ada")), bo]));
+    assert_eq!(v.state.as_deref(), Some("signed off by Dr Ada"));
+    assert_eq!((v.trouble, v.trouble_spoken), (None, None));
 }

@@ -33,9 +33,9 @@ pub(crate) const ORPHAN_LEAD: &str = "Adds to a note not shown here · ";
 pub struct CompoundView {
     /// The root note's event id — what an addendum draft names as its target.
     pub root_event_id: String,
-    /// Every part's text, in part order, one blank line between: the note as it reads. The window
-    /// draws a one-part note from it (`noteItem`); a longer one from `segments`, which add the
-    /// seams. Kept whole for any reader that wants the note's text in one piece.
+    /// Every part's text, in part order, one blank line between: the note's text in one piece.
+    /// The window draws no note from it (every note is drawn from `segments`, each part under its
+    /// own line); kept for any reader that wants the whole text.
     pub text: String,
     /// The root's byline (`view::part_byline`), led by [`ORPHAN_LEAD`] for an orphan.
     pub byline: String,

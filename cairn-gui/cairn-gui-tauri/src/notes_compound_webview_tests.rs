@@ -204,7 +204,14 @@ fn a_note_reads_author_time_and_text_part_by_part_with_the_trail_at_the_foot() {
         line < trouble && trouble < text && text < details && details < foot,
         "{item}"
     );
-    for gone in ["bylineOf(", "compound.byline", "noteItem(compound)", "seam"] {
+    for gone in [
+        "bylineOf(",
+        "compound.byline",
+        "noteItem(compound)",
+        "seam",
+        // The state on the face (the old code's line): it is the trail's, under the summary.
+        "li.append(cell(\"p\", compound.state",
+    ] {
         assert!(!item.contains(gone), "{gone} in {item}");
     }
     let spoken = js_fn(COMPOUND_JS, "spokenLine");

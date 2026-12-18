@@ -59,8 +59,10 @@ where
 /// Who WROTE part `p`, shown and spoken, as its byline names them (`view::part_byline`): a drafted
 /// writer's name marked `?` (a claim this node cannot verify, heard "unverified", #973); "someone
 /// not named here" or "writer not known" when that is all the node knows; else the signer's name
-/// for their own part, or, with no signer, the grade's own words ("writer not known", …). The
-/// student and key marks are not repeated here: while they matter, [`trouble`] says them. Pure.
+/// for their own part, "(student)" kept after a student's name (who wrote it, as "Sam (MS3)" on
+/// paper, not a signature state), or, with no signer, the grade's own words ("writer not known",
+/// …). The key marks ("(signer unconfirmed)", "(key had been repudiated)") are not repeated here:
+/// while they matter, [`trouble`] says them. Pure.
 pub(crate) fn author(p: &NoteRow) -> (String, String) {
     let same = |s: String| (s.clone(), s);
     match &p.writer {
@@ -68,6 +70,7 @@ pub(crate) fn author(p: &NoteRow) -> (String, String) {
         PartWriter::DraftedUnnamed => same("someone not named here".into()),
         PartWriter::NotKnown => same("writer not known".into()),
         PartWriter::TheSigner => same(match &p.signed_by {
+            Some(s) if s.student => format!("{} (student)", s.name),
             Some(s) => s.name.clone(),
             None => grade_words(&p.grade),
         }),
@@ -89,10 +92,14 @@ where
 }
 
 /// Part `p`'s byline carries a mark of trouble: it is not signed (unsigned, unverifiable, or
-/// signed by a since-repudiated key not re-signed), a co-sign is still owed on it, or its signer's
-/// key is not confirmed. Pure.
+/// signed by a since-repudiated key not re-signed), a co-sign is still owed on it, or a key not
+/// confirmed signed it or vouched for it since (a sign-off, a co-sign, a re-sign: its words read
+/// "(signer unconfirmed)", and over-reporting is the safe direction). Pure.
 fn in_trouble(p: &NoteRow) -> bool {
-    !part_is_signed(p) || awaits_cosign(p) || p.signed_by.as_ref().is_some_and(|s| s.unconfirmed)
+    !part_is_signed(p)
+        || awaits_cosign(p)
+        || p.signed_by.as_ref().is_some_and(|s| s.unconfirmed)
+        || p.vouches.iter().any(|v| v.by.unconfirmed)
 }
 
 /// What stays on the face when a note's signatures are not all well, shown and spoken, in the
@@ -101,8 +108,9 @@ fn in_trouble(p: &NoteRow) -> bool {
 ///
 /// * One part: its full byline ("written by ?Nurse A · went in unsigned").
 /// * Two or more: the state's words when it names an unsigned or unverifiable part, then the
-///   full byline of each SIGNED part still in trouble (a co-sign owed, a key unconfirmed), which
-///   the state cannot say ("every part signed" is true of them), joined by "; ".
+///   full byline of EVERY part in trouble, joined by "; ". Each part names itself: "includes an
+///   unsigned part" says THAT, never WHICH or WHY ("— counts as unsigned" for a repudiated key,
+///   ADR-0093), and says nothing of a co-sign owed or a key unconfirmed.
 ///
 /// "every part signed" and "signed off by …" are all-well words: they go to the trail. Pure.
 pub(crate) fn trouble(
@@ -120,10 +128,8 @@ pub(crate) fn trouble(
         shown.push(words);
         spoken.push(words);
     }
-    let lone = parts.len() == 1;
     for (p, v) in parts.iter().zip(views) {
-        // With two or more parts, an unsigned part is the state's to say.
-        if in_trouble(p) && (lone || part_is_signed(p)) {
+        if in_trouble(p) {
             shown.push(&v.byline);
             spoken.push(&v.byline_spoken);
         }
