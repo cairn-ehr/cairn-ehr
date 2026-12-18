@@ -3399,8 +3399,11 @@ unlink_view_tests.rs,unlink_offer_tests.rs}`, the `unlink.js` field-name drift g
 - **`match_proposal_open` (db/057) is the ONE "still needs a human" predicate**: a pair leaves it only when it reads as
   one record or an **ATTESTED** unlink stands — **never count an un-attested unlink** (any unreviewed writer could
   clear a banner). Its statuses are pinned to `OPEN_PROPOSAL_STATUSES`.
-- **An absent banner means only "checked, none open"**: every failed read is a worded line (`duplicates/view.rs`); a
-  Current node never appends "up to date" after an unheld member's "not yet run" line.
+- **A silent duplicate section means only "checked, none open"**: every failed read is a worded line
+  (`duplicates/view.rs`); a Current node never appends "up to date" after an unheld member's "not yet run" line. Since
+  the human pass of 2026-12-18 the section is drawn in two places: the banner on *Medications* (`banner_silent`: up only
+  for an entry, a "more" line or an error, so absent there means "no candidate open", never "checked") and the check
+  lines in *Identity*'s `#duplicate-check` and the dashboard's alerts.
 - **`AppState::shown` is NOT widened**: Review's other chart is admitted by `duplicates::admit_other` re-reading the view
   (after `ALREADY_IN_RECORD`). **`duplicate_section` reads in two phases** — never hold `state.db` (a non-re-entrant
   tokio Mutex) across `read_chart_of` / `chart_set_of`.

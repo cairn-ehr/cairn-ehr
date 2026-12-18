@@ -1293,6 +1293,7 @@ Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` 
 | The alert's line and `warning` open *Medications* at the row | | |
 | Resolved: the line goes; nothing of it readable in *Alerts and warnings*; no count with none listed | | |
 | The duplicate banner's line: `(N)` or `(N+)`, never spoken | | |
+| The duplicate check's line: its words, never spoken, opens *Identity* at *Duplicate check*; no banner on *Medications* without a possible duplicate | | |
 | F6 / Shift+F6: the regions in order; nothing under the picker or the lock | | |
 | The tabs read with position and state; arrows, Home, End | | |
 | The splitters read with name and value; what VoiceOver speaks with heads taller than the window | | |

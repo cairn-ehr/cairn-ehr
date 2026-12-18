@@ -238,11 +238,19 @@ while no chart is open; the next four only while one is.
 | Tab (`TabId`) | Content, in today's relative order |
 |---|---|
 | Open chart for patient… (`open-chart`) | `#front-door`, unchanged inside: find, register, the two trays |
-| Medications (`medications`) | `#possible-duplicates`, `#chart-warnings`, `#allergy-check-failed`, `#versions-not-read`, `#med-chart`, `#med-table`, `#empty-message`, `#sign-off` |
+| Medications (`medications`) | `#possible-duplicates` (only while there is a possible duplicate; see below), `#chart-warnings`, `#allergy-check-failed`, `#versions-not-read`, `#med-chart`, `#med-table`, `#empty-message`, `#sign-off` |
 | Past notes (`past-notes`) | `#notes-withheld`, `#note-list`, `#note-slips`, `#note-move-exceptions`, `#note-arriving`, `#note-move-outcome`, `#note-discards` |
 | Allergies (`allergies`) | The contents of `#allergy-details`: the full lists, the line templates, the entry form. The element keeps its id but is no longer a collapse control: no `<summary>` is shown inside the tab, and the content is always open while the tab is. |
-| Identity (`demographics`) | `#record-links-label`, `#record-links`, `#record-links-error`, `#same-person`, `#link-panel`, `#unlink-panel` |
+| Identity (`demographics`) | `#record-links-label`, `#record-links`, `#record-links-error`, `#duplicate-check` (the duplicate check's state), `#same-person`, `#link-panel`, `#unlink-panel` |
 | Staff (`staff`) | `#enrol-staff`, `#rekey-staff`, `#superuser-panel`, `#supervision-panel`, `#my-supervisees`, `#change-passphrase`, unchanged inside |
+
+**The possible-duplicate banner and the duplicate check's state are split** (the maintainer's ruling
+2026-12-18, human pass). The banner in *Medications* is shown only for what matters beside the list: an
+entry, its "N more" line, or its read failing (Rust's `banner_silent`). The check's state lines ("not yet
+run since its identity details last changed", "never run on this node") have nothing for a clinician to
+press, since the node's matcher worker runs the check, so they sit in *Identity*'s `#duplicate-check`, right
+before *Same person as…*, and in the alerts section. Accepted cost: *Medications* no longer says "not
+checked" beside the list; an absent banner there means no candidate is open, never "checked".
 
 Inactive tab panels are hidden with the `hidden` attribute and stay in the document.
 
@@ -287,8 +295,8 @@ This is the one piece of new clinical behaviour, and it exists to prevent the fi
 - **What it mirrors.** Every chart-level warning that lives in a tab. The sources are named in one place, by
   selector. At least: `#chart-stale`, `#chart-unshown`, `#chart-incomplete`, `#chart-withheld`,
   `#chart-elsewhere`, `#allergy-check-failed`, `#versions-not-read`, `#stat-not-read` (made at runtime by
-  `med_stat.js`), `#possible-duplicates`, `#record-links-error`, `#notes-withheld`, `#link-problems`,
-  `#unlink-problems`, and any `role="alert"` inside a tab panel, id or none. The builder completes the list by
+  `med_stat.js`), `#possible-duplicates`, `#duplicates-checks`, `#record-links-error`, `#notes-withheld`,
+  `#link-problems`, `#unlink-problems`, and any `role="alert"` inside a tab panel, id or none. The builder completes the list by
   reading every warning that now lives in a tab.
 - **Per-line medication warnings are mirrored too**: every flag row and allergy-mark row under a medication
   line gets a line of its own here, led by the drug's name. This is general: it is not keyed on the warning
@@ -300,11 +308,14 @@ This is the one piece of new clinical behaviour, and it exists to prevent the fi
   future script cannot forget to tell it.
 - **Two lists, by how the source speaks.** A source that is itself a live region (`role="alert"` or
   `role="status"`) is mirrored in a polite live region: raised in a hidden tab, it would otherwise never be
-  spoken. An **ambient** source is mirrored in a plain list that makes no sound. `#possible-duplicates` is
-  ambient by specification (it takes no focus, makes no sound and is never re-popped) and stays so here.
+  spoken. An **ambient** source is mirrored in a plain list that makes no sound. `#possible-duplicates` and
+  the duplicate check's state, `#duplicates-checks`, are ambient by specification (they take no focus, make
+  no sound and are never re-popped) and stay so here.
 - **The duplicate banner's line** says "Possible duplicate records" and the count only when the banner lists
-  entries. When the banner is up for another reason (a read fault, or a check line such as "Duplicate check
-  status unknown") the line carries that sentence instead. It never asserts duplicates nobody found.
+  entries, and opens *Medications*. When the banner is up for another reason (a read fault, or only its "N
+  more" line) the line carries that sentence instead. It never asserts duplicates nobody found. The check's
+  state (such as "Duplicate check status unknown") is its own line, in its own words, opening *Identity*
+  (the maintainer's ruling 2026-12-18, human pass).
   When the banner holds entries back ("N more … not shown here") the count reads "(N+)": a plain count would
   state a total that is false (settled while building, 2026-12-17).
 - **A line is spoken once.** A re-read that redraws the same words is silent, and as soon as any spoken

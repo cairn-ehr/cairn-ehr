@@ -518,9 +518,11 @@ not an adjustment. Five opens each, same session state (a key held or not, the s
 **Check 3 — the "running" line on a checked chart (R7, [#742](https://github.com/cairn-ehr/cairn-ehr/issues/742)).**
 No stopwatch: it adds no act. With chart A checked (the worker drained) and **no** worker running,
 register one more chart (`C=$(reg)`) and re-open A within five minutes **of registering C**. A's
-banner area reads "Duplicate check running — 1 chart waiting." although A itself is checked: a
-duplicate registered after A's check can only be proposed when IT is checked, so "no banner" would
-mean "not yet known". Later than five minutes the node correctly reads "Duplicate check is behind —
+*Identity* tab, under *Duplicate check* (and the dashboard's *Alerts and warnings*), reads "Duplicate
+check running — 1 chart waiting." although A itself is checked: a duplicate registered after A's
+check can only be proposed when IT is checked, so without the line "no banner" would mean "not yet
+known". Since the human pass of 2026-12-18 the banner on *Medications* shows only a possible
+duplicate, never the check's state. Later than five minutes the node correctly reads "Duplicate check is behind —
 …; 1 chart waiting." instead (no worker ran) — a slow re-open, not a failure of this check.
 Then drain once (`cairn-matcher watch --once`) and re-open A: the line is gone, and C, being a
 near-duplicate, now shows as a banner entry. A whole-population re-check alone (a matcher update)
@@ -5411,10 +5413,10 @@ into a tab opens that tab first:
 | Tab | What it holds |
 |---|---|
 | *Open chart for patient…* | the front door: find, register (and *Register a training patient instead…*), the possible-duplicate tray, the countersigner's tray |
-| *Medications* | the possible-duplicate banner, *Warnings about this chart*, the medication pane (*Start medication*, *Already taking*, the unsigned list, *Sign ticked lines*), the medication table, the sign-off button |
+| *Medications* | the possible-duplicate banner (when there is a possible duplicate), *Warnings about this chart*, the medication pane (*Start medication*, *Already taking*, the unsigned list, *Sign ticked lines*), the medication table, the sign-off button |
 | *Past notes* | the signed notes, and beside them the move slips and marks and the discarded drafts |
 | *Allergies* | the full lists, the two "none known" buttons and the form (the strip stays in the dashboard, with *Show all*) |
-| *Identity* | how this record's charts are linked, *Same person as…*, and the two comparison panels |
+| *Identity* | how this record's charts are linked, the duplicate check's state (*Duplicate check*), *Same person as…*, and the two comparison panels |
 | *Staff* | *Enrol staff*, *Forgotten passphrase*, *Superuser: enrollers and keys*, *Supervision: who supervises whom*, *My supervisees*, *Change my passphrase* |
 
 The note pane on the left holds the drafts, *New note* and the editor. The rail's *Staff* opens the *Staff* tab, with
@@ -5619,6 +5621,11 @@ pause.
       mark it *not run*): with *Medications* not showing, the line reads `Possible duplicate records (N)`, N the
       entries the banner lists (or `(N+)` when it says more are not shown), and it is **never** spoken. Pressing it
       opens *Medications* at the banner.
+- [ ] **The duplicate check's line** (a chart whose check has not run since its identity details last changed, or a
+      node whose check never ran — e.g. section 11's Setup before the worker drains): the check's state is **not** on
+      *Medications* (no banner there unless there is a possible duplicate); it is in *Identity* under *Duplicate
+      check*, before *Same person as…*. Its line in *Alerts and warnings* carries those words, is **never** spoken,
+      and pressing it opens *Identity* at the lines.
 
 **Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
 
