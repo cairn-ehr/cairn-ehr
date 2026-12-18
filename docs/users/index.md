@@ -36,7 +36,7 @@ correction is a new entry that points at the old one, as it would be on paper.
 | Task | Page |
 |---|---|
 | Sign in for an act, say who is at the terminal, see what waits for your signature | [Signing in](signing-in.md) |
-| Search for a patient, register a new one, register an unidentified patient | [Finding and registering patients](finding-and-registering-patients.md) |
+| Search for a patient, register a new one, open and leave a chart | [Finding and registering patients](finding-and-registering-patients.md) |
 | Review a possible duplicate, link two charts of one person, undo a link | [Duplicates and linked charts](duplicates-and-linked-charts.md) |
 | Write, save, sign, add to and sign off a progress note; supervision and co-signing | [Progress notes](progress-notes.md) |
 | Record, correct and de-label allergies; how the drug-allergy check works | [Allergies](allergies.md) |

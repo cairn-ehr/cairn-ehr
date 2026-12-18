@@ -73,16 +73,19 @@ The rig **refuses to record a timing for an incomplete restore**. A restore that
 fast, and a clean-looking summary over an empty restore is #500's own signature, so a fast wrong
 number is precisely what would end up quoted against the budget.
 
-## 2. The pseudo-terminal, and the finding behind it
+## 2. The pseudo-terminal that used to be here, and the finding behind it
 
-The rig drives `restore` on a pty. That is not tidiness. The old node's recovery code is read through
-`rpassword`, which opens `/dev/tty` and **fails on any non-tty** — and unlike the new key's
-passphrase it has **no flag and no environment variable**. Piping it does not merely fail to work: the
-read errors, the export never opens, and the restore recovers zero patients while exiting non-zero.
+The rig once drove `restore` on a pty. That was not tidiness: the old node's recovery code was read
+through `rpassword`, which opens `/dev/tty` and **fails on any non-tty**, and unlike the new key's
+passphrase it had **no flag and no environment variable**. A piped code did not merely fail to work:
+the read errored, the export never opened, and the restore recovered zero patients.
 
-So **a DR drill cannot be scripted or run from cron**, which is
-[#572](https://github.com/cairn-ehr/cairn-ehr/issues/572). Anyone re-running this runbook by hand will
-simply type the code at the prompt and see none of that.
+That was [#572](https://github.com/cairn-ehr/cairn-ehr/issues/572), and it is **closed**: since
+[ADR-0069](../../../docs/spec/decisions/0069-the-restore-takes-its-recovery-code-from-a-file.md)
+`restore --old-recovery-code-file <path>` reads the code from a file, and the rig drives `restore` on
+plain pipes like every other leg (`scripts/measure_dr_restore.py`'s header). **A pty reappearing in
+the rig would mean #572 has regressed.** Anyone re-running this runbook by hand may still type the code
+at the prompt.
 
 ## 3. Verify the restore actually opened a body
 

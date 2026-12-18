@@ -5018,7 +5018,7 @@ commit.
 - [ ] Open a real patient's chart: no band, and no empty space where one would be.
 - [ ] Open the training patient, press **Same person as…**, and try to link it to the real patient.
       It is refused, and the words say an attestation does not help.
-- [ ] On the node: `cairn-node medication-list --patient <training chart>` begins `SYNTHETIC patient:
+- [ ] On the node: `cairn-node medication-list <training chart>` begins `SYNTHETIC patient:
       not a real person.`
 - [ ] With a window built BEFORE generation 90 against this node: it is told to take its update and
       opens no further chart.
