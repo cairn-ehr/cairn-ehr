@@ -459,7 +459,6 @@ h1:focus-visible {
 
 #note-editor textarea {
   width: 100%;
-  max-width: 48rem;
   box-sizing: border-box;
 }
 
@@ -952,6 +951,34 @@ main {
   grid-area: note;
   min-height: 0;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The note being written takes the pane: the page in front of the writer (human pass, 2026-12-18).
+   The editor grows into the pane's free height and the textarea takes it, never below its 8 rows
+   (the pane scrolls then); when, Sign and Discard stay one row at the foot. */
+#note-editor {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+#note-editor textarea {
+  flex: 1 1 auto;
+  min-height: 10rem;
+}
+
+/* A flex column stretches its children: New note stays a button, not a bar. */
+#new-note {
+  align-self: flex-start;
+}
+
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 #tab-pane {

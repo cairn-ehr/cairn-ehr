@@ -83,7 +83,7 @@ fn the_discard_button_never_asks_to_confirm() {
         );
     }
     assert!(INDEX_HTML.contains(
-        "<button id=\"note-sign\" type=\"button\">Sign note</button>\n              <button id=\"note-discard\" type=\"button\">Discard draft</button>"
+        "<button id=\"note-sign\" type=\"button\">Sign note</button>\n                <button id=\"note-discard\" type=\"button\">Discard draft</button>"
     ));
 }
 

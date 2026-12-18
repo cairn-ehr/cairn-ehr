@@ -232,9 +232,13 @@
               <label for="note-text">Progress note</label>
               <textarea id="note-text" rows="8"></textarea>
               <label for="note-when">When it happened — leave empty if it is now</label>
-              <input id="note-when" type="datetime-local" />
-              <button id="note-sign" type="button">Sign note</button>
-              <button id="note-discard" type="button">Discard draft</button>
+              <!-- One row under the page: when, and the two acts. The page above takes the rest of
+                   the pane (style.css). -->
+              <div class="note-actions">
+                <input id="note-when" type="datetime-local" />
+                <button id="note-sign" type="button">Sign note</button>
+                <button id="note-discard" type="button">Discard draft</button>
+              </div>
             </div>
             <p id="note-status" role="status" aria-live="polite"></p>
           </section>
