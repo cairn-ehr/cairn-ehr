@@ -13,11 +13,11 @@ use cairn_node::note::view::{NoteGrade, PartWriter};
 use cairn_node::note::vouch_read::Signer;
 
 /// The chart on screen.
-const OPENED: u128 = 7;
+pub(super) const OPENED: u128 = 7;
 /// A chart linked to it (ADR-0076): its notes are read, but a draft cannot live there.
 const LINKED: u128 = 8;
 
-fn id(n: u128) -> Uuid {
+pub(super) fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
@@ -27,7 +27,7 @@ fn nov(d: u32) -> NaiveDate {
 
 /// Note `n` on chart `chart`, adding to `to`, begun (and stated for) `min` minutes after
 /// 2025-11-02 17:00Z — last year, so its words carry the date whatever today is.
-fn note(n: u128, chart: u128, to: Option<u128>, min: i64, grade: NoteGrade) -> NoteRow {
+pub(super) fn note(n: u128, chart: u128, to: Option<u128>, min: i64, grade: NoteGrade) -> NoteRow {
     let t = utc("2025-11-02T17:00:00Z") + chrono::Duration::minutes(min);
     NoteRow {
         event_id: id(n),
@@ -60,33 +60,36 @@ fn note(n: u128, chart: u128, to: Option<u128>, min: i64, grade: NoteGrade) -> N
     }
 }
 
-fn signed(by: &str) -> NoteGrade {
+pub(super) fn signed(by: &str) -> NoteGrade {
     NoteGrade::Signed { by: by.into() }
 }
 
 /// The one compound `notes` group into.
-fn one(notes: Vec<NoteRow>) -> CompoundNote {
+pub(super) fn one(notes: Vec<NoteRow>) -> CompoundNote {
     let mut all = compounds(notes);
     assert_eq!(all.len(), 1, "{all:?}");
     all.remove(0)
 }
 
-fn view_of(c: &CompoundNote) -> CompoundView {
+pub(super) fn view_of(c: &CompoundNote) -> CompoundView {
     compound_view(c, id(OPENED), None, &[], &[], &bne(), nov(3))
 }
 
-/// A one-part note reads exactly as a note did before 3c-1: its own text and heading, no
-/// disclosure, no state (its byline already says how it went in).
+/// A one-part note: its own text and heading, no state (its byline already says how it went in),
+/// and since the human pass (2026-12-18) the same disclosure as a longer note, "1 part": its full
+/// byline now lives there, not on the note's face (`notes_face_tests.rs`).
 #[test]
-fn a_one_part_note_has_no_parts_label_or_state() {
+fn a_one_part_note_has_one_part_behind_its_disclosure() {
     let v = view_of(&one(vec![note(1, OPENED, None, 0, signed("Dr Ada"))]));
     assert_eq!(v.root_event_id, id(1).to_string());
     assert_eq!(v.text, "part 1");
     assert_eq!(v.byline, "signed by Dr Ada");
     assert_eq!(v.byline_spoken, "signed by Dr Ada");
     assert_eq!(v.when, "3 Nov 2025 03:00 (stated)");
-    assert_eq!((v.state, v.parts_label), (None, None));
-    assert!(v.parts.is_empty(), "no disclosure for one part");
+    assert_eq!(v.state, None);
+    assert_eq!(v.parts_label.as_deref(), Some("1 part"));
+    let trail: Vec<&str> = v.parts.iter().map(|p| p.byline.as_str()).collect();
+    assert_eq!(trail, ["signed by Dr Ada"], "its byline, in the trail");
     assert!(v.can_add, "a note on the chart on screen can be added to");
     // What "Add to this note" opens the editor saying, before any draft exists to read it from.
     assert_eq!(
@@ -120,57 +123,6 @@ fn a_three_part_note_reads_as_one_text() {
     ]));
     assert_eq!(both.state.as_deref(), Some("every part signed"));
     assert_eq!(both.parts_label.as_deref(), Some("2 parts"));
-}
-
-/// Final review, Important 2: in the continuous text, each later part is preceded by a SEAM line
-/// saying who added it and when it applies, in the very words its own heading uses in the
-/// disclosure — paper shows each addition's writer and date inline, so the time must not hide
-/// behind "{n} parts". The root has no seam (the compound's heading is its). Walked through each
-/// writer's case: a signed part, a part that went in unsigned under a drafted (unverified) name,
-/// writer not known, and a part with no stated time.
-#[test]
-fn each_later_part_is_seamed_with_its_writer_and_time() {
-    let mut unknown = note(4, OPENED, Some(3), 40, NoteGrade::WriterNotKnown);
-    unknown.writer = PartWriter::NotKnown;
-    unknown.effective_basis = "recording-started".into();
-    let mut drafted = note(3, OPENED, Some(2), 30, NoteGrade::WentInUnsigned);
-    drafted.writer = PartWriter::Drafted("Nurse A".into());
-    let v = view_of(&one(vec![
-        unknown,
-        drafted,
-        note(1, OPENED, None, 0, signed("Dr Ada")),
-        note(2, OPENED, Some(1), 10, signed("Dr Bo")),
-    ]));
-    let seams: Vec<(Option<&str>, Option<&str>, &str)> = v
-        .segments
-        .iter()
-        .map(|s| (s.seam.as_deref(), s.seam_spoken.as_deref(), s.text.as_str()))
-        .collect();
-    let same = |s| (Some(s), Some(s));
-    let (a, b) = same("Added: signed by Dr Bo · 3 Nov 2025 03:10 (stated)");
-    let (c, d) = same("Added: writer not known · no stated time · writing began 3 Nov 2025 03:40");
-    assert_eq!(
-        seams,
-        [
-            (None, None, "part 1"),
-            (a, b, "part 2"),
-            (
-                Some("Added: written by ?Nurse A · went in unsigned · 3 Nov 2025 03:30 (stated)"),
-                // The `?` is heard as "unverified" (#973), never skipped as a bare glyph.
-                Some(
-                    "Added: written by unverified Nurse A · went in unsigned · 3 Nov 2025 03:30 \
-                     (stated)"
-                ),
-                "part 3"
-            ),
-            (c, d, "part 4"),
-        ]
-    );
-    // The heading stays the ROOT's: the compound keeps its place by the root's time.
-    assert_eq!(v.byline, "signed by Dr Ada");
-    // A one-part note has no segments: it is drawn from `text`, as before 3c-1.
-    let lone = view_of(&one(vec![note(1, OPENED, None, 0, signed("Dr Ada"))]));
-    assert!(lone.segments.is_empty());
 }
 
 /// A note on a linked chart is shown, but offers no "Add to this note": the draft would live on a

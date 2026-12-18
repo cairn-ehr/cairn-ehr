@@ -138,10 +138,11 @@ fn a_compound_is_one_text_with_its_parts_behind_a_disclosure() {
     assert!(js_fn(NOTES_JS, "renderNotes").contains("pane.notes.map(compoundItem)"));
     let item = js_fn(COMPOUND_JS, "compoundItem");
     for line in [
-        "if (compound.state) li.append(cell(\"p\", compound.state));",
         "const details = document.createElement(\"details\");",
         "parts.append(...compound.parts.map(noteItem));",
-        "details.append(cell(\"summary\", compound.parts_label), parts);",
+        "details.append(cell(\"summary\", compound.parts_label));",
+        "if (compound.state) details.append(cell(\"p\", compound.state));",
+        "details.append(parts);",
     ] {
         assert!(item.contains(line), "{line} in {item}");
     }
@@ -171,46 +172,49 @@ fn a_compound_is_one_text_with_its_parts_behind_a_disclosure() {
     );
 }
 
-/// Final review, Important 1 and 2: a compound of two or more parts is HEADED by the root's
-/// byline (spec §3.7) — drawn after the text, as `noteItem` draws a one-part note, the root
-/// writer's "signed by Nurse A" would sit under the LAST writer's words and read as Nurse A
-/// signing them. Then its state line, then the text a part at a time, each later part after its
-/// own seam line (who added it, and when it applies), heard in its spoken form like a byline.
-/// A one-part note is still `noteItem`'s, unchanged.
+/// Human pass (2026-12-18, the maintainer's ruling): every note's face reads as paper does, part
+/// after part, "author, time and date" (`segment.line`, heard as `segment.line_spoken`, #973) and
+/// then that part's text; trouble (`compound.trouble`), when the node says any, once under the
+/// first line; and at the foot the audit trail — the "{n} parts" disclosure, closed by default,
+/// holding the state and each part's full byline (`noteItem`, text then `bylineOf`). The face
+/// never draws a byline: signature words while all is well are the trail's alone. One-part notes
+/// take the same path (no early return to `noteItem`).
 #[test]
-fn a_compound_is_headed_by_its_root_and_seamed_at_each_part() {
+fn a_note_reads_author_time_and_text_part_by_part_with_the_trail_at_the_foot() {
     let item = js_fn(COMPOUND_JS, "compoundItem");
-    let one = position(
-        item,
-        "if (compound.parts.length === 0) return withButtons(noteItem(compound), compound);",
+    assert!(
+        item.contains("compound.segments.forEach((segment, i) => {"),
+        "{item}"
     );
-    let heading = position(item, "li.append(bylineOf(compound));");
-    let state = position(
+    let line = position(
         item,
-        "if (compound.state) li.append(cell(\"p\", compound.state));",
+        "li.append(spokenLine(segment.line, segment.line_spoken));",
     );
-    let seam = position(item, "if (segment.seam) li.append(seamLine(segment));");
+    let trouble = position(
+        item,
+        "if (i === 0 && compound.trouble) li.append(spokenLine(compound.trouble, compound.trouble_spoken));",
+    );
     let text = position(
         item,
         "li.append(cell(\"p\", segment.text, { class: \"note-text\" }));",
     );
     let details = position(item, "const details = document.createElement(\"details\");");
+    let foot = position(item, "li.append(details);");
     assert!(
-        one < heading && heading < state && state < seam && seam < text && text < details,
+        line < trouble && trouble < text && text < details && details < foot,
         "{item}"
     );
-    assert!(
-        item.contains("for (const segment of compound.segments) {"),
-        "{item}"
-    );
-    let line = js_fn(COMPOUND_JS, "seamLine");
-    for part in [
-        "cell(\"span\", segment.seam, { \"aria-hidden\": \"true\" }),",
-        "cell(\"span\", segment.seam_spoken, { class: \"visually-hidden\" }),",
-    ] {
-        assert!(line.contains(part), "{line}");
+    for gone in ["bylineOf(", "compound.byline", "noteItem(compound)", "seam"] {
+        assert!(!item.contains(gone), "{gone} in {item}");
     }
-    // A one-part note: text, then its byline — the byline drawn by the same `bylineOf`.
+    let spoken = js_fn(COMPOUND_JS, "spokenLine");
+    for part in [
+        "cell(\"span\", shown, { \"aria-hidden\": \"true\" }),",
+        "cell(\"span\", spoken, { class: \"visually-hidden\" }),",
+    ] {
+        assert!(spoken.contains(part), "{spoken}");
+    }
+    // A part in the trail: text, then its full byline — drawn by `bylineOf`.
     let note = js_fn(NOTES_JS, "noteItem");
     assert!(
         position(note, "cell(\"p\", note.text, { class: \"note-text\" })")
@@ -236,10 +240,12 @@ fn notes_compound_js_reads_no_field_the_backend_does_not_send() {
         parts_label: None,
         parts: vec![],
         segments: vec![SegmentView {
-            seam: None,
-            seam_spoken: None,
+            line: "l".into(),
+            line_spoken: "l".into(),
             text: "t".into(),
         }],
+        trouble: Some("x".into()),
+        trouble_spoken: Some("x".into()),
         can_add: true,
         adds_line: "a".into(),
         can_sign_off: true,
