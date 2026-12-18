@@ -127,6 +127,8 @@ const REGIONS: [(&str, &[&str]); 15] = [
             "record-links-label",
             "record-links",
             "record-links-error",
+            "duplicate-check",
+            "duplicates-checks",
             "same-person",
             "link-panel",
             "unlink-panel",

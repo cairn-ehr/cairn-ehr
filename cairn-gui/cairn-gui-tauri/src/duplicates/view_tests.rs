@@ -1,5 +1,6 @@
-//! Goldens for every banner sentence (R5a). The wording IS the safety content (principle 3):
-//! an absent banner must only ever mean "checked, none open".
+//! Goldens for every banner sentence (R5a). The wording IS the safety content (principle 3): a
+//! silent section — no banner on the medication list and no check lines in the Identity tab —
+//! must only ever mean "checked, none open".
 use super::*;
 use crate::chart_set::MemberLine;
 use cairn_node::duplicate_check::CheckState;
@@ -485,6 +486,42 @@ fn the_banner_is_silent_only_when_it_says_nothing() {
     );
     assert!(
         !silent(&section_view(Ok((vec![entry], 1)), vec![])),
+        "an entry"
+    );
+}
+
+/// The maintainer's ruling 2026-12-18 (human pass): the banner on the medication list is up only
+/// for what matters beside the list — an entry, a "more" line, or its own read failing. Check
+/// lines alone leave it down: they are drawn in the Identity tab (`#duplicate-check`) and the
+/// dashboard. `silent` keeps its meaning for the whole section. Decided here and sent as
+/// `banner_silent`, never re-derived in duplicates.js (#745 point 5).
+#[test]
+fn the_banner_is_down_when_all_it_would_say_is_check_lines() {
+    let banner_silent = |s: &DuplicateSection| -> bool {
+        let sent = serde_json::to_value(s).unwrap();
+        assert_eq!(
+            sent["banner_silent"].as_bool(),
+            Some(s.is_banner_silent()),
+            "sent as computed"
+        );
+        s.is_banner_silent()
+    };
+    let checks_only = fixture_section();
+    assert!(banner_silent(&checks_only), "check lines alone");
+    assert!(!checks_only.is_silent(), "the section still says them");
+    assert!(banner_silent(&DuplicateSection::checked_none_open()));
+    let line = || vec!["This chart: duplicate check not yet run.".to_string()];
+    let entry = entry_view(id(9), EntryFlags::default(), Ok(vec![]), Err("x".into()));
+    assert!(
+        !banner_silent(&section_view(Err("x".into()), line())),
+        "an error"
+    );
+    assert!(
+        !banner_silent(&section_view(Ok((vec![], 4)), line())),
+        "a `more` line"
+    );
+    assert!(
+        !banner_silent(&section_view(Ok((vec![entry], 1)), line())),
         "an entry"
     );
 }

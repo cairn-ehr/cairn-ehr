@@ -359,16 +359,18 @@
           <div id="panel-medications" role="tabpanel" aria-labelledby="tab-medications" class="chart-only" hidden>
             <!-- The possible-duplicate banner (R5a, #680). AMBIENT, never a modal and never
                  role="alert": it takes no focus, makes no sound and is never re-popped (§5.12). It sits
-                 ABOVE the list it qualifies (DOM order is clinical). Hidden only when this record is
-                 checked and nothing is open — an absent banner never means "unknown". The other
-                 chart's lines are someone else's until a human links the two: they are drawn here,
-                 never in #med-table, and can never be signed or ceased. -->
+                 ABOVE the list it qualifies (DOM order is clinical). Shown only when there is a
+                 possible duplicate to read beside the list (an entry, or a "more" line) or its read
+                 failed (Rust's banner_silent): absent here means no candidate is open for this record,
+                 NOT "checked" — whether the check has run is said in the Identity tab's
+                 #duplicate-check and in the dashboard's alerts (the maintainer's ruling 2026-12-18,
+                 human pass). The other chart's lines are someone else's until a human links the two:
+                 they are drawn here, never in #med-table, and can never be signed or ceased. -->
             <section id="possible-duplicates" aria-labelledby="duplicates-heading" hidden>
               <h2 id="duplicates-heading">Possible duplicate records</h2>
               <p id="duplicates-error" hidden></p>
               <ul id="duplicates-entries"></ul>
               <p id="duplicates-more" hidden></p>
-              <ul id="duplicates-checks" aria-label="Duplicate check for this record" hidden></ul>
             </section>
 
             <!-- The two ADR-0060 reports, and #801's could-not-be-shown warning. Empty and hidden
@@ -601,6 +603,17 @@
             <p id="record-links-label" hidden>How these charts are linked:</p>
             <ul id="record-links" aria-labelledby="record-links-label" hidden></ul>
             <p id="record-links-error" role="alert" hidden></p>
+            <!-- The duplicate check's state (duplicates/view.rs check_lines): whether the node's
+                 matcher worker has checked this record since its identity details last changed. It
+                 sits right BEFORE "Same person as…" because that is when a clinician deciding whether
+                 two charts are one person needs it: "not yet checked" is a reason to look by hand.
+                 Nothing here to press — the worker runs the check, never a clinician. AMBIENT, as
+                 the banner is: never role="alert", no focus, no sound. Hidden when it has no lines
+                 (the maintainer's ruling 2026-12-18, human pass). -->
+            <section id="duplicate-check" aria-labelledby="duplicate-check-heading" hidden>
+              <h2 id="duplicate-check-heading">Duplicate check</h2>
+              <ul id="duplicates-checks" aria-label="Duplicate check for this record"></ul>
+            </section>
             <button id="same-person" type="button">Same person as…</button>
 
             <!-- "Same person as…" (R2b-1). An ordinary section, never a dialog: nothing blocks the

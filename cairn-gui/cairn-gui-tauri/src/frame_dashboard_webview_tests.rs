@@ -26,7 +26,7 @@ const MED_LIST_JS: &str = include_str!("../src-ui/med_list.js");
 
 /// The chart-level warnings that live in a tab and are mirrored in the dashboard's alerts
 /// (design §6), by id. `role="alert"` elements inside a tab panel are mirrored too, by selector.
-const ALERT_SOURCES: [&str; 13] = [
+const ALERT_SOURCES: [&str; 14] = [
     "chart-stale",
     "chart-unshown",
     "chart-incomplete",
@@ -36,6 +36,7 @@ const ALERT_SOURCES: [&str; 13] = [
     "versions-not-read",
     "stat-not-read",
     "possible-duplicates",
+    "duplicates-checks",
     "record-links-error",
     "notes-withheld",
     "link-problems",
@@ -68,13 +69,35 @@ fn every_alert_source_sits_in_a_tab_panel() {
 /// The duplicate banner is ambient by specification (§5.12, design §6): it takes no focus, makes
 /// no sound and is never re-popped. Its mirror stays as quiet: the alerts list is not a live
 /// region (only `#dash-alerts-say` speaks, and never for an ambient line), and the banner itself
-/// never becomes one.
+/// never becomes one. The duplicate check's state, in the Identity tab since the maintainer's
+/// ruling of 2026-12-18 (human pass), is ambient in the same way and is its own source: the
+/// banner on the medication list is hidden when the check lines are all it would say, and a
+/// hidden source is never mirrored. Only the banner is worded by `duplicatesText`; the check's
+/// line is its own words.
 #[test]
 fn the_duplicate_banner_stays_silent() {
-    assert_eq!(js_const(DASHBOARD_JS, "AMBIENT"), "#possible-duplicates");
+    assert_eq!(
+        js_const(DASHBOARD_JS, "AMBIENT"),
+        "#possible-duplicates, #duplicates-checks"
+    );
     assert!(INDEX_HTML.contains("<ul id=\"dash-alerts-list\"></ul>"));
-    let banner = tag_at(INDEX_HTML, "<section id=\"possible-duplicates\"");
-    assert!(!banner.contains("role=\"alert\""), "{banner}");
+    for opener in [
+        "<section id=\"possible-duplicates\"",
+        "<section id=\"duplicate-check\"",
+        "<ul id=\"duplicates-checks\"",
+    ] {
+        let tag = tag_at(INDEX_HTML, opener);
+        assert!(!tag.contains("role="), "{tag}");
+        assert!(!tag.contains("aria-live"), "{tag}");
+    }
+    let lines = js_fn(DASHBOARD_JS, "alertLines");
+    assert!(
+        lines.contains(
+            "source.matches(\"#possible-duplicates\") ? duplicatesText() : alertText(source)"
+        ),
+        "{lines}"
+    );
+    assert!(!js_fn(DASHBOARD_JS, "duplicatesText").contains("duplicates-checks"));
 }
 
 /// An empty alerts section says so in words (design §6): a blank section could be read as "not

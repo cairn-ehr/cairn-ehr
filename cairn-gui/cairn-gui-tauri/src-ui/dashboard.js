@@ -13,8 +13,8 @@
 // - Each alert is a button that opens the warning's tab and moves focus to the warning.
 // - The alerts list makes no sound. A warning raised in a tab that is not showing would otherwise
 //   never be spoken, so the hidden polite line `#dash-alerts-say` says it, once. An ambient
-//   warning (the duplicate banner) is never said: it takes no focus and makes no sound by
-//   specification.
+//   warning (the duplicate banner, and the duplicate check's state in Identity) is never said: it
+//   takes no focus and makes no sound by specification.
 //
 // Reads main.js's `el` and `cell`, frame.js's `revealInTab`, med_list.js's `medLines` and
 // `drugWords`, and dash_meds.js's `dashMedRows` and its four drawing functions. The last two
@@ -27,13 +27,19 @@
  * The chart-level warnings that live in a tab, by id (design §6). `#stat-not-read` is made at
  * runtime by med_stat.js, after `#versions-not-read`; until then it simply matches nothing.
  */
-const ALERT_SOURCES = "#chart-stale, #chart-unshown, #chart-incomplete, #chart-withheld, #chart-elsewhere, #allergy-check-failed, #versions-not-read, #stat-not-read, #possible-duplicates, #record-links-error, #notes-withheld, #link-problems, #unlink-problems";
+const ALERT_SOURCES = "#chart-stale, #chart-unshown, #chart-incomplete, #chart-withheld, #chart-elsewhere, #allergy-check-failed, #versions-not-read, #stat-not-read, #possible-duplicates, #duplicates-checks, #record-links-error, #notes-withheld, #link-problems, #unlink-problems";
 
 /** Every alert inside a tab panel, with an id or none (a field's refusal, a line's error). */
 const ALERT_ROLES = '#tab-pane [role="tabpanel"] [role="alert"]';
 
-/** The sources mirrored but never said: the duplicate banner is ambient (§5.12, design §6). */
-const AMBIENT = "#possible-duplicates";
+/**
+ * The sources mirrored but never said: the duplicate banner and the duplicate check's state are
+ * ambient (§5.12, design §6). Two sources since the maintainer's ruling of 2026-12-18 (human
+ * pass): the check's lines sit in the Identity tab, and the banner on the medication list is
+ * hidden when they are all it would say — a hidden source is never mirrored (`shownInTab`), so the
+ * lines are mirrored from their own place, and their line opens Identity.
+ */
+const AMBIENT = "#possible-duplicates, #duplicates-checks";
 
 /**
  * The tree walk's filter for `alertText`: a text piece is read, and a `hidden` element is skipped
@@ -46,7 +52,7 @@ function visibleTextOnly(node) {
 
 /**
  * A source's words, whitespace collapsed. Its text pieces are joined with a space first, so a
- * list (`#link-findings`, the banner's check lines) reads as words apart, never run together.
+ * list (`#link-findings`, the duplicate check's lines) reads as words apart, never run together.
  * Words inside a `hidden` part of the source are left out: the dashboard never mirrors words
  * that are not on screen.
  */
@@ -63,16 +69,17 @@ function alertText(node) {
  * The duplicate banner's line (design §6): "Possible duplicate records" and the count only when
  * the banner lists entries, so it never asserts duplicates nobody found; otherwise the banner's
  * own reason for being up, the first part of it that is shown: its read fault, else its "N more"
- * sentence (entries held back, none listed), else its check lines. When the banner holds entries
- * back beside those it lists, the count is a floor, "(2+)": the entries listed are not all there
- * are.
+ * sentence (entries held back, none listed). When the banner holds entries back beside those it
+ * lists, the count is a floor, "(2+)": the entries listed are not all there are. The check's
+ * state is not the banner's any more (the maintainer's ruling 2026-12-18): it is its own line,
+ * `#duplicates-checks` in the Identity tab, worded by its own words.
  */
 function duplicatesText() {
   const entries = el("duplicates-entries").children.length;
   const more = el("duplicates-more");
   const floor = !more.hidden && alertText(more) ? "+" : "";
   if (entries > 0) return alertText(el("duplicates-heading")) + " (" + entries + floor + ")";
-  for (const id of ["duplicates-error", "duplicates-more", "duplicates-checks"]) {
+  for (const id of ["duplicates-error", "duplicates-more"]) {
     const part = el(id);
     const text = alertText(part);
     if (!part.hidden && text) return text;
@@ -188,7 +195,7 @@ function medAlertLines() {
 function alertLines() {
   const lines = [];
   for (const source of document.querySelectorAll(ALERT_SOURCES + ", " + ALERT_ROLES)) {
-    const text = source.matches(AMBIENT) ? duplicatesText() : alertText(source);
+    const text = source.matches("#possible-duplicates") ? duplicatesText() : alertText(source);
     if (!shownInTab(source, text)) continue;
     lines.push({ key: alertKey(source, text), text, source, ambient: source.matches(AMBIENT) });
   }
