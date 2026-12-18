@@ -1344,9 +1344,10 @@ drafts() { psql "$CONN" -c "SELECT left(p.narrative, 40) AS narrative, d.termina
 > " · co-signed by …", " · signed off by …", " · signed later by …" or " · re-signed by …", then " · {its time}") and
 > its state line ("every part signed", "signed off by …") are read in its audit trail: the "1 part" or "{n} parts"
 > disclosure at the note's foot, closed until opened. Trouble stays on the face, once, under the first line, in the
-> node's words: "includes an unsigned part" or "includes a part whose signature this node cannot verify", and the full
-> byline (without its time) of a one-part note, or of a signed part, that is not signed, still owes a co-sign, or was
-> signed under an unconfirmed key. Where a box in sections 18–26 quotes a byline or a state line, read it there.
+> node's words: "includes an unsigned part" or "includes a part whose signature this node cannot verify", then the
+> full byline (without its time) of every part that is not signed, still owes a co-sign, or was signed or vouched for
+> under an unconfirmed key, each part naming itself. Where a box in sections 18–26 quotes a byline or a state line,
+> read it there.
 
 **Measurement 1 — open the editor (≤ 1 s).** Press *New note*. Five runs (sign or reopen between runs: one draft is
 written at a time).
@@ -1913,15 +1914,18 @@ it go in by the timer (section 20, quarantine set low; put it back above a few m
       off by Dr B".
 
 **Measurement 3 — the unconfirmed mark.** As the unconfirmed member, sign a note. Its byline reads "signed by {them}
-(signer unconfirmed)". As `boss`, *Confirm* their key (section 17), then reopen the chart: the mark is gone.
+(signer unconfirmed)". As the same member, press *Sign off this note* on a note of two parts nobody has signed off
+(`dr-b`'s, with `nurse-a`'s addendum): under its first line each part now reads "signed by … · co-signed by {them}
+(signer unconfirmed)" (or "signed off by", as the floor admits), though every part is signed. As `boss`, *Confirm*
+their key (section 17), then reopen the chart: the marks are gone.
 
 **Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
 
 - [ ] *Sign off this note* is reached by Tab and pressed with Space or Enter. VoiceOver reads it as "Sign off this
       note: {the note's time}", so a list of notes is not a list of identical buttons.
-- [ ] The trouble words "(student) — not co-signed" and "(signer unconfirmed)" are read under the note's first line,
-      before its text; each " · co-signed by …" / " · signed later by …" is read in the trail. A claimed name still
-      reads "unverified …" (section 19).
+- [ ] The trouble words "(student) — not co-signed" and "(signer unconfirmed)" (a vouch's included) are read under the
+      note's first line, before its text; each " · co-signed by …" / " · signed later by …" is read in the trail. A
+      claimed name still reads "unverified …" (section 19).
 - [ ] The covers line is read with the editor, after the "Adding to …" line and before the text box.
 - [ ] The outcome lines ("Signed off — …", "This note changed …", "You have already signed …") are read when they
       appear.
@@ -1977,14 +1981,14 @@ in *Superuser: enrollers and keys*, press *Repudiate key* on `nurse-a`'s row ("T
 a new key from the re-key form."). `conf` says `repudiated` for her. Re-key her from *Forgotten passphrase* with
 `boss` in the strip (section 17): the same person, a new key; `conf` now says `confirmed` for her (a superuser's re-key is confirmed at once).
 
-- [ ] Reopen the chart. Each of Nurse A's parts reads "signed by Nurse A (key had been repudiated) — counts as
-      unsigned", then its time. Each of her two-part notes' state line reads "includes an unsigned part", and so
-      does the note she and Dr B wrote. The old signature is still named: nothing is struck from the chart. *Sign
-      off this note* is offered.
-- [ ] As `dr-b`, press *Sign off this note* on the first two-part note (`obs stable`): "Signed off — every part of
-      this note now carries your signature." Each part now reads "… — counts as unsigned · signed off by Dr B", the
-      state line still reads "includes an unsigned part", and NOT "signed off by Dr B". `vouches` shows Dr B's rows
-      as `sign-off`, **`attested`** (never `co-signed`).
+- [ ] Reopen the chart. Under each of Nurse A's notes' first line, with nothing opened, each of her parts reads
+      "signed by Nurse A (key had been repudiated) — counts as unsigned", led on her two-part notes, and on the note
+      she and Dr B wrote, by "includes an unsigned part; ". The old signature is still named: nothing is struck from
+      the chart. *Sign off this note* is offered.
+- [ ] As `dr-b`, press *Sign off this note* on the first two-part note (`obs stable`): "Signed off — every part of this
+      note now carries your signature." Each part now reads "… — counts as unsigned · signed off by Dr B" (still on the
+      face, under the first line), the state line still reads "includes an unsigned part", and NOT "signed off by Dr B".
+      `vouches` shows Dr B's rows as `sign-off`, **`attested`** (never `co-signed`).
 - [ ] Dr B's button is still offered. Pressing it again answers "You have already signed every part of this note.
       Nothing more was signed." (ADR-0093 (c), #1008: record it, it is known).
 
@@ -2017,10 +2021,10 @@ a new key from the re-key form."). `conf` says `repudiated` for her. Re-key her 
 
 **Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
 
-- [ ] A one-part note's "(key had been repudiated) — counts as unsigned" is read under its first line; in the trail,
-      every part's, and each " · re-signed by …". The spoken form is the shown one (a claimed name still reads
-      "unverified …").
-- [ ] A longer note's "includes an unsigned part" is read under its first line, before the text.
+- [ ] Each part's "(key had been repudiated) — counts as unsigned", one-part note or longer, is read under the note's
+      first line, before the text; each " · re-signed by …" in the trail. The spoken form is the shown one (a claimed
+      name still reads "unverified …").
+- [ ] A longer note's "includes an unsigned part" is read first under its first line, before those parts' words.
 - [ ] *Sign off this note* is reached by Tab and read as "Sign off this note: {the note's time}".
 - [ ] No dialog appears at any point.
 

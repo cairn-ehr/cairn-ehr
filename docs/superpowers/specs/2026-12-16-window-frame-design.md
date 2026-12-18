@@ -258,7 +258,9 @@ time still "no stated time · writing began …" per ADR-0087 decision 2), then 
 Signature words ("signed by …", "every part signed", "Added: …", vouches) are the audit trail's: the
 "{n} parts" disclosure at the note's foot, closed by default, "1 part" on a one-part note so no byline is
 lost. They leave the face only while all is well: an unsigned or unverifiable part, a co-sign still owed or
-an unconfirmed key stays on it in the node's words, once, under the first line (`notes_face.rs`).
+an unconfirmed key (a vouch's included) stays on it in the node's words, once, under the first line: the
+state's words, then the byline of every part in trouble, each naming itself (`notes_face.rs`). The author
+keeps "(student)": who wrote the part, not a signature state.
 
 Inactive tab panels are hidden with the `hidden` attribute and stay in the document.
 

@@ -498,7 +498,7 @@ observed \_\_ · seeing a student's part not yet countersigned 0 → 0 → obser
 | A restart mid-addendum: the draft reopens with its covers line | | |
 | Who's here A, strip B: "1 listed part(s) were not covered …"; A's part stays unsigned | | |
 | "signed off by Dr B" on a note with a timer part | | |
-| "(signer unconfirmed)" on an unconfirmed key's part, gone after *Confirm* | | |
+| "(signer unconfirmed)" on an unconfirmed key's part, and under the first line after its sign-off of a two-part note; gone after *Confirm* | | |
 | WebKit (the real window) against the headless walk: any difference noted (#994, #1001) | | |
 
 | Accessibility check | Verdict | Notes |
@@ -521,7 +521,7 @@ observed \_\_.
 
 | Behaviour | Verdict | Notes |
 |---|---|---|
-| After *Repudiate key* and a re-key, each part reads "(key had been repudiated) — counts as unsigned"; the state line "includes an unsigned part"; *Sign off this note* offered | | |
+| After *Repudiate key* and a re-key, under each note's first line with nothing opened, each of her parts "(key had been repudiated) — counts as unsigned", led on a longer note by "includes an unsigned part; "; *Sign off this note* offered | | |
 | A colleague's sign-off: "· signed off by Dr B", `attested` (never `co-signed`), the part still "counts as unsigned", no "signed off by" state | | |
 | The colleague's second press: "already signed every part" (#1008, known) | | |
 | The real person is offered the press, not "already signed"; "· re-signed by Nurse A"; the mark and "includes an unsigned part" gone | | |
@@ -533,7 +533,7 @@ observed \_\_.
 
 | Accessibility check | Verdict | Notes |
 |---|---|---|
-| "(key had been repudiated) — counts as unsigned" (one part) or "includes an unsigned part" read under the first line; "· re-signed by …" in the trail | | |
+| Each part's "(key had been repudiated) — counts as unsigned" read under the first line (after "includes an unsigned part" on a longer note); "· re-signed by …" in the trail | | |
 | "includes an unsigned part" read before the text | | |
 | *Sign off this note* by keyboard, read as "Sign off this note: {time}" | | |
 | No dialog | | |
