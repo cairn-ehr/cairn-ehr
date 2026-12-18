@@ -1914,10 +1914,10 @@ it go in by the timer (section 20, quarantine set low; put it back above a few m
       off by Dr B".
 
 **Measurement 3 — the unconfirmed mark.** As the unconfirmed member, sign a note. Its byline reads "signed by {them}
-(signer unconfirmed)". As the same member, press *Sign off this note* on a note of two parts nobody has signed off
-(`dr-b`'s, with `nurse-a`'s addendum): under its first line each part now reads "signed by … · co-signed by {them}
-(signer unconfirmed)" (or "signed off by", as the floor admits), though every part is signed. As `boss`, *Confirm*
-their key (section 17), then reopen the chart: the marks are gone.
+(signer unconfirmed)". Make a note of two parts nobody has signed off: as `dr-b`, write and sign a note; as
+`nurse-a`, add to it and sign. As the unconfirmed member, press *Sign off this note* on it: under its first line each
+part now reads "signed by … · co-signed by {them} (signer unconfirmed)", though every part is signed. As `boss`,
+*Confirm* their key (section 17), then reopen the chart: the marks are gone.
 
 **Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
 

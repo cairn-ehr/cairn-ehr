@@ -94,12 +94,15 @@ where
 /// Part `p`'s byline carries a mark of trouble: it is not signed (unsigned, unverifiable, or
 /// signed by a since-repudiated key not re-signed), a co-sign is still owed on it, or a key not
 /// confirmed signed it or vouched for it since (a sign-off, a co-sign, a re-sign: its words read
-/// "(signer unconfirmed)", and over-reporting is the safe direction). Pure.
+/// "(signer unconfirmed)", and over-reporting is the safe direction), or a key this node cannot
+/// name vouched for it (an empty actor, read "a key this node does not know"). Pure.
 fn in_trouble(p: &NoteRow) -> bool {
     !part_is_signed(p)
         || awaits_cosign(p)
         || p.signed_by.as_ref().is_some_and(|s| s.unconfirmed)
-        || p.vouches.iter().any(|v| v.by.unconfirmed)
+        || p.vouches
+            .iter()
+            .any(|v| v.by.unconfirmed || v.by.actor.is_empty())
 }
 
 /// What stays on the face when a note's signatures are not all well, shown and spoken, in the

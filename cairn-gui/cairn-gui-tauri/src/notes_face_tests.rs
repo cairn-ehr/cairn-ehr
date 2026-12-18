@@ -350,3 +350,21 @@ fn a_signed_off_note_has_nothing_on_its_face() {
     assert_eq!(v.state.as_deref(), Some("signed off by Dr Ada"));
     assert_eq!((v.trouble, v.trouble_spoken), (None, None));
 }
+
+/// Re-review: a vouch by a key this node cannot name (the node gives it an empty actor and
+/// `UNKNOWN_SIGNER`, neither unconfirmed nor repudiated) is trouble — the face must not read clean
+/// while the only vouch on a part comes from a key nobody here can place.
+#[test]
+fn a_vouch_by_an_unknown_key_is_trouble() {
+    let mut bo = note(2, OPENED, Some(1), 10, signed("Dr Bo"));
+    bo.vouches.push(vouch(
+        VouchAct::SignOff,
+        VouchRole::Attested,
+        Signer {
+            actor: String::new(),
+            ..standing(cairn_node::note::view::UNKNOWN_SIGNER, false)
+        },
+    ));
+    let v = view_of(&one(vec![note(1, OPENED, None, 0, signed("Dr Ada")), bo]));
+    assert!(v.trouble.is_some(), "the face read clean: {:?}", v.trouble);
+}
