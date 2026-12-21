@@ -16,16 +16,20 @@
 use std::fs;
 use std::path::PathBuf;
 
-/// `crates/`, from this test's own manifest dir (`crates/cairn-node`).
-fn crates_dir() -> PathBuf {
+/// The repository root, from this test's own manifest dir (`crates/cairn-node`).
+fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
+        .join("../..")
         .canonicalize()
-        .expect("crates/ dir")
+        .expect("repo root")
 }
 
-/// Every `.rs` file under `crates/*/src/`, recursively. Production sources only: a test fixture
-/// may legitimately spell the nil UUID, and does today.
+/// Every `.rs` file under `crates/*/src/` and `extensions/*/src/`, recursively. Production
+/// sources only: a test fixture may legitimately spell the nil UUID, and does today.
+///
+/// `extensions/` is in scope because the pgrx crate is production Rust running inside the
+/// database — a copy there would drift exactly as one in `crates/` would (#525). `db/` SQL and
+/// `poc/` are not: neither spells the constant, and a SQL copy is not a `const` declaration.
 fn production_sources() -> Vec<PathBuf> {
     fn walk(dir: &PathBuf, out: &mut Vec<PathBuf>) {
         let Ok(entries) = fs::read_dir(dir) else {
@@ -41,13 +45,32 @@ fn production_sources() -> Vec<PathBuf> {
         }
     }
     let mut out = Vec::new();
-    for e in fs::read_dir(crates_dir()).expect("read crates/").flatten() {
-        let src = e.path().join("src");
-        if src.is_dir() {
-            walk(&src, &mut out);
+    for root in ["crates", "extensions"] {
+        let dir = repo_root().join(root);
+        for e in fs::read_dir(&dir)
+            .unwrap_or_else(|err| panic!("read {}: {err}", dir.display()))
+            .flatten()
+        {
+            let src = e.path().join("src");
+            if src.is_dir() {
+                walk(&src, &mut out);
+            }
         }
     }
     out
+}
+
+#[test]
+fn the_scan_reaches_both_crates_and_extensions() {
+    let sources = production_sources();
+    for root in ["crates", "extensions"] {
+        let prefix = repo_root().join(root);
+        assert!(
+            sources.iter().any(|p| p.starts_with(&prefix)),
+            "the scan must read {root}/*/src — a root it silently misses is a root a second \
+             NIL_PATIENT declaration can hide in"
+        );
+    }
 }
 
 /// Does this line DECLARE the constant, as opposed to using or re-exporting it?
@@ -79,7 +102,8 @@ fn nil_patient_is_declared_exactly_once_in_production_sources() {
     assert_eq!(
         found.len(),
         1,
-        "NIL_PATIENT must be DECLARED exactly once across crates/*/src/ — every other use is a \
+        "NIL_PATIENT must be DECLARED exactly once across crates/*/src/ and extensions/*/src/ — \
+         every other use is a \
          re-export or a reference. It is a WIRE constant: a second declaration compiles, compares \
          equal today, and drifts the moment either is edited, inside signed bytes on nodes that \
          then disagree. Declarations found: {found:?}"
