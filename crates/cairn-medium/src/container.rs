@@ -523,10 +523,16 @@ mod tests {
                     "an unknown plane stays IN the segment list — dropping it is what broke \
                      the chain for every segment after it"
                 );
-                assert_eq!(m.segments[0].plane, Plane::Unknown(77), "carried verbatim");
+                // The WHOLE segment, not just its plane and records: index, prev_commitment,
+                // self-id and attestation must all survive too, so the one expected change is
+                // the plane tag itself (#525).
+                let expected = Segment {
+                    plane: Plane::Unknown(77),
+                    ..a
+                };
                 assert_eq!(
-                    m.segments[0].records, a.records,
-                    "and with every record intact, so the chain can still traverse it"
+                    m.segments[0], expected,
+                    "carried verbatim, every field intact, so the chain can still traverse it"
                 );
                 assert_eq!(m.segments[1], b, "the known segment is untouched");
             }
