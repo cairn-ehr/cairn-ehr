@@ -89,15 +89,7 @@ pub async fn setup_node(c: &Client) -> (SigningKey, String) {
     )
     .await
     .unwrap();
-    let unwrap = cairn_event::seal::generate_unwrap_secret().unwrap();
-    c.execute(
-        "SELECT cairn_register_unwrap_key($1)",
-        &[&cairn_event::seal::unwrap_public(&unwrap)
-            .as_bytes()
-            .as_slice()],
-    )
-    .await
-    .unwrap();
+    common::provision_unwrap_key(c).await;
     (sk, kid)
 }
 

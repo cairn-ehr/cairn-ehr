@@ -104,26 +104,7 @@ async fn setup_node(c: &Client) -> (SigningKey, String) {
     )
     .await
     .unwrap();
-    // PROVISION this node's custody key (ADR-0066 decision 6). Registering it used to be a
-    // side effect of the first sealed write — `ensure_unwrap_key` did it silently — so the
-    // fixture never had to. That is exactly the implicit behaviour decision 6 removed: the
-    // write path now VERIFIES and refuses an unprovisioned node, so the fixture must do
-    // what `cairn-node init` does. It belongs HERE, not in a submit helper, because the
-    // TRUNCATE above wipes the singleton on every test and the orchestrator-driven tests
-    // never go through a submit helper at all.
-    //
-    // FRESHLY GENERATED, never derived from the signing seed: that derivation is the
-    // coupling ADR-0066 removed, and nothing in this suite ever unwraps a DEK. House rule
-    // 6 — computed at runtime, never a literal.
-    let unwrap = cairn_event::seal::generate_unwrap_secret().unwrap();
-    c.execute(
-        "SELECT cairn_register_unwrap_key($1)",
-        &[&cairn_event::seal::unwrap_public(&unwrap)
-            .as_bytes()
-            .as_slice()],
-    )
-    .await
-    .unwrap();
+    common::provision_unwrap_key(c).await;
     (sk, kid)
 }
 
