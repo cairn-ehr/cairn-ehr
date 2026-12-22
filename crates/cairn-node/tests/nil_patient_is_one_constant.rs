@@ -103,10 +103,9 @@ fn nil_patient_is_declared_exactly_once_in_production_sources() {
         found.len(),
         1,
         "NIL_PATIENT must be DECLARED exactly once across crates/*/src/ and extensions/*/src/ — \
-         every other use is a \
-         re-export or a reference. It is a WIRE constant: a second declaration compiles, compares \
-         equal today, and drifts the moment either is edited, inside signed bytes on nodes that \
-         then disagree. Declarations found: {found:?}"
+         every other use is a re-export or a reference. It is a WIRE constant: a second \
+         declaration compiles, compares equal today, and drifts the moment either is edited, \
+         inside signed bytes on nodes that then disagree. Declarations found: {found:?}"
     );
     assert!(
         found[0].contains("cairn-event"),
