@@ -117,6 +117,10 @@ pub enum SealError {
     Entropy(String),
     #[error("decode: {0}")]
     Decode(String),
+    /// The operational passphrase did not unwrap the local-state key ([`crate::lsk`]): a wrong
+    /// passphrase or a tampered wrap, which the AEAD cannot tell apart.
+    #[error("operational passphrase did not unwrap the local-state key")]
+    LskUnwrap,
 }
 
 /// One AEAD-wrapped copy of the Data Encryption Key under a single secret's KEK.
@@ -186,11 +190,10 @@ impl SealedKey {
     }
 }
 
-// `pub`, not `pub(crate)`: cairn-node's localstate.rs (a separate crate since the #503
-// extraction) reuses this and the four helpers below directly rather than duplicating
-// them. `pub(crate)` stopped reaching across the new crate boundary — it never widened
-// exposure beyond that one known, audited call site.
-pub fn rand_bytes<const N: usize>() -> Result<[u8; N], SealError> {
+// `pub(crate)`, like the AEAD and wrap helpers below: they are the raw parts of a wrap, and a
+// dependant that could reach them could hand-roll one past this crate's façade. The LSK that
+// once needed them across the crate boundary now lives here, in `lsk` (#516).
+pub(crate) fn rand_bytes<const N: usize>() -> Result<[u8; N], SealError> {
     let mut b = [0u8; N];
     getrandom::fill(&mut b).map_err(|e| SealError::Entropy(e.to_string()))?;
     Ok(b)
@@ -215,25 +218,25 @@ fn derive_kek(secret: &str, salt: &[u8; 16], p: &ArgonParams) -> Result<Secret32
 // In both helpers below, `.into()` borrows the fixed-size key/nonce arrays as the
 // AEAD `Key`/`XNonce` types (zero-copy; chacha20poly1305 0.11 deprecated the
 // `from_slice` idiom they previously used).
-// `pub` for the same cross-crate reason as `rand_bytes` above.
-pub fn aead_encrypt(key: &[u8; 32], nonce: &[u8; 24], pt: &[u8]) -> Result<Vec<u8>, SealError> {
+pub(crate) fn aead_encrypt(
+    key: &[u8; 32],
+    nonce: &[u8; 24],
+    pt: &[u8],
+) -> Result<Vec<u8>, SealError> {
     let cipher = XChaCha20Poly1305::new(key.into());
     cipher
         .encrypt(nonce.into(), pt)
         .map_err(|_| SealError::Aead)
 }
 
-// `pub` for the same cross-crate reason as `rand_bytes` above: cairn-node's
-// localstate.rs calls this directly. Tightening it back to `pub(crate)` is issue #516.
-pub fn aead_decrypt(key: &[u8; 32], nonce: &[u8; 24], ct: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn aead_decrypt(key: &[u8; 32], nonce: &[u8; 24], ct: &[u8]) -> Option<Vec<u8>> {
     let cipher = XChaCha20Poly1305::new(key.into());
     cipher.decrypt(nonce.into(), ct).ok()
 }
 
 /// Wrap one DEK copy under a secret. The recovery code is normalized first so any
 /// spacing/case the human re-types still derives the same KEK.
-// `pub` for the same cross-crate reason as `rand_bytes` above.
-pub fn wrap_dek(
+pub(crate) fn wrap_dek(
     dek: &Secret32,
     secret: &str,
     salt: &[u8; 16],
@@ -245,8 +248,12 @@ pub fn wrap_dek(
     Ok(Wrap { nonce, ct })
 }
 
-// `pub` for the same cross-crate reason as `rand_bytes` above.
-pub fn try_unwrap(w: &Wrap, secret: &str, salt: &[u8; 16], p: &ArgonParams) -> Option<Secret32> {
+pub(crate) fn try_unwrap(
+    w: &Wrap,
+    secret: &str,
+    salt: &[u8; 16],
+    p: &ArgonParams,
+) -> Option<Secret32> {
     let kek = derive_kek(secret, salt, p).ok()?;
     // Hold the decrypted bytes in `Zeroizing` so the plaintext DEK on the heap is wiped,
     // then copy straight into `Secret32`'s pre-zeroed buffer. `Secret32::from_slice` is what
