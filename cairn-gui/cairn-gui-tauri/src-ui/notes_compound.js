@@ -1,11 +1,12 @@
 // A note and all its later parts, drawn as ONE note (sign-in slice 3c-1), and "Add to this note".
 //
 // On paper, a note someone wrote more on — a second writer finishing it, a clinician adding a
-// line an hour later — is one entry on the page. The node groups the signed events into such a
-// compound and Rust words it (`notes_compound.rs`'s `CompoundView`): the root's heading above, a
-// state line when the parts went in differently, the parts' texts run together as one text with
-// a seam line before each later part (who added it, when it applies), and a "{n} parts"
-// disclosure holding each part's own heading. Every word of the compound is Rust's, set as text;
+// line an hour later — is one entry on the page, read serially: "Dr Herb, 19:30 …", what he
+// wrote, "Dr Herb, 19:58 …", what he added. The node groups the signed events into such a
+// compound and Rust words it (`notes_compound.rs`'s `CompoundView`, `notes_face.rs`): each part's
+// "author, time and date" line above its text, the trouble under the first line when the
+// signatures are not all well, and the audit trail at the foot, a "{n} parts" disclosure holding
+// the state and each part's full byline (human pass, 2026-12-18). Every word is Rust's, set as text;
 // only the "Add to this note", "Sign off this note" and "Co-sign as reviewed" buttons' labels and
 // their accessible-name prefixes are this file's.
 //
@@ -25,7 +26,7 @@
 // supervisees signed, never "every part". Pinned in notes_sign_off_webview_tests.rs.
 //
 // Classic script, loaded right before notes.js, sharing main.js's global scope (`cell`,
-// `displayedPatient`, `invoke`, `refresh`), notes.js's `noteItem`, `bylineOf`, `noteDraft`,
+// `displayedPatient`, `invoke`, `refresh`), notes.js's `noteItem`, `noteDraft`,
 // `startNote`, `noteStatus` and its in-flight flags (`noteSigning`, `noteSignInFlight`,
 // `signInFlight`), signer.js's `signerCredential`/`clearSigner`, funnel.js's `failureText`,
 // chart_stale.js's `behindTheRecord` and whos_here.js's `claimAsked`/`askWhosHere` — all read
@@ -33,40 +34,40 @@
 "use strict";
 
 /**
- * One compound note (Rust's `CompoundView`). A one-part note is drawn as any note is (`noteItem`:
- * its text, then its byline, heard in its spoken form, #973). A note of two or more parts is
- * HEADED by its root's byline (spec §3.7) — under the text, the root writer's "signed by Nurse A"
- * would sit beneath the last writer's words and read as signing them — then its state line, then
- * the text a part at a time, each later part after its seam line (who added it, and when it
- * applies), then the parts behind a `<details>` disclosure (keyboard-operable by default, closed
- * until opened). Its buttons follow (`withButtons`).
+ * One note (Rust's `CompoundView`), one part or many, as paper reads it: for each part its
+ * "author, time and date" line, then its text exactly as typed; under the first line, the
+ * trouble when Rust says the signatures are not all well (an unsigned part, a co-sign owed),
+ * so it is never hidden in the trail; then, at the foot, the audit trail — a `<details>`
+ * disclosure (keyboard-operable by default, closed until opened) holding the state and each part
+ * drawn as the note it is (`noteItem`: its text, then its full byline). Its buttons follow
+ * (`withButtons`).
  */
 function compoundItem(compound) {
-  if (compound.parts.length === 0) return withButtons(noteItem(compound), compound);
   const li = document.createElement("li");
-  li.append(bylineOf(compound));
-  if (compound.state) li.append(cell("p", compound.state));
-  for (const segment of compound.segments) {
-    if (segment.seam) li.append(seamLine(segment));
+  compound.segments.forEach((segment, i) => {
+    li.append(spokenLine(segment.line, segment.line_spoken));
+    if (i === 0 && compound.trouble) li.append(spokenLine(compound.trouble, compound.trouble_spoken));
     li.append(cell("p", segment.text, { class: "note-text" }));
-  }
+  });
   const details = document.createElement("details");
   const parts = document.createElement("ol");
   parts.append(...compound.parts.map(noteItem));
-  details.append(cell("summary", compound.parts_label), parts);
+  details.append(cell("summary", compound.parts_label));
+  if (compound.state) details.append(cell("p", compound.state));
+  details.append(parts);
   li.append(details);
   return withButtons(li, compound);
 }
 
 /**
- * A later part's seam, Rust's words: shown with its `?` mark, heard with "unverified" — the shown
+ * One line of Rust's words: `shown` with its `?` mark, `spoken` with "unverified" — the shown
  * words hidden from a screen reader, the spoken ones from the eye, as a byline is (#973).
  */
-function seamLine(segment) {
+function spokenLine(shown, spoken) {
   const line = document.createElement("p");
   line.append(
-    cell("span", segment.seam, { "aria-hidden": "true" }),
-    cell("span", segment.seam_spoken, { class: "visually-hidden" }),
+    cell("span", shown, { "aria-hidden": "true" }),
+    cell("span", spoken, { class: "visually-hidden" }),
   );
   return line;
 }

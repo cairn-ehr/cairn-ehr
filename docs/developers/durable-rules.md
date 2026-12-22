@@ -2982,8 +2982,9 @@ which reader asks which question: `docs/superpowers/plans/2026-11-01-slice-2-act
   `a_returned_report_clears_the_line_before_the_re_read`.
 - **`status_label` "withheld" is wording only; `current` is the fact.** `current`, `can_cease` and sign-off are
   unchanged by a hold. **Tempting wrong fix:** key behaviour off the label. Pin: `a_withheld_line_stays_current_signable_and_ceasable`.
-  The row's styling (`data-withheld`, `data-ceased`) is the one reader of the words, tied to Rust's by
-  `the_row_draws_the_w_and_its_controls`.
+  The words are read by the row's styling (`data-withheld`, `data-ceased`), tied to Rust's by
+  `the_row_draws_the_w_and_its_controls`, and shown by the dashboard's medication summary (dash_meds.js), which says
+  any word but "current" beside the name; neither decides behaviour from them.
 - **The list is re-read when a hold starts or ends.** A hold changes with the clock, not with an event, so a screen
   left open kept "withheld · W until 20:00" into the next morning (where the dateless time read as today's) and
   "current" past a pending W's start. Rust sends `next_hold_change`; `drawList` arms one timer at it, a failed re-read
@@ -3398,8 +3399,11 @@ unlink_view_tests.rs,unlink_offer_tests.rs}`, the `unlink.js` field-name drift g
 - **`match_proposal_open` (db/057) is the ONE "still needs a human" predicate**: a pair leaves it only when it reads as
   one record or an **ATTESTED** unlink stands — **never count an un-attested unlink** (any unreviewed writer could
   clear a banner). Its statuses are pinned to `OPEN_PROPOSAL_STATUSES`.
-- **An absent banner means only "checked, none open"**: every failed read is a worded line (`duplicates/view.rs`); a
-  Current node never appends "up to date" after an unheld member's "not yet run" line.
+- **A silent duplicate section means only "checked, none open"**: every failed read is a worded line
+  (`duplicates/view.rs`); a Current node never appends "up to date" after an unheld member's "not yet run" line. Since
+  the human pass of 2026-12-18 the section is drawn in two places: the banner on *Medications* (`banner_silent`: up only
+  for an entry, a "more" line or an error, so absent there means "no candidate open", never "checked") and the check
+  lines in *Identity*'s `#duplicate-check` and the dashboard's alerts.
 - **`AppState::shown` is NOT widened**: Review's other chart is admitted by `duplicates::admit_other` re-reading the view
   (after `ALREADY_IN_RECORD`). **`duplicate_section` reads in two phases** — never hold `state.db` (a non-re-entrant
   tokio Mutex) across `read_chart_of` / `chart_set_of`.

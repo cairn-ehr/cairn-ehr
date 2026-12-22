@@ -63,7 +63,7 @@ function openLinkPanel() {
   el("link-candidates").replaceChildren();
   clearComparison();
   el("link-panel").hidden = false;
-  el("link-heading").focus();
+  revealInTab(el("link-heading")).focus();
 }
 
 /**
@@ -91,7 +91,7 @@ function closeLinkPanel(returnFocus) {
     // judgement redraws the banner); otherwise "Same person as…".
     const reviews = [...el("duplicates-entries").querySelectorAll("button")];
     const own = opener && reviews.find((b) => b.dataset.reviewChart === opener);
-    (own || el("same-person")).focus();
+    revealInTab(own || el("same-person")).focus();
   }
 }
 

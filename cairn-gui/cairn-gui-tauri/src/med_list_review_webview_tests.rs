@@ -54,9 +54,11 @@ fn a_list_sign_in_flight_is_waited_for_and_said_in_the_picker() {
         "{line}"
     );
     assert!(js_fn(WHOS_HERE_JS, "switchWhosHere").contains("await signsSettled();"));
-    let press = &LIST_JS[position(LIST_JS, "el(\"med-list-sign\").addEventListener(\"click\"")..];
+    // The press (the tab's button and a dashboard entry alike: frame_dashboard_webview_tests.rs's
+    // `one_press_for_the_list_sign`).
+    let press = js_fn(LIST_JS, "pressMedListSign");
     let flag = position(press, "medListSignInFlight = true;");
-    let run = position(press, "medListSigning = signMedList()");
+    let run = position(press, "medListSigning = signMedList(only)");
     let down = position(press, "medListSignInFlight = false;");
     assert!(flag < run && run < down, "{press}");
     let sign = js_fn(LIST_JS, "signMedList");
@@ -113,9 +115,11 @@ fn the_writer_line_is_visible() {
 fn no_tick_before_the_line_is_read() {
     let draw = js_fn(LIST_JS, "drawLine");
     assert!(
-        draw.contains("r.tick.disabled = blocked || !v ||"),
+        draw.contains("r.tick.disabled = tickDisabled(line);"),
         "{draw}"
     );
+    let rule = js_fn(LIST_JS, "tickDisabled");
+    assert!(rule.contains("ownBlocked() || !line.view ||"), "{rule}");
 }
 
 /// M5: a Sign stopped by a line that could not be saved clears the passphrase, as every other

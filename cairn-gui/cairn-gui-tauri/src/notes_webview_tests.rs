@@ -204,6 +204,10 @@ fn the_chart_read_reads_the_notes_and_a_chart_change_clears_them() {
 
 /// The editor is labelled for VoiceOver, the status line is polite-live, notes.js loads after
 /// signer.js (it calls `signerCredential`/`clearSigner` at a press), and nothing asks to confirm.
+///
+/// Changed by the window's frame (design `2026-12-16-window-frame-design.md` §5.4, §5.7): the notes
+/// no longer sit under the medication list. The current note (`#notes`) is the left pane and comes
+/// before the tabs it is read beside; the signed notes (`#note-list`) are the Past notes tab's.
 #[test]
 fn the_editor_is_labelled_and_never_asks_to_confirm() {
     for needle in [
@@ -227,9 +231,15 @@ fn the_editor_is_labelled_and_never_asks_to_confirm() {
             < position(INDEX_HTML, "<script src=\"notes.js\"></script>")
     );
     assert!(
-        position(INDEX_HTML, "<table id=\"med-table\">")
-            < position(INDEX_HTML, "<section id=\"notes\""),
-        "the notes sit under the medication list"
+        position(INDEX_HTML, "<section id=\"notes\"")
+            < position(INDEX_HTML, "<div id=\"tab-pane\""),
+        "the current note comes before the tabs it is read beside"
+    );
+    let list = position(INDEX_HTML, "<ol id=\"note-list\"></ol>");
+    assert!(
+        position(INDEX_HTML, "id=\"panel-past-notes\"") < list
+            && list < position(INDEX_HTML, "id=\"panel-allergies\""),
+        "the signed notes are the Past notes tab's"
     );
     for dialog in ["confirm(", "alert(", "prompt(", "<dialog"] {
         assert!(!NOTES_JS.contains(dialog), "notes.js uses {dialog}");

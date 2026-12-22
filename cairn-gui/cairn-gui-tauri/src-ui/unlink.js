@@ -84,7 +84,7 @@ async function compareLinked(low, high, kind, attested) {
   if (typeof closeLinkPanel === "function" && !el("link-panel").hidden) closeLinkPanel(false);
   clearUnlinkComparison();
   el("unlink-panel").hidden = false;
-  el("unlink-heading").focus();
+  revealInTab(el("unlink-heading")).focus();
   try {
     const view = await invoke("compare_linked", { patientId, charts, low, high, kind, attested });
     if (token !== unlinkToken) return; // a newer click, or a close, came after this one
@@ -163,7 +163,7 @@ function closeUnlinkPanel(returnFocus) {
     const buttons = [...el("record-links").querySelectorAll("button")];
     const own = opener && buttons.find((b) => b.dataset.low === opener.low && b.dataset.high === opener.high && b.dataset.kind === opener.kind);
     const target = own || buttons[0];
-    if (target) target.focus();
+    if (target) revealInTab(target).focus();
   }
 }
 

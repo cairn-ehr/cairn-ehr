@@ -22,6 +22,7 @@ use crate::container::MediumV3;
 use crate::record::MediumRecord;
 use crate::segment::Plane;
 use crate::verify::{verify_events, VerifyReport};
+use cairn_event::EventBody;
 
 /// One thing wrong with one segment.
 ///
@@ -216,13 +217,7 @@ pub fn chain_report(m: &MediumV3) -> ChainReport {
     // about whether a signature holds. Bounding this half would mean refusing to identify a
     // medium whose genesis happens to sit after a break — withholding an identification we
     // can actually prove.
-    let node_events: Vec<Vec<u8>> = m
-        .segments
-        .iter()
-        .filter(|s| s.plane == Plane::Node)
-        .flat_map(|s| s.records.iter().map(|r| r.signed_bytes.clone()))
-        .collect();
-    let genesis = crate::marker::enrolls(&node_events);
+    let genesis = node_plane_genesis(m);
     // GUARD — do not remove: with NO genesis anywhere on the medium, the honest verdict for
     // every signed segment's self-id claim is "cannot determine", not "failed". A partial
     // capture may legitimately not carry the node plane yet (this backup run has not
@@ -291,27 +286,17 @@ pub fn chain_report(m: &MediumV3) -> ChainReport {
                 }
                 Some(claimed_id) => {
                     signed_valid += 1;
-                    if any_genesis {
-                        // Infallible in practice: `verify_segment_attestation` above already
-                        // verified this exact signature via the same deterministic call, so
-                        // re-deriving the body here cannot fail. It is written as a fallible
-                        // match anyway because this is a hostile-input recovery path, and an
-                        // `.expect` here would hand an attacker a process crash instead of a
-                        // refusal.
-                        if let Ok(body) = cairn_event::verify_self_described(att) {
-                            let attester = body.signer_key_id;
-                            let bound = genesis.iter().any(|(gid, gbody)| {
-                                *gid == claimed_id && gbody.signer_key_id == attester
-                            });
-                            if !bound {
-                                faults.push(SegmentFault::SelfIdUnbound {
-                                    plane: seg.plane,
-                                    position,
-                                    index: seg.index,
-                                    self_node_id_hex: claimed_id,
-                                });
-                            }
-                        }
+                    // `Some(false)` only: `None` (the attestation's body would not re-derive) is
+                    // infallible in practice — `verify_segment_attestation` above already
+                    // verified this exact signature — but it stays a non-fault rather than an
+                    // `.expect`, because on hostile input a crash is worse than a refusal.
+                    if any_genesis && self_id_bound(&genesis, att, &claimed_id) == Some(false) {
+                        faults.push(SegmentFault::SelfIdUnbound {
+                            plane: seg.plane,
+                            position,
+                            index: seg.index,
+                            self_node_id_hex: claimed_id,
+                        });
                     }
                 }
             },
@@ -619,14 +604,7 @@ pub fn locate_record(m: &MediumV3, flat_ordinal: usize) -> Option<(usize, Plane,
 /// choice, whereas a wrong one is unrecoverable.
 pub fn self_id_from_chain(m: &MediumV3, report: &ChainReport) -> Option<String> {
     let through = report.verified_through?;
-    // Every node-plane record on the medium, as candidate genesis events.
-    let node_events: Vec<Vec<u8>> = m
-        .segments
-        .iter()
-        .filter(|s| s.plane == Plane::Node)
-        .flat_map(|s| s.records.iter().map(|r| r.signed_bytes.clone()))
-        .collect();
-    let found = crate::marker::enrolls(&node_events);
+    let found = node_plane_genesis(m);
 
     // `get` rather than `[..=through]`: see `watermark`'s note on a mismatched pair.
     for seg in m.segments.get(..=through)?.iter().rev() {
@@ -639,18 +617,41 @@ pub fn self_id_from_chain(m: &MediumV3, report: &ChainReport) -> Option<String> 
         let Some(id) = crate::attest::verify_segment_attestation(seg) else {
             continue;
         };
-        let Ok(body) = cairn_event::verify_self_described(att) else {
-            continue;
-        };
-        let attester = body.signer_key_id;
-        if found
-            .iter()
-            .any(|(gid, genesis)| *gid == id && genesis.signer_key_id == attester)
-        {
+        if self_id_bound(&found, att, &id) == Some(true) {
             return Some(id);
         }
     }
     None
+}
+
+/// Every verified `node.enrolled` genesis on the medium's node plane, wherever it sits.
+///
+/// Shared by [`chain_report`] (which flags an unbound self-id) and [`self_id_from_chain`]
+/// (which returns a bound one), so the two can never disagree about which genesis events
+/// count — a second hand-written copy of this gather is exactly how they would drift (#525).
+fn node_plane_genesis(m: &MediumV3) -> Vec<(String, EventBody)> {
+    let node_events: Vec<Vec<u8>> = m
+        .segments
+        .iter()
+        .filter(|s| s.plane == Plane::Node)
+        .flat_map(|s| s.records.iter().map(|r| r.signed_bytes.clone()))
+        .collect();
+    crate::marker::enrolls(&node_events)
+}
+
+/// Is `claimed_id` bound to a genesis in `genesis` signed by the SAME key that signed the
+/// attestation `att`? That second bind is what makes a foreign attestation unusable: only
+/// the node that signed its own genesis could have signed this.
+///
+/// `None` when `att`'s own signature does not verify, so the attester key is unknown — the
+/// caller decides whether that is "keep looking" or "no fault to report".
+fn self_id_bound(genesis: &[(String, EventBody)], att: &[u8], claimed_id: &str) -> Option<bool> {
+    let attester = cairn_event::verify_self_described(att).ok()?.signer_key_id;
+    Some(
+        genesis
+            .iter()
+            .any(|(gid, gbody)| gid == claimed_id && gbody.signer_key_id == attester),
+    )
 }
 
 // Tests live in `chain/tests.rs` (Rust's standard non-`mod.rs` sibling-file layout) purely

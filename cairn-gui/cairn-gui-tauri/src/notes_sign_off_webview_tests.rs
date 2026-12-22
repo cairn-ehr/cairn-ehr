@@ -40,12 +40,10 @@ fn sign_off_is_offered_only_when_the_view_says_so() {
         ) < position(press, "signOffNote(compound)"),
         "{press}"
     );
-    // Both shapes of compound get their buttons.
+    // Every note, one part or many, is drawn by one path and gets its buttons on it (human pass
+    // 2026-12-18: a one-part note no longer returns early through `noteItem`).
     let item = js_fn(COMPOUND_JS, "compoundItem");
-    assert!(
-        item.contains("return withButtons(noteItem(compound), compound);"),
-        "{item}"
-    );
+    assert!(item.matches("return ").count() == 1, "{item}");
     assert!(item.contains("return withButtons(li, compound);"), "{item}");
 }
 

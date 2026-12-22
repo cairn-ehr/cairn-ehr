@@ -42,9 +42,10 @@ pub struct MedListRowView {
     /// "current", "withheld" or "ceased" — WORDING, for the table. Code that needs to know
     /// whether a drug is current reads [`MedListRowView::current`] instead: a reworded or
     /// translated label must never change which drugs a caller counts as current (PR #707
-    /// review). The one reader of the words is main.js's row styling (`data-ceased`,
-    /// `data-withheld`), tied to these exact words by the tauri crate's
-    /// `the_row_draws_the_w_and_its_controls`.
+    /// review). The words are read by main.js's row styling (`data-ceased`, `data-withheld`),
+    /// tied to these exact words by the tauri crate's `the_row_draws_the_w_and_its_controls`,
+    /// and by dash_meds.js's medication summary, which shows any word but "current" beside
+    /// the drug's name.
     pub status_label: String,
     /// True while the drug is active — the typed fact `status_label` words.
     pub current: bool,

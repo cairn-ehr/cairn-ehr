@@ -1,10 +1,11 @@
 // The medication list's ONE Sign and "Continue here" (batch charting slice 1, design §3.3; split
 // from med_list.js, which owns the lines, their saves and their drawing).
 //
-// One Sign charts every line DRAWN ticked when it was pressed: one event per line, under one key
-// release, each line in its own transaction (med_list_sign.rs). Rust refuses the whole Sign for a
-// changed picture only, before the key (`changed`, or an `ErrorView`), and reports each line it
-// did not chart with its reason (`done`). Nothing here re-words a Rust sentence.
+// One Sign charts every line DRAWN ticked when it was pressed (or, pressed on a dashboard entry,
+// that one line: `pressMedListSign`): one event per line, under one key release, each line in its
+// own transaction (med_list_sign.rs). Rust refuses the whole Sign for a changed picture only,
+// before the key (`changed`, or an `ErrorView`), and reports each line it did not chart with its
+// reason (`done`). Nothing here re-words a Rust sentence.
 //
 // Classic script, loaded right after med_list.js, sharing its state (`medList`, `medLines`,
 // `medSigning`, `medUnticked`, `medLineNotes`, `medListRevision`, `medEditingLine`) and functions
@@ -35,16 +36,18 @@ let medListSignInFlight = false;
 const MED_LIST_SIGN_FAULT = "Whether the ticked lines were charted is not known — open the chart and look at the list.";
 
 /**
- * The ONE Sign. The lines sent are those DRAWN ticked at the press; then every pending save
- * lands (a tick or a reason still in its second must be in the node, or Sign reads the line as
- * changed); a line that could not be saved signs nothing. Rust re-derives every tick and check.
+ * The ONE Sign. The lines sent are those DRAWN ticked at the press — or, from a dashboard entry,
+ * `only`, that one line id (dash_meds.js ticks it first): the node signs exactly the ids sent, so
+ * another ticked line stays ticked and unsigned. Then every pending save lands (a tick or a reason
+ * still in its second must be in the node, or Sign reads the line as changed); a line that could
+ * not be saved signs nothing. Rust re-derives every tick and check.
  */
-async function signMedList() {
+async function signMedList(only) {
   if (medSigning || medList === null || renderedPatient === null) return null;
   const patient = renderedPatient;
   const charts = renderedCharts;
   const writer = medList.writer; // whose list this Sign answers for
-  const ticked = medLines.filter(drawnTicked).map((line) => line.id);
+  const ticked = only ? [only] : medLines.filter(drawnTicked).map((line) => line.id);
   if (medEditingLine) lineFinished(medEditingLine, false);
   medSigning = true;
   drawMedList();
@@ -132,11 +135,17 @@ async function afterMedListRefused(failure, patient, writer) {
   void readMedDraft();
 }
 
-// As a note's Sign: one press, one act; a note's press in flight holds the strip, so this waits.
-el("med-list-sign").addEventListener("click", () => {
-  if (signInFlight()) return;
+/**
+ * A press of the list's Sign: the tab's button (every line drawn ticked), or a dashboard entry's
+ * "Sign" (`only`, that one line; dash_meds.js) — the same press, so both are held by the same
+ * in-flight guard and leave the same flags for whoever waits (notes.js's `signsSettled`). As a
+ * note's Sign: one press, one act; a note's press in flight holds the strip, so this waits.
+ * Returns the Sign as `{ words }` (or null), or null when another act is in flight.
+ */
+function pressMedListSign(only) {
+  if (signInFlight()) return null;
   medListSignInFlight = true;
-  medListSigning = signMedList()
+  medListSigning = signMedList(only)
     .catch((failure) => {
       console.error(failure);
       return { words: MED_LIST_SIGN_FAULT };
@@ -144,5 +153,8 @@ el("med-list-sign").addEventListener("click", () => {
     .finally(() => {
       medListSignInFlight = false;
     });
-});
+  return medListSigning;
+}
+
+el("med-list-sign").addEventListener("click", () => void pressMedListSign());
 el("med-list-take").addEventListener("click", () => void continueMedListHere());

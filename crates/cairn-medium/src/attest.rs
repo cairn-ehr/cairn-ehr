@@ -163,7 +163,36 @@ pub fn build_segment_attestation(
         "refusing to author an attestation for an unknown plane tag {}",
         plane.tag()
     );
-    let body = EventBody {
+    let body = segment_attestation_body(
+        key_id,
+        self_node_id_hex,
+        plane,
+        index,
+        prev_commitment,
+        records,
+    );
+    sign(&body, sk)
+        .expect("segment-attestation signing")
+        .signed_bytes
+}
+
+/// The UNSIGNED attestation body for one segment — everything
+/// [`build_segment_attestation`] signs.
+///
+/// Split out so a test that must sign a deliberately-wrong payload (one field off, every
+/// other field genuine) can start from THIS body and change one field, instead of
+/// hand-copying the shape. A hand copy drifts: the old `record_count` test's copy lacked
+/// `plane_tag` once that bind was added, so it was refused at the wrong conjunct and
+/// passed without testing anything (#525).
+fn segment_attestation_body(
+    key_id: &str,
+    self_node_id_hex: &str,
+    plane: Plane,
+    index: u32,
+    prev_commitment: &str,
+    records: &[MediumRecord],
+) -> EventBody {
+    EventBody {
         event_id: uuid::Uuid::now_v7().to_string(),
         patient_id: cairn_event::NIL_PATIENT.into(),
         event_type: SEGMENT_ATTEST_TYPE.into(),
@@ -194,10 +223,7 @@ pub fn build_segment_attestation(
         plaintext_twin: None,
         clock_grade: cairn_event::ClockGrade::SelfAsserted,
         safety: None,
-    };
-    sign(&body, sk)
-        .expect("segment-attestation signing")
-        .signed_bytes
+    }
 }
 
 /// Verify one segment's attestation against the segment it sits in. Returns the attested
@@ -531,11 +557,14 @@ mod tests {
     /// existing test that shortens or alters a segment's records changes its
     /// `segment_commitment` too — that conjunct alone already catches them, leaving
     /// `record_count` untested. Per house rule 5, a conjunct no test kills gets a test
-    /// added, not quietly deleted. This test signs a hand-built payload (bypassing
-    /// `build_segment_attestation`, which cannot express the mismatch) whose
-    /// `segment_commitment` DOES match the segment's real records but whose
-    /// `record_count` deliberately does not — isolating the one conjunct that can
-    /// actually catch it.
+    /// added, not quietly deleted. This test signs the builder's own body
+    /// (`segment_attestation_body`) with ONE field changed: `segment_commitment` still
+    /// matches the segment's real records, `record_count` deliberately does not —
+    /// isolating the one conjunct that can actually catch it.
+    ///
+    /// The control assertion is what keeps this honest (#525): it was once a hand-built
+    /// payload that silently lacked `plane_tag`, so verification refused it at THAT
+    /// conjunct and the test passed without ever reaching `record_count`.
     #[test]
     fn record_count_is_checked_independently_of_segment_commitment() {
         let sk = sk();
@@ -544,45 +573,24 @@ mod tests {
             tests_support::distinct_record(1, 0),
             tests_support::distinct_record(1, 1),
         ];
-        let body = EventBody {
-            event_id: uuid::Uuid::now_v7().to_string(),
-            patient_id: cairn_event::NIL_PATIENT.into(),
-            event_type: SEGMENT_ATTEST_TYPE.into(),
-            schema_version: "node/1".into(),
-            hlc: Hlc {
-                wall: 0,
-                counter: 0,
-                node_origin: "abcd".into(),
-            },
-            t_effective: None,
-            signer_key_id: kid.clone(),
-            contributors: serde_json::json!([{"actor_id": kid, "role": "recorded"}]),
-            payload: serde_json::json!({
-                "self_node_id_hex": "abcd",
-                "plane": Plane::Clinical.label(),
-                "segment_index": 0,
-                // Deliberately WRONG: one more than `records.len()`, while
-                // `segment_commitment` below is computed honestly over the real records.
-                "record_count": records.len() as u64 + 1,
-                "segment_commitment": segment_commitment(&records),
-                "prev_commitment": "",
-            }),
-            attachments: vec![],
-            plaintext_twin: None,
-            clock_grade: cairn_event::ClockGrade::SelfAsserted,
-            safety: None,
-        };
-        let attestation = sign(&body, &sk).expect("signing").signed_bytes;
-        let seg = Segment {
+        let segment_with = |body: &EventBody| Segment {
             plane: Plane::Clinical,
             index: 0,
             prev_commitment: String::new(),
             self_node_id_hex: "abcd".into(),
-            attestation: Some(attestation),
-            records,
+            attestation: Some(sign(body, &sk).expect("signing").signed_bytes),
+            records: records.clone(),
         };
+        let mut body = segment_attestation_body(&kid, "abcd", Plane::Clinical, 0, "", &records);
         assert_eq!(
-            verify_segment_attestation(&seg),
+            verify_segment_attestation(&segment_with(&body)),
+            Some("abcd".to_string()),
+            "control: the unaltered body must verify, or the refusal below proves nothing"
+        );
+        // Deliberately WRONG: one more than `records.len()`; everything else is genuine.
+        body.payload["record_count"] = serde_json::json!(records.len() as u64 + 1);
+        assert_eq!(
+            verify_segment_attestation(&segment_with(&body)),
             None,
             "record_count must be checked even when segment_commitment matches"
         );
@@ -919,35 +927,12 @@ mod tests {
             records: records.clone(),
         };
 
-        // Every payload field a real attestation carries, correct in every particular —
-        // only `event_type` is wrong.
-        let body = EventBody {
-            event_id: uuid::Uuid::now_v7().to_string(),
-            patient_id: cairn_event::NIL_PATIENT.into(),
-            event_type: "clinical.medication".into(),
-            schema_version: "node/1".into(),
-            hlc: Hlc {
-                wall: 0,
-                counter: 0,
-                node_origin: "abcd".into(),
-            },
-            t_effective: None,
-            signer_key_id: key_id.clone(),
-            contributors: serde_json::json!([{"actor_id": key_id, "role": "recorded"}]),
-            payload: serde_json::json!({
-                "self_node_id_hex": "abcd",
-                "plane": Plane::Clinical.label(),
-                "plane_tag": Plane::Clinical.tag(),
-                "segment_index": 0,
-                "record_count": records.len(),
-                "segment_commitment": segment_commitment(&records),
-                "prev_commitment": "",
-            }),
-            attachments: vec![],
-            plaintext_twin: None,
-            clock_grade: cairn_event::ClockGrade::SelfAsserted,
-            safety: None,
-        };
+        // The builder's own body, correct in every particular — only `event_type` is wrong.
+        // Starting from the builder, not a hand copy, is what keeps this honest: a copy that
+        // fell behind a new payload field would be refused at THAT field and pass without
+        // ever testing the type check (#525).
+        let mut body = segment_attestation_body(&key_id, "abcd", Plane::Clinical, 0, "", &records);
+        body.event_type = "clinical.medication".into();
         let impostor = sign(&body, &sk).expect("signing").signed_bytes;
 
         let seg = Segment {

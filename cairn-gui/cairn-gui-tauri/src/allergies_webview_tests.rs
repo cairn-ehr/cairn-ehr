@@ -68,16 +68,27 @@ fn no_kind_button_starts_pressed() {
 }
 
 /// The paper folder's red sticker (design §3.4, maintainer option A): the strip is one line INSIDE
-/// the patient identity header, under the identity lines, and "show all" expands in place beside
-/// it — never a dialog. A strip outside the header could scroll away from the name it belongs to.
+/// the patient identity header, under the identity lines — never a dialog. A strip outside the
+/// header could scroll away from the name it belongs to.
+///
+/// Changed by the window's frame (design `2026-12-16-window-frame-design.md` §5.3, §5.4): the full
+/// lists and the form no longer expand in place under the strip. They are the Allergies tab's
+/// content, `<div id="allergy-details">` inside `#panel-allergies`, after the header; the
+/// dashboard's "Show all" opens that tab.
 #[test]
 fn the_strip_is_inside_the_identity_header() {
     let header = position(INDEX_HTML, "<header id=\"identity\"");
     let id_line = position(INDEX_HTML, "<p id=\"identity-id\">");
     let strip = position(INDEX_HTML, "<div id=\"allergy-strip\" role=\"status\">");
-    let details = position(INDEX_HTML, "<details id=\"allergy-details\">");
+    let details = position(INDEX_HTML, "<div id=\"allergy-details\">");
     let closes = header + position(&INDEX_HTML[header..], "</header>");
-    assert!(header < id_line && id_line < strip && strip < details && details < closes);
+    assert!(header < id_line && id_line < strip && strip < closes);
+    assert!(
+        closes < position(INDEX_HTML, "id=\"panel-allergies\"")
+            && position(INDEX_HTML, "id=\"panel-allergies\"") < details
+            && details < position(INDEX_HTML, "id=\"panel-demographics\""),
+        "the full lists are the Allergies tab's content"
+    );
     for text in [INDEX_HTML, ALLERGIES_JS] {
         assert!(!text.contains("<dialog") && !text.contains("confirm("));
     }
