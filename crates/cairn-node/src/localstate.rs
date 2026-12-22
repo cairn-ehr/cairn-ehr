@@ -87,16 +87,13 @@
 //! `crates/cairn-node/tests/dr_clinical_guarantee_gap.rs` holds the guards for all of the
 //! above, and says of each whether it asserts a guarantee or pins a surviving defect.
 
-use crate::seal::{
-    self, aead_decrypt, aead_encrypt, normalize_recovery_code, rand_bytes, ArgonParams, Wrap,
-};
 use cairn_event::keys::Secret32;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 // `Zeroizing` wipes its wrapped bytes on drop (issue #54), matching the convention in `seal.rs`.
-// Since #511 the fixed-size key material here is `Secret32`, which wipes itself — the LSK, minted
-// and recovered alike (`seal::try_unwrap` returns a `Secret32`). What is still `Zeroizing` is the
-// VARIABLE-length secret this crate handles and `Secret32` cannot cover: the decrypted bundle
+// Since #511 the fixed-size key material here is `Secret32`, which wipes itself (the LSK itself
+// is minted and recovered in `cairn_keystore::lsk`, #516). What is still `Zeroizing` is the
+// VARIABLE-length secret this module handles and `Secret32` cannot cover: the plaintext bundle
 // CBOR, a `Zeroizing<Vec<u8>>` that must not linger in freed heap either.
 use zeroize::Zeroizing;
 
@@ -701,151 +698,32 @@ pub fn from_cbor(bytes: &[u8]) -> Result<LocalState, LocalStateError> {
     Ok(ls)
 }
 
-/// The dual-wraps of a long-lived local-state DEK (LSK), established ONCE at provisioning
-/// (the can't-retrofit day-one piece). A random 32-byte LSK is wrapped under a KEK from the
-/// operational passphrase AND a KEK from the recovery code; either secret recovers it.
-/// This is the `.lsk` sidecar's payload. `Debug` is intentionally NOT derived (mirrors
-/// `SealedKey`) so a stray `{:?}` cannot dump wrapped key material.
-#[derive(Clone, Serialize, Deserialize)]
-pub struct LskWraps {
-    argon: ArgonParams,
-    salt_op: [u8; 16],
-    salt_rec: [u8; 16],
-    wrap_op: Wrap,
-    wrap_rec: Wrap,
-}
-
-/// A sealed local-state export: the stable LSK wraps PLUS this export's freshly-encrypted
-/// bundle. Self-contained — an off-site restore needs only this (the recovery code unwraps
-/// the LSK, which decrypts the payload). `Debug` deliberately not derived.
-#[derive(Clone, Serialize, Deserialize)]
-pub struct SealedLocalState {
-    wraps: LskWraps,
-    payload_nonce: [u8; 24],
-    payload_ct: Vec<u8>,
-}
-
-impl SealedLocalState {
-    /// Assemble a sealed export from its three parts.
-    ///
-    /// #511 rides-along 3, and worth stating precisely so nobody reads more into it than it
-    /// gives: this does **not** make a mismatched pairing impossible — node A's wraps with
-    /// node B's payload is still expressible, because nothing here can tell whose LSK sealed
-    /// which ciphertext. What it removes is the ability to reach that state by poking one
-    /// `pub` field of an otherwise-consistent value. A caller now has to name all three parts
-    /// together, which is a deliberate, reviewable act rather than an edit that looks local.
-    pub fn new(wraps: LskWraps, payload_nonce: [u8; 24], payload_ct: Vec<u8>) -> Self {
-        SealedLocalState {
-            wraps,
-            payload_nonce,
-            payload_ct,
-        }
-    }
-
-    /// The LSK wraps this export was sealed under.
-    pub fn wraps(&self) -> &LskWraps {
-        &self.wraps
-    }
-
-    /// The AEAD nonce for the sealed payload.
-    pub fn payload_nonce(&self) -> &[u8; 24] {
-        &self.payload_nonce
-    }
-
-    /// The sealed bundle ciphertext.
-    pub fn payload_ct(&self) -> &[u8] {
-        &self.payload_ct
-    }
-}
+// The LSK's cryptography — the dual-wrapped key, the sealed export, and sealing/unsealing
+// under either secret — lives in `cairn_keystore::lsk` beside the signing key's identical
+// wrap, so the raw wrap helpers it uses can stay private to that crate (#516). Re-exported
+// here because `localstate` is where every caller already looks for it.
+pub use cairn_keystore::lsk::{
+    unseal_local_state_op, unseal_local_state_rec, LskWraps, SealedLocalState,
+};
 
 /// Establish the long-lived local-state DEK and dual-wrap it. Called ONCE at provisioning
-/// (`init`/`seal-key`/`establish-local-state-key`) when BOTH secrets are in hand. The LSK
-/// itself is discarded after wrapping — every later export re-derives it from the op-pass.
-/// Reuses `seal::wrap_dek` (the same audited Argon2id+AEAD wrap the signing key uses).
+/// (`init`/`seal-key`/`establish-local-state-key`) when BOTH secrets are in hand. See
+/// [`cairn_keystore::lsk::establish_lsk`]; this only types its error as a [`LocalStateError::Seal`].
 pub fn establish_lsk(op_pass: &str, recovery_code: &str) -> Result<LskWraps, LocalStateError> {
-    let argon = ArgonParams::default();
-    // The LSK is discarded after wrapping (every later export re-derives it from the
-    // op-pass), so hold it in `Secret32` — it must not linger on the stack afterwards.
-    // `random` fills it in place, so no unwiped copy is left behind (#544).
-    let lsk = Secret32::random().map_err(|e| LocalStateError::Seal(format!("entropy: {e}")))?;
-    let salt_op = rand_bytes::<16>().map_err(|e| LocalStateError::Seal(e.to_string()))?;
-    let salt_rec = rand_bytes::<16>().map_err(|e| LocalStateError::Seal(e.to_string()))?;
-    let wrap_op = seal::wrap_dek(&lsk, op_pass, &salt_op, &argon)
-        .map_err(|e| LocalStateError::Seal(e.to_string()))?;
-    // Normalize the recovery code so any spacing/case the human re-types still unseals.
-    let wrap_rec = seal::wrap_dek(
-        &lsk,
-        &normalize_recovery_code(recovery_code),
-        &salt_rec,
-        &argon,
-    )
-    .map_err(|e| LocalStateError::Seal(e.to_string()))?;
-    Ok(LskWraps {
-        argon,
-        salt_op,
-        salt_rec,
-        wrap_op,
-        wrap_rec,
-    })
+    cairn_keystore::lsk::establish_lsk(op_pass, recovery_code)
+        .map_err(|e| LocalStateError::Seal(e.to_string()))
 }
 
-/// Seal the current bundle for export: unwrap the LSK with the op-pass (the unattended,
-/// runtime-available secret), then AEAD-encrypt the bundle under the LSK with a fresh nonce.
-/// The wraps are carried through unchanged (stable across exports — ADR-0026 point 5).
-/// Errors if the op-pass cannot unwrap the LSK (never seals under a wrong/garbage key).
+/// Seal the current bundle for export under the LSK the op-pass unwraps. Errors if the
+/// op-pass cannot unwrap the LSK (never seals under a wrong/garbage key). See
+/// [`cairn_keystore::lsk::seal_local_state`]; this only types its error as a [`LocalStateError::Seal`].
 pub fn seal_local_state(
     wraps: &LskWraps,
     op_pass: &str,
     bundle: &[u8],
 ) -> Result<SealedLocalState, LocalStateError> {
-    let lsk = seal::try_unwrap(&wraps.wrap_op, op_pass, &wraps.salt_op, &wraps.argon).ok_or_else(
-        || {
-            LocalStateError::Seal(
-                "operational passphrase did not unwrap the local-state key".into(),
-            )
-        },
-    )?;
-    let payload_nonce = rand_bytes::<24>().map_err(|e| LocalStateError::Seal(e.to_string()))?;
-    let payload_ct = aead_encrypt(lsk.as_bytes(), &payload_nonce, bundle)
-        .map_err(|_| LocalStateError::Seal("aead".into()))?;
-    Ok(SealedLocalState {
-        wraps: wraps.clone(),
-        payload_nonce,
-        payload_ct,
-    })
-}
-
-/// Recover the bundle via the operational passphrase (re-export / self-verify path).
-pub fn unseal_local_state_op(s: &SealedLocalState, op_pass: &str) -> Option<Zeroizing<Vec<u8>>> {
-    let lsk = seal::try_unwrap(&s.wraps.wrap_op, op_pass, &s.wraps.salt_op, &s.wraps.argon)?;
-    // Zeroizing at the SOURCE, not at each call site. This buffer is the decrypted
-    // bundle CBOR, which since ADR-0066 decision 3 holds the node's raw X25519 custody
-    // secret in the clear. Returning a bare `Vec<u8>` made wiping a discipline every
-    // caller had to remember. (`seal::try_unwrap` itself returns a `Secret32` since #511, which
-    // wipes itself; this wrapper is for the variable-length CBOR it decrypts, which cannot be
-    // a `Secret32` — see the module header.)
-    aead_decrypt(lsk.as_bytes(), &s.payload_nonce, &s.payload_ct).map(Zeroizing::new)
-}
-
-/// Recover the bundle via the recovery code (the disaster-recovery path — the only
-/// guaranteed-available secret after total disk loss). The code is normalized first.
-pub fn unseal_local_state_rec(
-    s: &SealedLocalState,
-    recovery_code: &str,
-) -> Option<Zeroizing<Vec<u8>>> {
-    let lsk = seal::try_unwrap(
-        &s.wraps.wrap_rec,
-        &normalize_recovery_code(recovery_code),
-        &s.wraps.salt_rec,
-        &s.wraps.argon,
-    )?;
-    // Zeroizing at the SOURCE, not at each call site. This buffer is the decrypted
-    // bundle CBOR, which since ADR-0066 decision 3 holds the node's raw X25519 custody
-    // secret in the clear. Returning a bare `Vec<u8>` made wiping a discipline every
-    // caller had to remember. (`seal::try_unwrap` itself returns a `Secret32` since #511, which
-    // wipes itself; this wrapper is for the variable-length CBOR it decrypts, which cannot be
-    // a `Secret32` — see the module header.)
-    aead_decrypt(lsk.as_bytes(), &s.payload_nonce, &s.payload_ct).map(Zeroizing::new)
+    cairn_keystore::lsk::seal_local_state(wraps, op_pass, bundle)
+        .map_err(|e| LocalStateError::Seal(e.to_string()))
 }
 
 /// Serialize a sealed export to magic-prefixed CBOR for the `CAIRNL1` sibling file. Pure.
@@ -919,8 +797,8 @@ pub fn build_export_container(
     // plaintext is a full copy of it in the clear; without the wrapper it would be dropped
     // unwiped the moment `seal_local_state` returned, leaving the node's custody key
     // readable in freed heap for anything that later reads that memory (a core dump, a swap
-    // file, a heap-spray). Same reasoning, and the same issues (#46/#54), that made
-    // `seal::try_unwrap` return `Zeroizing` for the LSK.
+    // file, a heap-spray). Same reasoning, and the same issues (#46/#54), that made the
+    // keystore's LSK unwrap return a self-wiping key (`Zeroizing`, then `Secret32` since #511).
     //
     // RESIDUAL, stated rather than implied: `to_cbor` builds its `Vec` by GROWING it, so any
     // reallocation during serialization frees an intermediate buffer that still holds part of
@@ -1764,76 +1642,20 @@ mod tests {
     const OP: &str = "op-pass";
     const REC: &str = "AB12C-D34EF";
 
+    // The LSK's own round-trip, tamper and wraps-stable-across-exports tests moved with it to
+    // `cairn_keystore::lsk` (#516). This one pins what only this wrapper adds: the error type
+    // and the operator-facing text it carries.
     #[test]
-    fn lsk_seal_then_unseal_via_both_recipients() {
+    fn seal_local_state_wrong_op_pass_is_a_seal_error_naming_the_lsk() {
         let wraps = establish_lsk(OP, REC).unwrap();
-        let bundle = to_cbor(&LocalState::empty());
-        let sealed = seal_local_state(&wraps, OP, &bundle).unwrap();
-        // Either secret recovers the same plaintext bundle.
+        let err = seal_local_state(&wraps, "wrong-op", &to_cbor(&LocalState::empty()))
+            .err()
+            .expect("a wrong op-pass must not seal");
+        assert!(matches!(err, LocalStateError::Seal(_)));
         assert_eq!(
-            unseal_local_state_op(&sealed, OP)
-                .as_deref()
-                .map(Vec::as_slice),
-            Some(bundle.as_slice())
+            err.to_string(),
+            "seal: operational passphrase did not unwrap the local-state key"
         );
-        assert_eq!(
-            unseal_local_state_rec(&sealed, REC)
-                .as_deref()
-                .map(Vec::as_slice),
-            Some(bundle.as_slice()),
-            "the recovery code (off-node escrow) must unseal — the disaster-recovery path"
-        );
-    }
-
-    #[test]
-    fn lsk_unseal_rejects_wrong_secret_and_tamper() {
-        let wraps = establish_lsk(OP, REC).unwrap();
-        let sealed = seal_local_state(&wraps, OP, &to_cbor(&LocalState::empty())).unwrap();
-        assert_eq!(
-            unseal_local_state_op(&sealed, "nope"),
-            None,
-            "wrong op-pass => None"
-        );
-        assert_eq!(
-            unseal_local_state_rec(&sealed, "ZZZZZ"),
-            None,
-            "wrong recovery code => None"
-        );
-        // Flip a byte of the payload ciphertext: AEAD tag must fail.
-        let mut t = sealed.clone();
-        t.payload_ct[0] ^= 1;
-        assert_eq!(
-            unseal_local_state_op(&t, OP),
-            None,
-            "tampered payload must fail unseal"
-        );
-        // The LSK wrap is where the key actually lives on disk (the real storage-attacker
-        // target): a flipped wrap ciphertext must fail the unwrap's AEAD tag, not silently
-        // recover a corrupted key.
-        let mut t2 = sealed.clone();
-        t2.wraps.wrap_op.ct[0] ^= 1;
-        assert_eq!(
-            unseal_local_state_op(&t2, OP),
-            None,
-            "tampered op-wrap must fail unseal"
-        );
-
-        let mut t3 = sealed.clone();
-        t3.wraps.wrap_rec.ct[0] ^= 1;
-        assert_eq!(
-            unseal_local_state_rec(&t3, REC),
-            None,
-            "tampered rec-wrap must fail unseal"
-        );
-    }
-
-    #[test]
-    fn seal_local_state_needs_the_op_pass_to_unwrap_the_lsk() {
-        // seal_local_state unwraps the LSK with the op-pass; a wrong op-pass cannot
-        // unwrap it, so sealing must fail rather than silently produce a bundle under a
-        // wrong/garbage key.
-        let wraps = establish_lsk(OP, REC).unwrap();
-        assert!(seal_local_state(&wraps, "wrong-op", &to_cbor(&LocalState::empty())).is_err());
     }
 
     use std::path::Path;
@@ -1936,40 +1758,5 @@ mod tests {
         assert!(describe_local_state(true, false).contains("escrow set"));
         assert!(describe_local_state(true, false).contains("no export yet"));
         assert!(describe_local_state(true, true).contains("exported"));
-    }
-
-    #[test]
-    fn re_export_keeps_wraps_stable_but_refreshes_the_payload() {
-        // ADR-0026 point 5 / Approach 1: the LSK (and thus its dual-wraps) is long-lived
-        // across exports — only the payload re-encrypts. So two seals over the SAME wraps
-        // must carry byte-identical wrap_op/wrap_rec (the recovery code still unseals both)
-        // but DIFFERENT payload ciphertext (fresh nonce), and each unseals to its own bundle.
-        let wraps = establish_lsk(OP, REC).unwrap();
-        let a = seal_local_state(&wraps, OP, b"bundle-A").unwrap();
-        let b = seal_local_state(&wraps, OP, b"bundle-B").unwrap();
-        assert_eq!(
-            a.wraps.wrap_op.ct, b.wraps.wrap_op.ct,
-            "LSK op-wrap is stable across exports"
-        );
-        assert_eq!(
-            a.wraps.wrap_rec.ct, b.wraps.wrap_rec.ct,
-            "LSK rec-wrap is stable across exports"
-        );
-        assert_ne!(
-            a.payload_ct, b.payload_ct,
-            "each export re-encrypts the payload (fresh nonce)"
-        );
-        assert_eq!(
-            unseal_local_state_rec(&a, REC)
-                .as_deref()
-                .map(Vec::as_slice),
-            Some(b"bundle-A".as_slice())
-        );
-        assert_eq!(
-            unseal_local_state_rec(&b, REC)
-                .as_deref()
-                .map(Vec::as_slice),
-            Some(b"bundle-B".as_slice())
-        );
     }
 }

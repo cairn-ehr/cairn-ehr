@@ -10,11 +10,13 @@
 //! it therefore kept deriving a secret that no longer matched, which stopped federated
 //! sync dead.
 //!
-//! The three modules are one layer, split by responsibility:
+//! The four modules are one layer, split by responsibility:
 //!
 //! - [`seal`] — the `CAIRNK1` sealed-bundle FORMAT: Argon2id key-encryption keys derived
 //!   from two independent secrets (an operational passphrase and a paper recovery code),
 //!   XChaCha20-Poly1305 over the 32-byte payload, CBOR on disk.
+//! - [`lsk`] — the same dual wrap applied to the local-state key that seals a node's
+//!   `CAIRNL1` local-state export (ADR-0026); `cairn-node`'s `localstate` frames it.
 //! - [`keystore`] — the FILES that format is written to: the signing key and its
 //!   `<key>.unwrap` custody sibling, with sealed-vs-plaintext auto-detection.
 //! - [`fsio`] — the crash-safe write underneath both: temp sibling, fsync, rename, fsync
@@ -26,4 +28,5 @@
 
 pub mod fsio;
 pub mod keystore;
+pub mod lsk;
 pub mod seal;

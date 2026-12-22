@@ -347,7 +347,8 @@ pub async fn key_may_sign(db: &Client, kid: &str) -> anyhow::Result<bool> {
 
 /// An Argon2id PHC string for the shared terminal-unlock passphrase (the window checks against it).
 pub fn terminal_phc(passphrase: &str) -> anyhow::Result<String> {
-    let entropy = seal::rand_bytes::<16>().map_err(|e| anyhow!("entropy unavailable: {e}"))?;
+    let mut entropy = [0u8; 16];
+    getrandom::fill(&mut entropy).map_err(|e| anyhow!("entropy unavailable: {e}"))?;
     let encoded = SaltString::encode_b64(&entropy).map_err(|e| anyhow!("encoding failed: {e}"))?;
     Ok(Argon2::default()
         .hash_password(passphrase.as_bytes(), &encoded)
