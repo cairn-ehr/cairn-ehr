@@ -927,35 +927,12 @@ mod tests {
             records: records.clone(),
         };
 
-        // Every payload field a real attestation carries, correct in every particular —
-        // only `event_type` is wrong.
-        let body = EventBody {
-            event_id: uuid::Uuid::now_v7().to_string(),
-            patient_id: cairn_event::NIL_PATIENT.into(),
-            event_type: "clinical.medication".into(),
-            schema_version: "node/1".into(),
-            hlc: Hlc {
-                wall: 0,
-                counter: 0,
-                node_origin: "abcd".into(),
-            },
-            t_effective: None,
-            signer_key_id: key_id.clone(),
-            contributors: serde_json::json!([{"actor_id": key_id, "role": "recorded"}]),
-            payload: serde_json::json!({
-                "self_node_id_hex": "abcd",
-                "plane": Plane::Clinical.label(),
-                "plane_tag": Plane::Clinical.tag(),
-                "segment_index": 0,
-                "record_count": records.len(),
-                "segment_commitment": segment_commitment(&records),
-                "prev_commitment": "",
-            }),
-            attachments: vec![],
-            plaintext_twin: None,
-            clock_grade: cairn_event::ClockGrade::SelfAsserted,
-            safety: None,
-        };
+        // The builder's own body, correct in every particular — only `event_type` is wrong.
+        // Starting from the builder, not a hand copy, is what keeps this honest: a copy that
+        // fell behind a new payload field would be refused at THAT field and pass without
+        // ever testing the type check (#525).
+        let mut body = segment_attestation_body(&key_id, "abcd", Plane::Clinical, 0, "", &records);
+        body.event_type = "clinical.medication".into();
         let impostor = sign(&body, &sk).expect("signing").signed_bytes;
 
         let seg = Segment {
