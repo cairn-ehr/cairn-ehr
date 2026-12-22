@@ -797,8 +797,8 @@ pub fn build_export_container(
     // plaintext is a full copy of it in the clear; without the wrapper it would be dropped
     // unwiped the moment `seal_local_state` returned, leaving the node's custody key
     // readable in freed heap for anything that later reads that memory (a core dump, a swap
-    // file, a heap-spray). Same reasoning, and the same issues (#46/#54), that made
-    // `seal::try_unwrap` return `Zeroizing` for the LSK.
+    // file, a heap-spray). Same reasoning, and the same issues (#46/#54), that made the
+    // keystore's LSK unwrap return a self-wiping key (`Zeroizing`, then `Secret32` since #511).
     //
     // RESIDUAL, stated rather than implied: `to_cbor` builds its `Vec` by GROWING it, so any
     // reallocation during serialization frees an intermediate buffer that still holds part of
