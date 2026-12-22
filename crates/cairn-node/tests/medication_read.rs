@@ -645,7 +645,7 @@ async fn a_cross_patient_group_shows_on_both_charts_flagged() {
 /// since #334 the cross-patient group SHOWS, flagged.) NOT COVERED: the "invisible group"
 /// half. `read.rs`'s pure `missing_groups` test pins DETECTION only; sign-off's handling of
 /// a non-empty `groups_missing_from_chart` (report, never refuse, union both reads) has no
-/// DB coverage, the state being unreachable by construction now (same class as #333).
+/// DB coverage, the state being unreachable by construction now.
 #[tokio::test]
 async fn a_hazardous_line_never_blocks_a_sound_one() {
     let Some(base) = cs() else {

@@ -199,7 +199,7 @@ Priority-6 design queue, and the first medication-coding slices; detail in git, 
   #279 · #280 · #281 · #282 · #283. **Registry hygiene:** #1338 (#254 closed). **Deps:** #252 closed by retiring iced; #317; #389.
   **Medication/matcher:** #287 (hub-scale sweep cost), #288 (the med-list sign-off's human **measurement** remains),
   #294 (discharged by Slice 67), [#334](https://github.com/cairn-ehr/cairn-ehr/issues/334) (repaired by R1, PR #688),
-  #331 · #333 · #335 · #336 · #337 (Slice 61 follow-ons).
+  #331 · #335 · #336 · #337 (Slice 61 follow-ons).
 
 **Operational caveats.** Pre-ADR-0051 event logs and pre-ADR-0052 plaintext `clinical.*` bodies **REFUSE at db/020**
 (**wipe dev/PoC rigs**); unsigned actor rows never sync; test DBs need `cairn_pgx` ≥ 0.3.0.
@@ -224,7 +224,7 @@ linked ADRs — the *why* is in each ADR and is not restated here).**
 - **61+62** — the med-list node tier and WINDOW
   ([ADR-0060](spec/decisions/0060-partial-validity-a-defect-on-one-line-never-invalidates-another.md), v0.62): iced
   retired for `cairn-gui-tauri`; write cost median **222 ms**; sign-off per LINE (#339, #342); *a compensating control
-  outside CI is not a control* (#444). Owes #288. Open: #331 · #332 · #333 · #335 · #336 · #337 · #340. **63** — the
+  outside CI is not a control* (#444). Owes #288. Open: #331 · #332 · #335 · #336 · #337 · #340. **63** — the
   funnel ([ADR-0061](spec/decisions/0061-registration-is-an-act-that-carries-its-search.md), v0.63,
   `db/045`/`db/046`): the attestation NAMES the displayed candidates. Open: #346–#357, #359–#362; worth naming
   **#349**, **#351**, **#352**, **#360**. **64** (closes #345): db/005 step 8b, a chart's first event is its
