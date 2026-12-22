@@ -6,9 +6,10 @@
 // Classic script, loaded BEFORE whos_here.js (whose `showClaim` calls `refreshMenuCount`), sharing
 // main.js's globals (`el`, `cell`, `setMessage`, `invoke`, `displayedPatient`), funnel.js's
 // `enterChart`, `registering` and `failureText`, leave_chart.js's `closeChart`/`closing`, notes.js's
-// `signInFlight`, `signsSettled` and `noteDraft`, and whos_here.js's `signOutcomeLine`. Only
-// main.js's `el` is used at load (the listeners at the bottom; main.js loads first); the rest are
-// used inside functions, at a press or an answer, after every script loaded.
+// `signInFlight`, `signsSettled` and `noteDraft`, whos_here.js's `signOutcomeLine`, and frame.js's
+// `revealInTab` (a row's target may be in a tab not showing). Only main.js's `el` is used at load
+// (the listeners at the bottom; main.js loads first); the rest are used inside functions, at a
+// press or an answer, after every script loaded.
 "use strict";
 
 // One counter per kind of read (the worklist.js pattern, #752): an older answer must never draw
@@ -175,7 +176,7 @@ function focusMenuTarget(focus) {
       return;
     }
     pane.tabIndex = -1;
-    pane.scrollIntoView();
+    revealInTab(pane).scrollIntoView();
     pane.focus();
     return;
   }
@@ -186,7 +187,7 @@ function focusMenuTarget(focus) {
   if (!target && kind === "draft" && noteDraft && noteDraft.draftId === id) target = el("note-text");
   if (!target) return;
   target.tabIndex = -1;
-  target.scrollIntoView();
+  revealInTab(target).scrollIntoView();
   target.focus();
 }
 

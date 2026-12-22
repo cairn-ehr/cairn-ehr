@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 const DUPLICATES_JS: &str = include_str!("../../src-ui/duplicates.js");
 const MAIN_JS: &str = include_str!("../../src-ui/main.js");
 const LINK_JS: &str = include_str!("../../src-ui/link.js");
+const INDEX_HTML: &str = include_str!("../../src-ui/index.html");
 
 /// The only section duplicates.js builds itself (`emptyBanner`) carries exactly the fields the
 /// backend sends. `renderDuplicates` reads a payload's fields without checking them, so a field
@@ -39,7 +40,9 @@ fn the_one_section_the_window_builds_has_every_field_the_backend_sends() {
         .cloned()
         .collect();
     assert_eq!(keys, sent, "emptyBanner's literal: {literal}");
-    assert!(literal.contains("silent: !error"), "{literal}");
+    // Each flag on its own: "banner_silent: !error" alone would also match "silent: !error".
+    assert!(literal.contains(" silent: !error,"), "{literal}");
+    assert!(literal.contains("banner_silent: !error"), "{literal}");
     // ONE place builds a section: a second literal is a second copy of the shape to drift. Code
     // lines only — prose ("Never silent: …") is not a literal.
     let code_lines_setting_silent = DUPLICATES_JS
@@ -50,6 +53,35 @@ fn the_one_section_the_window_builds_has_every_field_the_backend_sends() {
         .count();
     assert_eq!(code_lines_setting_silent, 1);
     assert!(js_fn(DUPLICATES_JS, "clearDuplicates").contains("emptyBanner(null)"));
+}
+
+/// The maintainer's ruling 2026-12-18 (human pass): the banner on the medication list hides on
+/// Rust's `banner_silent` (up only for an entry, a "more" line or its read failing), and the
+/// check's state is drawn in the Identity tab's own section, beside "Same person as…", hidden
+/// when it has no lines. The check lines never sit in the banner any more.
+#[test]
+fn the_banner_hides_on_rusts_flag_and_the_check_lines_sit_in_identity() {
+    let render = js_fn(DUPLICATES_JS, "renderDuplicates");
+    assert!(
+        render.contains("el(\"possible-duplicates\").hidden = section.banner_silent;"),
+        "{render}"
+    );
+    assert!(
+        render.contains("el(\"duplicate-check\").hidden = section.check_lines.length === 0;"),
+        "{render}"
+    );
+    let banner_at = position(INDEX_HTML, "<section id=\"possible-duplicates\"");
+    let banner =
+        &INDEX_HTML[banner_at..banner_at + position(&INDEX_HTML[banner_at..], "</section>")];
+    assert!(!banner.contains("duplicates-checks"), "{banner}");
+    let check_at = position(INDEX_HTML, "<section id=\"duplicate-check\"");
+    let check = &INDEX_HTML[check_at..check_at + position(&INDEX_HTML[check_at..], "</section>")];
+    assert!(check.contains("<ul id=\"duplicates-checks\""), "{check}");
+    assert!(
+        position(INDEX_HTML, "<div id=\"panel-demographics\"") < check_at
+            && check_at < position(INDEX_HTML, "<button id=\"same-person\""),
+        "the check's state is read before the clinician compares by hand"
+    );
 }
 
 /// A banner that fails to DRAW says so on itself and keeps what it could still say: its own error

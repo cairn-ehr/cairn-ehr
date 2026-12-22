@@ -62,7 +62,7 @@ fn switch_awaits_the_save_queue_before_picking() {
     );
     assert!(
         close.contains(
-            "el(displayedPatient === null ? \"browse-name\" : \"whos-here-switch\").focus();"
+            "el(displayedPatient === null && !el(\"panel-open-chart\").hidden ? \"browse-name\" : \"whos-here-switch\").focus();"
         ),
         "{close}"
     );

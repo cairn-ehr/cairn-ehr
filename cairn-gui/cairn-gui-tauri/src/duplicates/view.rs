@@ -3,8 +3,13 @@
 //!
 //! The banner is AMBIENT (§5.12): it never takes focus, never re-pops, and is never a modal.
 //! What it may never do is be ABSENT when something is unknown — an empty section must only
-//! ever mean "checked, none open". So every failed read below becomes a worded line, and
+//! ever mean "checked, none open" (the section, not the banner: the banner may be down while the
+//! check lines say "unknown" in the Identity tab). So every failed read below becomes a worded line, and
 //! [`check_lines`] says when this record's check has not run, reusing R4's own sentences.
+//!
+//! The section is drawn in two places (the maintainer's ruling of 2026-12-18, human pass): its
+//! entries, "more" line and error in the banner on the medication list, and its check lines in
+//! the Identity tab, beside "Same person as…" ([`DuplicateSection::is_banner_silent`]).
 use crate::chart_set::MemberLine;
 use crate::link::view::medication_lines;
 use cairn_gui_tab_medications::view::MedListView;
@@ -73,7 +78,8 @@ pub const DIFFERENT_PEOPLE_BUTTON: &str = "Different people — not the same per
 /// claim "checked, none open" — so it is built only by name, [`DuplicateSection::checked_none_open`].
 ///
 /// Serialized by hand (below) so that it also sends `silent` — [`DuplicateSection::is_silent`] —
-/// and the webview hides the banner on that one flag rather than re-deriving it (#745).
+/// and `banner_silent` — [`DuplicateSection::is_banner_silent`] — and the webview hides the
+/// banner on that flag rather than re-deriving it (#745).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DuplicateSection {
     pub entries: Vec<DuplicateEntryView>,
@@ -100,6 +106,23 @@ impl DuplicateSection {
         entries.is_empty() && more.is_none() && error.is_none() && check_lines.is_empty()
     }
 
+    /// True when the banner on the medication list has nothing to say there, which hides it: no
+    /// entry, no "more" line, no error. Check lines alone do not raise it — the maintainer's
+    /// ruling of 2026-12-18 (human pass): they say only that the node's matcher worker has not
+    /// checked yet, with nothing for a clinician to press, so they are drawn in the Identity tab,
+    /// beside "Same person as…", and in the dashboard's alerts. An absent banner therefore means
+    /// "no possible duplicate is open here", never "checked": whether it was checked is said
+    /// there. Exhaustive like [`Self::is_silent`]: a new field must be decided here too.
+    pub fn is_banner_silent(&self) -> bool {
+        let DuplicateSection {
+            entries,
+            more,
+            error,
+            check_lines: _,
+        } = self;
+        entries.is_empty() && more.is_none() && error.is_none()
+    }
+
     /// The section that says nothing, which the webview hides: "this record was checked, and no
     /// possible duplicate of it is open". Only ever returned when that is what was read.
     pub fn checked_none_open() -> Self {
@@ -113,8 +136,8 @@ impl DuplicateSection {
 }
 
 impl Serialize for DuplicateSection {
-    /// The four fields as they are, plus `silent`. Exhaustive like `is_silent`, so a new field
-    /// cannot be left off the wire unnoticed.
+    /// The four fields as they are, plus `silent` and `banner_silent`. Exhaustive like
+    /// `is_silent`, so a new field cannot be left off the wire unnoticed.
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let DuplicateSection {
@@ -123,12 +146,13 @@ impl Serialize for DuplicateSection {
             error,
             check_lines,
         } = self;
-        let mut wire = serializer.serialize_struct("DuplicateSection", 5)?;
+        let mut wire = serializer.serialize_struct("DuplicateSection", 6)?;
         wire.serialize_field("entries", entries)?;
         wire.serialize_field("more", more)?;
         wire.serialize_field("error", error)?;
         wire.serialize_field("check_lines", check_lines)?;
         wire.serialize_field("silent", &self.is_silent())?;
+        wire.serialize_field("banner_silent", &self.is_banner_silent())?;
         wire.end()
     }
 }

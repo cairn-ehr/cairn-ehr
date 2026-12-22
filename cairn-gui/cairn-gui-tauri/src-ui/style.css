@@ -459,7 +459,6 @@ h1:focus-visible {
 
 #note-editor textarea {
   width: 100%;
-  max-width: 48rem;
   box-sizing: border-box;
 }
 
@@ -794,4 +793,291 @@ tr[data-stat="true"] td {
   border-left: 4px solid var(--warn-line);
   padding-left: 0.5rem;
   color: var(--warn-fg);
+}
+
+/* ---- The window's frame (design 2026-12-16-window-frame-design.md §5) ------------------------
+   The title bar across the top, the rail down the left, and the workspace: the dashboard across
+   its top, the note and the tab pane side by side, the bottom line across its foot. The markup is
+   in this order too (§5.7), so the eye, the Tab key and a screen reader meet the regions alike.
+   `--dash` (the dashboard's height) and `--split` (the note's width) are the two sizes the
+   splitters move; frame.js sets them through the style object (the content policy refuses a
+   `style` attribute) and keeps `--dash` no shorter than the dashboard's pinned heads. */
+body {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100vh;
+}
+
+main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "title title"
+    "rail work";
+  gap: 0 1rem;
+}
+
+#title-bar {
+  grid-area: title;
+}
+
+#rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+#workspace {
+  --dash: 25%;
+  --split: 50%;
+  grid-area: work;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--split) auto minmax(0, 1fr);
+  grid-template-rows: var(--dash) auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "dash dash dash"
+    "dash-split dash-split dash-split"
+    "note pane-split tabs"
+    "bottom bottom bottom";
+  gap: 0 0.5rem;
+}
+
+/* The splitters (design §7): a strip to grab beside the line it moves, the pointer's shape saying
+   which way. A touch drag moves the splitter, not the page. */
+#dash-splitter,
+#pane-splitter {
+  touch-action: none;
+}
+
+#dash-splitter {
+  grid-area: dash-split;
+  height: 0.5rem;
+  cursor: row-resize;
+}
+
+#pane-splitter {
+  grid-area: pane-split;
+  width: 0.5rem;
+  border-left: 1px solid var(--line);
+  cursor: col-resize;
+}
+
+/* With no chart open there is no note pane to divide from the tabs. */
+#chart-view[hidden] ~ #pane-splitter {
+  display: none;
+}
+
+/* #chart-view holds the dashboard and the note; laid out as if they were the workspace's own, so
+   the dashboard spans the note and the tabs (§5.7). Its `hidden` still hides both. */
+#chart-view {
+  display: contents;
+}
+
+/* The dashboard: its sections side by side, each a head that never scrolls over a body that does.
+   Text wraps; no line is cut. */
+#identity {
+  grid-area: dash;
+  display: flex;
+  gap: 1rem;
+  min-height: 0;
+  margin-bottom: 0; /* the splitter below is the gap; frame.js's minimum counts no margin */
+  overflow: hidden;
+}
+
+.dash-section {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-section + .dash-section {
+  border-left: 1px solid var(--line);
+  padding-left: 1rem;
+}
+
+.dash-head {
+  flex: none;
+}
+
+.dash-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The alerts (design §6): each line a button that opens the warning's tab. It reads as a line of
+   the list, not a control bar: the words wrap, start at the left, and nothing is cut. */
+#dash-alerts-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+#dash-alerts-list button {
+  text-align: left;
+  white-space: normal;
+}
+
+/* The medication summary (design §5.3): its lists read as lines, as the alerts do. The chart's own
+   warnings, copied above the names, take the warning colour; an unsigned line is greyed, and its
+   words say "unsigned" too, so the grey never carries the meaning alone. */
+#dash-med-warnings,
+#dash-med-list,
+#dash-med-unsigned {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+#dash-med-warnings li {
+  color: var(--warn-fg);
+}
+
+#dash-med-unsigned li {
+  color: var(--muted);
+}
+
+/* The tab's sign-off, straight after the lines it signs: apart from the unsigned lines below. */
+#dash-sign-off {
+  margin: 0.25rem 0;
+}
+
+#notes {
+  grid-area: note;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The note being written takes the pane: the page in front of the writer (human pass, 2026-12-18).
+   The editor grows into the pane's free height and the textarea takes it, never below its 8 rows
+   (the pane scrolls then); when, Sign and Discard stay one row at the foot. */
+#note-editor {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+#note-editor textarea {
+  flex: 1 1 auto;
+  min-height: 10rem;
+}
+
+/* What the draft adds to and what its signature covers: one line of small print over the page,
+   which is what needs the room (human pass, 2026-12-18). The words carry it, not the size. */
+#note-adds-to,
+#note-covers {
+  font-size: 0.85rem;
+  margin: 0 0 0.25rem;
+}
+
+/* An empty list in the note pane (no drafts, no earlier parts) takes no space. */
+#note-drafts:empty,
+#note-parts:empty {
+  display: none;
+}
+
+/* A flex column stretches its children: New note stays a button, not a bar. */
+#new-note {
+  align-self: flex-start;
+}
+
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+#tab-pane {
+  grid-area: tabs;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* With no chart open the tabs are all there is: they fill the workspace (§5.4). */
+#chart-view[hidden] ~ #tab-pane {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+}
+
+#tabs {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The selected tab is told by weight and a heavy underline as well as by its colour. */
+#tabs [aria-selected="true"] {
+  font-weight: 600;
+  border-bottom-width: 4px;
+}
+
+[role="tabpanel"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-top: 0.75rem;
+}
+
+#bottom-line {
+  grid-area: bottom;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+/* Each tab only in its state (§5.7): no script has to remember to hide a chart's tab when the
+   chart closes, nor the front door's when one opens. */
+#chart-view[hidden] ~ #tab-pane .chart-only,
+#chart-view[hidden] ~ .chart-only {
+  display: none !important;
+}
+
+#chart-view:not([hidden]) ~ #tab-pane .door-only {
+  display: none !important;
+}
+
+/* Narrow windows (§5.6): where two panes cannot both be read, everything stacks in markup order
+   and the page scrolls as one. */
+@media (max-width: 60rem) {
+  body {
+    height: auto;
+  }
+
+  main,
+  #workspace {
+    display: block;
+  }
+
+  #rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  #identity {
+    flex-direction: column;
+  }
+
+  #dash-splitter,
+  #pane-splitter {
+    display: none;
+  }
+
+  .dash-section + .dash-section {
+    border-left: none;
+    padding-left: 0;
+  }
 }
