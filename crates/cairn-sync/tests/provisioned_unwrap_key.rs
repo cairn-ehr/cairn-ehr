@@ -18,11 +18,12 @@
 //! that obtains custody at all can only have obtained it by reading and unsealing the file. If the
 //! file were silently ignored, the daemon would refuse to start and the test would go red.
 //!
-//! # The four pulls, in order
+//! # The five pulls, in order
 //!
 //! 1. **A divergent key file refuses.** `--unwrap-key` names a well-formed sealed key that is not
-//!    the one B registered. The daemon must not start, and B's log must still be empty — the
-//!    refusal comes before any network IO.
+//!    the one B registered. The daemon must not start, and B's log must not change — the refusal
+//!    comes before any network IO. Then the same flag naming a path with NO file behind it (a typo,
+//!    or #515's wrong directory) must refuse too, never quietly fall back to a derived key.
 //! 2. **The sibling default loads.** The sealed file sits at `<cairn-sync --key>.unwrap`. That is
 //!    placed DELIBERATELY: `cairn-sync --key` is a hex seed file while `cairn-node --key` is raw or
 //!    sealed (#515), so a real deployment's `.unwrap` sits beside cairn-node's key, and cairn-sync
@@ -263,6 +264,18 @@ async fn pull_runs_from_a_provisioned_unwrap_key_file_and_refuses_a_divergent_on
         log_before,
         "the refusal comes before any network IO: nothing may have been pulled"
     );
+
+    // An explicitly named path with nothing there: the operator meant THAT file, so its absence
+    // must refuse rather than read as "nothing was provisioned".
+    let typo = otherdir.path().join("typo.unwrap");
+    let out = pull(&base_b, &key_b, typo.to_str(), false, &pass);
+    assert!(
+        !out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("explicitly-named --unwrap-key path"),
+        "a missing --unwrap-key file must refuse, naming the flag\n{}",
+        streams(&out)
+    );
+    assert_eq!(event_log_rows(&b).await, log_before);
 
     // --- 2. the sealed sibling default: the Loaded arm, custody across the wire ---
     let out = pull(&base_b, &key_b, None, false, &pass);

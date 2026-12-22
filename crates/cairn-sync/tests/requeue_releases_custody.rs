@@ -82,8 +82,8 @@
 //!   `--key` alone and never writes a `<key>.unwrap` sibling, so every arm resolves through the
 //!   pre-ADR-0066 DERIVED fallback. The provisioned-file path — including a `--unwrap-key` pointed
 //!   at the wrong directory, which is #515's shape — would stay green under a mutation. #517
-//!   closed that for `pull` (`provisioned_unwrap_key.rs`); `requeue`'s own route through it is
-//!   still undriven.
+//!   closed that for `pull` (`provisioned_unwrap_key.rs`: sibling default, divergent file, missing
+//!   named path, named path that loads); `requeue`'s own route through it is still undriven.
 //! * **Every arm pens exactly ONE record.** `do_requeue` computes `dek` inside its loop, so
 //!   degradation is per-row today; nothing here would notice it being hoisted above the loop.
 //! * **The chart.** These arms assert the body opens (the twin). Whether a released record also
