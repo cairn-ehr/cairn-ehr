@@ -5774,6 +5774,63 @@ fn fingerprint_error_line(e: &(dyn Error + 'static)) -> String {
     )
 }
 
+/// What `cmd_run`'s two background threads last reported, for the loop's JSONL (#490).
+///
+/// Both threads used to report a failure only on stderr. Under `nohup`, or with stderr
+/// discarded, the run log then showed a failing byte tier as `blobs_fetched` standing still
+/// (indistinguishable from "nothing to fetch") and a dead serve thread as nothing at all.
+/// Each thread writes its slot here, and every cycle copies both into its line through
+/// [`record_background_faults`].
+#[derive(Default)]
+struct BackgroundFaults {
+    /// The latest byte-tier pass's failure. Cleared by a pass that succeeds.
+    blobd: Mutex<Option<String>>,
+    /// Why the serve thread stopped. Never cleared: the thread is not restarted.
+    serve: Mutex<Option<String>>,
+}
+
+impl BackgroundFaults {
+    /// Replace one slot. A poisoned lock still holds a usable `Option`, so take it.
+    fn set(slot: &Mutex<Option<String>>, value: Option<String>) {
+        *slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = value;
+    }
+
+    fn get(slot: &Mutex<Option<String>>) -> Option<String> {
+        slot.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+}
+
+/// Write the background threads' state into one cycle's line. **Pure.** (#490.)
+///
+/// Both keys are always written, as `null` when there is no failure. That is
+/// [`record_fingerprint_failure`]'s rule: a missing key cannot be told apart from a line
+/// written before the key existed.
+///
+/// Both faults also go on the operator's status line, on every cycle they hold. A dead
+/// serve thread, and a blob thread that could not connect, each print once on stderr and
+/// then stop for good, so without this a later cycle says nothing about either. A failing
+/// blobd pass is named twice (once by its thread, once here); that repeat is the price of
+/// a status line that always shows the byte tier's current state.
+fn record_background_faults(
+    line: &mut serde_json::Value,
+    status: &mut String,
+    blobd: Option<&str>,
+    serve: Option<&str>,
+) {
+    line["blobd_error"] = serde_json::json!(blobd);
+    line["serve_error"] = serde_json::json!(serve);
+    if let Some(why) = blobd {
+        *status += &format!(", BYTE TIER FAILING: {why}");
+    }
+    if let Some(why) = serve {
+        *status += &format!(", NOT SERVING: {why}");
+    }
+}
+
 /// Unattended field runner: serve in the background, then every `interval_ms`
 /// pull clinical events, take a blob step, and snapshot a fingerprint — appending
 /// one JSON line per cycle to `log_path`. Survives link drops (each pull/blob
@@ -5819,13 +5876,19 @@ fn cmd_run(
         unwrap_key_path,
         sk,
     )?);
+    let faults = Arc::new(BackgroundFaults::default());
     {
         let (c, l) = (conn.to_string(), listen.to_string());
         let own_custody = Arc::clone(&custody);
+        let faults = Arc::clone(&faults);
         std::thread::spawn(move || {
-            if let Err(e) = cmd_serve(c, &l, false, Some(own_custody)) {
-                eprintln!("serve thread exited: {e}");
-            }
+            // Any return means this node has stopped serving, so an `Ok` is recorded too.
+            let why = match cmd_serve(c, &l, false, Some(own_custody)) {
+                Ok(()) => "the listener stopped accepting connections".to_string(),
+                Err(e) => operator_chain(e.as_ref()),
+            };
+            eprintln!("serve thread exited: {why}");
+            BackgroundFaults::set(&faults.serve, Some(why));
         });
     }
     let mut log = OpenOptions::new()
@@ -5849,6 +5912,7 @@ fn cmd_run(
             blob_peers.clone()
         };
         let counter = Arc::clone(&blobs_fetched);
+        let faults = Arc::clone(&faults);
         std::thread::spawn(move || {
             match db_config(&conn).and_then(|cfg| cfg.connect(postgres::NoTls)) {
                 Ok(mut bclient) => loop {
@@ -5858,18 +5922,28 @@ fn cmd_run(
                                 m["blobs_completed"].as_u64().unwrap_or(0),
                                 Ordering::Relaxed,
                             );
+                            BackgroundFaults::set(&faults.blobd, None);
                         }
                         // Never fatal (the next pass retries) but never SILENT either
                         // (issue #202): without this line a permanently failing pass —
                         // bad conn string after a DB restart, schema skew — is
                         // indistinguishable from "no blobs to fetch" for the life of
                         // the process. Everything else in the run loop logs; so does this.
-                        Err(e) => eprintln!("{}", blobd_error_line(e.as_ref())),
+                        // Both surfaces (#490): stderr here, the JSONL through `faults`.
+                        Err(e) => {
+                            eprintln!("{}", blobd_error_line(e.as_ref()));
+                            BackgroundFaults::set(&faults.blobd, Some(operator_chain(e.as_ref())));
+                        }
                     };
                     std::thread::sleep(Duration::from_millis(interval_ms));
                 },
-                // Same as the worker above: name the errno, not the layer.
-                Err(e) => eprintln!("blob thread could not connect: {}", legible_db_error(&e)),
+                // Same as the worker above: name the errno, not the layer. The thread ends
+                // here, so the slot keeps this reason for the rest of the run.
+                Err(e) => {
+                    let why = format!("blob thread could not connect: {}", legible_db_error(&e));
+                    eprintln!("{why}");
+                    BackgroundFaults::set(&faults.blobd, Some(why));
+                }
             }
         });
     }
@@ -5959,6 +6033,13 @@ fn cmd_run(
                 eprintln!("{}", fingerprint_error_line(e.as_ref()));
             }
         }
+        // After the fingerprint, so its counts are not read as part of a fault's text.
+        record_background_faults(
+            &mut line,
+            &mut status,
+            BackgroundFaults::get(&faults.blobd).as_deref(),
+            BackgroundFaults::get(&faults.serve).as_deref(),
+        );
 
         writeln!(log, "{line}")?;
         log.flush()?;
@@ -8390,6 +8471,54 @@ mod tests {
         );
         assert!(why.contains("port"), "…and the cause beneath it: {why}");
         assert_ne!(why, "db error", "#479's title sentence");
+    }
+
+    #[test]
+    fn healthy_background_threads_write_explicit_nulls() {
+        // Present-and-null, never absent (#490): a reader must be able to tell "no thread
+        // has reported a failure" from a line written before these keys existed.
+        let (mut line, mut status) = (serde_json::json!({ "cycle": 1 }), "cycle 1".to_string());
+        record_background_faults(&mut line, &mut status, None, None);
+        assert!(
+            line.get("blobd_error").is_some_and(|v| v.is_null()),
+            "{line}"
+        );
+        assert!(
+            line.get("serve_error").is_some_and(|v| v.is_null()),
+            "{line}"
+        );
+        assert_eq!(status, "cycle 1", "a healthy cycle's status gains nothing");
+    }
+
+    #[test]
+    fn a_failing_byte_tier_reaches_the_jsonl() {
+        // #490: `blobs_fetched` flat was indistinguishable from "nothing to fetch".
+        let (mut line, mut status) = (serde_json::json!({ "cycle": 4 }), "cycle 4".to_string());
+        record_background_faults(&mut line, &mut status, Some("permission denied"), None);
+        assert_eq!(line["blobd_error"], serde_json::json!("permission denied"));
+        assert!(line["serve_error"].is_null(), "{line}");
+        // A blob thread that could not connect prints once and stops, so every later
+        // status line must say so too (PR review finding).
+        assert!(
+            status.contains("BYTE TIER FAILING") && status.contains("permission denied"),
+            "the operator's per-cycle line names the byte tier's fault: {status}"
+        );
+        assert!(!status.contains("NOT SERVING"), "{status}");
+    }
+
+    #[test]
+    fn a_dead_serve_thread_is_named_in_every_cycle() {
+        // #490: the serve thread died once, on stderr, and no later cycle mentioned it.
+        let (mut line, mut status) = (serde_json::json!({ "cycle": 9 }), "cycle 9".to_string());
+        record_background_faults(&mut line, &mut status, None, Some("Address already in use"));
+        assert_eq!(
+            line["serve_error"],
+            serde_json::json!("Address already in use")
+        );
+        assert!(
+            status.contains("NOT SERVING") && status.contains("Address already in use"),
+            "the operator's per-cycle line says this node stopped serving: {status}"
+        );
     }
 
     #[test]
