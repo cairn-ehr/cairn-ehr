@@ -240,6 +240,12 @@ const CHAIN_HOPS: usize = 8;
 /// `a_server_error_is_rendered_once_through_the_whole_chain` checks this arm against a live
 /// server. `the_agreed_chain_shape_is_exactly_this` checks it with no database.
 fn join_layers(layers: impl IntoIterator<Item = (String, bool)>) -> String {
+    kept_layers(layers).join(": ")
+}
+
+/// The layers [`join_layers`]' three rules keep, in order, not yet joined. **Pure.** Shared
+/// with [`termination_text`], which lays the same layers out for a terminal instead.
+fn kept_layers(layers: impl IntoIterator<Item = (String, bool)>) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();
     let mut layers = layers.into_iter();
     for (rendered, is_pg) in layers.by_ref().take(CHAIN_HOPS) {
@@ -247,7 +253,7 @@ fn join_layers(layers: impl IntoIterator<Item = (String, bool)>) -> String {
             parts.push(rendered);
         }
         if is_pg {
-            return parts.join(": ");
+            return parts;
         }
     }
     if layers.next().is_some() {
@@ -255,7 +261,48 @@ fn join_layers(layers: impl IntoIterator<Item = (String, bool)>) -> String {
             "[more than {CHAIN_HOPS} layers; the rest not shown]"
         ));
     }
-    parts.join(": ")
+    parts
+}
+
+/// The text `cairn-node`'s `main` prints after `Error: ` when a command fails. (#487)
+///
+/// `main` used to print `{e:?}`, `anyhow`'s own report. That report renders every chain layer
+/// through its `Display`, so a [`LocalDbFault`] — whose `Display` already embeds its rendered
+/// cause — had the server's message printed twice, the second time under a useless
+/// `0: db error`. Hand-writing `Debug` on the fault cannot fix it: `anyhow` never calls the
+/// inner type's `Debug`.
+///
+/// So this keeps exactly the layers [`operator_chain`] keeps, by the same three rules. It
+/// differs in two ways, both because a terminal is not a one-line log:
+///
+/// * a layer's own line breaks are kept: CLI errors are written with paragraph breaks on
+///   purpose (`restore`'s "EVERY EVENT APPLIED BEFORE THIS ONE …"), and flattening would run
+///   the paragraphs together;
+/// * the layers are laid out as `anyhow` lays them out, the outermost message on top and the
+///   rest under `Caused by:`, numbered when there are two or more, so the output still looks
+///   like what a Rust operator expects.
+pub fn termination_text(e: &anyhow::Error) -> String {
+    let mut kept =
+        kept_layers(e.chain().map(
+            |cause| match cause.downcast_ref::<tokio_postgres::Error>() {
+                Some(pg) => (legible_db_error(pg), true),
+                None => (cause.to_string(), false),
+            },
+        ))
+        .into_iter();
+    let mut text = kept.next().unwrap_or_default();
+    let causes: Vec<String> = kept.collect();
+    match causes.as_slice() {
+        [] => {}
+        [only] => text.push_str(&format!("\n\nCaused by:\n    {only}")),
+        several => {
+            text.push_str("\n\nCaused by:");
+            for (i, cause) in several.iter().enumerate() {
+                text.push_str(&format!("\n    {i}: {cause}"));
+            }
+        }
+    }
+    text
 }
 
 /// Render a refusal for the CLERK who must act on it: the sentence that decided, and nothing
