@@ -55,6 +55,9 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 1. Strict and lenient agree on WHAT is malformed, and differ ONLY in what they do.
 --
+-- (One deliberate exception, outside the shared traversal: a non-object attachment element is
+-- skipped by the strict learner and recorded by the lenient one — section 12, issue #458.)
+--
 -- Asserted as a pair over the same inputs rather than as two separate lists, so the two doors
 -- cannot drift into two definitions without this failing. That drift is the thing db/027 was
 -- extracted to prevent in the first place.
@@ -543,6 +546,90 @@ BEGIN
     END IF;
 
     RAISE NOTICE 'PASS: the node-wide report names what it counts and is reachable by both group roles';
+END $$;
+
+-- ---------------------------------------------------------------------------
+-- 12. An attachment element that is not an OBJECT is recorded at apply, and skipped at submit.
+--
+-- Issue #458. `42 -> 'renditions'` is SQL NULL, the traversal coerces that to `[]`, and before
+-- this section both learners learned nothing AND said nothing: a node could not tell "this event
+-- has no attachments" from "this event has an attachment I could not read". The element still
+-- replicates, and it carries no `descriptor` — the legible half ADR-0042 promises.
+--
+-- The maintainer's ruling on #458 (2026-08-22) fixes BOTH halves pinned here:
+--   * the apply door RECORDS it. The ruling named the ledger's NULL/NULL position; this fix
+--     records (i, NULL) instead, because the attachment index exists and the ledger's rule is
+--     NAME, NEVER COUNT (NULL/NULL is reserved for an `attachments` that is not a list at all);
+--   * the submit door does NOT refuse it. A scalar has no renditions, so there is genuinely no
+--     reference to learn, and making `descriptor` (or object-ness) a floor rule was refused on
+--     principle 4 grounds. The loud failure belongs in the attachment UI, not the floor.
+--
+-- Like the list-shape cases, this shape is unrepresentable in Rust (`Vec<Attachment>`), so this
+-- mirror is the only coverage that can exist.
+-- ---------------------------------------------------------------------------
+DO $$
+DECLARE
+    v_event uuid;
+    v_reason text;
+    n int;
+    -- one element of each non-object JSON type, between two well-formed attachments
+    v_attachments jsonb := jsonb_build_array(
+        jsonb_build_object('renditions', jsonb_build_array(
+            jsonb_build_object('digest_hex', '1e20dd01', 'media_type', 'image/png'))),
+        42, 'a string', jsonb_build_array(1), true, 'null'::jsonb,
+        jsonb_build_object('renditions', jsonb_build_array(
+            jsonb_build_object('digest_hex', '1e20dd02', 'media_type', 'image/png'))));
+BEGIN
+    -- LENIENT: one flag per non-object element, named by its index, rendition NULL.
+    v_event := mirror_new_event();
+    PERFORM cairn_learn_attachment_refs_lenient(mirror_body(v_event, v_attachments));
+
+    SELECT count(*) INTO n FROM attachment_reference_flag
+     WHERE event_id = v_event AND rendition_index IS NULL AND attachment_index BETWEEN 1 AND 5;
+    IF n <> 5 THEN
+        RAISE EXCEPTION 'FAIL: expected one (i, NULL) flag for each of the 5 non-object '
+                        'elements at indices 1-5, got % — admitted-and-silent is the #458 defect', n;
+    END IF;
+    SELECT count(*) INTO n FROM attachment_reference_flag WHERE event_id = v_event;
+    IF n <> 5 THEN
+        RAISE EXCEPTION 'FAIL: exactly 5 flags expected, got % — the two well-formed attachments '
+                        'must not be flagged', n;
+    END IF;
+
+    -- NAME, NEVER COUNT: the reason says what the element WAS.
+    SELECT reason INTO v_reason FROM attachment_reference_flag
+     WHERE event_id = v_event AND attachment_index = 1;
+    IF position('number' in v_reason) = 0 THEN
+        RAISE EXCEPTION 'FAIL: the reason must name the element''s JSON type, got %', v_reason;
+    END IF;
+
+    -- A bad element never invalidates its siblings (ADR-0060).
+    SELECT count(*) INTO n FROM blob_store
+     WHERE blob_address IN (decode('1e20dd01', 'hex'), decode('1e20dd02', 'hex'));
+    IF n <> 2 THEN
+        RAISE EXCEPTION 'FAIL: a non-object element cost % of the 2 well-formed siblings their '
+                        'reference', 2 - n;
+    END IF;
+
+    -- Re-delivery dedupes.
+    PERFORM cairn_learn_attachment_refs_lenient(mirror_body(v_event, v_attachments));
+    SELECT count(*) INTO n FROM attachment_reference_flag WHERE event_id = v_event;
+    IF n <> 5 THEN
+        RAISE EXCEPTION 'FAIL: re-delivery grew the ledger to % rows', n;
+    END IF;
+
+    -- STRICT: accepts. Refusing here would pen the clinical act the element rode on. Run LAST:
+    -- it learns the same two siblings, so run first it would make the blob_store check above
+    -- pass even with a lenient learner that learned nothing.
+    BEGIN
+        PERFORM cairn_learn_attachment_refs(jsonb_build_object('attachments', v_attachments));
+    EXCEPTION WHEN OTHERS THEN
+        RAISE EXCEPTION 'FAIL: the STRICT learner refused a non-object attachment element (%: %) '
+                        '— #458 ruled the submit door skips it; the floor must not make object-ness '
+                        'or descriptor a requirement', SQLSTATE, SQLERRM;
+    END;
+
+    RAISE NOTICE 'PASS: a non-object attachment element is recorded at apply and skipped at submit';
 END $$;
 
 DROP FUNCTION mirror_new_event();

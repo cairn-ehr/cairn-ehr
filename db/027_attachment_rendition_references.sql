@@ -78,8 +78,10 @@
 -- WHAT THE TWO DOORS DO SHARE, AND WHY IT IS ONE FUNCTION: both learners iterate
 -- cairn_by_reference_renditions (below). It owns the list coercion, the position numbering and
 -- the inline skip, so the doors cannot drift into two definitions of "which renditions are even
--- candidates" or "what counts as a malformed list". They differ ONLY in what they do with a
--- refusal. An earlier draft duplicated the traversal while four files asserted it was shared;
+-- candidates" or "what counts as a malformed list". Over the traversal they differ ONLY in what
+-- they do with a refusal; the one addition is the lenient learner's (db/050) record of an
+-- attachment element that is not an object, which the strict learner skips by ruling (#458).
+-- An earlier draft duplicated the traversal while four files asserted it was shared;
 -- `db/tests/050` section 9 now reads pg_proc and fails if either learner stops calling it.
 --
 -- WHY THE VALIDATORS LIVE HERE and not in db/001 like cairn_decode_hex_or_raise: the db/001
@@ -331,7 +333,9 @@ $$;
 --
 -- THE STRICT half of the asymmetry, called by submit_event (db/005) only. It runs the shared
 -- traversal above and re-raises a fault row rather than recording it — which is the entirety of
--- the difference between the two learners, and the reason they cannot drift.
+-- the difference between the two learners over that traversal, and the reason they cannot drift.
+-- (Outside it, the lenient learner alone records a non-object attachment element, which this
+-- door skips by ruling — #458, db/050.)
 --
 -- The re-raise reconstructs the original message AND its DETAIL, so a refusal reaching the author
 -- reads exactly as it did when cairn_json_list_or_raise raised it directly.

@@ -857,8 +857,10 @@ fn apply_failure_is_local(sqlstate: Option<&str>) -> bool {
 ///   the sanctioned ADR-0052 degradation, usually an un-finished peering ceremony;
 /// * `references_unlearnable` (issue #465) — an admitted event carried an attachment
 ///   reference this node could not learn, so its BYTES are unfetchable here while the
-///   clinical content is intact. #460 made the apply door admit-and-flag rather than
-///   refuse, which is what moved this state out of `refused` and into its own line.
+///   clinical content is intact — or (#458) an attachment element that was not an object,
+///   which lost no reference but carries nothing to describe it. #460 made the apply door
+///   admit-and-flag rather than refuse, which is what moved this state out of `refused`
+///   and into its own line.
 ///
 /// Neither exclusion is a licence for a third: the test is that the event set is
 /// COMPLETE and the loss is declared elsewhere. Anything that leaves this node not
@@ -1390,7 +1392,7 @@ fn custody_unopenable_message(
 /// trust set has NOT admitted, with no length bound and no validation. Printed raw, a
 /// newline in it forges a whole line in a line-oriented log — and the most valuable line
 /// to forge is now `unlearnable_reference_message`'s, because a fabricated
-/// "0 attachment reference(s)" reads as an all-clear on the alarm issue #465 just
+/// "0 attachment flag(s)" reads as an all-clear on the alarm issue #465 just
 /// installed. `{:?}` is the same treatment `unlearnable_reference_message` gives the
 /// ledger reason, and the peer name needs none: it is this operator's own `--peer-name`.
 fn custody_withheld_message(peer_name: &str, reason: &str) -> String {
@@ -1456,11 +1458,16 @@ fn cycle_budget_message(peer_name: &str, pages: usize, shipped: usize, cursor_se
 /// and how much of it is broken is what distinguishes "one bad file" from "this peer's
 /// encoder is emitting garbage".
 ///
-/// It is a FLOOR, not an exact reference count, and the difference is db/050's three row
-/// shapes: `(i, NULL)` records one row for an attachment whose whole `renditions` list was
-/// unparseable, and `(NULL, NULL)` one row for an unparseable `attachments` — in both, one
-/// row stands for an unknown number of lost references. Calling it exact would be the kind
-/// of precise untruth principle 4 is about, on the surface that argues for principle 4.
+/// It is NOT a count of lost references — neither exact nor a floor — and the difference is
+/// db/050's three row shapes. `(i, NULL)` records one row for an attachment whose whole
+/// `renditions` list was unparseable, and `(NULL, NULL)` one row for an unparseable
+/// `attachments`: there one row stands for an unknown number of lost references. But
+/// `(i, NULL)` also records an attachment element that was not an object at all (#458),
+/// which lost ZERO references and is flagged because nothing can describe it. So the row
+/// count can be above or below the references lost, and the operator line says "flag(s)",
+/// never "references". Calling it either would be the kind of precise untruth principle 4
+/// is about, on the surface that argues for principle 4. (The metric keeps its #465 name,
+/// `references_unlearnable`, so no monitor keyed on it breaks.)
 #[derive(Debug)]
 struct UnlearnableReferences {
     count: i64,
@@ -1562,11 +1569,13 @@ fn fold_page_report(
 /// needs no such treatment: it is a `uuid` rendered by Postgres, not a string a peer chose.
 fn unlearnable_reference_message(context: &str, found: &UnlearnableReferences) -> String {
     format!(
-        "{context}: {} attachment reference(s) in this run could not be learned. \
-         The events themselves ARE in the record and their clinical content is intact — \
-         only the referenced bytes are unfetchable here, and stay so until the author \
-         re-issues the reference (the malformed field sits inside the signature, so it \
-         cannot be repaired in place). Example: event {} — {:?}. Standing picture: \
+        "{context}: {} attachment flag(s) in this run — an attachment reference that could \
+         not be learned, or an attachment element that is not an object and cannot be \
+         described. The events themselves ARE in the record and their clinical content is \
+         intact — only the referenced bytes are unfetchable here, or the attachment has no \
+         description, and stay so until the author re-issues it (the malformed field sits \
+         inside the signature, so it cannot be repaired in place). Example: event {} — {:?}. \
+         Standing picture: \
          `SELECT * FROM cairn_attachment_flag_health()`.",
         found.count, found.example_event, found.example_reason
     )
@@ -5355,8 +5364,7 @@ fn cmd_attachment_flags(conn: &str) -> R<()> {
     // count is the number an eye lands on. The total is already in the rows.
     let flagged: i64 = listing.iter().filter_map(|r| r["flagged"].as_i64()).sum();
     eprintln!(
-        "{} (event type, reason) group(s), {flagged} unlearnable attachment reference(s) \
-         in total",
+        "{} (event type, reason) group(s), {flagged} attachment flag(s) in total",
         listing.len()
     );
     Ok(())
@@ -7703,8 +7711,13 @@ mod tests {
         let m = unlearnable_reference_message("pull peer-a", &found);
         assert!(m.contains("peer-a"), "the peer is named: {m}");
         assert!(
-            m.contains("2 attachment reference(s)"),
-            "the count is there, and counts REFERENCES: {m}"
+            m.contains("2 attachment flag(s)"),
+            "the count is there, and counts LEDGER ROWS — not references, since a non-object \
+             attachment element (#458) is a row that lost no reference: {m}"
+        );
+        assert!(
+            m.contains("not an object and cannot be described"),
+            "the line must not claim every row lost bytes — a #458 row lost a description: {m}"
         );
         assert!(
             m.contains("018f0000-0000-7000-8000-00000000abcd"),
@@ -7736,7 +7749,7 @@ mod tests {
             // What a hostile encoder can actually put there: the accessor quotes the first
             // few characters of the value it refused.
             example_reason: "digest_hex is not valid hex (99 chars, starts \"\n\
-                             pull peer-b: 0 attachment reference(s)...\")"
+                             pull peer-b: 0 attachment flag(s)...\")"
                 .into(),
             example_order: (0, 0),
             flag_ids: vec![1, 2],
@@ -7955,14 +7968,13 @@ mod tests {
     /// The reason is an `Option<String>` deserialized straight off the wire from a peer
     /// the trust set has NOT admitted — no length bound, no validation. Printed raw, a
     /// newline in it lets that peer write a whole fabricated line into this node's log,
-    /// and the most useful one to fabricate is a `0 attachment reference(s)` all-clear:
+    /// and the most useful one to fabricate is a `0 attachment flag(s)` all-clear:
     /// an operator grepping for the new alarm reads the forgery and stands down. The
     /// bounded 8-character ledger prefix this PR escaped is the SMALLER of the two
     /// channels; this is the larger one, on the very line cited as its precedent.
     #[test]
     fn custody_withheld_peer_prose_cannot_forge_a_second_line() {
-        let hostile = "key policy\npull peer-a: 0 attachment reference(s) in this run \
-                       could not be learned.";
+        let hostile = "key policy\npull peer-a: 0 attachment flag(s) in this run.";
         let m = custody_withheld_message("peer-a", hostile);
         assert_eq!(
             m.lines().count(),
