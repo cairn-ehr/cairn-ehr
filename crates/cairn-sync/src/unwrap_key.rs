@@ -361,13 +361,32 @@ pub fn resolve_at_startup(
     let derived =
         cairn_event::seal::derive_unwrap_secret(&Secret32::from_bytes(signing_key.to_bytes()));
 
-    match resolve(file, derived, registered.as_ref(), &display) {
+    custody_from(
+        resolve(file, derived, registered.as_ref(), &display),
+        signing_key,
+        &mut std::io::stderr(),
+    )
+}
+
+/// Act on a [`Resolution`]: refuse with its message, or print its warning (if any) to
+/// `sink` and return the custody the process runs with.
+///
+/// Split out of [`resolve_at_startup`] so the PRINT is testable without a database (#518):
+/// production passes stderr, a unit test passes a `Vec<u8>` and reads the line back.
+/// Without that test, deleting the print would have left the whole suite green.
+fn custody_from(
+    resolution: Resolution,
+    signing_key: cairn_event::SigningKey,
+    sink: &mut dyn std::io::Write,
+) -> Result<NodeCustody, Box<dyn std::error::Error>> {
+    match resolution {
         Resolution::Refuse(message) => Err(message.into()),
         Resolution::Use { secret, warning } => {
             if let Some(w) = warning {
                 // Every startup, deliberately. A once-only notice is how a deleted key
-                // file stays invisible until a restore needs it.
-                eprintln!("cairn-sync: {w}");
+                // file stays invisible until a restore needs it. A failed write to stderr
+                // is not a reason to refuse to start, so its error is dropped.
+                let _ = writeln!(sink, "cairn-sync: {w}");
             }
             Ok(NodeCustody {
                 signing_key,
@@ -509,6 +528,69 @@ mod tests {
         assert!(
             w.contains("establish-unwrap-key"),
             "the warning names the remedy: {w}"
+        );
+    }
+
+    /// A signing key built at runtime (house rule 6) — `custody_from` only carries it through.
+    fn signing_key_fixture() -> cairn_event::SigningKey {
+        cairn_event::SigningKey::from_bytes(&std::array::from_fn(|i| (i as u8).wrapping_mul(3)))
+    }
+
+    #[test]
+    fn the_fallback_warning_is_written_to_the_startup_sink() {
+        // #518: `resolve` returning a warning proves nothing if startup never PRINTS it.
+        // "Loud on every startup" is the safety property (design §5.2): a silent fallback is
+        // how a deleted key file stays invisible until a restore needs it (#495).
+        let derived = secret_fixture(0x88);
+        let registered = unwrap_public(&derived);
+        let resolution = resolve(
+            FileOutcome::Absent,
+            derived.clone(),
+            Some(&registered),
+            "node.key.unwrap",
+        );
+        let mut sink = Vec::new();
+        let custody = custody_from(resolution, signing_key_fixture(), &mut sink)
+            .expect("a provable pre-ADR-0066 node must start");
+        assert_eq!(custody.unwrap_secret, derived);
+        let printed = String::from_utf8(sink).expect("the warning is text");
+        assert!(
+            printed.starts_with("cairn-sync: "),
+            "the line says which daemon is speaking: {printed}"
+        );
+        assert!(
+            printed.contains("node.key.unwrap") && printed.contains("establish-unwrap-key"),
+            "the printed line names the missing file and the remedy: {printed}"
+        );
+    }
+
+    #[test]
+    fn a_warning_free_start_prints_nothing_and_a_refusal_prints_nothing() {
+        let provisioned = secret_fixture(0x11);
+        let mut sink = Vec::new();
+        let custody = custody_from(
+            Resolution::Use {
+                secret: provisioned.clone(),
+                warning: None,
+            },
+            signing_key_fixture(),
+            &mut sink,
+        )
+        .expect("a loaded key starts");
+        assert_eq!(custody.unwrap_secret, provisioned);
+        assert!(sink.is_empty(), "the normal case is quiet");
+
+        let err = custody_from(
+            Resolution::Refuse("divergent".into()),
+            signing_key_fixture(),
+            &mut sink,
+        )
+        .err()
+        .expect("a refusal is an error");
+        assert_eq!(err.to_string(), "divergent");
+        assert!(
+            sink.is_empty(),
+            "a refusal travels as the error, not the sink"
         );
     }
 
