@@ -242,6 +242,8 @@ fn derivation_finds_the_expected_helpers() {
             // note walk moved to `window_role_grants_notes.rs`.
             // `service_login` (#909): `terminal_service_doors.rs` and
             // `terminal_service_registration.rs` both act as the terminal service.
+            // `provision_unwrap_key` (#507): eight medication fixtures carried the same
+            // generate-and-register block, six of them with the rationale comment verbatim.
             "async fn apply_remote_attested(",
             "async fn apply_remote_medication_with_raw_safety(",
             "async fn apply_remote_raw(",
@@ -256,6 +258,7 @@ fn derivation_finds_the_expected_helpers() {
             "async fn note_setup(",
             "async fn owner_and_window(",
             "async fn person_chart_trust(",
+            "async fn provision_unwrap_key(",
             "async fn register_pair(",
             "async fn seed_proposal(",
             "async fn service_login(",

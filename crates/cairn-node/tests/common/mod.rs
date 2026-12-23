@@ -875,6 +875,32 @@ pub async fn medication_setup(c: &Client) -> (SigningKey, String, SigningKey, St
     (sk_d, kid_d, sk_h, kid_h)
 }
 
+/// PROVISION this node's custody key, as `cairn-node init` does (ADR-0066 decision 6).
+///
+/// Registering it used to be a side effect of the first sealed write — `ensure_unwrap_key`
+/// did it silently — so fixtures never had to. Decision 6 removed exactly that implicit
+/// behaviour: the write path now VERIFIES a key is registered and refuses an unprovisioned
+/// node. So a fixture that TRUNCATEs `node_unwrap_key` (wiping the singleton on every test)
+/// and then drives an orchestrator write must call this, not leave it to a submit helper —
+/// the orchestrator-driven tests never go through one.
+///
+/// FRESHLY GENERATED, never derived from the signing seed: that derivation is the coupling
+/// ADR-0066 removed, and no caller ever unwraps a DEK, so the secret is dropped. House rule 6
+/// — computed at runtime, never a literal. A fixture that DOES need the derived key
+/// (`medication_setup` above, and the helpers that re-register it) keeps its own block: the
+/// singleton refuses a differing key, so the two must never be mixed on one node.
+pub async fn provision_unwrap_key(c: &Client) {
+    let unwrap = cairn_event::seal::generate_unwrap_secret().unwrap();
+    c.execute(
+        "SELECT cairn_register_unwrap_key($1)",
+        &[&cairn_event::seal::unwrap_public(&unwrap)
+            .as_bytes()
+            .as_slice()],
+    )
+    .await
+    .unwrap();
+}
+
 /// Build, seal, sign and submit a `clinical.medication.asserted` event whose CLEAR
 /// `safety` field is set to `safety` VERBATIM — bypassing `apply_safety_rung`'s
 /// grade-driven coarsening entirely. That bypass IS the scenario: a hostile client with
