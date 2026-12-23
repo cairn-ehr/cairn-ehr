@@ -328,13 +328,14 @@ pub struct RestoreOutcome {
 /// MUST run while the DB is still un-enrolled — the door fails closed once a genesis
 /// exists (which is exactly what finalize_identity creates next).
 ///
-/// Returns the number of DISTINCT events the medium put on the node (#502). The door
-/// returns each event's id whether it inserted the row or ON CONFLICT DO NOTHING absorbed
-/// it, so counting distinct ids makes a frame the medium carries twice count once. That
-/// number is what `restore` prints as `restored N event(s)`, and the operator's only
-/// evidence the restore did anything, so it must not count frames merely offered. It is
-/// still NOT "newly inserted": re-applying the same medium returns the same count, not 0.
-/// That is moot in practice, because this runs only against an un-enrolled database.
+/// Returns the number of DISTINCT events from this medium that the node now holds (#502).
+/// The door returns each event's id whether it inserted the row or ON CONFLICT DO NOTHING
+/// absorbed it, so a frame the medium carries twice counts once. That number is what
+/// `restore` prints as `restored N event(s)`, and the operator's only evidence the restore did
+/// anything, so it must not count frames merely offered. It is still NOT "newly inserted":
+/// a resumed restore re-applying into a database that already holds some of these rows
+/// returns the medium's full count, not the remainder, which is the right figure for a
+/// summary of what the node holds.
 ///
 /// ⚠️ **Every event is its own transaction.** This takes a `&Client`, not a `Transaction`, and
 /// opens none — so each `restore_node_event` autocommits. A refusal part-way through therefore

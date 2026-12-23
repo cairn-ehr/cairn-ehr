@@ -1254,37 +1254,42 @@ fn read_optional_sibling(path: &std::path::Path) -> SiblingRead {
     }
 }
 
-/// The sentence `backup`'s UNSIGNED-capture warning uses to say WHY the signing key did not
-/// load, and so what the operator should do about it — #502 item 4. **Pure.**
+/// The sentence `backup`'s UNSIGNED-capture warning uses to say WHY this medium is still
+/// unsigned, and so what the operator should do about it — #502 item 4. **Pure.**
 ///
 /// `backup` loads the key non-interactively and degrades to an unsigned capture when it
 /// cannot (an unsigned marker is a declared limitation, never a reason to fail the nightly
 /// backup). It used to drop the load error with `.ok()`, so every cause got the one remedy
 /// that fits only the first of these:
-/// - [`KeystoreError::Sealed`](cairn_node::keystore::KeystoreError::Sealed): a sealed key
-///   and no secret supplied. Supplying one IS the remedy.
-/// - anything else: a wrong or rotated passphrase, a missing key file, a corrupt keystore,
-///   or an I/O error. A secret either was supplied already or would not help, so we name the
-///   error and the file instead. A corrupt keystore is a far bigger emergency than the
-///   unsigned marker this warning is about.
-///
-/// `None` (no load error recorded) keeps the old advice rather than inventing a cause.
+/// - `Some(KeystoreError::Sealed)`: a sealed key and no secret supplied. Supplying one IS
+///   the remedy.
+/// - `Some(any other error)`: a wrong or rotated passphrase, a missing key file, a corrupt
+///   keystore, or an I/O error. Name the error and the file. A corrupt keystore is a far
+///   bigger emergency than the unsigned marker this warning is about.
+/// - `None`: the key DID load. The marker judges the whole medium, and a run that appends
+///   nothing signs nothing, so an operator who has just set the passphrase over an unchanged
+///   log still sees UNSIGNED. Telling them to set it again would be this defect over again.
 fn unsigned_capture_cause(
     load_err: Option<&cairn_node::keystore::KeystoreError>,
     key_path: &std::path::Path,
 ) -> String {
     use cairn_node::keystore::KeystoreError;
+    const NEXT: &str = "the next capture that has something to append will sign its segment";
     match load_err {
-        None => "Set CAIRN_KEY_PASSPHRASE / --passphrase (or use a plaintext key)".to_string(),
-        Some(KeystoreError::Sealed) => "The signing key is sealed and no passphrase was \
-             supplied: set CAIRN_KEY_PASSPHRASE / --passphrase (or use a plaintext key)"
-            .to_string(),
+        None => format!(
+            "The signing key DID load this run, but this run appended nothing, so it signed \
+             nothing; {NEXT}"
+        ),
+        Some(KeystoreError::Sealed) => format!(
+            "The signing key is sealed and no passphrase was supplied: set \
+             CAIRN_KEY_PASSPHRASE / --passphrase (or use a plaintext key), and {NEXT}"
+        ),
         Some(other) => format!(
-            "The signing key at {} could NOT be loaded ({other}). Supplying a passphrase is \
-             not the remedy here: check that the one supplied is the CURRENT passphrase (a \
-             rotated or mistyped one fails exactly like this), and that the key file is \
-             present and intact. A missing or corrupt keystore is a far larger emergency \
-             than this unsigned marker",
+            "The signing key at {} could NOT be loaded ({other}). If a passphrase was \
+             supplied, check that it is the CURRENT one (a rotated or mistyped passphrase \
+             fails exactly like this); either way, check that the key file is present and \
+             intact, because a missing or corrupt keystore is a far larger emergency than \
+             this unsigned marker. Once the key loads, {NEXT}",
             key_path.display()
         ),
     }
@@ -3859,10 +3864,9 @@ async fn run() -> anyhow::Result<()> {
                      attestation, so the medium names this node only in untrusted plaintext: \
                      operator-error-safe (restore still refuses a --superseded-node naming a \
                      different node here) but NOT tamper-evident. The backup itself is \
-                     complete and every event still verifies individually. {}. Once the key \
-                     loads, the next capture that has something to append will sign its \
-                     segment, and one signed segment is enough to identify the medium \
-                     unforgeably. Note that a capture over an unchanged log appends nothing at \
+                     complete and every event still verifies individually. {}. One signed \
+                     segment is enough to identify the medium unforgeably. Note that a \
+                     capture over an unchanged log appends nothing at \
                      all (by design), so a re-run alone will not sign this medium. Store and \
                      handle this medium with extra care.",
                     unsigned_capture_cause(key_load_err.as_ref(), &cli.key)
@@ -8444,10 +8448,16 @@ mod tests {
     }
 
     #[test]
-    fn an_unsigned_capture_with_no_recorded_cause_keeps_the_passphrase_advice() {
-        // Positive control: `None` must not invent a cause.
+    fn a_loaded_key_over_an_unchanged_log_is_not_told_to_set_the_passphrase() {
+        // `None` = the key LOADED. The marker judges the whole medium, so a run that appended
+        // nothing leaves an earlier unsigned medium unsigned. The operator who just set the
+        // passphrase correctly must not be told to set it again (pre-PR review finding).
         let cause = unsigned_capture_cause(None, std::path::Path::new("node.key"));
-        assert!(cause.contains("CAIRN_KEY_PASSPHRASE"), "{cause}");
+        assert!(
+            cause.contains("DID load") && cause.contains("appended nothing"),
+            "{cause}"
+        );
+        assert!(!cause.contains("CAIRN_KEY_PASSPHRASE"), "{cause}");
     }
 
     // --- I1: adoption must not WRITE a key the registrar is going to refuse ---
