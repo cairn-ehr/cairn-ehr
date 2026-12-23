@@ -21,8 +21,8 @@
 //! threads spanned two charts displayed on the winner's chart only and silently vanished
 //! from the other. Finding a group through its own members cannot lose it that way.
 //!
-//! WHY SEVERAL SMALL QUERIES AND NOT ONE JOIN. Up to fourteen statements — the chart set, the
-//! per-thread vouches, each group's charts, the charts a group reaches, the patient conflicts
+//! WHY SEVERAL SMALL QUERIES AND NOT ONE JOIN. Up to fifteen statements — the chart set, the
+//! set's threads and their vouches (two, #336), each group's charts, the charts a group reaches, the patient conflicts
 //! on listed lines (#836), two advisory flags, whether the set holds a doubted link (skipped
 //! for a never-linked chart), the holds, the cessation reasons, the two list views (one
 //! builder), the membership of the groups the hazard flags name, and the lines on other

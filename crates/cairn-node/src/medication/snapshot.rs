@@ -1,6 +1,6 @@
 //! #864 — a medication list is read from ONE snapshot.
 //!
-//! `read::list_patient_medications` assembles a list from up to fourteen statements (see that
+//! `read::list_patient_medications` assembles a list from up to fifteen statements (see that
 //! module's header for why). Under READ COMMITTED each statement sees a fresh snapshot, so a
 //! stop committed by sync or a colleague between the cessation-reasons read and the list views
 //! gave a line that read **stopped** with **no reason** — for a reason that may be the only
