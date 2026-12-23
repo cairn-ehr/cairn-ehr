@@ -192,7 +192,7 @@ pub fn legible_db_error(e: &tokio_postgres::Error) -> String {
 /// * the walk **stops at the first `tokio_postgres::Error`**, because [`legible_db_error`]
 ///   has already consumed that error's whole source subtree. Without it the `Kind::Db` arm
 ///   printed the server's message twice on one line — the `{e:#}` defect this very header
-///   rejects, and one the suffix rule cannot catch. [`join_layers`] gives the full account.
+///   rejects, and one the suffix rule cannot catch. `join_layers` gives the full account.
 ///   The rule is stated here too because `cairn-sync`'s twin points readers at this list
 ///   for "the same three rules", and until PR #486's review it sent them to a list of two.
 ///
@@ -200,8 +200,8 @@ pub fn legible_db_error(e: &tokio_postgres::Error) -> String {
 /// door into the same one-line-per-event operator log `compose_db_diagnosis` already
 /// guards.
 ///
-/// This function only renders each layer. The three rules live in [`join_layers`], which
-/// is pure, so a test can check them without a database (#491).
+/// This function only renders each layer. The three rules live in `join_layers` (private
+/// to this module), which is pure, so a test can check them without a database (#491).
 pub fn operator_chain(e: &anyhow::Error) -> String {
     join_layers(e.chain().map(
         |cause| match cause.downcast_ref::<tokio_postgres::Error>() {

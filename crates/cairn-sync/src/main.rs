@@ -1281,11 +1281,11 @@ fn classify_pull_failure(
 /// issue #479's defect inverted. `PeerRequestError` is matched by neither typed arm above, so
 /// nothing structural stops it. **A new `Transport` implementation must re-check this.**
 ///
-/// The hop limit matches [`kind_and_causes`] and [`operator_chain`]: a cyclic chain must not
-/// hang the daemon.
+/// The hop limit is [`CHAIN_HOPS`], the one [`join_layers`] gives [`operator_chain`]: a
+/// cyclic chain must not hang the daemon.
 fn chain_reaches_a_postgres_error(e: &(dyn Error + 'static)) -> bool {
     let mut layer = Some(e);
-    for _ in 0..8 {
+    for _ in 0..CHAIN_HOPS {
         let Some(cause) = layer else { return false };
         if cause.is::<postgres::Error>() {
             return true;
