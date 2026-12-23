@@ -22,17 +22,21 @@
 #[path = "common/sources.rs"]
 mod sources;
 
-use std::path::Path;
+/// This guard's own path from the repository root.
+const THIS_FILE: &str = "crates/cairn-node/tests/advisory_lock_scope_wording.rs";
 
-/// The word this guard watches.
+/// The word this guard watches, as named in its failure messages.
 const WORD: &str = "cluster-wide";
 
-/// Fragments that make a line carrying [`WORD`] legitimate.
+/// Every spelling of [`WORD`] the guard catches, matched case-insensitively: a sentence that
+/// opens with "Cluster-wide", or drops the hyphen, must not slip past (#476 review).
+const SPELLINGS: &[&str] = &["cluster-wide", "cluster wide", "clusterwide"];
+
+/// Fragments that make a line carrying [`WORD`] legitimate, also matched case-insensitively.
 const ALLOWED: &[&str] = &[
     // The line states the contrast outright ("per-database, not cluster-wide").
     "per-database",
     "per database",
-    "PER DATABASE",
     // Roles really are cluster-wide objects in PostgreSQL.
     "role is cluster-wide",
     "roles are cluster-wide",
@@ -48,9 +52,19 @@ const ALLOWED: &[&str] = &[
     "\"cluster-wide\" advisory-lock comments", // the #471-#475 sweep plan
 ];
 
+/// Does `line` use any spelling of [`WORD`], in any case?
+fn mentions(line: &str) -> bool {
+    let line = line.to_lowercase();
+    SPELLINGS.iter().any(|spelling| line.contains(spelling))
+}
+
 /// Is `line` an unexplained use of [`WORD`]? Pure, so the rule itself is tested below.
 fn offends(line: &str) -> bool {
-    line.contains(WORD) && !ALLOWED.iter().any(|fragment| line.contains(fragment))
+    let lower = line.to_lowercase();
+    mentions(line)
+        && !ALLOWED
+            .iter()
+            .any(|fragment| lower.contains(&fragment.to_lowercase()))
 }
 
 #[test]
@@ -83,14 +97,12 @@ fn no_line_calls_the_test_advisory_lock_cluster_wide() {
         files.len()
     );
 
-    let this_file = Path::new(file!())
-        .file_name()
-        .expect("file!() names a file");
     let mut offenders = Vec::new();
     let mut allowed_seen = 0;
     for path in &files {
-        // This file names the word in every fragment and comment above.
-        if path.file_name() == Some(this_file) {
+        // This file names the word in every fragment and comment above. Skipped by its full
+        // repo path, so a same-named file elsewhere is still read.
+        if path.ends_with(THIS_FILE) {
             continue;
         }
         let rel = path
@@ -101,7 +113,7 @@ fn no_line_calls_the_test_advisory_lock_cluster_wide() {
         for (i, line) in sources::read_source(path).lines().enumerate() {
             if offends(line) {
                 offenders.push(format!("{rel}:{}: {}", i + 1, line.trim()));
-            } else if line.contains(WORD) {
+            } else if mentions(line) {
                 allowed_seen += 1;
             }
         }
@@ -135,6 +147,11 @@ fn the_rule_flags_the_lock_and_spares_what_really_is_cluster_wide() {
         "//! serialized per-database via db::test_serial_guard"
     ));
     assert!(offends(".expect(\"cluster-wide test lock\")"));
+    assert!(offends("// Cluster-wide advisory lock taken first."));
+    assert!(offends(
+        "//! serialized cluster wide via db::test_serial_guard"
+    ));
+    assert!(!offends("// Roles are cluster-wide."));
     assert!(!offends("/// test debris; roles are cluster-wide."));
     assert!(!offends(
         "advisory locks are scoped PER DATABASE, not cluster-wide (#476)"
