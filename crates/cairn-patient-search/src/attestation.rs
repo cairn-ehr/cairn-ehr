@@ -32,6 +32,13 @@ use uuid::Uuid;
 /// };
 /// ```
 ///
+/// And so is reading one from bytes, which would be the same forgery by another road:
+///
+/// ```compile_fail,E0277
+/// use cairn_patient_search::SearchAttestation;
+/// let _forged: SearchAttestation = serde_json::from_str("{}").unwrap();
+/// ```
+///
 /// The fields are private and there is no `Deserialize` (#355), so every attestation in the
 /// process is the derivation of some `CandidateList`: the list a caller holds and the one it
 /// attests cannot disagree. What the type cannot prove is that the list it was handed is the

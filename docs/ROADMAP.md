@@ -262,7 +262,7 @@ linked ADRs — the *why* is in each ADR and is not restated here).**
 an open issue number* (the PR #271 review finding); prose cannot hold ~145 of them, and this index only
 guarantees nothing is orphaned here. Live list: `gh issue list --state open`.
 #93 #98 #283 — spec/ADR debt (revocation cascade trusts the authoring node's clock; ADR-0016 vs ADR-0001
-and the node-compromise threat model; the `clock_grade` still unrendered in the legibility twin). #97 #347 #348 #353 #354 #355 #356 #361 — demographics + Slice 63 follow-ons.
+and the node-compromise threat model; the `clock_grade` still unrendered in the legibility twin). #97 #347 #348 #353 #354 #356 #361 — demographics + Slice 63 follow-ons.
 #1203 — identifier `system` spelling ([ADR-0113](spec/decisions/0113-identifier-system-spelling.md), PR #1204): enforcement, a pick list of known systems, facility-scoped `mrn`, subdivisions (`-au-qld`).
 #101 — sync/blob; **item 1 CLOSED by DR slice 2b** — the issue's title says "paginate `EventsAfter`", but it is `EventsAfterSeq` that gained paging: the legacy `EventsAfter` arm is unpaginated **by construction** and stays that way, and it is one of the two paths that can still reach the 64 MiB frame cap. Items 2 (blob `byte_len` wedge) and 3 (BLAKE3 verify in-DB) keep #101 open. #318 #329 #373 #411 #531 #532 #534–#537 — test + tooling hygiene (`cairn-sync/src/main.rs`: #329 filed it at 5.3k, #531 at 11.6k, and it has grown again since — read the file, do not quote a figure that is stale by the end of the slice that wrote it; no frozen wire fixture across crypto-library bumps; `run-db-sql-tests.sh` wrong-cluster + `dropdb` before the #169 marker check; a multi-page pull that fails late reports nothing about the pages that landed).
 #458 — a non-object attachment element admitted silently (re-scoped 2026-08-22 to the #460 ledger + a loud
@@ -414,7 +414,7 @@ and plan (`docs/superpowers/plans/2026-09-1*`) carries the argument and the revi
 - **The funnel UI** (design `docs/superpowers/specs/2026-09-20-registration-search-funnel-ui-design.md`; no ADR):
   **2a** the pure core (`cairn-gui-funnel`, `AttestedSearch`); **2b** the live ports (#648; #658); **2c's
   prerequisites** (#661: #659, #660, #651, #654) and **the window** (#674): the search RANKS; every chart command
-  names the displayed chart; #675 fixed; #677 decided. Still open: #355 · #645 · #647 · #649 · #650 · #652 · #655 ·
+  names the displayed chart; #675 and #355 fixed; #677 decided. Still open: #645 · #647 · #649 · #650 · #652 · #655 ·
   #657 · #658 · #662 · #663 · #664 / #666 · #665 · #667 · #668 · #670 · #672 · #673 · #676. Also cited:
   #442, #450, #583, #636, #638. §1.2: register 5 → 4 → 4; find 3 → 2 → 2.
 - **#671 — the step-3 prompt is a nudge, not a completeness claim**

@@ -386,8 +386,8 @@ differently: the matcher re-runs on every new evidence assertion, i.e. **search-
   > **Implementation note N2 (2026-12-24) — the constructor-only type shipped; the decision is
   > unchanged.** [#355](https://github.com/cairn-ehr/cairn-ehr/issues/355) made `SearchAttestation`'s
   > fields private behind read-only accessors and dropped its `Deserialize`, so
-  > `SearchAttestation::from_displayed` is now the only way to obtain one. A `compile_fail` doctest pins
-  > that. Every attestation is therefore the derivation of *some* `CandidateList`, and the list a caller
+  > `SearchAttestation::from_displayed` is now the only way to obtain one. Two `compile_fail` doctests pin
+  > that, one for a struct literal and one for a deserialize. Every attestation is therefore the derivation of *some* `CandidateList`, and the list a caller
   > holds can no longer disagree with the one it attests. Two limits remain. `CandidateList`'s own fields
   > are public, so the type cannot prove that the list it was handed is the one the screen drew. And the
   > wire builder still takes a bare `&[Uuid]`, because `cairn-event` must not depend on the read model.

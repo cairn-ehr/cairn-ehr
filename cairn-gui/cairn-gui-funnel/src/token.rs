@@ -12,15 +12,14 @@
 //!
 //! So the dangerous bug is not a crash. It is a registration that swears to a search which
 //! never ran, or which ran for a different person. `cairn_patient_search::SearchAttestation`
-//! *states* the discipline one layer down — `from_displayed` is the one definition of what a
-//! registration attests to — but it does not enforce it: its three fields are `pub` and it
-//! derives `Deserialize`, so a determined caller can assemble one field by field
-//! ([#355](https://github.com/cairn-ehr/cairn-ehr/issues/355) tracks making it
-//! constructor-only; this module deliberately does not rely on it). The enforcement lives
-//! here, at the
-//! boundary where a user interface would otherwise supply a query and a list that were never
-//! together, and it is enforcement rather than convention because [`AttestedSearch`]'s fields
-//! are private and it has no public constructor.
+//! is constructor-only one layer down
+//! ([#355](https://github.com/cairn-ehr/cairn-ehr/issues/355)): `from_displayed` is the only
+//! way to get one, so an attestation always matches the `CandidateList` it was built from. It
+//! cannot know whether that list is the one this interface showed for that query, and that
+//! pairing is the enforcement that lives here, at the boundary where a user interface would
+//! otherwise supply a query and a list that were never together. It is enforcement rather
+//! than convention because [`AttestedSearch`]'s fields are private and it has no public
+//! constructor.
 //!
 //! # How it is closed
 //!
