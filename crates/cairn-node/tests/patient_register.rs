@@ -2,7 +2,7 @@
 //! `patient::register::register_patient` composes the search the clerk actually ran
 //! (`SearchQuery`) and what they actually saw (`CandidateList`) into ONE
 //! `identity.registration.asserted` event through the real `submit_event` door. Real
-//! Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via `db::test_serial_guard`.
+//! Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via `db::test_serial_guard`.
 //! Mirrors `john_doe.rs` (the sibling registration orchestrator this composes onto) and
 //! `patient_registration.rs` (the db/045 floor this exercises from the Rust side).
 //!

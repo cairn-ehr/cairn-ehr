@@ -176,7 +176,7 @@ git commit -m "fix(floor): collation-independent origin tiebreak in the shared o
 //! OPPOSITELY under "C" vs a locale (ICU) collation ('B' vs 'a'), then asserts the projection
 //! picks the "C"-order winner in BOTH arrival orders — proving convergence is collation-
 //! independent, not merely in-DB deterministic. Real Postgres, gated on $CAIRN_TEST_PG,
-//! serialized cluster-wide via db::test_serial_guard.
+//! serialized per-database via db::test_serial_guard.
 use cairn_event::{generate_key, sign, EventBody, Hlc, SigningKey};
 use cairn_node::db;
 use serde_json::json;

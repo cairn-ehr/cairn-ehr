@@ -11,7 +11,7 @@
 //! `reject` arm stays covered by the SQL truth table (db/tests/040) until #279 makes
 //! high grades legitimately mintable.
 //!
-//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard` (shared-DB + TRUNCATE pattern — mirrors hlc_drift.rs). Keys are
 //! derived at runtime via `generate_key()` (house rule 6), never a literal.
 use cairn_event::{event_address, generate_key, sign, ClockGrade, EventBody, Hlc, SigningKey};

@@ -15,7 +15,7 @@
 - **Docs:** every non-trivial fn/module carries junior-legible inline comments (why + how it fits).
 - **File size:** keep files < 500 lines; `auto_apply.rs` and `matcher_actor.rs` are new and small.
 - **No floor change:** `submit_event` (db/005), db/018, db/016, db/004 are reused **unmodified**. No file under `db/` is edited. No `SCHEMA` array change in `db.rs`.
-- **Purity split:** pure (no-DB) functions are unit-tested under plain `cargo test`; IO functions are DB-gated on `CAIRN_TEST_PG` and serialized cluster-wide via `db::test_serial_guard`.
+- **Purity split:** pure (no-DB) functions are unit-tested under plain `cargo test`; IO functions are DB-gated on `CAIRN_TEST_PG` and serialized per-database via `db::test_serial_guard`.
 - **UUID binding convention:** this crate's `tokio-postgres` has no uuid `ToSql`; pass UUIDs as `.to_string()` and cast in SQL with `$N::text::uuid` (see `apply_proposal.rs`).
 - **kid derivation:** a key-id is `hex::encode(sk.verifying_key().to_bytes())` (matches `cairn_event::generate_key`).
 - **Contributor invariant:** the matcher contributor is `{"actor_id": kid, "role": "suggested"}` with **no** `responsibility` key → `submit_event` requires no attestation.
@@ -361,7 +361,7 @@ Create `crates/cairn-node/tests/auto_apply.rs`:
 
 ```rust
 //! Integration coverage for the §5.2/§5.7 C2b auto-apply seam. Real Postgres, gated on
-//! $CAIRN_TEST_PG, serialized cluster-wide via db::test_serial_guard. No submit_event
+//! $CAIRN_TEST_PG, serialized per-database via db::test_serial_guard. No submit_event
 //! change is exercised: C2b composes the db/018 identity floor + db/016 veto + db/004
 //! actor registry, all reused unmodified.
 use cairn_event::{generate_key, Hlc, SigningKey};

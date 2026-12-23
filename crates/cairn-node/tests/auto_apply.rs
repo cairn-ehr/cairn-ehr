@@ -1,5 +1,5 @@
 //! Integration coverage for the §5.2/§5.7 C2b auto-apply seam. Real Postgres, gated on
-//! $CAIRN_TEST_PG, serialized cluster-wide via db::test_serial_guard. No submit_event
+//! $CAIRN_TEST_PG, serialized per-database via db::test_serial_guard. No submit_event
 //! change is exercised: C2b composes the db/018 identity floor + db/016 veto + db/004
 //! actor registry, all reused unmodified.
 use cairn_event::demographics::{

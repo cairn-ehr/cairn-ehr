@@ -42,7 +42,7 @@ fn body_with_safety(
 #[tokio::test]
 async fn the_local_door_refuses_a_class_the_rung_does_not_license() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -81,7 +81,7 @@ async fn the_local_door_refuses_a_class_the_rung_does_not_license() {
 #[tokio::test]
 async fn the_remote_door_admits_the_same_body_and_keeps_the_clinical_content() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -146,7 +146,7 @@ async fn the_remote_door_admits_the_same_body_and_keeps_the_clinical_content() {
 #[tokio::test]
 async fn a_well_formed_signal_lands_in_the_column_through_the_local_door() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -190,7 +190,7 @@ async fn a_well_formed_signal_lands_in_the_column_through_the_local_door() {
 #[tokio::test]
 async fn an_event_with_no_signal_stores_null() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();

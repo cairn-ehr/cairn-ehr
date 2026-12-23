@@ -6,7 +6,7 @@ use common::{cs, db_msg};
 /// Open a serialized connection, or `None` when the suite should self-skip.
 ///
 /// Returns the GUARD alongside the client: the guard is a second `Client` holding a
-/// cluster-wide advisory lock, so dropping it inside this helper would un-serialize every
+/// per-database advisory lock, so dropping it inside this helper would un-serialize every
 /// caller. Callers bind it as `let Some((_g, c)) = connect().await else { return };`.
 async fn connect() -> Option<(tokio_postgres::Client, tokio_postgres::Client)> {
     let base = cs()?;

@@ -12,7 +12,7 @@
 //!   would be signing is not that list, and nothing may be signed on their behalf.
 //!
 //! Kept apart from `combined_read.rs` (the READ over a set) so each file stays one subject
-//! and a reviewable length. DB-gated on $CAIRN_TEST_PG, serialized cluster-wide via
+//! and a reviewable length. DB-gated on $CAIRN_TEST_PG, serialized per-database via
 //! `db::test_serial_guard`, taken BEFORE connecting (see `medication_signoff.rs`'s header
 //! for why that order matters for a gesture that reads nearly every medication view). Key
 //! material is minted at runtime by `medication_setup` (house rule 6).

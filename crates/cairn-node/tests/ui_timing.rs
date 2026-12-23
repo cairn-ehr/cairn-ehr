@@ -13,7 +13,7 @@ async fn recording_a_gesture_creates_then_updates_one_cell() {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
     };
-    // Guard BEFORE connect: every DB-gated suite in this crate takes the cluster-wide
+    // Guard BEFORE connect: every DB-gated suite in this crate takes the per-database
     // serial lock first, and taking it in the other order lets two suites interleave their
     // schema loads.
     let _guard = db::test_serial_guard(&base).await.unwrap();

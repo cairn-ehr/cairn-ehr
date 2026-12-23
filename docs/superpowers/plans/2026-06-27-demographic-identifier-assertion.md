@@ -400,7 +400,7 @@ COMMIT;
 ```rust
 //! Integration coverage for the §4.4 demographic identifier assertion: the in-DB
 //! floor + the set-union patient_identifier projection. Real Postgres, gated on
-//! $CAIRN_TEST_PG, serialized cluster-wide via db::test_serial_guard (the shared-DB
+//! $CAIRN_TEST_PG, serialized per-database via db::test_serial_guard (the shared-DB
 //! + TRUNCATE pattern, identical to attestation.rs). Matching/veto is a separate
 //! subsystem and is NOT exercised here.
 use cairn_event::demographics::{identifier_assertion_body, render_identifier_twin, IdentifierAssertion};

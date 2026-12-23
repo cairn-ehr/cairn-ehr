@@ -38,7 +38,7 @@
 //! predicate, and arrival-order-independent convergence of the five state overlays when
 //! two DISTINCT events share an identical (wall, counter, origin) triple (a Byzantine /
 //! broken-signer collision). Real Postgres, gated on `$CAIRN_TEST_PG`, serialized
-//! cluster-wide via `db::test_serial_guard`.
+//! per-database via `db::test_serial_guard`.
 use cairn_node::db;
 use tokio_postgres::Client;
 

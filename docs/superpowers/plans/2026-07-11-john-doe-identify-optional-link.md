@@ -193,7 +193,7 @@ Create `crates/cairn-node/tests/identify.rs`:
 
 ```rust
 //! §5.4 finisher 3 — `identify` → optional link. DB-gated on $CAIRN_TEST_PG, serialized
-//! cluster-wide via db::test_serial_guard (shared-DB + TRUNCATE pattern, like
+//! per-database via db::test_serial_guard (shared-DB + TRUNCATE pattern, like
 //! attestation.rs / identity_linkage.rs). The human attester is enrolled via raw SQL here
 //! (there is no enroll-human CLI yet — a separate future slice).
 use cairn_event::{generate_key, SigningKey};

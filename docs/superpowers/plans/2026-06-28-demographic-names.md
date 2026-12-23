@@ -12,7 +12,7 @@
 
 - **TDD** — failing test first, then minimal code. Load-bearing on this safety-critical (§9) surface.
 - **AGPL-3.0** — no new dependency is added in this plan; if that changes, the dep must be AGPL-3.0-compatible (check before adding).
-- **PostgreSQL ≥ 18** + `cairn_pgx`. DB-gated tests read the connection string from `CAIRN_TEST_PG` (e.g. `host=127.0.0.1 port=5532 user=hherb dbname=cairn_test`) and **skip with a printed notice** when it is unset. They self-serialize cluster-wide via `db::test_serial_guard`.
+- **PostgreSQL ≥ 18** + `cairn_pgx`. DB-gated tests read the connection string from `CAIRN_TEST_PG` (e.g. `host=127.0.0.1 port=5532 user=hherb dbname=cairn_test`) and **skip with a printed notice** when it is unset. They self-serialize per-database via `db::test_serial_guard`.
 - **Junior-readable inline comments** on every non-trivial function — *why/how it fits*, not just *what*.
 - **Files < 500 lines** where feasible; `db/012` and the `demographics.rs` additions are both well under.
 - **The in-DB floor is never weakened.** This slice adds **no** floor change and **no** new event type — verify nothing in `db/005`/`010`/`011` or `submit_event` is edited.
@@ -134,7 +134,7 @@ Create `crates/cairn-node/tests/demographics_names.rs`. This mirrors the slice-2
 //! Integration coverage for the §4.2 NAMES field: the retained-set patient_name
 //! projection (most-recent-assertion-per-member) + the patient_name_current
 //! display-winner VIEW (legal-preferred, recency-first, any-use fallback). Real
-//! Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard`. Matching (§5.2) is a separate subsystem, not exercised here.
 use cairn_event::demographics::{name_assertion_body, render_name_twin};
 use cairn_event::{generate_key, sign, EventBody, Hlc, SigningKey};

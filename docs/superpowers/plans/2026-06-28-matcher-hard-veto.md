@@ -286,7 +286,7 @@ Create `crates/cairn-node/tests/match_veto.rs`:
 //! Integration coverage for the §4.4/§5.2 in-DB hard-veto + coherence-check
 //! (db/016): cairn_match_veto / cairn_has_hard_veto over the patient_identifier
 //! and patient_demographic projections. Real Postgres, gated on `$CAIRN_TEST_PG`,
-//! serialized cluster-wide via `db::test_serial_guard`. The advisory probabilistic
+//! serialized per-database via `db::test_serial_guard`. The advisory probabilistic
 //! matcher (§5.2 piece B, Python) and the §5.7 link-apply seam are separate
 //! subsystems and are NOT exercised here.
 use cairn_event::demographics::{

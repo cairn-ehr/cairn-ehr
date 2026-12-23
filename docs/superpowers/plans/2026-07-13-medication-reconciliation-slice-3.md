@@ -499,7 +499,7 @@ Create `crates/cairn-node/tests/medication_reconciliation.rs`:
 
 ```rust
 //! §3.15/§3.16 medication reconciliation resolution (slice 3) — DB-gated on
-//! $CAIRN_TEST_PG, serialized cluster-wide via db::test_serial_guard. Patients and
+//! $CAIRN_TEST_PG, serialized per-database via db::test_serial_guard. Patients and
 //! threads need no pre-existence (offline-first). Key material is runtime-derived.
 use cairn_event::{generate_key, sign, EventBody, SigningKey};
 use cairn_node::db;

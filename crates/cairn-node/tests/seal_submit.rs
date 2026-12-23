@@ -1,5 +1,5 @@
 //! ADR-0052 strict-door sealed arm (db/005). DB-gated on $CAIRN_TEST_PG,
-//! serialized cluster-wide via db::test_serial_guard (shared-DB + TRUNCATE pattern,
+//! serialized per-database via db::test_serial_guard (shared-DB + TRUNCATE pattern,
 //! like medication.rs). Key material is derived at runtime (generate_key), never a
 //! literal (house rule 6).
 //!

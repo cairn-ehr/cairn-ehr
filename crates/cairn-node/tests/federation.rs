@@ -30,8 +30,8 @@ fn cs_c() -> Option<String> {
 // Both DB-gated tests in this file share node A's (`CAIRN_TEST_PG`) database (and
 // B's/C's) and each begins by TRUNCATEing, so they must not interleave with each
 // other OR with the other shared-DB test binaries. `db::test_serial_guard` (a
-// Postgres advisory lock on CAIRN_TEST_PG) serializes them cluster-wide, so the run
-// command needs no `--test-threads=1`.
+// Postgres advisory lock, scoped per database, always taken on CAIRN_TEST_PG)
+// serializes them, so the run command needs no `--test-threads=1`.
 
 /// Hand-build a `PairingBundle` for `peer` (node X) so node Y can author
 /// `peer.added(X)` from X's real node_id + pubkey + fingerprint.

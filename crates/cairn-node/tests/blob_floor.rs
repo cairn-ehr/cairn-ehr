@@ -1,5 +1,5 @@
 //! Integration coverage for the db/026 blob self-verification floor (ADR-0013 point 11).
-//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard`. Proves the hostile-client matrix: bytes that do not
 //! BLAKE3-hash to the `blob_address` naming them can never sit `present = TRUE` in
 //! `blob_store` — not via INSERT, not via a content swap under an already-present

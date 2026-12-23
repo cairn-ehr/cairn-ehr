@@ -2,7 +2,7 @@
 //! source chart; a group is found through its members (the #334 fix); a group reaching a
 //! chart OUTSIDE the set is still a hazard; the same drug on two linked charts is flagged.
 //!
-//! DB-gated on $CAIRN_TEST_PG, serialized cluster-wide via `db::test_serial_guard`, taken
+//! DB-gated on $CAIRN_TEST_PG, serialized per-database via `db::test_serial_guard`, taken
 //! BEFORE connecting (see `medication_read.rs`'s header for why that order is load-bearing
 //! for this read in particular). Key material is minted at runtime (house rule 6).
 mod common;

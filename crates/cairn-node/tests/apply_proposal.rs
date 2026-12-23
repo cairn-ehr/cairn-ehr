@@ -1,7 +1,7 @@
 //! Integration coverage for the §5.2/§5.7 C2 apply seam: a human-accepted
 //! match_proposal becomes a human-attested identity.link.asserted event through
 //! the existing submit_event door, projecting the link into patient_link /
-//! person_member. Real Postgres, gated on $CAIRN_TEST_PG, serialized cluster-wide
+//! person_member. Real Postgres, gated on $CAIRN_TEST_PG, serialized per-database
 //! via db::test_serial_guard. No submit_event change is exercised here — C2 only
 //! composes the C1 identity floor (db/018) and the ADR-0030 attestation gate (db/005).
 use cairn_event::{generate_key, Hlc, SigningKey};

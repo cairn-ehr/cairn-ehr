@@ -16,7 +16,7 @@
 //! illegal states and the permanent record, so every rule is tested in BOTH directions: the
 //! shape that must be accepted AND the shape that must be refused.
 //!
-//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard` (the shared-DB + TRUNCATE pattern every suite in this directory
 //! uses). `test_serial_guard` is taken BEFORE `connect_and_load_schema`, in that order — a
 //! loader replaying `db/*.sql` concurrently with another suite's TRUNCATE is the one

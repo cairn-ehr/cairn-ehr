@@ -13,7 +13,7 @@
 //! widened column (recreating the pre-#115 table shape), reconnect (replaying every
 //! migration), and assert the column is back. With only the widened CREATE, it is not.
 //!
-//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard`.
 use cairn_node::db;
 

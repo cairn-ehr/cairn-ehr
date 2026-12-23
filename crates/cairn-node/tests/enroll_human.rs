@@ -1,5 +1,5 @@
 //! §5.4 — the human-actor enrollment ceremony library path. DB-gated on $CAIRN_TEST_PG,
-//! serialized cluster-wide via db::test_serial_guard (shared-DB + TRUNCATE pattern, like
+//! serialized per-database via db::test_serial_guard (shared-DB + TRUNCATE pattern, like
 //! identify.rs / attestation.rs). Proves the dual-mapping guard, the ADR-0044 collision
 //! refusal, idempotency, and the CLI's pre-mint claim predicate — the guarantees that keep the
 //! actor trust-anchor sound.

@@ -3,7 +3,7 @@
 //! identity-pending marker through the real `submit_event` door, so a chart is created
 //! that (a) renders *unconfirmed* on `chart_trust`, and (b) carries the system-generated
 //! callsign as a placeholder-use name in `patient_name` / `patient_name_current`. Real
-//! Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via `db::test_serial_guard`.
+//! Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via `db::test_serial_guard`.
 //! Mirrors `identity_identify.rs` (the C4 slice this composes onto).
 
 use cairn_node::{db, john_doe};

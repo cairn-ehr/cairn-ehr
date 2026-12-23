@@ -714,7 +714,7 @@ git commit -m "feat(slice 2b): a verdict and an accident are told apart by one c
 Append to `cairn-gui/cairn-gui-live/tests/common/mod.rs`:
 
 ```rust
-/// Open the test database with its schema loaded, holding the cluster-wide advisory lock.
+/// Open the test database with its schema loaded, holding the per-database advisory lock.
 ///
 /// `test_serial_guard` is the SAME lock the root tree's DB-gated suites take
 /// (`0x4341524E`), which is what lets this crate's suites run concurrently with a root
@@ -725,7 +725,7 @@ Append to `cairn-gui/cairn-gui-live/tests/common/mod.rs`:
 pub async fn connect(cs: &str) -> (Client, Client) {
     let guard = cairn_node::db::test_serial_guard(cs)
         .await
-        .expect("the cluster-wide test lock");
+        .expect("the per-database test lock");
     let db = cairn_node::db::connect_and_load_schema(cs)
         .await
         .expect("schema-loaded connection");

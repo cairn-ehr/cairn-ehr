@@ -16,7 +16,7 @@
 - **`actor_id` derivation is unchanged** — the key is NOT hashed in (ADR-0011 §5 rotate-key must preserve `actor_id`). This is an enforcement gate only.
 - **Reject predicate:** distinct signing key for the same `actor_id`, **whole history** (incl. revoked rows). Idempotent same-`(pinned,key)` re-enroll passes.
 - **Single door:** only `enroll_actor` (no remote-apply door for actor enrollment exists yet). Record the forward caveat for the future actor-sync apply door.
-- **Test DB:** `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + `cairn_pgx` on the Mac :5532 cluster). DB-gated tests self-serialize cluster-wide via an advisory lock.
+- **Test DB:** `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + `cairn_pgx` on the Mac :5532 cluster). DB-gated tests self-serialize per-database via an advisory lock.
 - **CI gate is `cargo test --workspace`**, not `db/tests/*.sql`. The Rust integration test is the load-bearing coverage.
 - **House rules:** prefer pure/reusable functions; inline docs legible to a junior; keep files focused; all tests green before commit.
 
@@ -42,7 +42,7 @@ Create `crates/cairn-node/tests/actor_enroll_collision.rs`:
 //! across rotate-key). Two DISTINCT keys enrolled with an IDENTICAL pinned set collide
 //! into one actor_id; actor_current's `DISTINCT ON (actor_id)` then silently drops the
 //! earlier key (a silent identity merge — principle 2). enroll_actor now refuses it.
-//! Real Postgres, gated on $CAIRN_TEST_PG, serialized cluster-wide.
+//! Real Postgres, gated on $CAIRN_TEST_PG, serialized per-database.
 use cairn_event::generate_key;
 use cairn_node::db;
 use tokio_postgres::Client;

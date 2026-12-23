@@ -14556,7 +14556,7 @@ mod schema_subset_tests {
         // DATABASE, so a guard taken on any OTHER database, CAIRN_TEST_PG2 included, would
         // not serialize against these suites at all. This comment used to say the lock
         // serializes "cluster-wide regardless of which database each suite touches", which
-        // is the wrong mechanism for the right practice; #476 tracks the rest of the
+        // is the wrong mechanism for the right practice; #476 swept the rest of the
         // copies). Held until `lock` drops at test end.
         let mut lock = postgres::Client::connect(&base, postgres::NoTls).unwrap();
         lock.execute("SELECT pg_advisory_lock($1)", &[&0x4341524E_i64])

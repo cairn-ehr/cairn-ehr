@@ -1,5 +1,5 @@
 //! §5.4 finisher 3 — `identify` → optional link. DB-gated on $CAIRN_TEST_PG, serialized
-//! cluster-wide via db::test_serial_guard (shared-DB + TRUNCATE pattern, like
+//! per-database via db::test_serial_guard (shared-DB + TRUNCATE pattern, like
 //! attestation.rs / identity_linkage.rs). The human attester is enrolled via the real
 //! `cairn_node::enroll` ceremony (the enroll-human CLI's library path), not raw SQL.
 use cairn_event::{generate_key, SigningKey};

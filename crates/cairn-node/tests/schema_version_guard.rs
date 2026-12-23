@@ -9,7 +9,7 @@
 //! the loader) is all it takes. This is the first brick of the ADR-0012 code plane: the
 //! full signed distribution plane can wait; the refusal rule cannot.
 //!
-//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard` (mirrors migration_replay_widening.rs).
 use cairn_node::db;
 

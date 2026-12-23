@@ -158,7 +158,7 @@ const OVERLAY_TABLES: &[&str] = &[
 #[tokio::test]
 async fn a_peers_finer_rung_is_coarsened_by_this_nodes_grade() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -206,7 +206,7 @@ async fn a_peers_finer_rung_is_coarsened_by_this_nodes_grade() {
 #[tokio::test]
 async fn the_middle_rung_keeps_the_severity_and_still_drops_the_class() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -272,7 +272,7 @@ async fn the_middle_rung_keeps_the_severity_and_still_drops_the_class() {
 #[tokio::test]
 async fn a_self_contradictory_signal_never_surfaces_its_class() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -311,7 +311,7 @@ async fn a_self_contradictory_signal_never_surfaces_its_class() {
 #[tokio::test]
 async fn an_unrecognised_rung_reads_as_the_coarsest() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -350,7 +350,7 @@ async fn an_unrecognised_rung_reads_as_the_coarsest() {
 #[tokio::test]
 async fn a_missing_rung_reads_as_the_coarsest() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -392,7 +392,7 @@ async fn a_missing_rung_reads_as_the_coarsest() {
 #[tokio::test]
 async fn an_event_with_no_signal_yields_no_row() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -445,7 +445,7 @@ async fn an_event_with_no_signal_yields_no_row() {
 #[tokio::test]
 async fn the_signal_survives_a_crypto_shred() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -578,7 +578,7 @@ async fn custody_counts(c: &tokio_postgres::Client, event: Uuid) -> (i64, i64) {
 #[tokio::test]
 async fn prospective_matches_effective_given_the_same_chart_and_thread() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -635,7 +635,7 @@ async fn prospective_matches_effective_given_the_same_chart_and_thread() {
 #[tokio::test]
 async fn a_dangling_event_scoped_assertion_coarsens_prospectively_too() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -722,7 +722,7 @@ async fn a_dangling_event_scoped_assertion_coarsens_prospectively_too() {
 #[tokio::test]
 async fn the_chart_report_names_the_winning_subject() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -764,7 +764,7 @@ async fn the_chart_report_names_the_winning_subject() {
 #[tokio::test]
 async fn a_withheld_severity_sorts_above_a_known_critical() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
@@ -864,7 +864,7 @@ async fn a_withheld_severity_sorts_above_a_known_critical() {
 #[tokio::test]
 async fn the_prospective_thread_arms_match_coarsen_and_bound() {
     let Some(base) = cs() else { return };
-    // The guard is a Client holding a cluster-wide advisory lock: it must stay BOUND for
+    // The guard is a Client holding a per-database advisory lock: it must stay BOUND for
     // the whole test, and it is taken BEFORE connect_and_load_schema (every existing suite
     // does this in execution order).
     let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();

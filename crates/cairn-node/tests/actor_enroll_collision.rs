@@ -3,7 +3,7 @@
 //! across rotate-key); two DISTINCT keys enrolled with an IDENTICAL pinned set collide
 //! into one actor_id; actor_current's `DISTINCT ON (actor_id)` then silently drops the
 //! earlier key (a silent identity merge — principle 2). enroll_actor now refuses it.
-//! Real Postgres, gated on $CAIRN_TEST_PG, serialized cluster-wide.
+//! Real Postgres, gated on $CAIRN_TEST_PG, serialized per-database.
 use cairn_event::generate_key;
 use cairn_node::db;
 use tokio_postgres::Client;

@@ -18,7 +18,7 @@
 //!     replication (availability over consistency). The event's original wall is preserved
 //!     verbatim in `event_log` (principle 1); only the clock side-effect is bounded.
 //!
-//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard` (shared-DB + TRUNCATE pattern).
 use cairn_event::{event_address, generate_key, sign, EventBody, Hlc, PairingBundle};
 use cairn_node::{db, identity, keystore};

@@ -1,7 +1,7 @@
 //! Integration coverage for the §4.3 ADDRESS field: the retained-set patient_address
 //! projection (most-recent-assertion-per-member) + the patient_address_current per-use
 //! display-winner VIEW (recency-first within each use). Real Postgres, gated on
-//! `$CAIRN_TEST_PG`, serialized cluster-wide via `db::test_serial_guard`. Matching
+//! `$CAIRN_TEST_PG`, serialized per-database via `db::test_serial_guard`. Matching
 //! (§5.2) is a separate subsystem, not exercised here.
 use cairn_event::demographics::{
     address_assertion_body, render_address_twin, AddressAssertion, Geo, StructuredAddress,

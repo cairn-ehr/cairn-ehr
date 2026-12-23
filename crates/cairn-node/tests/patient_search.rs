@@ -1,7 +1,7 @@
 //! Integration coverage for `db/046`'s `cairn_search_candidates`: the §5.8 ADVISORY
 //! three-pass candidate search (shared identifier / exact DOB / shared name token) a
 //! clerk's search-before-create funnel calls to find charts already on file. Real
-//! Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard` (the shared-DB + TRUNCATE pattern every suite in this
 //! directory uses). This function is advisory (ADR-0014): it never blocks, never vetoes,
 //! and a miss produces only a false SPLIT — §5.2's explicitly safe direction, backstopped

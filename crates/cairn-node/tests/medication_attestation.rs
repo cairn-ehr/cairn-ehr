@@ -10,7 +10,7 @@
 //! already use for a responsibility-bearing event through the 3-arg `submit_event`
 //! door; part 3 exercises that same construction through the production orchestrator.
 //!
-//! DB-gated on $CAIRN_TEST_PG, serialized cluster-wide via db::test_serial_guard
+//! DB-gated on $CAIRN_TEST_PG, serialized per-database via db::test_serial_guard
 //! (shared-DB + TRUNCATE pattern, identical to the other medication test files). Key
 //! material is minted at runtime via `generate_key` (getrandom-backed) — never a
 //! byte-array/string literal (house rule 6).

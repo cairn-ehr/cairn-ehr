@@ -16,7 +16,7 @@
 - **Files under ~500 lines** where feasible; `db/014` and `demographics.rs` stay well under.
 - **Floor stays culture-neutral** (principle 12): structural invariants only, never holds a profile, never rejects on validation (principle 4). Lat/lon range bounds and `display==formatter(parts)` consistency are advisory — **out of scope**.
 - **All tests pass before committing.**
-- **DB-gated tests** read `$CAIRN_TEST_PG`; locally `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + cairn_pgx). They self-serialize cluster-wide via `db::test_serial_guard`.
+- **DB-gated tests** read `$CAIRN_TEST_PG`; locally `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + cairn_pgx). They self-serialize per-database via `db::test_serial_guard`.
 - Optional facets are **omitted entirely when absent, never serialized as `null`**.
 - Branch: `demographics-address` (already created; the design doc is committed there).
 
@@ -229,7 +229,7 @@ Create `crates/cairn-node/tests/demographics_address.rs`:
 //! Integration coverage for the §4.3 ADDRESS field: the retained-set patient_address
 //! projection (most-recent-assertion-per-member) + the patient_address_current per-use
 //! display-winner VIEW (recency-first within each use). Real Postgres, gated on
-//! `$CAIRN_TEST_PG`, serialized cluster-wide via `db::test_serial_guard`. Matching
+//! `$CAIRN_TEST_PG`, serialized per-database via `db::test_serial_guard`. Matching
 //! (§5.2) is a separate subsystem, not exercised here.
 use cairn_event::demographics::{address_assertion_body, render_address_twin,
     AddressAssertion, Geo, StructuredAddress};

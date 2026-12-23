@@ -3,7 +3,7 @@
 //! pins only its duplicate-key TEXT against db/033's; this file pins what it DOES. Its Rust
 //! reader is `medication::read::read_reconciliation_flagged_groups`.
 //!
-//! DB-gated on $CAIRN_TEST_PG, serialized cluster-wide via `db::test_serial_guard`, same
+//! DB-gated on $CAIRN_TEST_PG, serialized per-database via `db::test_serial_guard`, same
 //! conventions as `medication_read.rs` (`medication_setup` + `submit_registration` + the
 //! medication orchestrators; a cross-chart group is built the same direct
 //! `INSERT INTO medication_group_member` way `medication_read.rs`'s cross-patient tests

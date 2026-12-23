@@ -6,7 +6,7 @@
 
 **Architecture:** A new `db/029_hlc_collision_log.sql` defines a shared pure predicate `cairn_hlc_triple_collision`, a convergent append-only `hlc_collision_log` table (canonical unordered `content_address` pair as the dedup key), and a never-raising `cairn_record_hlc_collision` recorder. Each of the five uniform standing-state overlay triggers (`db/002`, `db/018`, `db/023`, `db/024`, `db/025`) gets a minimal detect-and-record step *before* its existing (byte-for-byte unchanged) upsert. Detection lives in the projection trigger, so it is door-agnostic (fires for both `submit_event` and `apply_remote_event`).
 
-**Tech Stack:** PostgreSQL ≥ 18 (SQL / PL-pgSQL, the "fat Postgres" floor tier), `cairn_pgx` (pgrx) for verify; Rust integration tests via `tokio-postgres`, gated on `$CAIRN_TEST_PG`, serialized cluster-wide by `db::test_serial_guard`.
+**Tech Stack:** PostgreSQL ≥ 18 (SQL / PL-pgSQL, the "fat Postgres" floor tier), `cairn_pgx` (pgrx) for verify; Rust integration tests via `tokio-postgres`, gated on `$CAIRN_TEST_PG`, serialized per-database by `db::test_serial_guard`.
 
 ## Global Constraints
 
@@ -62,7 +62,7 @@ Create `crates/cairn-node/tests/hlc_collision_signal.rs`:
 //! Advisory Byzantine-collision signal (#157): the pure `cairn_hlc_triple_collision` predicate
 //! and the convergent `cairn_record_hlc_collision` recorder, tested directly (no event builders).
 //! The five per-overlay integration assertions live in `overlay_tiebreaker.rs` (they reuse that
-//! file's event builders). Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! file's event builders). Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard`.
 use cairn_node::db;
 use tokio_postgres::Client;

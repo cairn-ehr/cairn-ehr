@@ -1,7 +1,7 @@
 //! Integration coverage for the §4.2 NAMES field: the retained-set patient_name
 //! projection (most-recent-assertion-per-member) + the patient_name_current
 //! display-winner VIEW (legal-preferred, recency-first, any-use fallback). Real
-//! Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard`. Matching (§5.2) is a separate subsystem, not exercised here.
 use cairn_event::demographics::{name_assertion_body, render_name_twin};
 use cairn_event::{generate_key, sign, EventBody, Hlc, SigningKey};

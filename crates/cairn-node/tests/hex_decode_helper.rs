@@ -64,7 +64,7 @@
 //!    `apply_remote_node_event` matters most of the three: it is the only one on the peer
 //!    path, so it is the one whose refusal a *program* consumes.
 //!
-//! DB-backed cases use real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide
+//! DB-backed cases use real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database
 //! via `db::test_serial_guard` (shared-DB pattern).
 use cairn_event::{
     event_address, short_fingerprint, sign, EventBody, Hlc, PairingBundle, SigningKey,

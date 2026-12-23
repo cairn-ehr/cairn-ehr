@@ -1,5 +1,5 @@
 //! ADR-0059 decision 3 / slice 6b — the coding-OVERLAY floor and projection (db/042).
-//! DB-gated on $CAIRN_TEST_PG, serialized cluster-wide via db::test_serial_guard
+//! DB-gated on $CAIRN_TEST_PG, serialized per-database via db::test_serial_guard
 //! (shared-DB + TRUNCATE pattern, like medication_coding.rs, whose harness preamble this
 //! mirrors).
 //!

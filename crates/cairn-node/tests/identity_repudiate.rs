@@ -3,7 +3,7 @@
 //! leaves the display winner (patient_name_current anti-joins the name_repudiation overlay),
 //! stays in db/012's retained set as evidence, and surfaces to the matcher as a reusable
 //! alias (patient_alias_pool). suppressing-mode forces the db/005 human-attestation gate
-//! (§5.7 "Human"). Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! (§5.7 "Human"). Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard`. Fuses the name-assertion harness (demographics_names.rs) with
 //! the human-attestation harness (attestation.rs).
 use cairn_event::demographics::{name_assertion_body, render_name_twin};
