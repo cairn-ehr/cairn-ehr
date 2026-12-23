@@ -90,6 +90,12 @@
 //! there is one rule and not two. A gate variable read only under `extensions/` would be
 //! uncovered — stated here rather than left to be discovered (#456 review).
 //!
+//! It binds per **crate**, not per **target**. A test binary runs only when its own target is
+//! built, so `cargo test -p cairn-sync --bin cairn-sync` builds no guard — and most of
+//! `cairn-sync`'s gate reads live in that bin target's unit tests. Nothing can bind every target of a
+//! crate from one test binary; the full-crate and workspace runs CI makes are what it covers
+//! (#492).
+//!
 //! It also does not claim the substrate is *healthy* — only that the environment declared one.
 //! A connection string pointing at a dead cluster fails loudly in the tests themselves, which
 //! is the behaviour we want and is a different property from this one.
@@ -140,6 +146,11 @@
 //! reopen it, and nothing here would have noticed. That test derives the obligation instead of
 //! restating it — a crate that reads a gate variable must have a test binary that pulls this
 //! module in — so the hole cannot be reopened silently by adding a crate.
+//!
+//! "Reads" includes reading through a `#[path]`-included helper in another crate, followed
+//! transitively (#492): the first cut read each file's own bytes only, so a crate taking `cs()`
+//! from a shared helper owed nothing — see [`classify_crates`] for that, and for the one edge
+//! it does not follow.
 #[path = "sources.rs"]
 mod sources;
 
@@ -257,18 +268,13 @@ fn gate_var_names_in(text: &str) -> BTreeSet<String> {
 /// Every `CAIRN_TEST_*` environment variable the Rust suite under `crates/` actually reads,
 /// plus how many times this file excluded itself (asserted below — see [`THIS_FILE`]).
 fn gate_vars_read_by_the_suite() -> (BTreeSet<String>, usize) {
-    let mut found = BTreeSet::new();
-    let mut self_exclusions = 0usize;
-
-    // Build output only. Everything else under crates/ is in scope, including `tests/` —
-    // which is where every reader of these variables actually lives.
-    for path in source_files(&[repo_root().join("crates")], &["target"], &["rs"]) {
-        if is_this_file(&path) {
-            self_exclusions += 1;
-            continue;
-        }
-        found.extend(gate_var_names_in(&read_source(&path)));
-    }
+    // Everything under crates/ but build output is in scope, including `tests/` — which is
+    // where every reader of these variables actually lives.
+    let (files, self_exclusions) = scanned_sources();
+    let found = files
+        .iter()
+        .flat_map(|(_, t)| gate_var_names_in(t))
+        .collect();
     (found, self_exclusions)
 }
 
@@ -366,18 +372,7 @@ fn is_usefully_set(name: &str) -> bool {
 #[test]
 fn the_db_gated_suite_actually_ran() {
     let (vars, self_exclusions) = gate_vars_read_by_the_suite();
-
-    // The self-exclusion must actually have fired. `file!()` is compared as a path suffix, and
-    // if that ever stops matching — a build that reports absolute paths, a moved crate — the
-    // exclusion would silently do nothing AND THE TEST WOULD STILL PASS on a correctly
-    // configured machine, because the fixtures below name variables no environment sets. It is
-    // asserted rather than assumed.
-    assert_eq!(
-        self_exclusions, 1,
-        "expected to exclude exactly this file ({THIS_FILE}) from the scan, excluded \
-         {self_exclusions} — the `file!()` suffix match has stopped identifying it, so its own \
-         fixture call sites are now feeding the requirement list (#442)."
-    );
+    assert_excluded_exactly_once(self_exclusions);
 
     assert!(
         vars.len() >= GATE_VARS_TODAY,
@@ -615,7 +610,8 @@ fn an_empty_value_counts_as_missing() {
 // Adding `cairn-sync`'s binding closes today's hole. This is what stops it reopening: the
 // obligation is DERIVED from which crates read a gate variable, not restated as a list, so a
 // third crate growing DB-gated tests is required to bind the guard the moment it does — and
-// fails here by name if it does not.
+// fails here by name if it does not. That holds for a crate that spells the read itself and,
+// since #492, for one that reads through a `#[path]`-included helper too.
 
 /// The floor on how many crates the derivation must find, as a liveness check on the
 /// derivation itself.
@@ -651,31 +647,60 @@ fn shared_module_marker() -> String {
     format!("{dir}/{file}")
 }
 
-/// Does `text` pull in the module identified by `marker` with a `#[path]` include?
+/// One `#[path = "…"]` include found in a source file.
+struct PathInclude {
+    /// The literal, as written — relative to the including file's directory.
+    target: String,
+    /// Is the include compiled unconditionally? `false` when it sits inside a string literal or
+    /// behind a `#[cfg]` — see [`path_includes`].
+    plain: bool,
+}
+
+/// Every `#[path = "…"]` include in `text`.
 ///
-/// Whitespace between the tokens is tolerated so a rustfmt-wrapped attribute still reads, and
-/// the literal must *end* with `marker` so both spellings of the same include match.
-///
+/// Whitespace between the tokens is tolerated so a rustfmt-wrapped attribute still reads.
 /// Whole-line comments are stripped first, for #449's reason one obligation over: a crate that
-/// merely *mentions* this module in a header has not bound the guard, and letting prose
-/// discharge the obligation is exactly how a guard comes to cover less than it claims.
-fn includes_shared_module(text: &str, marker: &str) -> bool {
+/// merely *mentions* a module in a header has not included it.
+///
+/// **`plain` is a heuristic, not a lexer (#492).** An include counts as plainly compiled unless
+/// the stretch in front of it — back to the previous `;`, `{` or `}` — holds a `"` (it is the
+/// content of a string literal, like the fixtures in [`only_a_real_include_binds_the_guard`])
+/// or a `#[cfg`, or the file carries a `#![cfg` gating all of it. Its limits: an include behind
+/// a `#[cfg]` on an enclosing inline `mod … {` block, or inside a string after a `;`, still
+/// reads as plain. Both are deliberate shapes rather than accidents of prose — the same line
+/// the header draws for block comments.
+fn path_includes(text: &str) -> Vec<PathInclude> {
     const ATTR: &str = "#[path";
     let scanned = without_comment_lines(text);
+    let file_gated = scanned.contains("#![cfg");
 
-    scanned.match_indices(ATTR).any(|(idx, _)| {
-        let rest = &scanned[idx + ATTR.len()..];
-        let Some(rest) = rest.trim_start().strip_prefix('=') else {
-            return false;
-        };
-        let Some(rest) = rest.trim_start().strip_prefix('"') else {
-            return false;
-        };
-        let Some(end) = rest.find('"') else {
-            return false;
-        };
-        rest[..end].ends_with(marker)
-    })
+    scanned
+        .match_indices(ATTR)
+        .filter_map(|(idx, _)| {
+            let rest = scanned[idx + ATTR.len()..]
+                .trim_start()
+                .strip_prefix('=')?
+                .trim_start()
+                .strip_prefix('"')?;
+            let target = rest[..rest.find('"')?].to_string();
+            let before = &scanned[..idx];
+            let lead = &before[before.rfind([';', '{', '}']).map_or(0, |i| i + 1)..];
+            let plain = !file_gated && !lead.contains('"') && !lead.contains("#[cfg");
+            Some(PathInclude { target, plain })
+        })
+        .collect()
+}
+
+/// Does `text` plainly pull in the module identified by `marker` with a `#[path]` include?
+///
+/// The literal must *end* with `marker` so both spellings of the same include match, and the
+/// include must be [`PathInclude::plain`]: a string that merely contains the include line, or
+/// an include compiled only under some `cfg`, would let `cargo test -p <crate>` build no guard
+/// while the ratchet counted one (#492).
+fn includes_shared_module(text: &str, marker: &str) -> bool {
+    path_includes(text)
+        .iter()
+        .any(|inc| inc.plain && inc.target.ends_with(marker))
 }
 
 /// The crate directory a walked path sits in — `crates/<name>/…` → `<name>`.
@@ -691,39 +716,115 @@ fn crate_dir_of(path: &Path, crates_root: &Path) -> Option<String> {
 }
 
 /// Every crate that reads a gate variable (so has DB-gated tests) and every crate that binds
-/// this guard, derived in one walk.
+/// this guard, derived from one set of `(path, source)` pairs.
 ///
-/// One walk rather than two because both answers come from the same files, and reading the
-/// tree twice invites the two halves to disagree about what the tree contains.
-fn gate_reading_and_guard_binding_crates() -> (BTreeSet<String>, BTreeSet<String>) {
-    let crates_root = repo_root().join("crates");
-    let marker = shared_module_marker();
-    let (mut reading, mut binding) = (BTreeSet::new(), BTreeSet::new());
+/// Pure — the walk is [`scanned_sources`]'s job — so the fixtures below can drive it over a
+/// synthetic tree. One pass over one set rather than two walks, because both answers come
+/// from the same files, and reading the tree twice invites the two halves to disagree.
+///
+/// # A crate reads through what it INCLUDES, not only through its own bytes (#492)
+///
+/// A file is a *reader* when it spells a gate read itself OR `#[path]`-includes a reader, and
+/// a crate reads when any of its files is a reader. Without the second half, a crate whose
+/// tests get `cs()` from `../../cairn-node/tests/common/mod.rs` — the shape #327's unification
+/// would produce, and cross-crate `#[path]` is house style since #481 — spelled no variable,
+/// owed nothing, and went green with no database: #481 exactly, one level up.
+///
+/// The include graph is followed to a fixpoint, so a helper including a helper counts. Only
+/// `#[path]` edges are followed: a plain `mod x;` inside an included helper is not, so a
+/// helper whose ONLY read sits in such a submodule is invisible to an outside includer. Every
+/// include counts here, `cfg`-gated or not — over-counting a read can only fail loudly.
+fn classify_crates(
+    files: &[(PathBuf, String)],
+    crates_root: &Path,
+    marker: &str,
+) -> (BTreeSet<String>, BTreeSet<String>) {
+    // Each file under its normalized path, with what it includes resolved to the same form —
+    // a `#[path]` literal is relative to the including file's own directory.
+    let resolved: Vec<(PathBuf, Vec<PathBuf>)> = files
+        .iter()
+        .map(|(path, text)| {
+            let dir = path.parent().unwrap_or(Path::new(""));
+            let targets = path_includes(text)
+                .iter()
+                .map(|inc| lexically_normalized(&dir.join(&inc.target)))
+                .collect();
+            (lexically_normalized(path), targets)
+        })
+        .collect();
 
-    for path in source_files(std::slice::from_ref(&crates_root), &["target"], &["rs"]) {
-        // This file's fixtures are synthetic source — see [`THIS_FILE`]. Counting them would
-        // make `cairn-node` "read a gate variable" even if it had stopped doing so.
-        if is_this_file(&path) {
-            continue;
+    let mut readers: BTreeSet<&PathBuf> = files
+        .iter()
+        .zip(&resolved)
+        .filter(|((_, text), _)| !gate_var_names_in(text).is_empty())
+        .map(|(_, (path, _))| path)
+        .collect();
+    loop {
+        let before = readers.len();
+        for (path, targets) in &resolved {
+            if targets.iter().any(|t| readers.contains(t)) {
+                readers.insert(path);
+            }
         }
-        let Some(krate) = crate_dir_of(&path, &crates_root) else {
+        if readers.len() == before {
+            break;
+        }
+    }
+
+    let (mut reading, mut binding) = (BTreeSet::new(), BTreeSet::new());
+    for ((path, text), (normalized, _)) in files.iter().zip(&resolved) {
+        let Some(krate) = crate_dir_of(path, crates_root) else {
             continue;
         };
-        let text = read_source(&path);
-
-        if !gate_var_names_in(&text).is_empty() {
+        if readers.contains(normalized) {
             reading.insert(krate.clone());
         }
         // Only a file DIRECTLY under `crates/<c>/tests/` is a test binary. A `#[path]` include
         // sitting in `tests/common/` is a shared module, not a binary, so it runs nothing —
         // and this module's own header contains the include line as a worked example.
         if path.parent().is_some_and(|p| p.ends_with("tests"))
-            && includes_shared_module(&text, &marker)
+            && includes_shared_module(text, marker)
         {
             binding.insert(krate);
         }
     }
     (reading, binding)
+}
+
+/// Every `.rs` file under `crates/` with its text, minus this file, plus how many times that
+/// exclusion fired.
+///
+/// This file's fixtures are synthetic source — see [`THIS_FILE`]. Counted, they would make
+/// `cairn-node` "read a gate variable" even if it had stopped doing so, and feed names nothing
+/// reads into the requirement list. Both walks share this one so both can assert the count.
+fn scanned_sources() -> (Vec<(PathBuf, String)>, usize) {
+    let mut files = Vec::new();
+    let mut self_exclusions = 0usize;
+    for path in source_files(&[repo_root().join("crates")], &["target"], &["rs"]) {
+        if is_this_file(&path) {
+            self_exclusions += 1;
+            continue;
+        }
+        let text = read_source(&path);
+        files.push((path, text));
+    }
+    (files, self_exclusions)
+}
+
+/// The self-exclusion must actually have fired, exactly once.
+///
+/// `file!()` is compared as a path suffix, and if that ever stops matching — a build that
+/// reports absolute paths, a moved crate — the exclusion would silently do nothing AND THE
+/// TESTS WOULD STILL PASS: the guard on a correctly configured machine, because the fixtures
+/// name variables no environment sets; the ratchet always, because this file's fixtures would
+/// put `cairn-node` into `reading` whether or not it still reads anything. So both assert it.
+fn assert_excluded_exactly_once(self_exclusions: usize) {
+    assert_eq!(
+        self_exclusions, 1,
+        "expected to exclude exactly this file ({THIS_FILE}) from the scan, excluded \
+         {self_exclusions} — the `file!()` suffix match has stopped identifying it, so its own \
+         fixture call sites are now feeding the derivation (#442, #492)."
+    );
 }
 
 /// Every crate whose tests are DB-gated must have a test binary that RUNS this guard.
@@ -734,7 +835,10 @@ fn gate_reading_and_guard_binding_crates() -> (BTreeSet<String>, BTreeSet<String
 /// reported `101 passed` with no database in sight.
 #[test]
 fn every_crate_with_db_gated_tests_runs_this_guard() {
-    let (reading, binding) = gate_reading_and_guard_binding_crates();
+    let (files, self_exclusions) = scanned_sources();
+    assert_excluded_exactly_once(self_exclusions);
+    let (reading, binding) =
+        classify_crates(&files, &repo_root().join("crates"), &shared_module_marker());
 
     assert!(
         reading.len() >= CRATES_WITH_DB_GATED_TESTS_TODAY,
@@ -783,6 +887,10 @@ fn only_a_real_include_binds_the_guard() {
            mod db_gate;"#,
         // rustfmt may wrap; whitespace between the tokens must not matter.
         "#[path\n    =\n    \"common/db_gate.rs\"\n]\nmod db_gate;",
+        // After another item, and under a non-cfg attribute (#492: the look-back for a
+        // string or a cfg stops at the previous item's `;`).
+        "#[path = \"common/sources.rs\"]\nmod sources;\n\n#[allow(dead_code)]\n\
+         #[path = \"common/db_gate.rs\"]\nmod db_gate;",
     ] {
         assert!(
             includes_shared_module(real, &marker),
@@ -803,6 +911,15 @@ fn only_a_real_include_binds_the_guard() {
            mod other;"#,
         // No literal to read.
         r#"#[path = SOME_CONST]"#,
+        // #492: the include is the CONTENT of a string literal — a fixture like the ones in
+        // this very function, sitting in a test binary. Compiled, it is a string, not a module.
+        r##"let fixture = r#"#[path = "common/db_gate.rs"] mod db_gate;"#;"##,
+        "let fixture = r#\"\n#[path = \"common/db_gate.rs\"]\nmod db_gate;\n\"#;",
+        // #492: compiled only when a feature is on, so `cargo test -p <crate>` may build no
+        // guard at all.
+        "#[cfg(feature = \"x\")]\n#[path = \"common/db_gate.rs\"]\nmod db_gate;",
+        // …or only on some platforms, with the whole file gated.
+        "#![cfg(unix)]\n\n#[path = \"common/db_gate.rs\"]\nmod db_gate;",
     ] {
         assert!(
             !includes_shared_module(not_real, &marker),
@@ -847,4 +964,98 @@ fn a_relative_include_path_normalizes_to_one_identity() {
             "{raw} must normalize to {expected}"
         );
     }
+}
+
+// ─── #492: the ratchet over a synthetic tree ─────────────────────────────────────────────────
+//
+// [`classify_crates`] is driven here over written-down files, for the anti-vacuity reason the
+// fixtures above give: the real tree holds no crate that reads only through a shared helper
+// (yet — #327's `cs()` unification would make one), so the real run cannot tell a ratchet
+// that follows includes from one that does not.
+
+/// The synthetic `crates/` root the fixtures below sit under.
+const FIXTURE_CRATES: &str = "/fixture/crates";
+
+/// A synthetic tree: each `(path under crates/, source)` as [`scanned_sources`] would give it.
+fn fixture_tree(files: &[(&str, &str)]) -> Vec<(PathBuf, String)> {
+    files
+        .iter()
+        .map(|(path, text)| (Path::new(FIXTURE_CRATES).join(path), text.to_string()))
+        .collect()
+}
+
+/// A set of crate names, for comparing against [`classify_crates`]'s answers.
+fn crate_set<const N: usize>(names: [&str; N]) -> BTreeSet<String> {
+    names.into_iter().map(String::from).collect()
+}
+
+/// The source of a shared helper that reads a gate variable — `cs()`, as #327 would share it.
+const SHARED_READER: &str =
+    r#"pub fn cs() -> Option<String> { std::env::var("CAIRN_TEST_PG").ok() }"#;
+
+/// A crate that gets its connection string through a `#[path]`-included helper in ANOTHER crate
+/// reads a gate variable, and so carries the obligation. This is #492 itself: the scan used to
+/// read each file's own bytes only, so such a crate spelled no variable and owed nothing.
+#[test]
+fn a_crate_that_reads_through_a_shared_helper_owes_the_guard() {
+    let tree = fixture_tree(&[
+        ("cairn-node/tests/common/mod.rs", SHARED_READER),
+        // Directly, from a test binary.
+        (
+            "direct/tests/t.rs",
+            "#[path = \"../../cairn-node/tests/common/mod.rs\"]\nmod common;",
+        ),
+        // Transitively: through another crate's helper that itself includes the reader, so
+        // `chain` reads only by following two edges. The binary is listed BEFORE the helper on
+        // purpose — one pass in this order would miss it — so this pins the fixpoint rather
+        // than the order the walk happens to yield.
+        (
+            "chain/tests/t.rs",
+            "#[path = \"../../cairn-node/tests/common/kit.rs\"]\nmod kit;",
+        ),
+        // Resolved against the INCLUDING file's directory, `cairn-node/tests/common/`.
+        (
+            "cairn-node/tests/common/kit.rs",
+            "#[path = \"mod.rs\"]\nmod common;",
+        ),
+        // Including a helper that reads NOTHING owes nothing.
+        (
+            "cairn-node/tests/common/sources.rs",
+            "pub fn repo_root() {}",
+        ),
+        (
+            "clean/tests/t.rs",
+            "#[path = \"../../cairn-node/tests/common/sources.rs\"]\nmod sources;",
+        ),
+    ]);
+    let (reading, _) = classify_crates(&tree, Path::new(FIXTURE_CRATES), "common/db_gate.rs");
+    assert_eq!(
+        reading,
+        crate_set(["cairn-node", "chain", "direct"]),
+        "a crate reading a gate variable through a #[path] include — directly or through a \
+         helper of its own — must carry the obligation, and one including a non-reader must not"
+    );
+}
+
+/// Only a test binary binds the guard: an include in `tests/common/` runs nothing (#492).
+///
+/// Pins the `parent().ends_with("tests")` clause, which had no fixture: removing it left every
+/// test green, and it is exactly the clause that stops a shared module from discharging a
+/// crate's obligation — the wrong way to "fix" #481.
+#[test]
+fn an_include_in_a_shared_module_does_not_bind_the_guard() {
+    let include = "#[path = \"../../cairn-node/tests/common/db_gate.rs\"]\nmod db_gate;";
+    let tree = fixture_tree(&[
+        ("bound/tests/db_gate_actually_ran.rs", include),
+        ("bound/tests/t.rs", SHARED_READER),
+        ("helper/tests/common/gate.rs", include),
+        ("helper/tests/t.rs", SHARED_READER),
+    ]);
+    let (reading, binding) = classify_crates(&tree, Path::new(FIXTURE_CRATES), "common/db_gate.rs");
+    assert_eq!(reading, crate_set(["bound", "helper"]));
+    assert_eq!(
+        binding,
+        crate_set(["bound"]),
+        "an include sitting in tests/common/ is a module, not a test binary, so it runs no guard"
+    );
 }
