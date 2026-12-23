@@ -149,8 +149,8 @@
 //!
 //! "Reads" includes reading through a `#[path]`-included helper in another crate, followed
 //! transitively (#492): the first cut read each file's own bytes only, so a crate taking `cs()`
-//! from a shared helper owed nothing — see [`classify_crates`] for that, and for the one edge
-//! it does not follow.
+//! from a shared helper owed nothing — see [`classify_crates`] for that, and for the edges it
+//! does not follow.
 #[path = "sources.rs"]
 mod sources;
 
@@ -731,9 +731,12 @@ fn crate_dir_of(path: &Path, crates_root: &Path) -> Option<String> {
 /// owed nothing, and went green with no database: #481 exactly, one level up.
 ///
 /// The include graph is followed to a fixpoint, so a helper including a helper counts. Only
-/// `#[path]` edges are followed: a plain `mod x;` inside an included helper is not, so a
-/// helper whose ONLY read sits in such a submodule is invisible to an outside includer. Every
-/// include counts here, `cfg`-gated or not — over-counting a read can only fail loudly.
+/// `#[path]` edges are followed, each resolved against its file's directory. Not followed: a
+/// plain `mod x;` inside an included helper (so a helper whose ONLY read sits in such a
+/// submodule is invisible to an outside includer), `include!()`, and a `#[path]` inside an
+/// inline `mod … {}` block, which Rust resolves differently. The tree uses none of the three
+/// across crates today. Every include counts here, `cfg`-gated or not — over-counting a read
+/// can only fail loudly.
 fn classify_crates(
     files: &[(PathBuf, String)],
     crates_root: &Path,
@@ -915,9 +918,10 @@ fn only_a_real_include_binds_the_guard() {
         // this very function, sitting in a test binary. Compiled, it is a string, not a module.
         r##"let fixture = r#"#[path = "common/db_gate.rs"] mod db_gate;"#;"##,
         "let fixture = r#\"\n#[path = \"common/db_gate.rs\"]\nmod db_gate;\n\"#;",
-        // #492: compiled only when a feature is on, so `cargo test -p <crate>` may build no
-        // guard at all.
-        "#[cfg(feature = \"x\")]\n#[path = \"common/db_gate.rs\"]\nmod db_gate;",
+        // #492: compiled only on some platforms, so `cargo test -p <crate>` may build no guard
+        // at all. Written WITHOUT a quote in the cfg on purpose: `feature = "x"` would be
+        // rejected by the string-literal check first and leave the `#[cfg` check unpinned.
+        "#[cfg(unix)]\n#[path = \"common/db_gate.rs\"]\nmod db_gate;",
         // …or only on some platforms, with the whole file gated.
         "#![cfg(unix)]\n\n#[path = \"common/db_gate.rs\"]\nmod db_gate;",
     ] {
