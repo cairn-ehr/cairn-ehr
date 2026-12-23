@@ -169,10 +169,13 @@ $$;
 -- which are in cairn-sync's subset, and putting the shared traversal in the LATER file would
 -- have meant the strict learner (earlier) forward-referencing it.
 --
--- The two learners differ ONLY in what they do with a fault: the strict one re-raises it, the
--- lenient one records it. That is the whole difference, and `db/tests/050` section 9 reads
--- pg_proc to fail if either ever stops calling the shared traversal — because four files
--- asserted that guarantee while an earlier draft duplicated the loop.
+-- The two learners differ in what they do with a fault: the strict one re-raises it, the
+-- lenient one records it. That is the whole difference in the TRAVERSAL, plus ONE deliberate
+-- addition outside it: the lenient learner also records an attachment element that is not an
+-- object, which the strict learner skips by the maintainer's ruling on #458 (there is nothing
+-- to learn, and object-ness is not a floor rule) — db/tests/050 section 12 pins both halves.
+-- Section 9 reads pg_proc to fail if either ever stops calling the shared traversal — because
+-- four files asserted that guarantee while an earlier draft duplicated the loop.
 -- ---------------------------------------------------------------------------
 
 -- The text an operator reads: the accessor's message AND its DETAIL.
@@ -320,7 +323,7 @@ BEGIN
             v_flag_att    := v_flag_att    || rec.attachment_index::int;
             v_flag_rend   := v_flag_rend   || NULL::int;
             v_flag_reason := v_flag_reason || cairn_flag_reason_text(
-                format('%s: attachment element is not an object, but a %s',
+                format('%s: attachment element is not an object but a JSON %s',
                        v_door, jsonb_typeof(rec.element)),
                 'an attachment with no object shape has no descriptor and no renditions, so the '
                 'event carries an attachment nothing can describe (#458)');

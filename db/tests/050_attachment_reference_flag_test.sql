@@ -55,6 +55,9 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 1. Strict and lenient agree on WHAT is malformed, and differ ONLY in what they do.
 --
+-- (One deliberate exception, outside the shared traversal: a non-object attachment element is
+-- skipped by the strict learner and recorded by the lenient one — section 12, issue #458.)
+--
 -- Asserted as a pair over the same inputs rather than as two separate lists, so the two doors
 -- cannot drift into two definitions without this failing. That drift is the thing db/027 was
 -- extracted to prevent in the first place.
