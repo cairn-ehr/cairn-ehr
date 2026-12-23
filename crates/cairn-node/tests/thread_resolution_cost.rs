@@ -55,7 +55,8 @@ use uuid::Uuid;
 /// a table merely *mentioned* in prose cannot count, then every `FROM`/`JOIN` target.
 /// `event_log` is dropped: it is read by `event_id` (its primary key), not by address, and it
 /// is not a medication projection. A plpgsql function records no dependency on the tables it
-/// reads, so its text is the only place this list exists — the same idiom db/tests/048 uses.
+/// reads, so its text is the only place this list exists. db/tests/082 already searches this
+/// function's source for one table name; this reads all of them.
 ///
 /// A parse that silently found nothing would turn both guards below into checks of an empty
 /// list, so the result must contain `medication_statement`, the first arm, or this panics.
