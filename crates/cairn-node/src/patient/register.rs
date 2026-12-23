@@ -187,16 +187,16 @@ pub fn build_registration_body(
 ) -> EventBody {
     let search = attestation.map(|a| SearchAttestationInput {
         terms: SearchTerms {
-            name_tokens: &a.query.name_tokens,
-            birth_date: a.query.birth_date.as_deref(),
-            identifiers: &a.query.identifiers,
+            name_tokens: &a.query().name_tokens,
+            birth_date: a.query().birth_date.as_deref(),
+            identifiers: &a.query().identifiers,
         },
-        // Borrowed straight out of `a.displayed` — no re-ordering, no re-deriving. Keeping
-        // the SAME `Vec<Uuid>` (not, say, sorting it "for tidiness") is exactly what the
+        // Borrowed straight out of `a.displayed()` — no re-ordering, no re-deriving. Keeping
+        // the SAME slice (not, say, sorting it "for tidiness") is exactly what the
         // round-trip test in tests/patient_register.rs pins: the stored order must be the
         // display order, because that is the order the clerk actually read it in.
-        displayed: &a.displayed,
-        incomplete: a.incomplete,
+        displayed: a.displayed(),
+        incomplete: a.incomplete(),
     });
     let assertion = RegistrationAssertion {
         class,

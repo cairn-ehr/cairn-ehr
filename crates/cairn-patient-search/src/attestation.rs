@@ -7,19 +7,46 @@
 //! displayed list and cannot be constructed independently of one.
 use crate::candidate::CandidateList;
 use crate::query::SearchQuery;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// What a standard registration swears was on the screen.
+///
+/// The only way to get one is [`SearchAttestation::from_displayed`]:
+///
+/// ```
+/// use cairn_patient_search::{CandidateList, SearchAttestation, SearchQuery};
+/// let list = CandidateList { people: vec![], partial: None };
+/// let a = SearchAttestation::from_displayed(&SearchQuery::new("smith", None, &[]), &list);
+/// assert!(a.displayed().is_empty());
+/// ```
+///
+/// A struct literal naming candidates of its own choosing is refused at compile time:
+///
+/// ```compile_fail,E0451
+/// use cairn_patient_search::{SearchAttestation, SearchQuery};
+/// let _forged = SearchAttestation {
+///     query: SearchQuery::new("smith", None, &[]),
+///     displayed: vec![uuid::Uuid::nil()],
+///     incomplete: false,
+/// };
+/// ```
+///
+/// The fields are private and there is no `Deserialize` (#355), so every attestation in the
+/// process is the derivation of some `CandidateList`: the list a caller holds and the one it
+/// attests cannot disagree. What the type cannot prove is that the list it was handed is the
+/// one the screen drew — `CandidateList`'s own fields are public — so the round-trip test in
+/// `cairn-node/tests/patient_register.rs` still pins the one real call path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SearchAttestation {
-    pub query: SearchQuery,
+    query: SearchQuery,
     /// The chart ids that were on the screen, in display order (every member of every person
     /// row — `CandidateList::displayed_charts`, ADR-0076 D6).
-    pub displayed: Vec<Uuid>,
+    displayed: Vec<Uuid>,
     /// Carried straight through from the list — never re-decided here. It means the SEARCH was
     /// partial (see `CandidateList::partial`), never that fewer rows were shown than matched
     /// (ADR-0075 decision 3).
-    pub incomplete: bool,
+    incomplete: bool,
 }
 
 impl SearchAttestation {
@@ -30,6 +57,21 @@ impl SearchAttestation {
             displayed: list.displayed_charts(),
             incomplete: list.is_partial(),
         }
+    }
+
+    /// The search the clerk ran.
+    pub fn query(&self) -> &SearchQuery {
+        &self.query
+    }
+
+    /// The chart ids that were on the screen, in display order.
+    pub fn displayed(&self) -> &[Uuid] {
+        &self.displayed
+    }
+
+    /// Whether the node knew the search was partial.
+    pub fn incomplete(&self) -> bool {
+        self.incomplete
     }
 }
 
