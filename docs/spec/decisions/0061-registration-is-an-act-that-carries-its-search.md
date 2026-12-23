@@ -23,7 +23,9 @@
   errata rule in [README](README.md#rules).
 - **Implementation notes:** **N1** (2026-08-08) — decision 3's deferred enforcement shipped. Appended
   below decision 3 in the same never-substitute form as the errata; nothing above it is edited, and this
-  ADR's index row in [README](README.md) still reads as it did on the day it was accepted.
+  ADR's index row in [README](README.md) still reads as it did on the day it was accepted. **N2**
+  (2026-12-24) — the "Harder" consequence's constructor-only type shipped; appended below that
+  consequence in the same form.
 
 ## Context
 
@@ -380,6 +382,17 @@ differently: the matcher re-runs on every new evidence assertion, i.e. **search-
   structural one — stated precisely because a permanent record that overclaims here would be trusted years
   later. Closing the gap properly means a constructor-only type, and that is future work, not a claim to
   make now.
+
+  > **Implementation note N2 (2026-12-24) — the constructor-only type shipped; the decision is
+  > unchanged.** [#355](https://github.com/cairn-ehr/cairn-ehr/issues/355) made `SearchAttestation`'s
+  > fields private behind read-only accessors and dropped its `Deserialize`, so
+  > `SearchAttestation::from_displayed` is now the only way to obtain one. Two `compile_fail` doctests pin
+  > that, one for a struct literal and one for a deserialize. Every attestation is therefore the derivation of *some* `CandidateList`, and the list a caller
+  > holds can no longer disagree with the one it attests. Two limits remain. `CandidateList`'s own fields
+  > are public, so the type cannot prove that the list it was handed is the one the screen drew. And the
+  > wire builder still takes a bare `&[Uuid]`, because `cairn-event` must not depend on the read model.
+  > So the single conversion site and the round-trip test in `cairn-node/tests/patient_register.rs`
+  > still carry that last step, now as a backstop to the type rather than as the only protection.
 - The candidate search adds a latency-sensitive path to registration, which paper-parity
   ([§1.2](../vision.md#12-the-paper-parity-test-normative)) budgets at ≤ 5 s to find an existing chart and
   ≤ 20 s to register a new one. The interactive measurement is owed by the first slice with a runnable
