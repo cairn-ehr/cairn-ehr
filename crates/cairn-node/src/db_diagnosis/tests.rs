@@ -353,6 +353,63 @@ fn an_added_context_layer_leaves_the_cause_reachable() {
     assert!(e.chain().any(|c| c.is::<tokio_postgres::Error>()), "{e:#}");
 }
 
+/// Build `join_layers`' input from string literals: `(rendered, is_postgres_error)`.
+fn layers(xs: &[(&str, bool)]) -> Vec<(String, bool)> {
+    xs.iter().map(|(s, pg)| (s.to_string(), *pg)).collect()
+}
+
+/// The `operator_chain` decision, pinned WITHOUT a database (#491).
+///
+/// `a_server_error_is_rendered_once_through_the_whole_chain` is the only other test of the
+/// stop-at-postgres rule, and it is DB-gated. Under `CAIRN_ALLOW_DB_SKIP=1` it skips, so
+/// deleting the stop used to leave every local test green. This test needs no server: the
+/// rule is a fold over already-rendered layers, and the layers here are plain strings.
+///
+/// This is the node half of a pair. `cairn-sync`'s `the_twin_joins_layers_the_agreed_way`
+/// asserts the same strings, so if the two renderers drift, one crate goes red. Change both
+/// or neither.
+#[test]
+fn the_agreed_chain_shape_is_exactly_this() {
+    // Context, a self-rendering wrapper, the postgres error it embeds, and then the
+    // error's own `db error` subtree. The suffix rule drops the third layer, and the stop
+    // keeps the fourth out.
+    assert_eq!(
+        join_layers(layers(&[
+            ("pull cycle 7", false),
+            ("reading sync cursor: boom [42501]", false),
+            ("boom [42501]", true),
+            ("db error", false),
+        ])),
+        "pull cycle 7: reading sync cursor: boom [42501]"
+    );
+    // A postgres layer the suffix rule does NOT drop still stops the walk.
+    assert_eq!(
+        join_layers(layers(&[
+            ("pull cycle 7", false),
+            ("boom [42501]", true),
+            ("ERROR: boom", false),
+        ])),
+        "pull cycle 7: boom [42501]"
+    );
+    // An empty layer is skipped. An empty postgres layer is skipped and still stops the walk.
+    assert_eq!(
+        join_layers(layers(&[("a", false), ("", false), ("b", false)])),
+        "a: b"
+    );
+    assert_eq!(
+        join_layers(layers(&[("a", false), ("", true), ("b", false)])),
+        "a"
+    );
+    // The hop limit is part of the agreed shape, and a cut-off chain says so.
+    let nine: Vec<(String, bool)> = (1..=9).map(|i| (format!("l{i}"), false)).collect();
+    assert_eq!(
+        join_layers(nine),
+        "l1: l2: l3: l4: l5: l6: l7: l8: [more than 8 layers; the rest not shown]"
+    );
+    let eight: Vec<(String, bool)> = (1..=8).map(|i| (format!("l{i}"), false)).collect();
+    assert_eq!(join_layers(eight), "l1: l2: l3: l4: l5: l6: l7: l8");
+}
+
 /// The composed shape is a contract shared with `cairn-sync` (see the module doc).
 /// This is the node half of the pair; `cairn-sync`'s `the_twin_composes_the_agreed_shape`
 /// asserts the identical string, so drift between the two goes red instead of being

@@ -47,7 +47,10 @@
 //! cannot call this, and a new workspace crate to share thirty lines would cost more than
 //! it saves. But it IS duplication, so `the_agreed_shape_is_exactly_this` here and
 //! `the_twin_composes_the_agreed_shape` there assert the same strings: change the shape in
-//! one and the other crate goes red rather than silently drifting.
+//! one and the other crate goes red rather than silently drifting. `operator_chain` is the
+//! second twin, and it is pinned the same way (#491). Its rules, hop limit included, live
+//! in the pure `join_layers`, and `the_agreed_chain_shape_is_exactly_this` here and
+//! `the_twin_joins_layers_the_agreed_way` there assert one fixture.
 //!
 //! The two now take the same shape — `&tokio_postgres::Error` here, `&postgres::Error`
 //! there, and they are the same type (`postgres` re-exports `tokio_postgres::error`). An
@@ -189,55 +192,68 @@ pub fn legible_db_error(e: &tokio_postgres::Error) -> String {
 /// * the walk **stops at the first `tokio_postgres::Error`**, because [`legible_db_error`]
 ///   has already consumed that error's whole source subtree. Without it the `Kind::Db` arm
 ///   printed the server's message twice on one line — the `{e:#}` defect this very header
-///   rejects, and one the suffix rule cannot catch. The body comment at the `break` carries
-///   the full account of why it survived so long; it is stated here because `cairn-sync`'s
-///   twin points readers at this list for "the same three rules" and, until PR #486's
-///   review, sent them to a list of two.
+///   rejects, and one the suffix rule cannot catch. `join_layers` gives the full account.
+///   The rule is stated here too because `cairn-sync`'s twin points readers at this list
+///   for "the same three rules", and until PR #486's review it sent them to a list of two.
 ///
 /// Every layer is flattened with `one_line` (private to this module): this is the other
 /// door into the same one-line-per-event operator log `compose_db_diagnosis` already
 /// guards.
+///
+/// This function only renders each layer. The three rules live in `join_layers` (private
+/// to this module), which is pure, so a test can check them without a database (#491).
 pub fn operator_chain(e: &anyhow::Error) -> String {
+    join_layers(e.chain().map(
+        |cause| match cause.downcast_ref::<tokio_postgres::Error>() {
+            Some(pg) => (legible_db_error(pg), true),
+            None => (one_line(&cause.to_string()), false),
+        },
+    ))
+}
+
+/// The most layers [`operator_chain`] renders. A chain past this ends with a marker that
+/// says so, and is not cut off silently. `cairn-sync`'s twin uses the same number, and the
+/// pair's shared fixture pins it.
+const CHAIN_HOPS: usize = 8;
+
+/// The three rules of [`operator_chain`], applied to layers that are already rendered.
+/// **Pure.** (#491)
+///
+/// Each item is `(rendered text, is it a tokio_postgres::Error)`. `layers` must be lazy:
+/// at most `CHAIN_HOPS + 1` items are pulled, so a cyclic source chain cannot hang a node.
+///
+/// * An **empty** layer is skipped. If it were kept, the suffix test would be vacuously
+///   true for every layer after it.
+/// * A layer is skipped when **the layer above already ends with it**. That is the
+///   [`LocalDbFault`] case, which already embeds its rendered cause.
+/// * The walk **stops at the first postgres error**, empty or not. [`legible_db_error`]
+///   has already consumed that error's whole source subtree: the `Kind::Db` arm reads the
+///   `DbError`'s message, SQLSTATE, DETAIL and HINT, and every other arm walks `source()`
+///   itself through `kind_and_causes`. An `anyhow` chain is a single path, so everything
+///   below that error IS that subtree, and it has nothing to add.
+///
+/// Without the stop, the `Kind::Db` arm printed the server's message TWICE on one line.
+/// That is the `{e:#}` defect that [`operator_chain`]'s header rejects. The suffix rule
+/// cannot catch it: `compose_db_diagnosis` renders `message [SQLSTATE] — DETAIL — HINT`,
+/// while `DbError`'s own `Display` is `severity: message` + `DETAIL:` + `HINT:`, and
+/// neither one ends with the other. The DB-gated test
+/// `a_server_error_is_rendered_once_through_the_whole_chain` checks this arm against a live
+/// server. `the_agreed_chain_shape_is_exactly_this` checks it with no database.
+fn join_layers(layers: impl IntoIterator<Item = (String, bool)>) -> String {
     let mut parts: Vec<String> = Vec::new();
-    for cause in e.chain() {
-        let pg = cause.downcast_ref::<tokio_postgres::Error>();
-        let rendered = match pg {
-            Some(pg) => legible_db_error(pg),
-            None => one_line(&cause.to_string()),
-        };
-        // An empty layer would make the suffix test below vacuously true for everything
-        // after it, so it is dropped outright rather than reasoned about.
-        if rendered.is_empty() {
-            // Still stop if this was the database error — see the `break` below.
-            if pg.is_some() {
-                break;
-            }
-            continue;
-        }
-        if !parts.last().is_some_and(|above| above.ends_with(&rendered)) {
+    let mut layers = layers.into_iter();
+    for (rendered, is_pg) in layers.by_ref().take(CHAIN_HOPS) {
+        if !rendered.is_empty() && !parts.last().is_some_and(|above| above.ends_with(&rendered)) {
             parts.push(rendered);
         }
-        if pg.is_some() {
-            // STOP DESCENDING. `legible_db_error` has already consumed this error's whole
-            // source subtree — the `Kind::Db` arm reads the `DbError`'s message, SQLSTATE,
-            // DETAIL and HINT, and every other arm walks `source()` itself through
-            // `kind_and_causes`. An `anyhow` chain is a single path, so everything below a
-            // `tokio_postgres::Error` IS that subtree and has nothing left to add.
-            //
-            // Without this the `Kind::Db` arm printed the server's message TWICE on one
-            // line, which is precisely the `{e:#}` defect this function's header rejects.
-            // The suffix rule cannot catch it: `compose_db_diagnosis` renders
-            // `message [SQLSTATE] — DETAIL — HINT` while `DbError`'s own `Display` is
-            // `severity: message` + `DETAIL:` + `HINT:`, and neither ends with the other.
-            //
-            // It survived because the unit fixtures build their error from an unparseable
-            // connection string — `Kind::ConfigParse`, whose rendering ends with its
-            // cause's text, so the suffix rule fired and the dedupe LOOKED correct. The
-            // arm every in-DB refusal actually takes had no coverage until
-            // `a_server_error_is_rendered_once_through_the_whole_chain`, which needs a
-            // live server because a `DbError` cannot be constructed by hand.
-            break;
+        if is_pg {
+            return parts.join(": ");
         }
+    }
+    if layers.next().is_some() {
+        parts.push(format!(
+            "[more than {CHAIN_HOPS} layers; the rest not shown]"
+        ));
     }
     parts.join(": ")
 }
