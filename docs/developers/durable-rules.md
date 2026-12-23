@@ -2705,8 +2705,9 @@ which reader asks which question: `docs/superpowers/plans/2026-11-01-slice-2-act
   (text unchanged, `sqlstate()` beside it, NO `source()`); `refused` is stored WITH the cause, so a press inside the
   backoff says "operator" too; `data_error_from` downcasts `ConnectionLost` first (cease and release wrap it in
   `anyhow`); `read_chart_of` returns `anyhow::Error`, so `chart_read_failed` sees it too — that read is where the four
-  write gestures (sign-off, cease, withhold, release) REOPEN, so it is the route that matters most. **Tempting wrong fixes:** `.context()` over the `tokio_postgres::Error` in `db::connect` — `main`'s
-  `{e:?}` then loses the `[SQLSTATE]` (`db_diagnosis.rs`'s 3D000 test fails); classifying only the press that tried.
+  write gestures (sign-off, cease, withhold, release) REOPEN, so it is the route that matters most. **Tempting wrong fixes:** `.context()` over the `tokio_postgres::Error` in `db::connect` — the code then
+  no longer survives as `ConnectFailed`, so `sqlstate()` and the reconnect's routing lose it (`db_diagnosis.rs`'s 3D000
+  test fails on its downcast); classifying only the press that tried.
   Pins: `a_reopen_the_server_refuses_asks_for_an_operator_on_every_press` (reconnect.rs, a real `3D000`),
   `a_refused_reopen_names_the_operator_by_every_route`, `only_a_refusing_server_needs_an_operator`,
   `a_chart_read_lost_to_a_refused_reopen_needs_an_operator` (also a source guard: no `to_string` in `read_chart_of`).

@@ -361,11 +361,18 @@ def test_the_real_binarys_output_is_parsed(m) -> None:
 
 def test_a_failure_is_reported_by_its_cause_not_its_stack(m) -> None:
     """With RUST_BACKTRACE set the last line of stderr is a stack frame ("34: _start"), which
-    is what the first real run reported for every patient."""
-    stderr = ("Error: db error\n\nCaused by:\n    ERROR: permission denied for function "
-              "cairn_search_candidates\n\nStack backtrace:\n   0: anyhow::error\n  34: _start\n")
+    is what the first real run reported for every patient. The shape is `main`'s since #487."""
+    stderr = ("Error: searching for candidates\n\nCaused by:\n    permission denied for function "
+              "cairn_search_candidates [42501]\n\nStack backtrace:\n   0: anyhow::error\n"
+              "  34: _start\n")
     assert m._refusal(stderr) == (
-        "db error: permission denied for function cairn_search_candidates")
+        "searching for candidates: permission denied for function cairn_search_candidates "
+        "[42501]")
+    # Two or more causes are numbered; the first one is the reason.
+    assert m._refusal("Error: a\n\nCaused by:\n    0: b\n    1: c\n") == "a: b"
+    # A database failure with no layer above it says its reason on the top line.
+    assert m._refusal("Error: reading x: refused [P0001]\n\nStack backtrace:\n  0: f\n") == (
+        "Error: reading x: refused [P0001]")
     assert m._refusal("Error: 2 candidate(s) already on file\n") == (
         "Error: 2 candidate(s) already on file")
     assert m._refusal("") == ""
