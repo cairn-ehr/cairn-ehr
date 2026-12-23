@@ -53,10 +53,18 @@ fn offends(line: &str) -> bool {
 #[test]
 fn no_line_calls_the_test_advisory_lock_cluster_wide() {
     let root = sources::repo_root();
-    let roots: Vec<_> = ["crates", "cairn-gui", "db", "docs", "extensions", "scripts", "matcher"]
-        .iter()
-        .map(|d| root.join(d))
-        .collect();
+    let roots: Vec<_> = [
+        "crates",
+        "cairn-gui",
+        "db",
+        "docs",
+        "extensions",
+        "scripts",
+        "matcher",
+    ]
+    .iter()
+    .map(|d| root.join(d))
+    .collect();
     let files = sources::source_files(
         &roots,
         &["target", ".venv", "node_modules", "site"],
@@ -70,7 +78,9 @@ fn no_line_calls_the_test_advisory_lock_cluster_wide() {
         files.len()
     );
 
-    let this_file = Path::new(file!()).file_name().expect("file!() names a file");
+    let this_file = Path::new(file!())
+        .file_name()
+        .expect("file!() names a file");
     let mut offenders = Vec::new();
     let mut allowed_seen = 0;
     for path in &files {
@@ -78,7 +88,11 @@ fn no_line_calls_the_test_advisory_lock_cluster_wide() {
         if path.file_name() == Some(this_file) {
             continue;
         }
-        let rel = path.strip_prefix(&root).unwrap_or(path).display().to_string();
+        let rel = path
+            .strip_prefix(&root)
+            .unwrap_or(path)
+            .display()
+            .to_string();
         for (i, line) in sources::read_source(path).lines().enumerate() {
             if offends(line) {
                 offenders.push(format!("{rel}:{}: {}", i + 1, line.trim()));
@@ -106,10 +120,20 @@ fn no_line_calls_the_test_advisory_lock_cluster_wide() {
 
 #[test]
 fn the_rule_flags_the_lock_and_spares_what_really_is_cluster_wide() {
-    assert!(offends("//! serialized cluster-wide via db::test_serial_guard"));
-    assert!(offends("// The guard is a Client holding a cluster-wide advisory lock"));
-    assert!(!offends("//! serialized per-database via db::test_serial_guard"));
+    assert!(offends(
+        "//! serialized cluster-wide via db::test_serial_guard"
+    ));
+    assert!(offends(
+        "// The guard is a Client holding a cluster-wide advisory lock"
+    ));
+    assert!(!offends(
+        "//! serialized per-database via db::test_serial_guard"
+    ));
     assert!(!offends("/// test debris; roles are cluster-wide."));
-    assert!(!offends("advisory locks are scoped PER DATABASE, not cluster-wide (#476)"));
-    assert!(!offends("// serializes \"cluster-wide regardless of which database\", wrong"));
+    assert!(!offends(
+        "advisory locks are scoped PER DATABASE, not cluster-wide (#476)"
+    ));
+    assert!(!offends(
+        "// serializes \"cluster-wide regardless of which database\", wrong"
+    ));
 }
