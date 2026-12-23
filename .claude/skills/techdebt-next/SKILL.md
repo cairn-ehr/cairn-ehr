@@ -100,11 +100,14 @@ names. No ad-hoc probes:
 - no exploratory `--help` runs and no optional pre-checks the steps do not
   list — the `commit-msg` hook already runs `check_closing_keywords.py` on
   every commit, and CI runs the rest;
+- no edits by shell command (`perl -pi`, `sed -i`, a script) — every change to a
+  file goes through the Edit or Write tool, even a one-word fix in several files
+  (a `perl -pi` on two comments stopped #336 on 2026-12-23);
 - write the table's rewritten forms from the start: `git -C <worktree>`
   rather than `cd` first, and the Read tool for file ranges.
 
 Six such extras each stopped a run on 2026-12-09/11, four of them on the
-same issue (#284).
+same issue (#284); the `perl` edit was a seventh.
 
 ## Smoke mode
 

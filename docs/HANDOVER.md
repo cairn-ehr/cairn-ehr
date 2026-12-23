@@ -245,8 +245,8 @@
 >    trail on site policy). Open: #1143 (a UI decision) · #1144 · #1109 (widened) · #1002 + #709 (link and unlink
 >    still read the strip outside the set).
 > 4. **Time-sensitive:** RUSTSEC-2026-0543 (chrono unmaintained) is ignored in both `deny.toml` trees until
->    2027-02-18 (**#1160**, migrate off chrono); **#389**'s glib ignore runs to the same date (gtk 0.19 +
->    webkit2gtk 3 exist on glib 0.22; no tauri uses them yet).
+>    2027-02-18 (**#1160**, migrate off chrono). It is the only ignore left: tauri 2.13 cleared glib's (#389) and
+>    tao's (#1418) on 2026-12-23. **Owed by a human:** open the window once on Linux, where that bump changed most.
 > 5. **Otherwise:** sign-in **slice 4** (the emergency key, design §5.6, brainstorm first); **#1021**'s obligations
 >    projection and Pi figures (the Pi refused this Mac's SSH key 2026-11-27); #965, #964 (slice 3's design §10
 >    findings 4–5, linked from ADR-0088; 3 is deferred, #979).

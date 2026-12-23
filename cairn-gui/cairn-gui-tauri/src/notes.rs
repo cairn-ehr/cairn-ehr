@@ -387,8 +387,8 @@ pub async fn note_sign_impl(
 
 /// This terminal's id, or a refusal while `main`'s setup hook has not yet read it.
 ///
-/// Tauri 2 builds the config-declared window BEFORE it runs the setup hook (`tauri` 2.11.5,
-/// `src/app.rs:2524-2532`), and the state is managed at builder time so no command ever meets
+/// Tauri 2 builds the config-declared window BEFORE it runs the setup hook (`tauri` 2.13.1,
+/// `src/app.rs:2932-2940`), and the state is managed at builder time so no command ever meets
 /// unmanaged state; the id alone arrives in setup. Nothing in Tauri's contract says a command
 /// cannot be served in between, so a WRITE served then says so rather than writing under a blank
 /// name. (`note_list` never waits for it: it shows every draft as another terminal's instead.)
