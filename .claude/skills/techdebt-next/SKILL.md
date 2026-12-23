@@ -305,8 +305,10 @@ silently.
    with the Bash timeout at its 600000ms cap — one allowlisted `gh`
    command that blocks while checks are PENDING; when it hits the cap,
    simply re-run it (same pattern as the long gate command). The CI
-   budget of ~40 min per run ≈ 4 such timed-out re-runs (the budget
-   restarts when you push a fix and re-enable auto-merge). `--watch`
+   budget of ~75 min per run ≈ 8 such timed-out re-runs (the budget
+   restarts when you push a fix and re-enable auto-merge). It is that
+   long because the `cairn_pgx floor` job alone takes 40-60 min: a
+   shorter budget failed #333 and #516 with nothing wrong. `--watch`
    returns when checks CONCLUDE — one event BEFORE the merge — so after
    each return read `gh pr view <pr> --json state,statusCheckRollup`
    and branch:
@@ -329,7 +331,7 @@ silently.
      failed, because it scopes its adoption to that number) and end
      your turn — the driver adopts the watch and counts the cycle by
      what the PR actually does.
-   - ~4 timed-out watch re-runs with checks still pending → cycle
+   - ~8 timed-out watch re-runs with checks still pending → cycle
      failure.
    Never a background watcher plus end-of-turn "I'll be re-invoked" — a
    headless session dies at turn end, before Step 9's outcome write
