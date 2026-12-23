@@ -519,9 +519,11 @@ fn occurrences(haystack: &str, needle: &str) -> usize {
 /// suffix rule does not fire and the server's message is printed twice on one line — the
 /// exact duplication the function's own header rejects `{e:#}` for.
 ///
-/// No fixture could have caught it without a live server: a `DbError` cannot be
-/// constructed by hand, which is the same reason `compose_db_diagnosis` is tested
-/// separately from the extraction that feeds it.
+/// A `DbError` cannot be constructed by hand, so this end-to-end check needs a live server.
+/// The stop rule itself no longer does. Since #491 it is a pure fold, `join_layers`, and
+/// the unit test `the_agreed_chain_shape_is_exactly_this` pins it with plain strings. That
+/// is the same split as `compose_db_diagnosis`, which is tested separately from the
+/// extraction that feeds it.
 #[tokio::test]
 async fn a_server_error_is_rendered_once_through_the_whole_chain() {
     let Some(base) = cs() else {

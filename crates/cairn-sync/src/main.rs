@@ -1753,29 +1753,53 @@ fn legible_db_error(e: &postgres::Error) -> String {
 /// here the walk is explicit — and `downcast_ref` on a `dyn Error` does NOT walk, which is
 /// the caveat [`classify_pull_failure`] carries for the same reason.
 ///
-/// The hop limit matches [`kind_and_causes`]: a cyclic source chain would otherwise spin
-/// forever, and no diagnostic is worth hanging the daemon over.
+/// This function only renders each layer. The three rules live in the pure [`join_layers`],
+/// and the hop limit lives there too. Both twins use the same limit, and a chain past it
+/// ends with a marker instead of being cut off silently (#491).
 fn operator_chain(e: &(dyn Error + 'static)) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    let mut layer = Some(e);
+    // A named fn, not a closure: the source must borrow from the error itself (`'a`), not
+    // from `successors`' short-lived `&&`. A closure cannot state that lifetime.
+    fn below<'a>(cause: &&'a (dyn Error + 'static)) -> Option<&'a (dyn Error + 'static)> {
+        let cause: &'a (dyn Error + 'static) = *cause;
+        cause.source()
+    }
+    // `successors` is lazy, so `join_layers`' hop limit also bounds a cyclic chain.
+    join_layers(std::iter::successors(Some(e), below).map(|cause| {
+        match cause.downcast_ref::<postgres::Error>() {
+            Some(pg) => (legible_db_error(pg), true),
+            None => (one_line(&cause.to_string()), false),
+        }
+    }))
+}
 
-    for _ in 0..8 {
-        let Some(cause) = layer else { break };
-        let pg = cause.downcast_ref::<postgres::Error>();
-        let rendered = match pg {
-            Some(pg) => legible_db_error(pg),
-            None => one_line(&cause.to_string()),
-        };
-        // An empty layer would make the suffix test vacuously true for everything after
-        // it, so it is dropped outright rather than reasoned about.
+/// The most layers [`operator_chain`] renders. The same number as `cairn-node`'s twin,
+/// pinned by the pair's shared fixture.
+const CHAIN_HOPS: usize = 8;
+
+/// The three rules of [`operator_chain`], applied to layers that are already rendered.
+/// **Pure.** (#491) The twin of `cairn-node`'s `db_diagnosis::join_layers`, which carries
+/// the full account of each rule. Each item is `(rendered text, is it a postgres::Error)`.
+///
+/// * An **empty** layer is skipped. If it were kept, the suffix test would be vacuously
+///   true for every layer after it.
+/// * A layer is skipped when the layer above already **ends with** it.
+/// * The walk **stops at the first postgres error**, because [`legible_db_error`] already
+///   consumed its whole source subtree.
+fn join_layers(layers: impl IntoIterator<Item = (String, bool)>) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let mut layers = layers.into_iter();
+    for (rendered, is_pg) in layers.by_ref().take(CHAIN_HOPS) {
         if !rendered.is_empty() && !parts.last().is_some_and(|above| above.ends_with(&rendered)) {
             parts.push(rendered);
         }
-        if pg.is_some() {
-            // Stop: `legible_db_error` already consumed this error's whole source subtree.
-            break;
+        if is_pg {
+            return parts.join(": ");
         }
-        layer = cause.source();
+    }
+    if layers.next().is_some() {
+        parts.push(format!(
+            "[more than {CHAIN_HOPS} layers; the rest not shown]"
+        ));
     }
     parts.join(": ")
 }
@@ -7168,6 +7192,50 @@ mod tests {
         );
     }
 
+    /// The sync half of the `operator_chain` pair (#491). `cairn-node`'s
+    /// `db_diagnosis::tests::the_agreed_chain_shape_is_exactly_this` asserts the same
+    /// strings, so if the two renderers drift, the OTHER crate goes red. This is also the
+    /// stop-at-postgres rule's coverage without a database, because the rule is a fold over
+    /// already-rendered layers.
+    #[test]
+    fn the_twin_joins_layers_the_agreed_way() {
+        fn layers(xs: &[(&str, bool)]) -> Vec<(String, bool)> {
+            xs.iter().map(|(s, pg)| (s.to_string(), *pg)).collect()
+        }
+        assert_eq!(
+            join_layers(layers(&[
+                ("pull cycle 7", false),
+                ("reading sync cursor: boom [42501]", false),
+                ("boom [42501]", true),
+                ("db error", false),
+            ])),
+            "pull cycle 7: reading sync cursor: boom [42501]"
+        );
+        assert_eq!(
+            join_layers(layers(&[
+                ("pull cycle 7", false),
+                ("boom [42501]", true),
+                ("ERROR: boom", false),
+            ])),
+            "pull cycle 7: boom [42501]"
+        );
+        assert_eq!(
+            join_layers(layers(&[("a", false), ("", false), ("b", false)])),
+            "a: b"
+        );
+        assert_eq!(
+            join_layers(layers(&[("a", false), ("", true), ("b", false)])),
+            "a"
+        );
+        let nine: Vec<(String, bool)> = (1..=9).map(|i| (format!("l{i}"), false)).collect();
+        assert_eq!(
+            join_layers(nine),
+            "l1: l2: l3: l4: l5: l6: l7: l8: [more than 8 layers; the rest not shown]"
+        );
+        let eight: Vec<(String, bool)> = (1..=8).map(|i| (format!("l{i}"), false)).collect();
+        assert_eq!(join_layers(eight), "l1: l2: l3: l4: l5: l6: l7: l8");
+    }
+
     /// A server message can carry newlines, and these renderings land in a one-line-per-
     /// event log. `unlearnable_report` escapes its cause for this reason; the general
     /// renderer must not be the weaker one (PR #472 review).
@@ -11766,10 +11834,12 @@ mod quarantine_tests {
     /// [`legible_db_error`] renders it as `message [SQLSTATE] — DETAIL — HINT`, while
     /// `Error::source()` hands back the `DbError` underneath, whose own `Display` is
     /// `severity: message` + `\nDETAIL:` + `\nHINT:`. Neither is a suffix of the other,
-    /// so without the `break` the server's message is printed TWICE on one line — the
-    /// exact duplication `operator_chain`'s header rejects `{e:#}` for.
+    /// so without the stop at the first `postgres::Error` the server's message is printed
+    /// TWICE on one line — the exact duplication `operator_chain`'s header rejects `{e:#}`
+    /// for.
     ///
-    /// It needs a live server because a `DbError` cannot be constructed by hand. The
+    /// It needs a live server because a `DbError` cannot be constructed by hand. The stop
+    /// rule itself is pinned without one by `the_twin_joins_layers_the_agreed_way`. The
     /// identical test exists in `cairn-node`'s `db_diagnosis` suite, where the same defect
     /// was found and fixed in the same commit.
     #[test]
