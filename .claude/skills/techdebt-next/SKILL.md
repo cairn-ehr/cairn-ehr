@@ -73,10 +73,22 @@ on:
 | `cd <dir> && git …` (a `cd` and then `git` in one call) | `git -C <dir> …` |
 | a file read piped through `awk`/`sed`/`head`/`tail` to get a range | the Read tool with offset/limit, on the worktree path |
 | a `${…}` expansion tacked onto a command (e.g. an exit-code echo) | the same command without it |
+| a `gh` command with its text inline (`--body "…"`, `--comment "…"`, a heredoc) | the same text in a file, passed with `--body-file` (next section) |
 
 A refusal that is not in this table, or a rewritten form that is refused
 too, stops the cycle as above. Do not invent a rewrite for anything else:
 this table is the operator's complete sanctioned list.
+
+**Text for GitHub goes through a file.** The harness refuses a quoted
+argument in which any line starts with `#`: a markdown heading, or an issue
+number that happens to open a line. It refuses heredocs too. So for every PR
+body, issue body and comment longer than one line, write the text with the
+Write tool to `body-<n>-<what>.md` in the folder that holds
+`$TECHDEBT_OUTCOME_FILE` (`~/.cairn-loop` in standalone use), then pass
+`--body-file <absolute path>` to `gh pr create`, `gh issue create`,
+`gh issue comment` or `gh pr comment`. If the file already exists, Read it
+before overwriting it. Refusals of this kind stopped #333 and, twice in a
+row, #518 (which ended the 2026-12-23 run).
 
 **Run no command the steps do not call for.** Every other denial ends the
 cycle, and unpushed work may be redone, so an optional extra is never worth
@@ -257,8 +269,9 @@ silently.
 
 ## Step 7 — PR + second full review
 
-1. Push and open the PR: title `fix(#<n>): <summary>`; body explains the
-   change for a reviewer with zero context and contains `Fixes #<n>`.
+1. Push and open the PR with `gh pr create --body-file <path>`: title
+   `fix(#<n>): <summary>`; body explains the change for a reviewer with
+   zero context and contains `Fixes #<n>`.
 2. Then run the second, full PR review — fresh eyes on the COMPLETE PR:
    invoke the `code-review:code-review` skill on this PR number. This is
    not redundant with Step 6 (it sees the whole PR: diff + tests +
@@ -270,7 +283,7 @@ silently.
    without exception:
 
    ```bash
-   gh issue create --label "loop:agent-filed" --title "…" --body "…"
+   gh issue create --label "loop:agent-filed" --title "…" --body-file <path>
    ```
 
    You are running under the operator's gh credentials, so the issue you
@@ -305,8 +318,10 @@ silently.
    with the Bash timeout at its 600000ms cap — one allowlisted `gh`
    command that blocks while checks are PENDING; when it hits the cap,
    simply re-run it (same pattern as the long gate command). The CI
-   budget of ~40 min per run ≈ 4 such timed-out re-runs (the budget
-   restarts when you push a fix and re-enable auto-merge). `--watch`
+   budget of ~75 min per run ≈ 8 such timed-out re-runs (the budget
+   restarts when you push a fix and re-enable auto-merge). It is that
+   long because the `cairn_pgx floor` job alone takes 40-60 min: a
+   shorter budget failed #333 and #516 with nothing wrong. `--watch`
    returns when checks CONCLUDE — one event BEFORE the merge — so after
    each return read `gh pr view <pr> --json state,statusCheckRollup`
    and branch:
@@ -329,7 +344,7 @@ silently.
      failed, because it scopes its adoption to that number) and end
      your turn — the driver adopts the watch and counts the cycle by
      what the PR actually does.
-   - ~4 timed-out watch re-runs with checks still pending → cycle
+   - ~8 timed-out watch re-runs with checks still pending → cycle
      failure.
    Never a background watcher plus end-of-turn "I'll be re-invoked" — a
    headless session dies at turn end, before Step 9's outcome write
