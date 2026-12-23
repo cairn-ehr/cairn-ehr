@@ -354,8 +354,8 @@ pub async fn medium_with_export(
 ///   stopped registering custody. With no registration the door admits a sealed event WITHOUT its
 ///   body (db/020 step 9's lenient arm), which is what a real replacement machine would do.
 /// - **The medication projection tables.** A chart assertion made after a restore would otherwise
-///   read the dead node's surviving rows. The list mirrors `common::medication_setup`'s, which
-///   #340 tracks consolidating — do not tidy the two into one without reading it.
+///   read the dead node's surviving rows. They come from `common::truncate_medication_projections`,
+///   the shared list (#340).
 ///
 /// `actor_event` is append-only (db/004 refuses DELETE by trigger), so this disables that
 /// trigger for the duration. A test-fixture act, never something a node does — the door's own
@@ -367,30 +367,7 @@ pub async fn wipe_to_a_fresh_dr_machine(c: &Client) {
     )
     .await
     .expect("wiping the clinical tier and its custody key, as a fresh DR machine would have it");
-    c.batch_execute(
-        "DO $$ BEGIN \
-           IF to_regclass('public.medication_statement') IS NOT NULL THEN TRUNCATE medication_statement; END IF; \
-           IF to_regclass('public.medication_cessation') IS NOT NULL THEN TRUNCATE medication_cessation; END IF; \
-           IF to_regclass('public.medication_cessation_reason') IS NOT NULL THEN TRUNCATE medication_cessation_reason; END IF; \
-           IF to_regclass('public.medication_withhold') IS NOT NULL THEN TRUNCATE medication_withhold; END IF; \
-           IF to_regclass('public.medication_withhold_release') IS NOT NULL THEN TRUNCATE medication_withhold_release; END IF; \
-           IF to_regclass('public.medication_dose_event') IS NOT NULL THEN TRUNCATE medication_dose_event; END IF; \
-           IF to_regclass('public.medication_dose_correction') IS NOT NULL THEN TRUNCATE medication_dose_correction; END IF; \
-           IF to_regclass('public.medication_reconciliation') IS NOT NULL THEN TRUNCATE medication_reconciliation; END IF; \
-           IF to_regclass('public.medication_group_member') IS NOT NULL THEN TRUNCATE medication_group_member; END IF; \
-           IF to_regclass('public.medication_projection_flag') IS NOT NULL THEN TRUNCATE medication_projection_flag; END IF; \
-           IF to_regclass('public.medication_coding') IS NOT NULL THEN TRUNCATE medication_coding; END IF; \
-           IF to_regclass('public.medication_attestation') IS NOT NULL THEN TRUNCATE medication_attestation; END IF; \
-           IF to_regclass('public.medication_charting') IS NOT NULL THEN TRUNCATE medication_charting; END IF; \
-           IF to_regclass('public.medication_set_aside') IS NOT NULL THEN TRUNCATE medication_set_aside; END IF; \
-           IF to_regclass('public.medication_restore') IS NOT NULL THEN TRUNCATE medication_restore; END IF; \
-           IF to_regclass('public.medication_set_aside_checked') IS NOT NULL THEN TRUNCATE medication_set_aside_checked; END IF; \
-           IF to_regclass('public.medication_given') IS NOT NULL THEN TRUNCATE medication_given; END IF; \
-           IF to_regclass('public.medication_given_retraction') IS NOT NULL THEN TRUNCATE medication_given_retraction; END IF; \
-         END $$;",
-    )
-    .await
-    .expect("wiping the medication chart, as a fresh DR machine would have it");
+    common::truncate_medication_projections(c, &[]).await;
     c.batch_execute("DELETE FROM sync_quarantine")
         .await
         .unwrap();

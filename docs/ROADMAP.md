@@ -225,7 +225,7 @@ linked ADRs — the *why* is in each ADR and is not restated here).**
 - **61+62** — the med-list node tier and WINDOW
   ([ADR-0060](spec/decisions/0060-partial-validity-a-defect-on-one-line-never-invalidates-another.md), v0.62): iced
   retired for `cairn-gui-tauri`; write cost median **222 ms**; sign-off per LINE (#339, #342); *a compensating control
-  outside CI is not a control* (#444). Owes #288. Open: #331 · #332 · #335 · #336 · #337 · #340. **63** — the
+  outside CI is not a control* (#444). Owes #288. Open: #331 · #332 · #335 · #336 · #337 · #1423. **63** — the
   funnel ([ADR-0061](spec/decisions/0061-registration-is-an-act-that-carries-its-search.md), v0.63,
   `db/045`/`db/046`): the attestation NAMES the displayed candidates. Open: #346–#357, #359–#362; worth naming
   **#349**, **#351**, **#352**, **#360**. **64** (closes #345): db/005 step 8b, a chart's first event is its

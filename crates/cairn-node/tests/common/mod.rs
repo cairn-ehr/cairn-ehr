@@ -781,22 +781,109 @@ pub async fn person_chart_trust(c: &Client, subject: Uuid) -> Option<String> {
     .map(|r| r.get::<_, String>(0))
 }
 
+/// Every `medication_*` table DERIVED from the event log: the shared list a test setup that
+/// truncates `event_log` should also truncate (#340). None has a foreign key to `event_log`, so a
+/// `TRUNCATE event_log … CASCADE` never reaches them, and a row left behind is a stale
+/// projection of an event that no longer exists — read by the next test as if it were real.
+///
+/// A new medication table must go on this list or on [`MEDICATION_TABLES_NOT_TRUNCATED`]:
+/// `tests/medication_truncation_list_is_complete.rs` scans `db/*.sql` and fails until it does.
+pub const MEDICATION_PROJECTION_TABLES: &[&str] = &[
+    "medication_statement",
+    "medication_cessation",
+    "medication_cessation_reason",
+    "medication_withhold",
+    "medication_withhold_release",
+    "medication_dose_event",
+    "medication_dose_correction",
+    "medication_reconciliation",
+    "medication_group_member",
+    "medication_projection_flag",
+    "medication_coding",
+    "medication_attestation",
+    "medication_charting",
+    "medication_set_aside",
+    "medication_restore",
+    "medication_set_aside_checked",
+    "medication_given",
+    "medication_given_retraction",
+    // On no copy of the list before #340: the sync path's advisory worklist (db/031).
+    "medication_patient_conflict_flag",
+    // Empty outside a transaction (db/080), so truncating it only clears a crashed test's leftovers.
+    "medication_restore_pending",
+];
+
+/// The `medication_*` tables a test setup deliberately leaves alone, each with its reason.
+/// They are not derived from the event log, so truncating the log leaves nothing stale in them.
+pub const MEDICATION_TABLES_NOT_TRUNCATED: &[(&str, &str)] = &[
+    (
+        "medication_coding_system",
+        "the seeded drugref-* registry (db/041) must survive every test; \
+         medication_coding.rs sweeps only the stand-in systems its tests register",
+    ),
+    (
+        "medication_warning_policy",
+        "site policy set at the console (db/081), not the record",
+    ),
+    (
+        "medication_draft_line",
+        "the mutable, unsigned draft list (db/078), never part of the log",
+    ),
+    (
+        "medication_draft_line_deleted",
+        "the draft list's delete tombstones (db/078)",
+    ),
+    (
+        "medication_draft_from",
+        "the draft list's per-writer \"From:\" row (db/078)",
+    ),
+];
+
+/// The SQL that truncates every [`MEDICATION_PROJECTION_TABLES`] entry except those in `keep`.
+///
+/// Each table sits behind a `to_regclass` guard because it is created by a later migration than
+/// the core clinical tables: the guard keeps the helper correct on a database migrated only
+/// partway, instead of erroring on a table that does not exist yet.
+///
+/// Panics if `keep` names a table that is not on the list: a misspelt opt-out would otherwise
+/// silently truncate the very table it meant to keep.
+pub fn medication_truncate_sql(keep: &[&str]) -> String {
+    for k in keep {
+        assert!(
+            MEDICATION_PROJECTION_TABLES.contains(k),
+            "{k} is not in MEDICATION_PROJECTION_TABLES, so keeping it means nothing"
+        );
+    }
+    let mut sql = String::from("DO $$ BEGIN ");
+    for t in MEDICATION_PROJECTION_TABLES
+        .iter()
+        .filter(|t| !keep.contains(t))
+    {
+        sql.push_str(&format!(
+            "IF to_regclass('public.{t}') IS NOT NULL THEN TRUNCATE {t}; END IF; "
+        ));
+    }
+    sql.push_str("END $$;");
+    sql
+}
+
+/// Truncate every medication projection except those in `keep` (see [`medication_truncate_sql`]).
+/// The four setups #340 named call this instead of their own copies. About 15 other setups still
+/// keep their own lists, which the guard does not see (#1423): prefer this in a new setup.
+pub async fn truncate_medication_projections(c: &Client, keep: &[&str]) {
+    c.batch_execute(&medication_truncate_sql(keep))
+        .await
+        .expect("truncating the medication projections");
+}
+
 /// Truncate the event log, the custody plane and every medication projection, then enroll
 /// one DEVICE actor (mints medication threads) and one HUMAN actor (signs and attests).
 /// Returns `(device_sk, device_kid, human_sk, human_kid)`.
 ///
-/// Each medication table is truncated behind a `to_regclass` guard because it is created
-/// by a later migration than the core clinical tables: the guard keeps one shared helper
-/// correct on a database migrated only partway, instead of erroring on a table that does
-/// not exist yet. Same discipline as `setup` above.
-///
-/// NOT INTERCHANGEABLE with `medication_attestation.rs`'s own `setup`, which looks nearly
-/// identical but deliberately OMITS `medication_attestation` from its truncation list —
+/// The medication tables come from [`truncate_medication_projections`], the shared list (#340).
+/// `medication_attestation.rs`'s own `setup` calls it too, but keeps `medication_attestation`:
 /// that suite scopes its counts by patient and relies on attestation rows surviving across
-/// tests. Repointing it here would quietly change its semantics. Issue #340 tracks
-/// consolidating the three medication truncation lists properly (this one,
-/// `medication_attestation.rs`'s, and `medication_coding.rs`'s narrower one with its
-/// registry sweep); do not "tidy" them into one without reading it first.
+/// tests, so it is not a drop-in for this one.
 pub async fn medication_setup(c: &Client) -> (SigningKey, String, SigningKey, String) {
     c.batch_execute(
         "TRUNCATE event_log, actor_event, patient_chart, \
@@ -804,24 +891,7 @@ pub async fn medication_setup(c: &Client) -> (SigningKey, String, SigningKey, St
     )
     .await
     .unwrap();
-    c.batch_execute(
-        "DO $$ BEGIN \
-           IF to_regclass('public.medication_statement') IS NOT NULL THEN TRUNCATE medication_statement; END IF; \
-           IF to_regclass('public.medication_cessation') IS NOT NULL THEN TRUNCATE medication_cessation; END IF; \
-           IF to_regclass('public.medication_cessation_reason') IS NOT NULL THEN TRUNCATE medication_cessation_reason; END IF; \
-           IF to_regclass('public.medication_withhold') IS NOT NULL THEN TRUNCATE medication_withhold; END IF; \
-           IF to_regclass('public.medication_withhold_release') IS NOT NULL THEN TRUNCATE medication_withhold_release; END IF; \
-           IF to_regclass('public.medication_dose_event') IS NOT NULL THEN TRUNCATE medication_dose_event; END IF; \
-           IF to_regclass('public.medication_dose_correction') IS NOT NULL THEN TRUNCATE medication_dose_correction; END IF; \
-           IF to_regclass('public.medication_reconciliation') IS NOT NULL THEN TRUNCATE medication_reconciliation; END IF; \
-           IF to_regclass('public.medication_group_member') IS NOT NULL THEN TRUNCATE medication_group_member; END IF; \
-           IF to_regclass('public.medication_projection_flag') IS NOT NULL THEN TRUNCATE medication_projection_flag; END IF; \
-           IF to_regclass('public.medication_coding') IS NOT NULL THEN TRUNCATE medication_coding; END IF; \
-           IF to_regclass('public.medication_attestation') IS NOT NULL THEN TRUNCATE medication_attestation; END IF; \
-         END $$;",
-    )
-    .await
-    .unwrap();
+    truncate_medication_projections(c, &[]).await;
     let (sk_d, kid_d) = generate_key().unwrap();
     let (sk_h, kid_h) = generate_key().unwrap();
     c.execute(

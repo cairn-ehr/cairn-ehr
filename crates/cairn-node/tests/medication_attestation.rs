@@ -52,20 +52,9 @@ async fn setup(c: &Client) -> (SigningKey, String, SigningKey, String) {
     )
     .await
     .unwrap();
-    c.batch_execute(
-        "DO $$ BEGIN \
-           IF to_regclass('public.medication_statement') IS NOT NULL THEN TRUNCATE medication_statement; END IF; \
-           IF to_regclass('public.medication_cessation') IS NOT NULL THEN TRUNCATE medication_cessation; END IF; \
-           IF to_regclass('public.medication_dose_event') IS NOT NULL THEN TRUNCATE medication_dose_event; END IF; \
-           IF to_regclass('public.medication_dose_correction') IS NOT NULL THEN TRUNCATE medication_dose_correction; END IF; \
-           IF to_regclass('public.medication_reconciliation') IS NOT NULL THEN TRUNCATE medication_reconciliation; END IF; \
-           IF to_regclass('public.medication_group_member') IS NOT NULL THEN TRUNCATE medication_group_member; END IF; \
-           IF to_regclass('public.medication_projection_flag') IS NOT NULL THEN TRUNCATE medication_projection_flag; END IF; \
-           IF to_regclass('public.medication_coding') IS NOT NULL THEN TRUNCATE medication_coding; END IF; \
-         END $$;",
-    )
-    .await
-    .unwrap();
+    // Every medication projection EXCEPT medication_attestation: this suite scopes its counts
+    // by patient and relies on attestation rows surviving across tests (see below).
+    common::truncate_medication_projections(c, &["medication_attestation"]).await;
     let (sk_d, kid_d) = generate_key().unwrap();
     let (sk_h, kid_h) = generate_key().unwrap();
     c.execute(
