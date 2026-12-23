@@ -246,7 +246,7 @@ linked ADRs — the *why* is in each ADR and is not restated here).**
   fire on routine care) · #416 · #417 · #418 · #419 · #420 · #422 · #430 (~100 unpinned invoker-rights functions) ·
   #431. **69** — the §5.9 operator surface (closes #388, #383, #421, #435, #387, #439, #382, #385, #381):
   `patient-sensitivity` — **NAME, NEVER COUNT**; `TargetState::OnAnotherChart` must never collapse (**#436**); a NULL
-  `proacl` is the PERMISSIVE case. Residual: #441.
+  `proacl` is the PERMISSIVE case. Residual #441 closed 2026-12-24: both lists are now read from the catalogue.
 - **The silent gates (08-20 → 08-21; closes #446, #442, #443, #449–#453, #386; opens
   [#447](https://github.com/cairn-ehr/cairn-ehr/issues/447)):** nine gates that could pass without running; the 342
   bare skip sites are #327. **The freeze that hid (08-21; closes #370, #457; opens

@@ -21,7 +21,8 @@
 //!
 //! # What is asserted here, and what is deliberately not
 //!
-//! **Asserted:** the eight indexes exist (leading-column, valid, on the `public` table); the
+//! **Asserted:** every table the function reads by address is indexed on it (leading-column,
+//! valid, on the `public` table — the tables read out of the function itself); the
 //! type short-circuit genuinely fires; and the predicate it keys on still answers "might have
 //! a thread" for every medication event type — which since #385 is not merely a precondition
 //! for the optimisation but the guard standing between a §10b list edit and silent protection
@@ -46,40 +47,73 @@ use common::{
 };
 use uuid::Uuid;
 
-/// The eight tables `cairn_event_thread`'s `UNION ALL` reads, in its order. Kept as data so
-/// the index guard names the offender rather than failing on an anonymous count.
-const THREAD_PROJECTIONS: [&str; 8] = [
-    "medication_statement",
-    "medication_cessation",
-    "medication_coding",
-    "medication_dose_event",
-    "medication_dose_correction",
-    "medication_withhold",
-    "medication_withhold_release",
-    "medication_set_aside",
-];
+/// Every table `cairn_event_thread` looks an event's `content_address` up in: the `UNION ALL`
+/// arms and the later probes behind them (db/048 §10). The list comes from the live function,
+/// so a table added to it is checked without anyone remembering to add it here (#441).
+///
+/// HOW: the function's own source (`pg_get_functiondef`), with its `--` comments stripped so
+/// a table merely *mentioned* in prose cannot count, then every `FROM`/`JOIN` target.
+/// `event_log` is dropped: it is read by `event_id` (its primary key), not by address, and it
+/// is not a medication projection. A plpgsql function records no dependency on the tables it
+/// reads, so its text is the only place this list exists — the same idiom db/tests/048 uses.
+///
+/// A parse that silently found nothing would turn both guards below into checks of an empty
+/// list, so the result must contain `medication_statement`, the first arm, or this panics.
+async fn thread_projections(c: &tokio_postgres::Client) -> Vec<String> {
+    let rows = c
+        .query(
+            r"SELECT DISTINCT lower(m.cap[1])
+                FROM regexp_matches(
+                       regexp_replace(
+                         pg_get_functiondef('cairn_event_thread(uuid)'::regprocedure),
+                         '--[^\n]*', '', 'g'),
+                       '\m(?:FROM|JOIN)\s+([a-z_][a-z0-9_]*)', 'gi') AS m(cap)
+               WHERE lower(m.cap[1]) <> 'event_log'
+               ORDER BY 1",
+            &[],
+        )
+        .await
+        .unwrap();
+    let tables: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert!(
+        tables.iter().any(|t| t == "medication_statement"),
+        "reading cairn_event_thread's tables out of its source found {tables:?}, without \
+         medication_statement — the parse is broken, and every check built on it would pass \
+         vacuously"
+    );
+    tables
+}
 
-/// Every medication event type that resolves to a thread: the nine that write one of those eight
-/// tables, the check, whose `medication_set_aside_checked` row db/048 §10's second probe reads,
-/// the given dose, whose `medication_given` row its third probe reads, and its strike, whose
-/// `medication_given_retraction` row its fourth probe reads. The short-circuit is safe only while
-/// `cairn_event_type_has_no_thread` answers FALSE for all of them.
-const MEDICATION_EVENT_TYPES: [&str; 12] = [
-    "clinical.medication.asserted",
-    "clinical.medication-cessation.asserted",
-    "clinical.medication-coding.asserted",
-    "clinical.medication-coding-correction.asserted",
-    "clinical.medication-dose-change.asserted",
-    "clinical.medication-dose-correction.asserted",
-    "clinical.medication-withhold.asserted",
-    "clinical.medication-withhold-release.asserted",
-    "clinical.medication-set-aside.asserted",
-    "clinical.medication-set-aside-checked.asserted",
-    "clinical.medication-given.asserted",
-    "clinical.medication-given-retraction.asserted",
-];
+/// Every event type that can resolve to a medication thread, from the projection registry:
+/// each type registered to write one of `tables` (the ones `cairn_event_thread` reads), plus
+/// every registered `clinical.medication%` type. The second arm covers a new medication verb
+/// whose own table the resolver does not read yet: it cannot resolve, so it must at least keep
+/// section 11's bound, which it loses if section 10b calls it thread-free.
+///
+/// The short-circuit in section 10 is safe only while `cairn_event_type_has_no_thread` answers
+/// FALSE for all of them. Must contain `clinical.medication.asserted`, or this panics.
+async fn thread_event_types(c: &tokio_postgres::Client, tables: &[String]) -> Vec<String> {
+    let rows = c
+        .query(
+            "SELECT DISTINCT event_type FROM cairn_projection_apply
+              WHERE projection_tables && $1::text[]
+                 OR event_type LIKE 'clinical.medication%'
+              ORDER BY 1",
+            &[&tables],
+        )
+        .await
+        .unwrap();
+    let types: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert!(
+        types.iter().any(|t| t == "clinical.medication.asserted"),
+        "the projection registry names no clinical.medication.asserted among the writers of \
+         {tables:?} — found {types:?}, so the guard would check nothing"
+    );
+    types
+}
 
-/// The `content_address` lookup the eight-way UNION performs must be index-backed on each arm.
+/// Every `content_address` lookup `cairn_event_thread` performs, on each UNION arm and each
+/// later probe, must be index-backed.
 ///
 /// Asserted against `pg_index` rather than against the migration text: an index dropped by a
 /// later migration, or never created because its `CREATE INDEX` sat behind a guard that did
@@ -93,7 +127,7 @@ async fn every_medication_thread_projection_indexes_content_address() {
         .unwrap();
 
     let mut missing = Vec::new();
-    for table in THREAD_PROJECTIONS {
+    for table in thread_projections(&c).await {
         // THE TABLE IS RESOLVED BY QUALIFIED NAME, NOT BY `relname`, and that is not
         // fussiness — the `relname = $1` form has a demonstrated false-positive path, the
         // one failure mode a guard must never have (reporting coverage that is not there).
@@ -269,9 +303,8 @@ async fn a_thread_free_event_type_never_reaches_the_medication_scans() {
 /// predicate. The short-circuit removed that independence, so this test and
 /// `sensitivity_ladder.rs::f5a_*` are what remain.
 ///
-/// KNOWN LIMIT: `MEDICATION_EVENT_TYPES` is hand-maintained, so an ELEVENTH medication verb is
-/// unguarded until someone adds it here — the mirror-pair hazard `common/mod.rs` warns about,
-/// tracked in #441.
+/// The types checked are read from the projection registry (see [`thread_event_types`]), not
+/// kept here by hand, so a new medication verb is guarded the moment it is registered (#441).
 #[tokio::test]
 async fn no_medication_event_type_is_classified_thread_free() {
     let Some(base) = cs() else { return };
@@ -280,12 +313,10 @@ async fn no_medication_event_type_is_classified_thread_free() {
         .await
         .unwrap();
 
-    for event_type in MEDICATION_EVENT_TYPES {
+    let tables = thread_projections(&c).await;
+    for event_type in thread_event_types(&c, &tables).await {
         let has_no_thread: bool = c
-            .query_one(
-                "SELECT cairn_event_type_has_no_thread($1)",
-                &[&event_type.to_string()],
-            )
+            .query_one("SELECT cairn_event_type_has_no_thread($1)", &[&event_type])
             .await
             .unwrap()
             .get(0);
