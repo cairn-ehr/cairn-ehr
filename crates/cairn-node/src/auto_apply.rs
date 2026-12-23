@@ -150,9 +150,7 @@ pub async fn apply_auto_candidate(
         .await
         .map_err(|e| LocalDbFault::new("locking the match proposal", e))?;
     let Some(row) = row else {
-        return Ok(AutoOutcome::Skipped(format!(
-            "no proposal for ({low}, {high})"
-        )));
+        return Ok(AutoOutcome::Skipped("no proposal for the pair".into()));
     };
     let band: String = row.get(0);
     let status: String = row.get(1);
@@ -480,16 +478,43 @@ pub async fn apply_auto_candidates(
     // Run the ceremony body, then release the lock on EVERY exit — success or error
     // (#213: the body's `?` returns previously kept the session lock held, so on a
     // long-lived owner connection one failed run blocked every later run until
-    // disconnect). Disconnect still releases it as the backstop; best-effort unlock
-    // (an unlock failure means the connection is dying, which releases it anyway).
+    // disconnect). Disconnect still releases it as the backstop. The unlock stays
+    // non-fatal — the run's own result is what the caller needs — but a failure is SAID
+    // (#488): a statement timeout on a live session leaves the lock held, and the next run
+    // on that session would otherwise blame "another run" that does not exist.
     let result = ceremony_locked(client, keystore_dir, secret, node_origin).await;
-    let _ = client
+    if let Err(e) = client
         .execute(
             "SELECT pg_advisory_unlock($1, $2)",
             &[&AUTO_APPLY_LOCK_NS, &AUTO_APPLY_LOCK_SLOT],
         )
-        .await;
+        .await
+        .map_err(|e| LocalDbFault::new("releasing the auto-apply advisory lock", e))
+    {
+        eprintln!("{}", unlock_failure_line(&e.into()));
+    }
     result
+}
+
+/// The operator line for an advisory unlock that failed (#488). **Pure.**
+///
+/// Said rather than swallowed because the session keeps the lock until it closes: a later
+/// run on the same session bails with "another apply-auto-candidates run holds the lock",
+/// and this line is what tells the operator that run was this one.
+fn unlock_failure_line(e: &anyhow::Error) -> String {
+    format!(
+        "auto-apply: {} — the lock may still be held by this session until it closes",
+        operator_chain(e)
+    )
+}
+
+/// The operator line for a pair [`apply_auto_candidate`] skipped (#488). **Pure.**
+///
+/// Printed for every skip because one reason is alarming: "no proposal" means a row the
+/// worklist read as a pending `auto_candidate` was gone when locked. Counted only, it looked
+/// like a benign already-dispositioned pair.
+fn skipped_line(low: Uuid, high: Uuid, why: &str) -> String {
+    format!("auto-apply ({low},{high}) skipped: {why}")
 }
 
 /// The operator line for an epoch whose matcher actor could not be resolved. **Pure.**
@@ -570,6 +595,8 @@ async fn ceremony_locked(
             summary.not_attempted = total - at;
             break;
         }
+        // A bare `?` that cannot fire (#488): these are `uuid` columns read as `::text`, and
+        // Postgres's text form of a uuid always parses.
         let low: Uuid = r.get::<_, String>(0).parse()?;
         let high: Uuid = r.get::<_, String>(1).parse()?;
         let version: String = r.get(2);
@@ -625,7 +652,10 @@ async fn ceremony_locked(
             Ok(AutoOutcome::DisputedToReview) => summary.disputed_to_review += 1,
             Ok(AutoOutcome::AlreadyJudged { .. }) => summary.human_judged += 1,
             Ok(AutoOutcome::AwaitingRecheck) => summary.awaiting_recheck += 1,
-            Ok(AutoOutcome::Skipped(_)) => summary.skipped += 1,
+            Ok(AutoOutcome::Skipped(why)) => {
+                eprintln!("{}", skipped_line(low, high, &why));
+                summary.skipped += 1;
+            }
             Err(e) => {
                 // No ordinary answer to the commit (#823): this pair MAY be linked, and the
                 // session is dead (or cannot be trusted). Stop here with the summary, rather
@@ -715,6 +745,34 @@ mod tests {
             line.matches("invalid value for option `port`").count(),
             1,
             "said exactly once: {line}"
+        );
+    }
+
+    /// #488: a failed unlock is said, not swallowed. It names the operation and the cause, and
+    /// says the lock may still be held, so a later "another run holds the lock" on the same
+    /// session is not read as a run that does not exist.
+    #[test]
+    fn a_failed_unlock_is_said_with_its_cause_and_what_it_leaves_held() {
+        let e = anyhow::Error::from(LocalDbFault::new(
+            "releasing the auto-apply advisory lock",
+            a_real_pg_error(),
+        ));
+        let line = unlock_failure_line(&e);
+        assert!(line.contains("releasing the auto-apply advisory lock"), "{line}");
+        assert!(line.contains("port"), "the cause: {line}");
+        assert!(line.contains("may still be held"), "what it leaves: {line}");
+        assert!(!line.contains('\n'), "one line: {line}");
+    }
+
+    /// #488: a skipped pair is named with its reason, so "no proposal" (a pending row gone
+    /// mid-run) is not hidden in the summary's `skipped` count beside benign skips.
+    #[test]
+    fn a_skipped_pair_is_named_with_its_reason() {
+        let (_, a, b) = ids();
+        let line = skipped_line(a, b, "no proposal for the pair");
+        assert_eq!(
+            line,
+            format!("auto-apply ({a},{b}) skipped: no proposal for the pair")
         );
     }
 

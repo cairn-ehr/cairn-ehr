@@ -130,25 +130,23 @@ const GUARDED: &[&str] = &[
 
 /// How many wrapped postgres calls `auto_apply.rs` carries (#477).
 ///
-/// Every postgres call in that file that PROPAGATES is wrapped. Two sit outside that
-/// population, named here so a future audit reconciling this constant against `grep -c` need
-/// not rediscover them: `db::next_hlc` returns `anyhow` rather than a `tokio_postgres::Error`
-/// and does its own naming, and the best-effort `pg_advisory_unlock` is a `let _ =` that
-/// deliberately swallows. An earlier draft said "every postgres call in that file propagates",
-/// which the unlock contradicts — and the unlock is precisely the swallowed one, so the claim
-/// omitted the case it most needed to name (PR #486 review). See #488 for the swallow itself.
+/// Every postgres call in that file is wrapped, bar one, named here so a future audit
+/// reconciling this constant against `grep -c` need not rediscover it: `db::next_hlc` returns
+/// `anyhow` rather than a `tokio_postgres::Error` and does its own naming. The best-effort
+/// `pg_advisory_unlock` is wrapped too, though it does not propagate: since #488 its failure
+/// is printed rather than swallowed, and the wrapper is what names it on that line.
 /// (ADR-0076 decision 5 / R2a added the step-2 read of `patient_link` for standing attested
 /// judgements. ADR-0078 decision 2 / R5b added step 2b: reading whether another writer's
 /// un-attested unlink stands, the UPDATE to status 'review', and its commit — three wrapped calls.)
 /// (#763 added step 3b: reading whether a duplicate re-check is still queued for either chart
-/// — one wrapped call.)
+/// — one wrapped call. #488 wrapped the advisory unlock — one more.)
 ///
 /// The count is the same crude, effective instrument as [`SYNC_LOCAL_DB_FAULT_SITES`] next
 /// door, and it is needed for the same reason: reverting a wrapper to a bare `?` compiles,
 /// leaves the interpolation scan green (no `{e}` appears) and leaves the two
 /// operator-line tests green (they build their own error and never assert that a
 /// production site produces one).
-const AUTO_APPLY_LOCAL_DB_FAULT_SITES: usize = 15;
+const AUTO_APPLY_LOCAL_DB_FAULT_SITES: usize = 16;
 
 /// The shape counted for `auto_apply.rs` — narrower than `sync.rs`'s, deliberately.
 ///
