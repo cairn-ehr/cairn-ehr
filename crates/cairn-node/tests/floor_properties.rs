@@ -1,6 +1,6 @@
 //! Property tests against the LIVE in-DB floor (#212): arbitrary attacker-shaped
 //! JSONB through the twin dispatcher. DB-gated on $CAIRN_TEST_PG, serialized
-//! cluster-wide via db::test_serial_guard (same idiom as twin_registry.rs).
+//! per-database via db::test_serial_guard (same idiom as twin_registry.rs).
 //!
 //! WHY: the floor fns take attacker-controlled JSONB (Spike 0002's hostile enrolled
 //! writer talks raw SQL), and every existing test feeds them WELL-FORMED bodies with

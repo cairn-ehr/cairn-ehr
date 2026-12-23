@@ -12,9 +12,9 @@
 //! a refused guess is never counted (focus 4), and a fixed login is judged again on the same
 //! connection, never from a cached verdict (focus 1).
 //!
-//! DB-gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`. The throwaway logins
-//! are cluster-wide, so each is dropped at the end and any leftover of a crashed run is dropped
-//! before it is made again. Passphrases are built at runtime.
+//! DB-gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`. The throwaway
+//! logins are roles, and a role is cluster-wide, so each is dropped at the end and any leftover
+//! of a crashed run is dropped before it is made again. Passphrases are built at runtime.
 mod common;
 
 use cairn_node::conn_posture::{over_powered, read_posture, PostureFacts};

@@ -432,7 +432,7 @@ Create `crates/cairn-node/tests/medication_authorship.rs`:
 
 ```rust
 //! ADR-0053 author-time human authorship on the medication stream. DB-gated on
-//! $CAIRN_TEST_PG, serialized cluster-wide via db::test_serial_guard. When a human
+//! $CAIRN_TEST_PG, serialized per-database via db::test_serial_guard. When a human
 //! author is supplied, the content event is signed by the human and carries
 //! {human,"authored"} + {node,"recorded"}, while the node keeps custody (event_dek).
 use cairn_event::generate_key;

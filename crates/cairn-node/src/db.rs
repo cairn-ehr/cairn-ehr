@@ -1455,9 +1455,8 @@ pub async fn next_hlc(
 /// the guard on `cairn_test2` would not serialize against one holding it on
 /// `cairn_test` at all. (PR #28 review follow-up; the per-database fact stated
 /// outright rather than hedged, #467 — the hedge is what let the "cluster-wide" wording
-/// spread. It is still in ~120 further comments, which is issue #476; this doc and
-/// HANDOVER were the two that stated the wrong MECHANISM rather than using it as a
-/// loose name for the guard.)
+/// spread to ~120 further comments, swept by #476 and kept out by
+/// `tests/advisory_lock_scope_wording.rs`.)
 pub async fn test_serial_guard(conn: &str) -> anyhow::Result<Client> {
     let client = connect(conn).await?;
     // 0x4341524E = "CARN": a fixed project-specific key shared by every guard.

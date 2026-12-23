@@ -2,7 +2,7 @@
 //! the per-field winner-policy selector (db/013) over the slice-2 patient_demographic
 //! projection. administrative-sex is provenance-first (like dob/sex-at-birth);
 //! gender-identity is recency-first (the inverse ordering). Real Postgres, gated on
-//! `$CAIRN_TEST_PG`, serialized cluster-wide via `db::test_serial_guard`. Matching
+//! `$CAIRN_TEST_PG`, serialized per-database via `db::test_serial_guard`. Matching
 //! (§5.2) is a separate subsystem and is NOT exercised here.
 use cairn_event::demographics::{
     administrative_sex_assertion_body, gender_identity_assertion_body,

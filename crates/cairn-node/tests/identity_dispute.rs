@@ -2,7 +2,7 @@
 //! the dispute/resolve event types, the structural floor, the chart_dispute standing
 //! overlay, the chart_trust (confirmed / under-review) projection, and its surfacing on
 //! the person_chart unified read. Real Postgres, gated on `$CAIRN_TEST_PG`, serialized
-//! cluster-wide via `db::test_serial_guard`. Mirrors `identity_linkage.rs` (C1).
+//! per-database via `db::test_serial_guard`. Mirrors `identity_linkage.rs` (C1).
 use cairn_event::identity::{
     dispute_assertion_body, dispute_resolution_body, render_dispute_resolved_twin,
     render_dispute_twin, DisputeAssertion, DisputeResolution,

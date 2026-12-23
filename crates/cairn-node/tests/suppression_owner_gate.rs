@@ -2,7 +2,7 @@
 //! (salience.downgrade / visibility.suppress) that forecloses on a HUMAN author's
 //! event is self-only. Cross-human suppression is refused at BOTH write doors;
 //! agent-authored / un-owned advisories stay dismissable (clinician-overrides-machine,
-//! principle 10). Real Postgres, gated on $CAIRN_TEST_PG, serialized cluster-wide.
+//! principle 10). Real Postgres, gated on $CAIRN_TEST_PG, serialized per-database.
 use cairn_event::{
     event_address, generate_key, sign, sign_attestation, EventBody, Hlc, SigningKey,
 };

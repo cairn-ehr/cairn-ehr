@@ -1,5 +1,5 @@
 //! §3.3/ADR-0059 the substance.coding floor (db/041) — DB-gated on $CAIRN_TEST_PG,
-//! serialized cluster-wide via db::test_serial_guard (shared-DB + TRUNCATE pattern,
+//! serialized per-database via db::test_serial_guard (shared-DB + TRUNCATE pattern,
 //! like medication.rs). Two tiers: structural (RAISE at both doors, like
 //! substance.term) and registry-derived (RAISE locally, silently admitted on remote
 //! apply — a peer may run a newer or locally-extended registry, ADR-0056/ADR-0051).

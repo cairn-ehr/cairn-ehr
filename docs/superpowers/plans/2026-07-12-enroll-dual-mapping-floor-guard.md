@@ -15,7 +15,7 @@
 - **db/004 edited in place** — the pre-clinical, single-node posture (the #99/#152 pattern; no new migration file, no SCHEMA bump — this is floor-authorization, not a wire/projection change).
 - **Reviewer-legible SQL + Rust**, junior-developer inline comments explaining *why* (house rule 3).
 - **Never hard-code cryptographic material in tests** — keys come from `generate_key()` (house rule 6 / CLAUDE.md rule 6).
-- **DB-gated test env:** `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + `cairn_pgx` on the Mac :5532 cluster). Tests self-serialize cluster-wide via `db::test_serial_guard`, so plain `cargo test --workspace` is reliable. The `.sql` mirror tests are dev-time checks (NOT run by CI or cargo) — run them via `psql` as noted.
+- **DB-gated test env:** `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + `cairn_pgx` on the Mac :5532 cluster). Tests self-serialize per-database via `db::test_serial_guard`, so plain `cargo test --workspace` is reliable. The `.sql` mirror tests are dev-time checks (NOT run by CI or cargo) — run them via `psql` as noted.
 - **RAISE message text is load-bearing** — tests assert on substrings. The new #166 message MUST contain the exact substring `already binds a different actor_id`; the existing A-direction message (`different signing key` / `issue #152`) MUST stay unchanged.
 - **Lock order:** always `pg_advisory_xact_lock(key)` **then** `pg_advisory_xact_lock(actor_id)` (one global order → deadlock-free; enroll_actor is the only pair-lock holder).
 

@@ -15,7 +15,7 @@
 - **Inline docs for a junior contributor** — every non-trivial function/branch carries a *why* comment.
 - **Files under ~500 lines** where feasible; prefer small pure functions.
 - **No `submit_event` re-declaration** — only the `cairn_event_twin` hook changes (the demographics-era single-source rule; avoids copy-paste drift of the validated door).
-- **DB-gated tests** need `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + `cairn_pgx`). They self-serialize cluster-wide via `db::test_serial_guard`; a skipped test (no env var) prints `skipped:` and returns.
+- **DB-gated tests** need `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + `cairn_pgx`). They self-serialize per-database via `db::test_serial_guard`; a skipped test (no env var) prints `skipped:` and returns.
 - **Demographic exception (ADR-0034):** `demographic.identifier.asserted` and `demographic.field.asserted` keep a HARD authored-twin requirement (reject twin-less). Every other type degrades honestly.
 - Commit message trailer on every commit:
   `Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>`
@@ -408,7 +408,7 @@ Create `crates/cairn-node/tests/twin_globalise.rs`:
 
 ```rust
 //! Integration coverage for ADR-0039 — the globalised authored legibility twin. Real Postgres,
-//! gated on `$CAIRN_TEST_PG`, serialized cluster-wide via `db::test_serial_guard`. Proves: an
+//! gated on `$CAIRN_TEST_PG`, serialized per-database via `db::test_serial_guard`. Proves: an
 //! authored twin on a non-demographic event passes through verbatim and reads back as authored;
 //! a twin-less event degrades honestly to a flagged, payload-rendering derived skeleton (set-union
 //! preserved); a twin-less demographic event is still HARD-rejected (ADR-0034).

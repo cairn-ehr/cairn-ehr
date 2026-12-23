@@ -1,7 +1,7 @@
 //! Integration coverage for issue #109 — wiring the ADR-0040 legibility primitives
 //! (`cairn_verify_error`, the twin-provenance `verifiable` column) into the doors.
 //!
-//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard`. Two properties:
 //!
 //!  1. Every signature-gating door still RAISEs on a malformed/unverifiable blob

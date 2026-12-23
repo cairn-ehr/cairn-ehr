@@ -47,7 +47,7 @@ State these to the steward before starting; none changes the slice's scope or it
 - **File size:** aim under 500 lines; split by responsibility when a file grows past it.
 - **No hard-coded cryptographic material in tests** (house rule 6): derive keys at runtime via
   `generate_key()` or `std::array::from_fn`, never a byte-array or string literal.
-- **DB-gated tests** self-skip without `$CAIRN_TEST_PG` and serialize cluster-wide via
+- **DB-gated tests** self-skip without `$CAIRN_TEST_PG` and serialize per-database via
   `db::test_serial_guard`. Local: `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"`.
 - **One-way dependency:** `cairn-gui/*` may depend on `crates/*`; nothing in `crates/*` may ever
   depend on `cairn-gui/*`.
@@ -541,7 +541,7 @@ pub async fn medication_setup(c: &Client) -> (SigningKey, String, SigningKey, St
 //! emits one row per GROUP (reconciled duplicates collapse, ADR-0047) while attestation is
 //! per THREAD (ADR-0049). Every test below pins one way that asymmetry can be got wrong.
 //!
-//! DB-gated on $CAIRN_TEST_PG, serialized cluster-wide via db::test_serial_guard. Key
+//! DB-gated on $CAIRN_TEST_PG, serialized per-database via db::test_serial_guard. Key
 //! material is minted at runtime (house rule 6).
 mod common;
 

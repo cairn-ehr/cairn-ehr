@@ -58,7 +58,7 @@
 //! than a behavioural assertion.
 //!
 //! DB-backed cases use real Postgres, gated on `$CAIRN_TEST_PG`, serialized
-//! cluster-wide via `db::test_serial_guard` (shared-DB pattern).
+//! per-database via `db::test_serial_guard` (shared-DB pattern).
 use cairn_node::db;
 use std::fs;
 use std::path::PathBuf;

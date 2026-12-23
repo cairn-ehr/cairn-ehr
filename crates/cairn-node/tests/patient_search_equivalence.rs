@@ -33,7 +33,7 @@
 //! also run red under three mutations before being trusted — deleting the parts branch, deleting
 //! the prefix arm, and dropping the parts branch's callsign guard — recorded in the #639 plan.
 //!
-//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via `db::test_serial_guard`,
+//! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via `db::test_serial_guard`,
 //! the same shared-DB + TRUNCATE pattern every suite in this directory uses.
 mod common;
 

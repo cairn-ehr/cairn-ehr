@@ -3,7 +3,7 @@
 //! chart_identity_state standing overlay, and the reworked chart_trust projection that
 //! composes under-review (dispute — and, tested in link_veto_floor.rs, the #190
 //! link-veto flag) over unconfirmed (pending) by highest severity. Real
-//! Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via `db::test_serial_guard`.
+//! Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via `db::test_serial_guard`.
 //! Mirrors `identity_dispute.rs` (C3).
 use cairn_event::identity::{
     dispute_assertion_body, dispute_resolution_body, identify_assertion_body,

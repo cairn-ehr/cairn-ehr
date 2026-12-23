@@ -230,7 +230,7 @@ async fn a_client_marked_cut_is_lost_before_its_task_has_died() {
     };
     let _serial = cairn_node::db::test_serial_guard(&cs)
         .await
-        .expect("the cluster-wide test lock");
+        .expect("the per-database test lock");
     let (client, task) = cairn_node::db::connect_with_task(&cs).await.expect("open");
     let db = NodeConnection::reopening(client, task, cs.clone())
         .await

@@ -18,7 +18,7 @@
 - **Files < 500 lines** where feasible.
 - **The in-DB floor is culture-neutral**: it enforces only structural invariants — never parses/validates a date, never enforces a sex vocabulary, never holds a profile, never rejects on validation (principle 12).
 - **Provenance ladder** (the §4.1 order, encoded by `cairn_provenance_rank`): `fact-proven 70 · document-verified 60 · patient-stated 50 · third-party-stated 40 · clinician-observed 30 · imported/unknown 20 · inferred 10 · (unrecognized) 0`.
-- **DB-gated integration tests** need `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + `cairn_pgx`); they self-serialize cluster-wide via `db::test_serial_guard` and skip cleanly when the env var is unset.
+- **DB-gated integration tests** need `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + `cairn_pgx`); they self-serialize per-database via `db::test_serial_guard` and skip cleanly when the env var is unset.
 - **`submit_event` (db/005) is reused verbatim** — never re-declared. Demographics' only write-path change is the `cairn_event_twin` hook.
 
 ## File Structure
@@ -184,7 +184,7 @@ Create `crates/cairn-node/tests/demographics_fields.rs`:
 //! Integration coverage for the §4.2 provenance-precedence fields (DOB +
 //! sex-at-birth): the in-DB structural floor + the winner-by-(rank,HLC)
 //! patient_demographic projection. Real Postgres, gated on `$CAIRN_TEST_PG`,
-//! serialized cluster-wide via `db::test_serial_guard`. Matching (§5.2) is a
+//! serialized per-database via `db::test_serial_guard`. Matching (§5.2) is a
 //! separate subsystem and is NOT exercised here.
 use cairn_event::demographics::{
     dob_assertion_body, render_dob_twin, render_sex_at_birth_twin, sex_at_birth_assertion_body,

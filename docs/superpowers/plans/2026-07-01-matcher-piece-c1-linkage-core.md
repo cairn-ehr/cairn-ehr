@@ -202,7 +202,7 @@ Create `crates/cairn-node/tests/identity_linkage.rs`:
 //! link/unlink event types, the structural floor, the patient_link edge overlay,
 //! the person_member connected-component projection, and the person_chart
 //! unified-read VIEW. Real Postgres, gated on `$CAIRN_TEST_PG`, serialized
-//! cluster-wide via `db::test_serial_guard`. The advisory matcher (§5.2, Python)
+//! per-database via `db::test_serial_guard`. The advisory matcher (§5.2, Python)
 //! and the proposal→apply seam (C2) are separate subsystems, NOT exercised here.
 use cairn_event::identity::{
     link_assertion_body, render_link_twin, render_unlink_twin, unlink_assertion_body, LinkAssertion,

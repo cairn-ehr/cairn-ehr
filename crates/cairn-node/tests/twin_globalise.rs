@@ -1,5 +1,5 @@
 //! Integration coverage for ADR-0039 — the globalised authored legibility twin. Real Postgres,
-//! gated on `$CAIRN_TEST_PG`, serialized cluster-wide via `db::test_serial_guard`. Proves: an
+//! gated on `$CAIRN_TEST_PG`, serialized per-database via `db::test_serial_guard`. Proves: an
 //! authored twin on a non-demographic event passes through verbatim and reads back as authored;
 //! a twin-less event degrades honestly to a flagged, payload-rendering derived skeleton (set-union
 //! preserved); a twin-less demographic event is still HARD-rejected (ADR-0034).

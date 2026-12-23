@@ -16,7 +16,7 @@
 //!   * `recall_event` refuses a target that is not in the log (a fat-fingered
 //!     UUID must fail loud, not "succeed" recalling nothing).
 //!
-//! Real Postgres, gated on $CAIRN_TEST_PG, serialized cluster-wide via
+//! Real Postgres, gated on $CAIRN_TEST_PG, serialized per-database via
 //! db::test_serial_guard (shared-DB + TRUNCATE pattern, identical to attestation.rs).
 use cairn_event::{generate_key, sign, EventBody, Hlc, SigningKey};
 use cairn_node::db;

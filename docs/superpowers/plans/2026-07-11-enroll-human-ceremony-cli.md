@@ -201,7 +201,7 @@ Create `crates/cairn-node/tests/enroll_human.rs`:
 
 ```rust
 //! §5.4 — the human-actor enrollment ceremony library path. DB-gated on $CAIRN_TEST_PG,
-//! serialized cluster-wide via db::test_serial_guard (shared-DB + TRUNCATE pattern, like
+//! serialized per-database via db::test_serial_guard (shared-DB + TRUNCATE pattern, like
 //! identify.rs / attestation.rs). Proves the dual-mapping guard, the ADR-0044 collision
 //! refusal, and idempotency — the guarantees that keep the actor trust-anchor sound.
 use cairn_event::generate_key;

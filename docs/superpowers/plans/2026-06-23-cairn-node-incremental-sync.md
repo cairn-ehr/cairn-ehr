@@ -19,7 +19,7 @@
 - **The wire is the principle-12 inter-node path:** the signed event core must stay byte-identical; `seq` is transport metadata only. The request enum is versioned; future changes additive.
 - **The floor invariant (PR #39):** the runtime `cairn_node` role does **zero raw DML** — only `EXECUTE` on `SECURITY DEFINER` doors + `SELECT`. New mutable state is written through a validated door, never a raw grant.
 - **Branch:** `harden-node-incremental-sync` (already created; the design doc is committed there).
-- **DB-gated tests** read `CAIRN_TEST_PG` / `CAIRN_TEST_PG2` / `CAIRN_TEST_PG3` (fresh throwaway DBs with `cairn_pgx` installed) and serialize cluster-wide via `db::test_serial_guard`. They skip cleanly when the env vars are unset.
+- **DB-gated tests** read `CAIRN_TEST_PG` / `CAIRN_TEST_PG2` / `CAIRN_TEST_PG3` (fresh throwaway DBs with `cairn_pgx` installed) and serialize per-database via `db::test_serial_guard`. They skip cleanly when the env vars are unset.
 
 ---
 

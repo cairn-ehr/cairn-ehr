@@ -2,7 +2,7 @@
 //! matched fewer — the order the funnel's bounded step-3 prompt shows and a registration signs
 //! (funnel UI slice 2c) — and, within equal passes, by ADR-0075's keys: an identifier match,
 //! then a §5.4 callsign typed whole, then name tokens matched (exactly or as a typed prefix),
-//! then a DOB near-miss. Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! then a DOB near-miss. Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard` like every suite in this directory.
 //!
 //! Why a suite of its own rather than one more test in `patient_search.rs`: that file is

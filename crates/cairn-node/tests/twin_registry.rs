@@ -1,5 +1,5 @@
 //! #173 — the cairn_event_twin registry. DB-gated on $CAIRN_TEST_PG, serialized
-//! cluster-wide via db::test_serial_guard (same idiom as medication.rs). Part 1 (this
+//! per-database via db::test_serial_guard (same idiom as medication.rs). Part 1 (this
 //! file, Task 1): the registry table's validation trigger fails closed on a check_fn that
 //! does not exist with the unified (text, jsonb) signature. Part 2 (Task 3) adds per-type
 //! dispatch tests.

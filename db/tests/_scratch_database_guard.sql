@@ -7,8 +7,8 @@
 --     `cairn_test` / `cairn_test2` / `cairn_test3` databases, and each of their tests TRUNCATEs the
 --     write tables *before* it runs but not after the last one. So a finished `cargo test` leaves
 --     `event_log` / `actor_event` rows behind. That residue is harmless to the Rust suites (they
---     serialize cluster-wide and truncate on entry), but a mirror run by hand against the same
---     database — `psql -d cairn_test -f db/tests/004_...` — collides with it, and the collision
+--     serialize on one per-database lock and truncate on entry), but a mirror run by hand against
+--     the same database — `psql -d cairn_test -f db/tests/004_...` — collides with it, and the collision
 --     surfaces as a baffling failure inside an unrelated floor guard several files later. That is
 --     exactly how a spurious #152-guard collision appeared during the #166 work.
 --

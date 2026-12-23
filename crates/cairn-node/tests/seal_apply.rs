@@ -23,7 +23,7 @@
 //! forces stale whenever the node's readable content-event count is LESS than the
 //! attestation's reviewed_count (never "fresh" on a thread it cannot fully reproduce).
 //!
-//! DB-gated on $CAIRN_TEST_PG, serialized cluster-wide via db::test_serial_guard
+//! DB-gated on $CAIRN_TEST_PG, serialized per-database via db::test_serial_guard
 //! (shared-DB + TRUNCATE pattern, like seal_submit.rs / medication_remote_apply.rs). Key
 //! material is derived at runtime (generate_key), never a literal (house rule 6).
 use cairn_event::keys::Secret32;

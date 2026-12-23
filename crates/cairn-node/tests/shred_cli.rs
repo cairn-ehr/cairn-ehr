@@ -1,4 +1,4 @@
-//! ADR-0052 rung-3 shred ceremony. DB-gated on $CAIRN_TEST_PG, serialized cluster-wide
+//! ADR-0052 rung-3 shred ceremony. DB-gated on $CAIRN_TEST_PG, serialized per-database
 //! via db::test_serial_guard (shared-DB + TRUNCATE pattern, like medication.rs /
 //! seal_submit.rs). Key material is derived at runtime (generate_key), never a literal
 //! (house rule 6).

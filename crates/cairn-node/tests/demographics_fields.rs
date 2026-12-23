@@ -1,7 +1,7 @@
 //! Integration coverage for the §4.2 provenance-precedence fields (DOB +
 //! sex-at-birth): the in-DB structural floor + the winner-by-(rank,HLC)
 //! patient_demographic projection. Real Postgres, gated on `$CAIRN_TEST_PG`,
-//! serialized cluster-wide via `db::test_serial_guard`. Matching (§5.2) is a
+//! serialized per-database via `db::test_serial_guard`. Matching (§5.2) is a
 //! separate subsystem and is NOT exercised here.
 use cairn_event::demographics::{
     dob_assertion_body, render_dob_twin, render_sex_at_birth_twin, sex_at_birth_assertion_body,

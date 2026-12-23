@@ -83,7 +83,7 @@ An exact structural mirror of `cmd_sign_stdin` ([main.rs:233](../../../crates/ca
 
 ### 4.2 Durable Rust integration test — `crates/cairn-node/tests/attestation.rs`
 Follows the `admission.rs` pattern: `#[tokio::test]`, skip-if-unset on `CAIRN_TEST_PG`,
-`db::test_serial_guard` (cluster-wide serialize), `db::connect_and_load_schema`, `TRUNCATE` for
+`db::test_serial_guard` (per-database serialize), `db::connect_and_load_schema`, `TRUNCATE` for
 re-runnability. Enrolls a human attester and an agent signer. Mints tokens **directly** via
 `cairn_event::sign_attestation` (no CLI dependency at this layer). Cases:
 

@@ -57,7 +57,7 @@ fixture sweep the rule forces.
 
 > **How this was actually executed, and where it departed from the plan below.** The task order
 > assumed cheap iteration; the local gate turned out to cost **~1.5–2 h per full run** (≈86 test
-> binaries, each replaying 47 migrations and serializing on one cluster-wide advisory lock), so the
+> binaries, each replaying 47 migrations and serializing on one per-database advisory lock), so the
 > "measure, revert, sweep, re-apply" loop of Tasks 1–2 was collapsed: the floor and the retirement
 > were applied together and the sweep was driven by successive compile-and-run passes. The
 > consequence for review is stated plainly rather than implied: **the slice was verified green as a

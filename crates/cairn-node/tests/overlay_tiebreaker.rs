@@ -2,7 +2,7 @@
 //! predicate, and arrival-order-independent convergence of the five state overlays when
 //! two DISTINCT events share an identical (wall, counter, origin) triple (a Byzantine /
 //! broken-signer collision). Real Postgres, gated on `$CAIRN_TEST_PG`, serialized
-//! cluster-wide via `db::test_serial_guard`.
+//! per-database via `db::test_serial_guard`.
 //!
 //! Convention: tokio-postgres has no uuid `ToSql` feature enabled in this project (see
 //! `identity_linkage.rs::edge_state`), so UUID lookup params are bound as text and cast in

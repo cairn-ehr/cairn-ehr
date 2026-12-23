@@ -1,7 +1,7 @@
 //! Advisory Byzantine-collision signal (#157): the pure `cairn_hlc_triple_collision` predicate
 //! and the convergent `cairn_record_hlc_collision` recorder, tested directly (no event builders).
 //! The five per-overlay integration assertions live in `overlay_tiebreaker.rs` (they reuse that
-//! file's event builders). Real Postgres, gated on `$CAIRN_TEST_PG`, serialized cluster-wide via
+//! file's event builders). Real Postgres, gated on `$CAIRN_TEST_PG`, serialized per-database via
 //! `db::test_serial_guard`.
 use cairn_node::db;
 use tokio_postgres::Client;

@@ -16,7 +16,7 @@
 - **Reviewer-legible inline docs** for a junior contributor on every non-trivial SQL object.
 - **Migration replay:** `db.rs` re-runs ALL `db/*.sql` in filename order on every connect. Every migration edit must be replay-idempotent (`CREATE OR REPLACE`, `DROP … IF EXISTS`, `INSERT … ON CONFLICT DO NOTHING`). A later migration must not append columns to an earlier `CREATE OR REPLACE VIEW`.
 - **Atomicity:** the "flip" (Task 2) is irreducible — because the last-loaded chain-copy wins and calls the old check-fn signatures, the signature unification + dispatcher swap + removal of ALL chain-copies + all seed INSERTs must land in one commit. Do not split it.
-- **DB-gated tests** need `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + cairn_pgx on the Mac :5532 cluster). They self-serialize cluster-wide via `db::test_serial_guard`.
+- **DB-gated tests** need `CAIRN_TEST_PG="host=127.0.0.1 port=5532 user=hherb dbname=cairn_test"` (PG18 + cairn_pgx on the Mac :5532 cluster). They self-serialize per-database via `db::test_serial_guard`.
 - **No new `db/` file** — the registry lives in db/005 (already in the `db.rs` `SCHEMA` list); `db.rs` is not edited.
 
 ---
@@ -52,7 +52,7 @@ Create `crates/cairn-node/tests/twin_registry.rs`:
 
 ```rust
 //! #173 — the cairn_event_twin registry. DB-gated on $CAIRN_TEST_PG, serialized
-//! cluster-wide via db::test_serial_guard (same idiom as medication.rs). Part 1 (this
+//! per-database via db::test_serial_guard (same idiom as medication.rs). Part 1 (this
 //! file, Task 1): the registry table's validation trigger fails closed on a check_fn that
 //! does not exist with the unified (text, jsonb) signature. Part 2 (Task 3) adds per-type
 //! dispatch tests.

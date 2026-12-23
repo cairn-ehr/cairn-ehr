@@ -30,7 +30,7 @@ pub fn is_affirmative(value: &str) -> bool {
     )
 }
 
-/// Open the test database with its schema loaded, holding the cluster-wide advisory lock.
+/// Open the test database with its schema loaded, holding the per-database advisory lock.
 ///
 /// Returns `(reader, guard)`. The GUARD's only job is to hold `db::test_serial_guard`'s
 /// advisory lock (`0x4341524E`, the same key every root-tree DB suite takes) for as long as
@@ -44,7 +44,7 @@ pub fn is_affirmative(value: &str) -> bool {
 pub async fn connect(cs: &str) -> (Client, Client) {
     let guard = cairn_node::db::test_serial_guard(cs)
         .await
-        .expect("the cluster-wide test lock");
+        .expect("the per-database test lock");
     let reader = cairn_node::db::connect_and_load_schema(cs)
         .await
         .expect("schema-loaded connection");

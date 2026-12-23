@@ -1,7 +1,7 @@
 //! Integration coverage for submit_event's attestation ACCEPT branch and the
 //! valid-token-but-bad-binding rejections (the half Spike 0002 never exercised;
 //! the honest gap carried into ADR-0030). Real Postgres, gated on $CAIRN_TEST_PG,
-//! serialized cluster-wide via db::test_serial_guard (shared-DB + TRUNCATE pattern,
+//! serialized per-database via db::test_serial_guard (shared-DB + TRUNCATE pattern,
 //! identical to admission.rs). Tokens are minted directly via cairn_event here; the
 //! CLI path is covered separately by the Python harness (Task 3).
 use cairn_event::{

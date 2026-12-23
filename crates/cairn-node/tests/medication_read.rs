@@ -5,7 +5,7 @@
 //! emits one row per GROUP (reconciled duplicates collapse, ADR-0047) while attestation is
 //! per THREAD (ADR-0049). Every test below pins one way that asymmetry can be got wrong.
 //!
-//! DB-gated on $CAIRN_TEST_PG, serialized cluster-wide via db::test_serial_guard. Key
+//! DB-gated on $CAIRN_TEST_PG, serialized per-database via db::test_serial_guard. Key
 //! material is minted at runtime (house rule 6).
 //!
 //! GUARD-BEFORE-CONNECT. The BRIEF's own snippet (Step 3) called `connect_and_load_schema`
