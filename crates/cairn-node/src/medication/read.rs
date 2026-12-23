@@ -127,7 +127,7 @@ async fn list_chart_set_medications(
     let (conflicts_by_group, conflicts_by_thread) =
         read_conflict_charts(client, &groups, &members).await?;
     let reconciliation_flagged = read_reconciliation_flagged_groups(client, charts).await?;
-    let coding_conflict = read_coding_conflict_groups(client, charts).await?;
+    let coding_conflict = read_coding_conflict_groups(client, &groups).await?;
     let doubted = set_has_doubted_link(client, charts).await?;
     let holds = read_group_holds(client, &groups).await?;
     let cessation_reasons = read_cessation_reasons(client, &groups).await?;
@@ -568,62 +568,97 @@ async fn read_group_member_threads(
 /// chart outside the set is never a member of this list's line — it can only appear as a
 /// `separation_targets` argument.
 ///
-/// The LEFT JOIN is what makes an unattested thread readable at all: it produces a row
-/// with a NULL attester, which maps to `VouchState::Absent`. `stale` is read, never
-/// recomputed — db/034 derives it from the set-commitment compare and the key's repudiation.
+/// A thread with no vouch has no row in `read_thread_vouches`' answer and reads
+/// `VouchState::Absent`.
+///
+/// TWO STATEMENTS, NOT ONE JOIN (#336). `medication_thread_attestation` is a `DISTINCT ON`
+/// view whose `stale` column calls two functions that each read `event_log`. Joined to the
+/// threads, the chart filter reaches the view only as a join condition, which Postgres cannot
+/// push below the `DISTINCT ON`, so one chart open computed `stale` for every attestation on
+/// the node. A bound list of this set's thread ids is pushed down. Pinned by
+/// `tests/medication_read_cost.rs`.
 async fn read_member_vouches(
     client: &(impl tokio_postgres::GenericClient + Sync),
     charts: &ChartSet,
 ) -> anyhow::Result<HashMap<Uuid, Vec<MemberVouch>>> {
-    let sql = "SELECT g.group_id::text AS group_id, g.medication_id::text AS medication_id, \
-               g.patient_id::text AS patient_id, a.attester_kid, a.stale, \
-               cairn_key_confirmation(a.attester_kid) = 'repudiated' AS repudiated \
-               FROM medication_thread_group g \
-               LEFT JOIN medication_thread_attestation a ON a.medication_id = g.medication_id \
-               WHERE g.patient_id = ANY($1::text[]::uuid[])";
-    let mut out: HashMap<Uuid, Vec<MemberVouch>> = HashMap::new();
+    let sql = "SELECT group_id::text AS group_id, medication_id::text AS medication_id, \
+               patient_id::text AS patient_id \
+               FROM medication_thread_group \
+               WHERE patient_id = ANY($1::text[]::uuid[])";
+    // (group, thread, the thread's own chart) for every thread on a chart in the set.
+    let mut threads: Vec<(Uuid, Uuid, Uuid)> = Vec::new();
     for row in client
         .query(sql, &[&uuid_strings(charts.members())])
         .await?
     {
-        let attester: Option<String> = row.get("attester_kid");
+        threads.push((
+            row.get::<_, String>("group_id").parse()?,
+            row.get::<_, String>("medication_id").parse()?,
+            row.get::<_, String>("patient_id").parse()?,
+        ));
+    }
+    let thread_ids: Vec<Uuid> = threads.iter().map(|(_, thread, _)| *thread).collect();
+    let mut vouches = read_thread_vouches(client, &thread_ids).await?;
+
+    let mut out: HashMap<Uuid, Vec<MemberVouch>> = HashMap::new();
+    for (group_id, medication_id, patient_id) in threads {
+        out.entry(group_id).or_default().push(MemberVouch {
+            medication_id,
+            vouch: vouches.remove(&medication_id).unwrap_or(VouchState::Absent),
+            // The chart the thread's own statement is on — what a combined sign-off must
+            // attest it under (ADR-0076 decision 2), never the chart the list was opened on.
+            patient_id,
+        });
+    }
+    // Member order by thread id, in Rust rather than by SQL ORDER BY (ADR-0045).
+    for members in out.values_mut() {
+        members.sort_by_key(|m| m.medication_id);
+    }
+    Ok(out)
+}
+
+/// The standing ADR-0049 vouch of each of `threads` that has one, by thread id.
+///
+/// `stale` is read, never recomputed — db/034 derives it from the set-commitment compare and the
+/// key's repudiation. The filter is on `medication_id`, the view's `DISTINCT ON` column, bound
+/// as a parameter: the one shape Postgres pushes below the `DISTINCT ON` (#336).
+async fn read_thread_vouches(
+    client: &(impl tokio_postgres::GenericClient + Sync),
+    threads: &[Uuid],
+) -> anyhow::Result<HashMap<Uuid, VouchState>> {
+    let mut out = HashMap::new();
+    if threads.is_empty() {
+        return Ok(out);
+    }
+    let sql = "SELECT medication_id::text AS medication_id, attester_kid, stale, \
+               cairn_key_confirmation(attester_kid) = 'repudiated' AS repudiated \
+               FROM medication_thread_attestation \
+               WHERE medication_id = ANY($1::text[]::uuid[])";
+    for row in client.query(sql, &[&uuid_strings(threads)]).await? {
+        let by: String = row.get("attester_kid");
         let stale: Option<bool> = row.get("stale");
         // #1230: WHY a vouch is stale, for the words only. db/034's `stale` already counts a
         // repudiated key's vouch as unsigned; this asks the same function so the list can say
-        // "key had been repudiated" rather than "out of date" (false with no attester).
+        // "key had been repudiated" rather than "out of date".
         let repudiated: Option<bool> = row.get("repudiated");
         // Principle 4 (acknowledged uncertainty): an uncertain staleness read must never
         // be silently upgraded to a confident "signed" one — that direction is unsafe,
         // because a stale vouch rendering as fresh is a signed claim the drug was
         // reviewed when it was not. So every arm is spelled explicitly rather than
         // falling through a wildcard toward Fresh.
-        let vouch = match (attester, stale, repudiated) {
+        let vouch = match (stale, repudiated) {
             // A repudiated key's vouch reads Repudiated even if `stale` somehow said false: the
             // safe direction (it forces a re-signature) wins any disagreement.
-            (Some(by), _, Some(true)) => VouchState::Repudiated { by },
-            (Some(by), Some(true), _) => VouchState::Stale { by },
-            (Some(by), Some(false), _) => VouchState::Fresh { by },
-            // `stale` is a boolean expression on `medication_thread_attestation`
-            // (db/034) that is never NULL for a row the LEFT JOIN actually matched — this
-            // arm is unreachable today. It exists so that if that invariant ever breaks
-            // (a future db/034 change, or a different join shape), an attested-but-
-            // unknown-staleness thread fails SAFE by reading Stale (forces re-signature)
-            // rather than silently reading Fresh.
-            (Some(by), None, _) => VouchState::Stale { by },
-            (None, _, _) => VouchState::Absent,
+            (_, Some(true)) => VouchState::Repudiated { by },
+            (Some(true), _) => VouchState::Stale { by },
+            (Some(false), _) => VouchState::Fresh { by },
+            // `stale` is a boolean expression on `medication_thread_attestation` (db/034)
+            // that is never NULL — this arm is unreachable today. It exists so that if that
+            // invariant ever breaks (a future db/034 change), an attested-but-unknown-staleness
+            // thread fails SAFE by reading Stale (forces re-signature) rather than Fresh.
+            (None, _) => VouchState::Stale { by },
         };
-        let group_id: Uuid = row.get::<_, String>("group_id").parse()?;
-        out.entry(group_id).or_default().push(MemberVouch {
-            medication_id: row.get::<_, String>("medication_id").parse()?,
-            vouch,
-            // The chart the thread's own statement is on — what a combined sign-off must
-            // attest it under (ADR-0076 decision 2), never the chart the list was opened on.
-            patient_id: row.get::<_, String>("patient_id").parse()?,
-        });
-    }
-    // Member order by thread id, in Rust rather than by SQL ORDER BY (ADR-0045).
-    for members in out.values_mut() {
-        members.sort_by_key(|m| m.medication_id);
+        out.insert(row.get::<_, String>("medication_id").parse()?, vouch);
     }
     Ok(out)
 }
@@ -775,21 +810,23 @@ async fn read_reconciliation_flagged_groups(
 ) -> anyhow::Result<HashSet<Uuid>> {
     let sql = "SELECT g::text AS group_id \
                FROM cairn_medication_duplicate_groups($1::text[]::uuid[]) AS g";
-    read_group_set(client, sql, charts).await
+    read_group_set(client, sql, charts.members()).await
 }
 
 /// Groups whose members carry two different drug anchors (ADR-0059 decision 5) — a
-/// possible mis-reconciliation. The view is not patient-scoped, so it is joined through
-/// `medication_thread_group` to scope it to the groups with a member on a chart in the set.
+/// possible mis-reconciliation. The view is not patient-scoped, so it is bound to `groups`,
+/// the groups with a member on a chart in the set (the keys of `read_member_vouches`). Bound,
+/// not joined through `medication_thread_group`: `group_id` is the view's GROUP BY column, so
+/// Postgres pushes a bound filter below the aggregate, where a join condition left it
+/// aggregating every reconciled thread on the node (#336).
 async fn read_coding_conflict_groups(
     client: &(impl tokio_postgres::GenericClient + Sync),
-    charts: &ChartSet,
+    groups: &[Uuid],
 ) -> anyhow::Result<HashSet<Uuid>> {
-    let sql = "SELECT DISTINCT cc.group_id::text AS group_id \
-               FROM medication_group_coding_conflict cc \
-               JOIN medication_thread_group g ON g.group_id = cc.group_id \
-               WHERE g.patient_id = ANY($1::text[]::uuid[])";
-    read_group_set(client, sql, charts).await
+    let sql = "SELECT group_id::text AS group_id \
+               FROM medication_group_coding_conflict \
+               WHERE group_id = ANY($1::text[]::uuid[])";
+    read_group_set(client, sql, groups).await
 }
 
 /// Whether the set holds a link this node doubts (db/054 `cairn_chart_set_has_doubted_link`:
@@ -807,14 +844,15 @@ pub(crate) async fn set_has_doubted_link(
     crate::patient::edges::record_is_doubted(client, charts).await
 }
 
-/// Run a one-column `group_id` query bound to the set's charts and collect the ids.
+/// Run a one-column `group_id` query bound to one uuid list (the set's charts, or the list's
+/// groups) and collect the ids.
 async fn read_group_set(
     client: &(impl tokio_postgres::GenericClient + Sync),
     sql: &str,
-    charts: &ChartSet,
+    bound: &[Uuid],
 ) -> anyhow::Result<HashSet<Uuid>> {
     let ids: Result<HashSet<Uuid>, uuid::Error> = client
-        .query(sql, &[&uuid_strings(charts.members())])
+        .query(sql, &[&uuid_strings(bound)])
         .await?
         .iter()
         .map(|r| r.get::<_, String>("group_id").parse())

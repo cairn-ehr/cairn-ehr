@@ -100,6 +100,11 @@ CREATE TABLE IF NOT EXISTS medication_group_member (
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 GRANT SELECT ON medication_group_member TO cairn_agent;
+-- #336: every per-group read (medication_group_cross_patient, medication_group_coding_conflict,
+-- the med-list's conflict and separation-target reads) filters on group_id, and the primary key
+-- leads on medication_id. Without this, each chart open scans every reconciled thread on the node.
+CREATE INDEX IF NOT EXISTS medication_group_member_group_idx
+    ON medication_group_member (group_id);
 
 -- Oversize guard: a component larger than this is a pathology (mass false-merge);
 -- refuse on local authoring, clamp-and-flag on remote apply (a node-local GUC must
