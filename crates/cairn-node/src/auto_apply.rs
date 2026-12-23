@@ -312,7 +312,7 @@ pub async fn apply_auto_candidate(
         Some(w) if w.attested => return Ok(AutoOutcome::AlreadyJudged { state: w.state }),
         Some(w) => {
             return Ok(AutoOutcome::Skipped(format!(
-                "the matcher link for ({low}, {high}) was outranked by a standing {} \
+                "the matcher link was outranked by a standing {} \
                  assertion once submitted — rolled back, nothing written",
                 w.state
             )))
