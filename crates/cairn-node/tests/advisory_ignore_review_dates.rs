@@ -18,7 +18,8 @@
 //!
 //! The date then earned its keep: the re-read it forced on 2026-11-20 found the corrected
 //! rationale stale too — GTK3 bindings had continued (`gtk` 0.19.0 and `webkit2gtk` 3.0.0, on glib
-//! 0.22), so the exit condition moved again. `cairn-gui/deny.toml` carries the current one.
+//! 0.22), so the exit condition moved again. It was met by tauri 2.13, and the ignore was dropped on
+//! 2026-12-23 (#389).
 //!
 //! An expiry does not fix a wrong rationale. What it does is force someone to *read* the
 //! rationale again, on a date, with the advisory in front of them.
@@ -43,14 +44,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// How many suppressed advisories the repo carries today (2026-11-18: RUSTSEC-2024-0429, plus
-/// RUSTSEC-2026-0543 in both trees' deny.toml, #1160).
+/// How many suppressed advisories the repo carries today (2026-12-23: RUSTSEC-2026-0543, in both
+/// trees' deny.toml, #1160).
 ///
 /// A liveness floor on the *scan*, in the shape `cargo_lockfiles_tracked.rs` established: without
 /// it, a scan that found no `deny.toml` at all — a moved file, a renamed config — would pass for
 /// the same reason a clean repo passes. Dropping to zero suppressions is good news and should be
 /// a conscious edit here.
-const IGNORES_TODAY: usize = 3;
+const IGNORES_TODAY: usize = 2;
 
 /// The repository root, as git reports it.
 fn repo_root() -> PathBuf {
