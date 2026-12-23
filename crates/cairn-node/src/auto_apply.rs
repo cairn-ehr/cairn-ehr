@@ -476,13 +476,19 @@ pub async fn apply_auto_candidates(
     }
 
     // Run the ceremony body, then release the lock on EVERY exit — success or error
-    // (#213: the body's `?` returns previously kept the session lock held, so on a
-    // long-lived owner connection one failed run blocked every later run until
-    // disconnect). Disconnect still releases it as the backstop. The unlock stays
-    // non-fatal — the run's own result is what the caller needs — but a failure is SAID
-    // (#488): a statement timeout on a live session leaves the lock held, and the next run
-    // on that session would otherwise blame "another run" that does not exist.
+    // (#213: the body's `?` returns previously kept the session lock held, so one failed
+    // run on a long-lived owner connection blocked every run on every OTHER session until
+    // disconnect — advisory locks stack within one session, so that session's own later
+    // runs still get in). Disconnect still releases it as the backstop. The unlock stays
+    // non-fatal — the run's own result is what the caller needs — but a failure on a live
+    // session is SAID (#488): a statement timeout leaves the lock held, and runs on other
+    // sessions would otherwise blame "another run" that has long finished. A closed session
+    // is not tried: its lock went with it, and a line saying it "may still be held" would be
+    // false.
     let result = ceremony_locked(client, keystore_dir, secret, node_origin).await;
+    if client.is_closed() {
+        return result;
+    }
     if let Err(e) = client
         .execute(
             "SELECT pg_advisory_unlock($1, $2)",
@@ -498,9 +504,9 @@ pub async fn apply_auto_candidates(
 
 /// The operator line for an advisory unlock that failed (#488). **Pure.**
 ///
-/// Said rather than swallowed because the session keeps the lock until it closes: a later
-/// run on the same session bails with "another apply-auto-candidates run holds the lock",
-/// and this line is what tells the operator that run was this one.
+/// Said rather than swallowed because the session keeps the lock until it closes: until
+/// then a run on any other session bails with "another apply-auto-candidates run holds the
+/// lock", and this line is what tells the operator that run was this one.
 fn unlock_failure_line(e: &anyhow::Error) -> String {
     format!(
         "auto-apply: {} — the lock may still be held by this session until it closes",
@@ -548,7 +554,7 @@ fn resolve_failure_line(version: &str, e: &anyhow::Error) -> String {
 /// same fix; the pair is named because the summary counts alone cannot say WHICH charts
 /// were left unlinked.
 ///
-/// The same exactness applies: `apply_auto_candidate`'s nine postgres calls are wrapped, so
+/// The same exactness applies: `apply_auto_candidate`'s postgres calls are all wrapped, so
 /// the outermost `Display` is legible on its own. `operator_chain` earns its place on the
 /// paths that are NOT database errors at all — a signing failure, a future unwrapped call —
 /// and on any context layer a caller adds above.
@@ -749,8 +755,8 @@ mod tests {
     }
 
     /// #488: a failed unlock is said, not swallowed. It names the operation and the cause, and
-    /// says the lock may still be held, so a later "another run holds the lock" on the same
-    /// session is not read as a run that does not exist.
+    /// says the lock may still be held, so a later "another run holds the lock" on another
+    /// session is not read as a run still going.
     #[test]
     fn a_failed_unlock_is_said_with_its_cause_and_what_it_leaves_held() {
         let e = anyhow::Error::from(LocalDbFault::new(
