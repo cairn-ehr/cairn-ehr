@@ -190,7 +190,8 @@ $$;
 
 -- The LENIENT learner — db/020's half of the asymmetry.
 --
--- Learns every well-formed by-reference rendition and records every malformed one. A defect on
+-- Learns every well-formed by-reference rendition and records every malformed one — and every
+-- attachment element that is not an object at all (#458), which has nothing to learn. A defect on
 -- one rendition never invalidates its siblings: an attachment whose preview is malformed still
 -- yields its original and its extracted text (ADR-0060, applied where it does fit — these ARE
 -- independent lines).

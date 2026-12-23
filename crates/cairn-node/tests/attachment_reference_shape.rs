@@ -547,7 +547,8 @@ fn rendition(role: &str, digest_hex: &str) -> Rendition {
 ///
 /// Both indices are `Option`, and that is not defensive typing — the ledger has three legitimate
 /// shapes and two of them carry a NULL: `(i, NULL)` for an attachment whose `renditions` was not
-/// a list, and `(NULL, NULL)` for an `attachments` value that was not a list. Reading them as
+/// a list or that was not an object at all (#458), and `(NULL, NULL)` for an `attachments` value
+/// that was not a list. Reading them as
 /// bare `i32` made this helper PANIC on those rows rather than assert, so no Rust test could
 /// express the very cases the dedup index's `NULLS NOT DISTINCT` exists for.
 async fn flags_for(c: &Client, event_id: &str) -> Vec<(Option<i32>, Option<i32>, String)> {

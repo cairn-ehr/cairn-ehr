@@ -554,7 +554,9 @@ END $$;
 -- replicates, and it carries no `descriptor` — the legible half ADR-0042 promises.
 --
 -- The maintainer's ruling on #458 (2026-08-22) fixes BOTH halves pinned here:
---   * the apply door RECORDS it, at (i, NULL) — the attachment index exists, so it is named;
+--   * the apply door RECORDS it. The ruling named the ledger's NULL/NULL position; this fix
+--     records (i, NULL) instead, because the attachment index exists and the ledger's rule is
+--     NAME, NEVER COUNT (NULL/NULL is reserved for an `attachments` that is not a list at all);
 --   * the submit door does NOT refuse it. A scalar has no renditions, so there is genuinely no
 --     reference to learn, and making `descriptor` (or object-ness) a floor rule was refused on
 --     principle 4 grounds. The loud failure belongs in the attachment UI, not the floor.
@@ -575,15 +577,6 @@ DECLARE
         jsonb_build_object('renditions', jsonb_build_array(
             jsonb_build_object('digest_hex', '1e20dd02', 'media_type', 'image/png'))));
 BEGIN
-    -- STRICT: accepts. Refusing here would pen the clinical act the element rode on.
-    BEGIN
-        PERFORM cairn_learn_attachment_refs(jsonb_build_object('attachments', v_attachments));
-    EXCEPTION WHEN OTHERS THEN
-        RAISE EXCEPTION 'FAIL: the STRICT learner refused a non-object attachment element (%: %) '
-                        '— #458 ruled the submit door skips it; the floor must not make object-ness '
-                        'or descriptor a requirement', SQLSTATE, SQLERRM;
-    END;
-
     -- LENIENT: one flag per non-object element, named by its index, rendition NULL.
     v_event := mirror_new_event();
     PERFORM cairn_learn_attachment_refs_lenient(mirror_body(v_event, v_attachments));
@@ -621,6 +614,17 @@ BEGIN
     IF n <> 5 THEN
         RAISE EXCEPTION 'FAIL: re-delivery grew the ledger to % rows', n;
     END IF;
+
+    -- STRICT: accepts. Refusing here would pen the clinical act the element rode on. Run LAST:
+    -- it learns the same two siblings, so run first it would make the blob_store check above
+    -- pass even with a lenient learner that learned nothing.
+    BEGIN
+        PERFORM cairn_learn_attachment_refs(jsonb_build_object('attachments', v_attachments));
+    EXCEPTION WHEN OTHERS THEN
+        RAISE EXCEPTION 'FAIL: the STRICT learner refused a non-object attachment element (%: %) '
+                        '— #458 ruled the submit door skips it; the floor must not make object-ness '
+                        'or descriptor a requirement', SQLSTATE, SQLERRM;
+    END;
 
     RAISE NOTICE 'PASS: a non-object attachment element is recorded at apply and skipped at submit';
 END $$;

@@ -1458,9 +1458,11 @@ fn cycle_budget_message(peer_name: &str, pages: usize, shipped: usize, cursor_se
 ///
 /// It is a FLOOR, not an exact reference count, and the difference is db/050's three row
 /// shapes: `(i, NULL)` records one row for an attachment whose whole `renditions` list was
-/// unparseable, and `(NULL, NULL)` one row for an unparseable `attachments` — in both, one
-/// row stands for an unknown number of lost references. Calling it exact would be the kind
-/// of precise untruth principle 4 is about, on the surface that argues for principle 4.
+/// unparseable, or that was not an object at all (#458 — zero references lost, but an
+/// attachment nothing can describe), and `(NULL, NULL)` one row for an unparseable
+/// `attachments` — one row stands for an unknown number of lost references. Calling it exact
+/// would be the kind of precise untruth principle 4 is about, on the surface that argues for
+/// principle 4.
 #[derive(Debug)]
 struct UnlearnableReferences {
     count: i64,
