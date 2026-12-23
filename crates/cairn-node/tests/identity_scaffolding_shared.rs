@@ -244,6 +244,8 @@ fn derivation_finds_the_expected_helpers() {
             // `terminal_service_registration.rs` both act as the terminal service.
             // `provision_unwrap_key` (#507): eight medication fixtures carried the same
             // generate-and-register block, six of them with the rationale comment verbatim.
+            // `truncate_medication_projections` / `medication_truncate_sql` (#340): four
+            // setups carried their own drifting copy of the medication truncation list.
             "async fn apply_remote_attested(",
             "async fn apply_remote_medication_with_raw_safety(",
             "async fn apply_remote_raw(",
@@ -268,6 +270,7 @@ fn derivation_finds_the_expected_helpers() {
             "async fn submit_registration(",
             "async fn submit_signed(",
             "async fn submit_signed_with_id(",
+            "async fn truncate_medication_projections(",
             "async fn trust_of(",
             "async fn vetoed_pair(",
             "async fn window_login(",
@@ -276,6 +279,7 @@ fn derivation_finds_the_expected_helpers() {
             "fn body_from_spec(",
             "fn expect_as_window<T>(",
             "fn link_assertion_event(",
+            "fn medication_truncate_sql(",
             "fn withdrawal_body_with_id(",
         ],
         "the guarded set should be common/mod.rs's public helpers minus REPO_WIDE"

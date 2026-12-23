@@ -71,15 +71,7 @@ async fn setup_node(c: &Client) -> (SigningKey, String) {
     )
     .await
     .unwrap();
-    c.batch_execute(
-        "DO $$ BEGIN \
-           IF to_regclass('public.medication_statement') IS NOT NULL THEN TRUNCATE medication_statement; END IF; \
-           IF to_regclass('public.medication_cessation') IS NOT NULL THEN TRUNCATE medication_cessation; END IF; \
-           IF to_regclass('public.medication_coding') IS NOT NULL THEN TRUNCATE medication_coding; END IF; \
-         END $$;",
-    )
-    .await
-    .unwrap();
+    common::truncate_medication_projections(c, &[]).await;
     // The coding-system REGISTRY is deliberately never TRUNCATEd (db/041's seeded
     // drugref-* rows must survive every test), so a test that registers a stand-in
     // system needs its row swept here rather than relying on its own cleanup: a run
