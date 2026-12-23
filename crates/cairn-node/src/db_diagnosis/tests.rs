@@ -410,6 +410,69 @@ fn the_agreed_chain_shape_is_exactly_this() {
     assert_eq!(join_layers(eight), "l1: l2: l3: l4: l5: l6: l7: l8");
 }
 
+// --- #487: the CLI's last words, printed by `main` when a command fails ---
+
+/// The issue's own shape: a `LocalDbFault` straight out of `run`. `anyhow`'s `{e:?}` printed
+/// the cause again under `Caused by:`, below a top line that already said it. The CLI's text
+/// says it once, and has no `Caused by:` section when nothing below the top adds anything.
+#[test]
+fn a_local_db_fault_ends_the_cli_saying_its_cause_once() {
+    let e = anyhow::Error::from(LocalDbFault::new(
+        "taking the auto-apply advisory lock",
+        a_real_pg_error(),
+    ));
+    assert!(
+        format!("{e:?}").contains("Caused by:"),
+        "the premise: anyhow's Debug repeats the cause below the top line: {e:?}"
+    );
+
+    let text = termination_text(&e);
+    assert!(
+        text.starts_with("taking the auto-apply advisory lock: ")
+            && occurrences(&text, "invalid value for option `port`") == 1
+            && !text.contains("Caused by:"),
+        "the operation leads, the cause is said once, and nothing is left to cause: {text}"
+    );
+}
+
+/// A caller's `.context()` over the fault is a real second layer, so it stays, as anyhow lays
+/// it out: the outermost message on top, the fault under `Caused by:` — still said once.
+#[test]
+fn a_context_layer_over_a_local_db_fault_is_its_cause() {
+    let e = anyhow::Error::from(LocalDbFault::new("reading the worklist", a_real_pg_error()))
+        .context("auto-apply");
+    let text = termination_text(&e);
+    assert!(
+        text.starts_with("auto-apply\n\nCaused by:\n    reading the worklist: ")
+            && occurrences(&text, "invalid value for option `port`") == 1,
+        "{text}"
+    );
+}
+
+/// Two or more causes are numbered, as anyhow numbers them.
+#[test]
+fn several_causes_are_numbered() {
+    let e = anyhow::anyhow!("the bottom")
+        .context("the middle")
+        .context("the top");
+    assert_eq!(
+        termination_text(&e),
+        "the top\n\nCaused by:\n    0: the middle\n    1: the bottom"
+    );
+}
+
+/// A terminal is not a one-line log. CLI errors are written with paragraph breaks on purpose
+/// (`restore`'s "EVERY EVENT APPLIED BEFORE THIS ONE …"), and `operator_chain`'s flattening
+/// would run them together, so the CLI text keeps them.
+#[test]
+fn the_cli_text_keeps_a_messages_own_line_breaks() {
+    let e = anyhow::anyhow!("the restore stopped\n\nEVERY EVENT APPLIED BEFORE THIS ONE IS KEPT");
+    assert_eq!(
+        termination_text(&e),
+        "the restore stopped\n\nEVERY EVENT APPLIED BEFORE THIS ONE IS KEPT"
+    );
+}
+
 /// The composed shape is a contract shared with `cairn-sync` (see the module doc).
 /// This is the node half of the pair; `cairn-sync`'s `the_twin_composes_the_agreed_shape`
 /// asserts the identical string, so drift between the two goes red instead of being

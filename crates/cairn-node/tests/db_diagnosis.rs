@@ -220,9 +220,9 @@ async fn a_failed_connect_names_the_reason_and_never_the_connection_string() {
     let err = db::connect(&conn)
         .await
         .expect_err("that database does not exist");
-    // `{err:?}` — anyhow's Debug, which is what `main`'s Termination actually prints, and
-    // the form that would ALSO show a source chain if one were ever attached here.
-    let text = format!("{err:?}");
+    // `termination_text` is what `main` actually prints (#487), and it ALSO shows a source
+    // chain if one were ever attached here.
+    let text = cairn_node::db_diagnosis::termination_text(&err);
 
     assert!(
         text.contains("[3D000]"),
@@ -579,6 +579,49 @@ async fn a_server_error_is_rendered_once_through_the_whole_chain() {
         "so does the HINT: {line}"
     );
     assert!(!line.contains('\n'), "still one line: {line}");
+}
+
+/// #487: the same server error, as `main` prints it when a command fails. Before, `main`
+/// printed `{e:?}`, which said the server's message on the top line, then again under
+/// `Caused by:` beneath a useless `0: db error`. The `Kind::Db` arm needs a live server for
+/// the reason given above.
+#[tokio::test]
+async fn a_server_error_ends_the_cli_said_once() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let c = db::connect(&base).await.unwrap();
+    let pg = c
+        .batch_execute(
+            "DO $$ BEGIN RAISE EXCEPTION 'the medication list refused' \
+             USING ERRCODE = 'P0001', DETAIL = 'a distinctive detail', \
+             HINT = 'a distinctive hint'; END $$;",
+        )
+        .await
+        .expect_err("the DO block always raises");
+    let e = anyhow::Error::from(cairn_node::db_diagnosis::LocalDbFault::new(
+        "taking the auto-apply advisory lock",
+        pg,
+    ));
+
+    let text = cairn_node::db_diagnosis::termination_text(&e);
+    assert!(
+        text.starts_with("taking the auto-apply advisory lock: "),
+        "{text}"
+    );
+    assert!(text.contains("[P0001]"), "the SQLSTATE survives: {text}");
+    for once in [
+        "the medication list refused",
+        "a distinctive detail",
+        "a distinctive hint",
+    ] {
+        assert_eq!(occurrences(&text, once), 1, "{once:?} once: {text}");
+    }
+    assert!(
+        !text.contains("Caused by:") && !text.contains("db error"),
+        "{text}"
+    );
 }
 
 /// #676: the CLERK's rendering of the same chain is the server's sentence and its DETAIL, and

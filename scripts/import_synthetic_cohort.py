@@ -503,15 +503,20 @@ class Report:
 def _refusal(stderr: str) -> str:
     """Why a command failed, in one line.
 
-    `cairn-node` prints `Error: <what>` and then, under `Caused by:`, the database's own
-    `ERROR: <why>`; with RUST_BACKTRACE set it prints a stack after both. The cause is the
-    useful half ("db error" alone says nothing), so both are joined and the stack is
-    dropped. Kept short and never the whole stream: this goes into a report file, and on a
-    synthetic node that is harmless but the habit should not be.
+    `cairn-node` prints `Error: <what>` and then, when a layer below adds something, the
+    first cause under `Caused by:` (numbered `0: …` when there are several); with
+    RUST_BACKTRACE set it prints a stack after both (#487). A database failure with nothing
+    above it says its reason on the top line. The cause is the useful half, so both are
+    joined and the stack is dropped. Kept short and never the whole stream: this goes into a
+    report file, and on a synthetic node that is harmless but the habit should not be.
     """
     lines = [ln.strip() for ln in stderr.splitlines() if ln.strip()]
     what = next((ln for ln in lines if ln.startswith(("Error:", "error:"))), None)
-    why = next((ln.split("ERROR:", 1)[1].strip() for ln in lines if "ERROR:" in ln), None)
+    why = None
+    if "Caused by:" in lines:
+        first = lines[lines.index("Caused by:") + 1 :][:1]
+        if first and first[0] != "Stack backtrace:":
+            why = re.sub(r"^\d+: ", "", first[0])
     if what and why:
         return f"{what.split(':', 1)[1].strip()}: {why}"[:300]
     return (what or (lines[0] if lines else ""))[:300]

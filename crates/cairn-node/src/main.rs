@@ -3232,18 +3232,24 @@ enum Cmd {
     Deferred,
 }
 
-/// The CLI's entry point: [`run`], with its failure printed exactly as a `Result`-returning
-/// `main` would (`Error: {e:?}`, exit status 1) — plus, for a stale refusal or an unknown commit
-/// outcome, the one remedy line the node's sentence leaves to its caller
-/// (`db_diagnosis::cli_remedy`, #797 review, #822).
+/// The CLI's entry point: [`run`], with its failure printed much as a `Result`-returning `main`
+/// would (`Error: …`, exit status 1), but through `db_diagnosis::termination_text`, which says
+/// each layer once where `anyhow`'s `{e:?}` said a database failure twice (#487) — plus, for a
+/// stale refusal or an unknown commit outcome, the one remedy line the node's sentence leaves to
+/// its caller (`db_diagnosis::cli_remedy`, #797 review, #822). With `RUST_BACKTRACE` set, the
+/// stack `{e:?}` used to print still comes last, under the same `Stack backtrace:` heading.
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     match run().await {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("Error: {e:?}");
+            eprintln!("Error: {}", cairn_node::db_diagnosis::termination_text(&e));
             if let Some(remedy) = cairn_node::db_diagnosis::cli_remedy(&e) {
                 eprintln!("\n{remedy}");
+            }
+            let stack = e.backtrace();
+            if stack.status() == std::backtrace::BacktraceStatus::Captured {
+                eprintln!("\nStack backtrace:\n{stack}");
             }
             std::process::ExitCode::FAILURE
         }
