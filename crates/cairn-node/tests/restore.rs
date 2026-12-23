@@ -203,6 +203,46 @@ async fn restore_door_rejects_a_tampered_event() {
     );
 }
 
+/// #502: `restore` prints `restored N event(s)`, and that N is the operator's only evidence
+/// the restore did anything. It used to be the slice length, so a medium carrying the same
+/// frame twice reported two events while the node held one (the door's ON CONFLICT DO
+/// NOTHING absorbed the second). The count must be what the node now HOLDS.
+#[tokio::test]
+async fn apply_medium_counts_distinct_events_not_frames_presented() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let a = db::connect_and_load_schema(&base).await.unwrap();
+    db::reset_node_federation_tables(&a).await.ok();
+
+    let tmp = tempfile::tempdir().unwrap();
+    let (sk_a, kid_a) = keystore::generate_plaintext(&tmp.path().join("a.key")).unwrap();
+    identity::provision(&a, &sk_a, &kid_a, "Clinic-A", "127.0.0.1:7930")
+        .await
+        .unwrap();
+    let medium: Vec<Vec<u8>> = cairn_node::backup::read_event_set(&a).await.unwrap();
+    assert_eq!(medium.len(), 1, "solo node A has just its genesis");
+    db::reset_node_federation_tables(&a).await.ok();
+
+    // The same genesis frame twice — what a hand-merged or re-captured legacy medium carries.
+    let doubled = vec![medium[0].clone(), medium[0].clone()];
+    let applied = cairn_node::restore::apply_medium(&a, &doubled)
+        .await
+        .unwrap();
+    let held: i64 = a
+        .query_one("SELECT count(*) FROM node_event", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(held, 1, "the door absorbed the duplicate");
+    assert_eq!(
+        applied, 1,
+        "the reported count must match what the node holds, not the frames offered"
+    );
+}
+
 /// Full round-trip: back up node A's event set, restore it into a FRESH db under a NEW
 /// identity, and assert the ADR-0026 point-1/4 guarantees hold.
 #[tokio::test]

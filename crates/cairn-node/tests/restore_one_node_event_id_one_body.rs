@@ -25,10 +25,10 @@
 //!
 //! # Why the COUNT could never have caught it
 //!
-//! `apply_medium` returns `Ok(events.len())` — the slice length, and its own doc says so: "the
-//! number of events PROCESSED … not the number newly inserted". So `restored {applied} event(s)`
-//! counts what was OFFERED, and `events.len() == counts.node` by construction. Comparing them
-//! would prove nothing. The guard is the load-bearing half.
+//! `apply_medium` counts DISTINCT event ids (#502), and two rival bodies share one id. So
+//! `restored {applied} event(s)` would show one event where the medium offered two, a shortfall
+//! that looks exactly like a benign byte-identical duplicate frame. The count cannot tell a
+//! substitution from a re-capture. The guard is the load-bearing half.
 //!
 //! # What the refusal does to the ceremony
 //!

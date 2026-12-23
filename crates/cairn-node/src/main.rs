@@ -1254,6 +1254,42 @@ fn read_optional_sibling(path: &std::path::Path) -> SiblingRead {
     }
 }
 
+/// The sentence `backup`'s UNSIGNED-capture warning uses to say WHY the signing key did not
+/// load, and so what the operator should do about it — #502 item 4. **Pure.**
+///
+/// `backup` loads the key non-interactively and degrades to an unsigned capture when it
+/// cannot (an unsigned marker is a declared limitation, never a reason to fail the nightly
+/// backup). It used to drop the load error with `.ok()`, so every cause got the one remedy
+/// that fits only the first of these:
+/// - [`KeystoreError::Sealed`](cairn_node::keystore::KeystoreError::Sealed): a sealed key
+///   and no secret supplied. Supplying one IS the remedy.
+/// - anything else: a wrong or rotated passphrase, a missing key file, a corrupt keystore,
+///   or an I/O error. A secret either was supplied already or would not help, so we name the
+///   error and the file instead. A corrupt keystore is a far bigger emergency than the
+///   unsigned marker this warning is about.
+///
+/// `None` (no load error recorded) keeps the old advice rather than inventing a cause.
+fn unsigned_capture_cause(
+    load_err: Option<&cairn_node::keystore::KeystoreError>,
+    key_path: &std::path::Path,
+) -> String {
+    use cairn_node::keystore::KeystoreError;
+    match load_err {
+        None => "Set CAIRN_KEY_PASSPHRASE / --passphrase (or use a plaintext key)".to_string(),
+        Some(KeystoreError::Sealed) => "The signing key is sealed and no passphrase was \
+             supplied: set CAIRN_KEY_PASSPHRASE / --passphrase (or use a plaintext key)"
+            .to_string(),
+        Some(other) => format!(
+            "The signing key at {} could NOT be loaded ({other}). Supplying a passphrase is \
+             not the remedy here: check that the one supplied is the CURRENT passphrase (a \
+             rotated or mistyped one fails exactly like this), and that the key file is \
+             present and intact. A missing or corrupt keystore is a far larger emergency \
+             than this unsigned marker",
+            key_path.display()
+        ),
+    }
+}
+
 /// The three answers `backup` must tell apart about the `.lsk` **escrow sidecar** — #502
 /// item 3, and the reason [`SiblingRead`]'s split has a second consumer.
 ///
@@ -3706,7 +3742,9 @@ async fn run() -> anyhow::Result<()> {
             // PROMPT here: an unattended/cron backup must not block on a tty, and an unsigned
             // capture is a declared limitation of the format — never a reason to fail the
             // backup (§1.2: the operator's one nightly act must stay one). A wrong/absent
-            // secret simply yields no key.
+            // secret yields no key, but the load ERROR is kept: the UNSIGNED warning below
+            // names it, because "set the passphrase" is the remedy for only one of the
+            // causes (#502 item 4, `unsigned_capture_cause`).
             let key_secret: Option<Zeroizing<String>> = passphrase
                 .clone()
                 .filter(|s| !s.is_empty())
@@ -3716,10 +3754,13 @@ async fn run() -> anyhow::Result<()> {
                         .filter(|s| !s.is_empty())
                 })
                 .map(Zeroizing::new);
-            let signing =
-                cairn_node::keystore::load(&cli.key, key_secret.as_deref().map(|s| s.as_str()))
-                    .ok()
-                    .map(|sk| (hex::encode(sk.verifying_key().to_bytes()), sk));
+            let (signing, key_load_err) = match cairn_node::keystore::load(
+                &cli.key,
+                key_secret.as_deref().map(|s| s.as_str()),
+            ) {
+                Ok(sk) => (Some((hex::encode(sk.verifying_key().to_bytes()), sk)), None),
+                Err(e) => (None, Some(e)),
+            };
             let marker_key = signing.as_ref().map(|(kid, sk)| (sk, kid.as_str()));
 
             let report =
@@ -3818,13 +3859,13 @@ async fn run() -> anyhow::Result<()> {
                      attestation, so the medium names this node only in untrusted plaintext: \
                      operator-error-safe (restore still refuses a --superseded-node naming a \
                      different node here) but NOT tamper-evident. The backup itself is \
-                     complete and every event still verifies individually. Set \
-                     CAIRN_KEY_PASSPHRASE / --passphrase (or use a plaintext key): the next \
-                     capture that has something to append will sign its segment, and one \
-                     signed segment is enough to identify the medium unforgeably. Note that a \
-                     capture over an unchanged log appends nothing at all (by design), so a \
-                     re-run alone will not sign this medium. Store and handle this medium with \
-                     extra care."
+                     complete and every event still verifies individually. {}. Once the key \
+                     loads, the next capture that has something to append will sign its \
+                     segment, and one signed segment is enough to identify the medium \
+                     unforgeably. Note that a capture over an unchanged log appends nothing at \
+                     all (by design), so a re-run alone will not sign this medium. Store and \
+                     handle this medium with extra care.",
+                    unsigned_capture_cause(key_load_err.as_ref(), &cli.key)
                 ),
                 cairn_node::backup::WrittenMarker::None => {
                     println!("self-marker  none (node not yet enrolled — nothing to attest)")
@@ -8345,6 +8386,68 @@ mod tests {
             read_escrow_sidecar(&path),
             EscrowRead::Unusable(_)
         ));
+    }
+
+    // --- #502 item 4: an unsigned capture must say WHY the key did not load ---
+    //
+    // `backup` used to load the key with `.ok()`, so every failure became one `None` and one
+    // remedy: "set CAIRN_KEY_PASSPHRASE". That is the right advice for exactly ONE cause (a
+    // sealed key and no secret) and wrong for every other: an operator whose passphrase was
+    // rotated has already set it, and a corrupt keystore is a far larger emergency than an
+    // unsigned marker. Each test loads a REAL key file so the errors are the ones `backup`
+    // actually meets, not hand-built stand-ins.
+
+    #[test]
+    fn a_sealed_key_with_no_secret_is_told_to_supply_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = dir.path().join("node.key");
+        cairn_node::keystore::generate_sealed(&key, OP_PASS, REC_CODE).unwrap();
+        let err = cairn_node::keystore::load(&key, None).unwrap_err();
+        let cause = unsigned_capture_cause(Some(&err), &key);
+        assert!(
+            cause.contains("no passphrase was supplied") && cause.contains("CAIRN_KEY_PASSPHRASE"),
+            "the one cause whose remedy IS 'set the passphrase' must still name it: {cause}"
+        );
+    }
+
+    #[test]
+    fn a_wrong_passphrase_is_not_told_to_set_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = dir.path().join("node.key");
+        cairn_node::keystore::generate_sealed(&key, OP_PASS, REC_CODE).unwrap();
+        let err = cairn_node::keystore::load(&key, Some("a-rotated-or-mistyped-one")).unwrap_err();
+        let cause = unsigned_capture_cause(Some(&err), &key);
+        assert!(
+            cause.contains("could NOT be loaded") && cause.contains("wrong passphrase"),
+            "a supplied-but-failing secret must name the load error itself: {cause}"
+        );
+        assert!(
+            !cause.contains("no passphrase was supplied"),
+            "the operator DID supply one; telling them to set it is the #502 defect: {cause}"
+        );
+        assert!(
+            cause.contains(&key.display().to_string()),
+            "and name which key file failed: {cause}"
+        );
+    }
+
+    #[test]
+    fn a_missing_key_file_is_named_as_missing_not_as_a_passphrase_problem() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = dir.path().join("node.key");
+        let err = cairn_node::keystore::load(&key, None).unwrap_err();
+        let cause = unsigned_capture_cause(Some(&err), &key);
+        assert!(
+            cause.contains("could NOT be loaded") && !cause.contains("no passphrase was supplied"),
+            "a missing keystore is not a missing passphrase: {cause}"
+        );
+    }
+
+    #[test]
+    fn an_unsigned_capture_with_no_recorded_cause_keeps_the_passphrase_advice() {
+        // Positive control: `None` must not invent a cause.
+        let cause = unsigned_capture_cause(None, std::path::Path::new("node.key"));
+        assert!(cause.contains("CAIRN_KEY_PASSPHRASE"), "{cause}");
     }
 
     // --- I1: adoption must not WRITE a key the registrar is going to refuse ---
