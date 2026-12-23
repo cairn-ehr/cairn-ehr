@@ -41,8 +41,11 @@ const ALLOWED: &[&str] = &[
     "`NOTIFY`",
     // db/050: the bounded effect of a peer's batch on the whole cluster, nothing to do with locks.
     "cluster-wide effect",
-    // Quoting the refuted wording in order to refute it (db.rs, cairn-sync's main.rs).
-    "\"cluster-wide",
+    // Quoting the refuted wording in order to refute it. Pinned by the full quote, not by a
+    // bare opening quote mark, which would also pass `.expect("cluster-wide test lock")`.
+    "the \"cluster-wide\" wording", // crates/cairn-node/src/db.rs
+    "\"cluster-wide regardless of which database", // crates/cairn-sync/src/main.rs
+    "\"cluster-wide\" advisory-lock comments", // the #471-#475 sweep plan
 ];
 
 /// Is `line` an unexplained use of [`WORD`]? Pure, so the rule itself is tested below.
@@ -61,6 +64,7 @@ fn no_line_calls_the_test_advisory_lock_cluster_wide() {
         "extensions",
         "scripts",
         "matcher",
+        ".github",
     ]
     .iter()
     .map(|d| root.join(d))
@@ -68,7 +72,8 @@ fn no_line_calls_the_test_advisory_lock_cluster_wide() {
     let files = sources::source_files(
         &roots,
         &["target", ".venv", "node_modules", "site"],
-        &["rs", "sql", "md", "sh", "py"],
+        // `yml`: the CI workflow carried the claim too (rust.yml, #476 review).
+        &["rs", "sql", "md", "sh", "py", "yml"],
     );
 
     // Anti-vacuity: a collapsed walk reports the same green as a clean tree.
@@ -129,11 +134,12 @@ fn the_rule_flags_the_lock_and_spares_what_really_is_cluster_wide() {
     assert!(!offends(
         "//! serialized per-database via db::test_serial_guard"
     ));
+    assert!(offends(".expect(\"cluster-wide test lock\")"));
     assert!(!offends("/// test debris; roles are cluster-wide."));
     assert!(!offends(
         "advisory locks are scoped PER DATABASE, not cluster-wide (#476)"
     ));
     assert!(!offends(
-        "// serializes \"cluster-wide regardless of which database\", wrong"
+        "// serializes \"cluster-wide regardless of which database each suite touches\""
     ));
 }

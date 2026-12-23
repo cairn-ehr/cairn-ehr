@@ -437,8 +437,9 @@ jobs:
           cargo clippy --locked --manifest-path extensions/cairn_pgx/Cargo.toml \
             --no-default-features --features "pg${PG_MAJOR}" --all-targets -- -D warnings
 
-      # The DB-gated integration suites self-serialize cluster-wide via a Postgres
-      # advisory lock (db::test_serial_guard), so the default parallel run is reliable.
+      # The DB-gated integration suites self-serialize per-database via a Postgres
+      # advisory lock (db::test_serial_guard, always taken on CAIRN_TEST_PG), so the
+      # default parallel run is reliable.
       # PG2/PG3 are nodes B and C for the multi-node convergence suites (#199): with
       # all three set, NO Rust test self-skips — CI runs exactly what a fully-rigged
       # local checkout runs.
