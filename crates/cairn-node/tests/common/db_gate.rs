@@ -733,10 +733,10 @@ fn crate_dir_of(path: &Path, crates_root: &Path) -> Option<String> {
 /// The include graph is followed to a fixpoint, so a helper including a helper counts. Only
 /// `#[path]` edges are followed, each resolved against its file's directory. Not followed: a
 /// plain `mod x;` inside an included helper (so a helper whose ONLY read sits in such a
-/// submodule is invisible to an outside includer), `include!()`, and a `#[path]` inside an
-/// inline `mod … {}` block, which Rust resolves differently. The tree uses none of the three
-/// across crates today. Every include counts here, `cfg`-gated or not — over-counting a read
-/// can only fail loudly.
+/// submodule is invisible to an outside includer) and `include!()`. A `#[path]` inside an
+/// inline `mod … {}` block IS followed, but to the wrong place: Rust resolves it against a
+/// deeper directory than the file's own. The tree uses none of the three across crates today.
+/// Every include counts here, `cfg`-gated or not — over-counting a read can only fail loudly.
 fn classify_crates(
     files: &[(PathBuf, String)],
     crates_root: &Path,
