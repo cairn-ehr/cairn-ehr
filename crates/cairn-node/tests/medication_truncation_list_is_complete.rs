@@ -1,15 +1,16 @@
 //! #340 — every `medication_*` table the migrations create is classified for test setup.
 //!
 //! The test setups that truncate `event_log` must also truncate each medication projection,
-//! because none of them has a foreign key to `event_log` and `CASCADE` never reaches them. Four
-//! suites once carried their own hand-kept copy of that list; they had drifted apart, and one
-//! table (`medication_patient_conflict_flag`) was on none of them. Now there is one list,
-//! `common::MEDICATION_PROJECTION_TABLES`, and the tables deliberately left alone are named,
-//! with reasons, in `common::MEDICATION_TABLES_NOT_TRUNCATED`.
+//! because none of them has a foreign key to `event_log` and `CASCADE` never reaches them. The
+//! four setups #340 named each carried their own hand-kept copy of that list; the copies had
+//! drifted apart, and one table (`medication_patient_conflict_flag`) was on none of them. They
+//! now share `common::MEDICATION_PROJECTION_TABLES`, and the tables deliberately left alone are
+//! named, with reasons, in `common::MEDICATION_TABLES_NOT_TRUNCATED`.
 //!
 //! This is a SOURCE-LEVEL guard (no DB needed), the idiom of `identity_scaffolding_shared.rs`:
 //! it reads `db/*.sql`, so a new medication table fails `cargo test` until someone decides
-//! which list it belongs on, and a list entry no migration creates fails it too.
+//! which shared list it belongs on, and a list entry no migration creates fails it too. It does
+//! NOT see the setups that still keep their own lists (#1423).
 
 mod common;
 

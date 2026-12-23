@@ -355,7 +355,7 @@ pub async fn medium_with_export(
 ///   body (db/020 step 9's lenient arm), which is what a real replacement machine would do.
 /// - **The medication projection tables.** A chart assertion made after a restore would otherwise
 ///   read the dead node's surviving rows. They come from `common::truncate_medication_projections`,
-///   the one list every setup shares (#340).
+///   the shared list (#340).
 ///
 /// `actor_event` is append-only (db/004 refuses DELETE by trigger), so this disables that
 /// trigger for the duration. A test-fixture act, never something a node does — the door's own

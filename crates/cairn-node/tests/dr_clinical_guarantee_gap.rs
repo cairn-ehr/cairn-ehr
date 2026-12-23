@@ -158,9 +158,9 @@ fn cs() -> Option<String> {
 /// canonical list, and it also sweeps the medication PROJECTION tables, which have no FK to
 /// `event_log` and so survive a `TRUNCATE … CASCADE` from it. A local copy of only the
 /// core-table half (the shape this suite first shipped with) leaves a `medication_statement`
-/// row behind on every run of a shared, serialized database. Issue #340 tracks consolidating
-/// the remaining medication truncation lists; this suite deliberately joins the shared one
-/// rather than adding a fourth.
+/// row behind on every run of a shared, serialized database. #340 gave the shared list one
+/// source (`common::MEDICATION_PROJECTION_TABLES`), and #1423 tracks the setups that still keep
+/// their own; this suite deliberately joins the shared one rather than adding another.
 ///
 /// `medication_setup` registers the node's single X25519 unwrap key from the DEVICE key, so
 /// this function provisions the node identity with that SAME key. That is not incidental

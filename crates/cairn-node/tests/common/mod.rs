@@ -781,8 +781,8 @@ pub async fn person_chart_trust(c: &Client, subject: Uuid) -> Option<String> {
     .map(|r| r.get::<_, String>(0))
 }
 
-/// Every `medication_*` table DERIVED from the event log: the one list each test setup that
-/// truncates `event_log` also truncates (#340). None has a foreign key to `event_log`, so a
+/// Every `medication_*` table DERIVED from the event log: the shared list a test setup that
+/// truncates `event_log` should also truncate (#340). None has a foreign key to `event_log`, so a
 /// `TRUNCATE event_log … CASCADE` never reaches them, and a row left behind is a stale
 /// projection of an event that no longer exists — read by the next test as if it were real.
 ///
@@ -868,7 +868,8 @@ pub fn medication_truncate_sql(keep: &[&str]) -> String {
 }
 
 /// Truncate every medication projection except those in `keep` (see [`medication_truncate_sql`]).
-/// The one copy of this list (#340): the setups that once carried their own now all call this.
+/// The four setups #340 named call this instead of their own copies. About 15 other setups still
+/// keep their own lists, which the guard does not see (#1423): prefer this in a new setup.
 pub async fn truncate_medication_projections(c: &Client, keep: &[&str]) {
     c.batch_execute(&medication_truncate_sql(keep))
         .await
@@ -879,7 +880,7 @@ pub async fn truncate_medication_projections(c: &Client, keep: &[&str]) {
 /// one DEVICE actor (mints medication threads) and one HUMAN actor (signs and attests).
 /// Returns `(device_sk, device_kid, human_sk, human_kid)`.
 ///
-/// The medication tables come from [`truncate_medication_projections`], the one list (#340).
+/// The medication tables come from [`truncate_medication_projections`], the shared list (#340).
 /// `medication_attestation.rs`'s own `setup` calls it too, but keeps `medication_attestation`:
 /// that suite scopes its counts by patient and relies on attestation rows surviving across
 /// tests, so it is not a drop-in for this one.
