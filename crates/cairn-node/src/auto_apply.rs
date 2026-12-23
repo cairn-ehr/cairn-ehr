@@ -758,7 +758,10 @@ mod tests {
             a_real_pg_error(),
         ));
         let line = unlock_failure_line(&e);
-        assert!(line.contains("releasing the auto-apply advisory lock"), "{line}");
+        assert!(
+            line.contains("releasing the auto-apply advisory lock"),
+            "{line}"
+        );
         assert!(line.contains("port"), "the cause: {line}");
         assert!(line.contains("may still be held"), "what it leaves: {line}");
         assert!(!line.contains('\n'), "one line: {line}");
