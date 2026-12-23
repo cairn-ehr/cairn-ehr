@@ -328,9 +328,14 @@ pub struct RestoreOutcome {
 /// MUST run while the DB is still un-enrolled — the door fails closed once a genesis
 /// exists (which is exactly what finalize_identity creates next).
 ///
-/// Returns the number of events PROCESSED (the slice length), not the number newly
-/// inserted. Because the door uses ON CONFLICT DO NOTHING, re-applying the same medium
-/// is a no-op at the DB level but still returns the same count — not 0.
+/// Returns the number of DISTINCT events from this medium that the node now holds (#502).
+/// The door returns each event's id whether it inserted the row or ON CONFLICT DO NOTHING
+/// absorbed it, so a frame the medium carries twice counts once. That number is what
+/// `restore` prints as `restored N event(s)`, and the operator's only evidence the restore did
+/// anything, so it must not count frames merely offered. It is still NOT "newly inserted":
+/// a resumed restore re-applying into a database that already holds some of these rows
+/// returns the medium's full count, not the remainder, which is the right figure for a
+/// summary of what the node holds.
 ///
 /// ⚠️ **Every event is its own transaction.** This takes a `&Client`, not a `Transaction`, and
 /// opens none — so each `restore_node_event` autocommits. A refusal part-way through therefore
@@ -341,8 +346,11 @@ pub struct RestoreOutcome {
 /// the clinical plane's *"RESTORE AGAIN … into a FRESHLY CREATED database"* (#554 finding 4).
 pub async fn apply_medium(db: &Client, events: &[Vec<u8>]) -> anyhow::Result<usize> {
     use anyhow::Context;
+    let mut ids = std::collections::HashSet::new();
     for (i, e) in events.iter().enumerate() {
-        db.execute("SELECT restore_node_event($1)", &[e])
+        // `::text`: the crate reads UUIDs as text rather than enabling tokio-postgres's uuid feature.
+        let row = db
+            .query_one("SELECT restore_node_event($1)::text", &[e])
             .await
             .map_err(|err| {
                 let msg = err
@@ -356,8 +364,9 @@ pub async fn apply_medium(db: &Client, events: &[Vec<u8>]) -> anyhow::Result<usi
                 )
             })
             .with_context(|| format!("applying restored event #{i}"))?;
+        ids.insert(row.get::<_, String>(0));
     }
-    Ok(events.len())
+    Ok(ids.len())
 }
 
 /// The extra instruction a *substitution* refusal needs, and no other refusal does. **Pure.**

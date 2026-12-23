@@ -158,7 +158,8 @@ BEGIN
     -- WHY IT MATTERS MOST HERE. The node plane is the TRUST SET, and the silently-dropped event
     -- can be the clinic's own `peer.revoked`: the restored node then comes back trusting a peer
     -- the clinic had revoked, while the summary reads `restored N event(s)` at exit 0. The count
-    -- cannot catch it — apply_medium returns the number of events OFFERED, by its own doc. And
+    -- cannot catch it: apply_medium counts DISTINCT ids (#502), and a rival body shares its id
+    -- with the event it would replace, so it looks exactly like a benign duplicate frame. And
     -- this door is self-trusting, which is precisely why the medium is the reachable attack
     -- surface: see the drift-ceiling comment above, which already establishes that the medium
     -- "can contain OTHER signers' events and is attacker-appendable".
