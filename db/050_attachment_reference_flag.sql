@@ -93,8 +93,9 @@ CREATE TABLE IF NOT EXISTS attachment_reference_flag (
     -- Three shapes, and the NULLs are honest unknowns rather than sentinels (principle 4):
     --
     --   (i, j)      one rendition could not be learned — the common case.
-    --   (i, NULL)   attachment i's `renditions` was not a list, so no rendition index exists.
-    --               The ATTACHMENT index does exist and is recorded: NAME, NEVER COUNT.
+    --   (i, NULL)   attachment i's `renditions` was not a list, or attachment i was not an
+    --               object at all (#458), so no rendition index exists. The ATTACHMENT index
+    --               does exist and is recorded: NAME, NEVER COUNT.
     --   (NULL,NULL) `attachments` itself was not a list. Nothing to point at, and nothing was
     --               learnable, so nothing is lost by not pointing.
     --
@@ -298,6 +299,30 @@ BEGIN
                 v_flag_rend   := v_flag_rend   || rec.rendition_index;
                 v_flag_reason := v_flag_reason || cairn_flag_reason_text(SQLERRM, v_detail);
             END;
+        END LOOP;
+
+        -- An attachment element that is not an OBJECT (#458). The traversal yields nothing for
+        -- it (`42 -> 'renditions'` is NULL, coerced to `[]`), so without this the node could not
+        -- tell "no attachments" from "an attachment I could not read" — and the element, which
+        -- carries no `descriptor`, replicates regardless. Recorded HERE and not in the shared
+        -- traversal on purpose: the strict learner re-raises every traversal fault, and the
+        -- maintainer's ruling on #458 is that the submit door skips such an element (there is
+        -- nothing to learn) rather than making object-ness a floor rule. It cannot collide with
+        -- the (i, NULL) "renditions not a list" flag: a non-object has no `renditions` key.
+        -- cairn_json_list_or_empty is total, so this loop itself can never raise; a non-list
+        -- `attachments` already raised in the traversal above and is handled below.
+        FOR rec IN
+            SELECT value AS element, ordinality - 1 AS attachment_index
+            FROM jsonb_array_elements(cairn_json_list_or_empty(b -> 'attachments')) WITH ORDINALITY
+            WHERE jsonb_typeof(value) <> 'object'
+        LOOP
+            v_flag_att    := v_flag_att    || rec.attachment_index::int;
+            v_flag_rend   := v_flag_rend   || NULL::int;
+            v_flag_reason := v_flag_reason || cairn_flag_reason_text(
+                format('%s: attachment element is not an object, but a %s',
+                       v_door, jsonb_typeof(rec.element)),
+                'an attachment with no object shape has no descriptor and no renditions, so the '
+                'event carries an attachment nothing can describe (#458)');
         END LOOP;
     EXCEPTION WHEN raise_exception THEN
         GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
