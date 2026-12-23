@@ -307,7 +307,7 @@
 >   #619/#621:** #622 · #624 · #625 · #628 · #629 · #631 · #632 · #633 · #634. (Fixed by the 2026-10-12/13 cloud
 >   passes: #602 · #603 · #604 · #608 · #616 · #569 · #626.) **Search:** #636 · #637 (the materialised token table —
 >   the right fix for the ~860 ms Pi floor, its own slice) · #639 · #640 · #641 · #643. **Still broken, named rather
->   than assumed away:** #549 · #552 · #502 item 4 · #101 items 2–3 · #583 · #586 · #587 · #556–#563 (ranges absorb
+>   than assumed away:** #549 · #552 · #101 items 2–3 · #583 · #586 · #587 · #556–#563 (ranges absorb
 >   issues that leave them; #536 is closed).
 
 > [!WARNING]
