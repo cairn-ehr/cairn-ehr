@@ -254,7 +254,7 @@ fn main() -> anyhow::Result<()> {
 
     tauri::Builder::default()
         // Managed at builder time, so no command can meet unmanaged state: Tauri 2 creates the
-        // config-declared window BEFORE the setup hook runs (`tauri` 2.11.5 `src/app.rs:2524-2532`).
+        // config-declared window BEFORE the setup hook runs (`tauri` 2.13.1 `src/app.rs:2932-2940`).
         .manage(app_state)
         // Only the terminal id waits for setup, which alone can name the config directory. A
         // note write served before it is filled refuses (`notes::terminal_of`).

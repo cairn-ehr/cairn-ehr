@@ -196,7 +196,8 @@ Priority-6 design queue, and the first medication-coding slices; detail in git, 
   · #258 · #259 · #260 · #261; ADR-0056 — #268 (#265/#266/#267/#269/#270 closed by Slices 58/60). The content plane
   admits-and-disputes (0054) and admits-and-defers (0056); the code plane verifies-or-refuses (0055).
 - **Reprojection (ADR-0057):** #272 (the Pi5/NVMe same-rig re-run), #275, #276, #277. **Trusted time (ADR-0058):**
-  #279 · #280 · #281 · #282 · #283. **Registry hygiene:** #1338 (#254 closed). **Deps:** #252 closed by retiring iced; #317; #389.
+  #279 · #280 · #281 · #282 · #283. **Registry hygiene:** #1338 (#254 closed). **Deps:** #252
+  closed by retiring iced; #317; #389 and #1418 closed by tauri 2.13.
   **Medication/matcher:** #287 (hub-scale sweep cost), #288 (the med-list sign-off's human **measurement** remains),
   #294 (discharged by Slice 67), [#334](https://github.com/cairn-ehr/cairn-ehr/issues/334) (repaired by R1, PR #688),
   #331 · #335 · #336 · #337 (Slice 61 follow-ons).
@@ -232,7 +233,7 @@ linked ADRs — the *why* is in each ADR and is not restated here).**
 - **65** — §5.9 part A ([ADR-0062](spec/decisions/0062-the-sensitivity-stream-and-the-inverted-unknown.md), v0.64,
   `db/048`): the effective grade is the **max** of event/thread/chart; unknown ranks MAX. Open: #374 · #378 · #379 ·
   **#436**; parts C/D **#376**/**#377** (ADR-0065). **66** — custody follows admission (closes #231): **withhold the
-  key, never the bytes**; **#389**'s review date lives in its reason. **67** — the safety projection, part B (closes
+  key, never the bytes**; **#389**'s ignore is gone (tauri 2.13). **67** — the safety projection, part B (closes
   #375; [ADR-0063](spec/decisions/0063-the-safety-projection-and-the-seal-as-coarsening-boundary.md), v0.65): **the
   seal boundary is the coarsening boundary**; `safety_class_map` ships EMPTY. Fixed #404. Open:
   [#394](https://github.com/cairn-ehr/cairn-ehr/issues/394) · #395 · #397 · #398 · #399 · #400 · #401 ·
