@@ -5808,9 +5808,13 @@ impl BackgroundFaults {
 ///
 /// Both keys are always written, as `null` when there is no failure. That is
 /// [`record_fingerprint_failure`]'s rule: a missing key cannot be told apart from a line
-/// written before the key existed. A dead serve thread also goes on the operator's status
-/// line, because it is permanent and used to be said only once, when it happened. A
-/// failing blobd pass is not repeated there: its thread already prints it on every pass.
+/// written before the key existed.
+///
+/// Both faults also go on the operator's status line, on every cycle they hold. A dead
+/// serve thread, and a blob thread that could not connect, each print once on stderr and
+/// then stop for good, so without this a later cycle says nothing about either. A failing
+/// blobd pass is named twice (once by its thread, once here); that repeat is the price of
+/// a status line that always shows the byte tier's current state.
 fn record_background_faults(
     line: &mut serde_json::Value,
     status: &mut String,
@@ -5819,6 +5823,9 @@ fn record_background_faults(
 ) {
     line["blobd_error"] = serde_json::json!(blobd);
     line["serve_error"] = serde_json::json!(serve);
+    if let Some(why) = blobd {
+        *status += &format!(", BYTE TIER FAILING: {why}");
+    }
     if let Some(why) = serve {
         *status += &format!(", NOT SERVING: {why}");
     }
@@ -6005,12 +6012,6 @@ fn cmd_run(
         // Cumulative blobs fetched by the separate byte-tier thread (informational;
         // never blocks this loop).
         line["blobs_fetched"] = serde_json::json!(blobs_fetched.load(Ordering::Relaxed));
-        record_background_faults(
-            &mut line,
-            &mut status,
-            BackgroundFaults::get(&faults.blobd).as_deref(),
-            BackgroundFaults::get(&faults.serve).as_deref(),
-        );
         match do_fingerprint(&mut client) {
             Ok(fp) => {
                 status += &format!(
@@ -6032,6 +6033,13 @@ fn cmd_run(
                 eprintln!("{}", fingerprint_error_line(e.as_ref()));
             }
         }
+        // After the fingerprint, so its counts are not read as part of a fault's text.
+        record_background_faults(
+            &mut line,
+            &mut status,
+            BackgroundFaults::get(&faults.blobd).as_deref(),
+            BackgroundFaults::get(&faults.serve).as_deref(),
+        );
 
         writeln!(log, "{line}")?;
         log.flush()?;
@@ -8467,8 +8475,8 @@ mod tests {
 
     #[test]
     fn healthy_background_threads_write_explicit_nulls() {
-        // Present-and-null, never absent (#490): a reader must be able to tell "the run
-        // looked and both threads were fine" from a line written before these keys existed.
+        // Present-and-null, never absent (#490): a reader must be able to tell "no thread
+        // has reported a failure" from a line written before these keys existed.
         let (mut line, mut status) = (serde_json::json!({ "cycle": 1 }), "cycle 1".to_string());
         record_background_faults(&mut line, &mut status, None, None);
         assert!(
@@ -8489,6 +8497,13 @@ mod tests {
         record_background_faults(&mut line, &mut status, Some("permission denied"), None);
         assert_eq!(line["blobd_error"], serde_json::json!("permission denied"));
         assert!(line["serve_error"].is_null(), "{line}");
+        // A blob thread that could not connect prints once and stops, so every later
+        // status line must say so too (PR review finding).
+        assert!(
+            status.contains("BYTE TIER FAILING") && status.contains("permission denied"),
+            "the operator's per-cycle line names the byte tier's fault: {status}"
+        );
+        assert!(!status.contains("NOT SERVING"), "{status}");
     }
 
     #[test]
