@@ -768,10 +768,12 @@ async fn deferred_listing_query_returns_the_operator_columns() {
     );
 }
 
-/// The marker's LIFETIME is the whole point (design §3). `event_deferred` answers "has this
-/// been adjudicated?"; this second marker answers "is the stored attester_key vouched?" — and
-/// those two facts stop agreeing the moment promotion deletes the first. Three states:
-/// carried-and-unverified, verified-at-promotion (cleared), promoted-but-never-gated (kept).
+/// The marker's LIFETIME is the whole point (§§2–3 of
+/// `docs/superpowers/specs/2026-07-29-adr-0056-promotion-must-be-proven-design.md`).
+/// `event_deferred` answers "has this been adjudicated?"; this second marker answers "is the
+/// stored attester_key vouched?" — and those two facts stop agreeing the moment promotion deletes
+/// the first. Three states: carried-and-unverified, verified-at-promotion (cleared),
+/// promoted-but-never-gated (kept).
 #[tokio::test]
 async fn an_unvouched_marker_tracks_whether_a_token_was_ever_verified() {
     let Some(base) = cs() else {
