@@ -751,11 +751,11 @@ fn decode_refusal<E: std::fmt::Debug>(e: ciborium::de::Error<E>) -> LocalStateEr
 ///   The export is good; the remedy is to upgrade this node.
 /// - [`LocalStateError::Decode`]: the body is malformed.
 ///
-/// **The version is read FIRST, through a lenient probe (#558).** It used to be checked after
-/// the strict decode, where it could never fire for a real newer bundle: such a bundle also
-/// carries a field this build does not know, and `deny_unknown_fields` refused that first,
-/// as a `Decode` whose text read as corruption. An operator mid-recovery was sent to find
-/// another copy of an export that was in fact good.
+/// **The version is read FIRST, through a lenient probe (#558).** It used to be checked only
+/// after the strict decode. That reached a bundle whose `version` alone had moved, and no
+/// other: a newer bundle that also carries a field this build does not know was refused by
+/// `deny_unknown_fields` before the check ran, as a `Decode` whose text read as corruption.
+/// An operator mid-recovery was sent to find another copy of an export that was in fact good.
 ///
 /// **The version is checked AGAIN after the strict decode, and that second check is the
 /// gate.** The probe only chooses which message a newer bundle gets. It is a different
@@ -1742,9 +1742,9 @@ mod tests {
         // A bundle declaring a version this build cannot fully honour must be refused rather
         // than partially applied (the version-gate half of the A7c contract).
         //
-        // It ALSO carries a field this build does not know, as a real newer bundle would.
-        // Until #558 the strict decode refused that field first, so the version message below
-        // could never be shown — the gate was unreachable for the very bundles it exists for.
+        // It ALSO carries a field this build does not know, as a newer bundle well may. Until
+        // #558 the strict decode refused that field first, so for such a bundle the version
+        // message below was never shown: the gate answered only a version-only bump.
         let bytes = encode_map(vec![
             (
                 "version",
