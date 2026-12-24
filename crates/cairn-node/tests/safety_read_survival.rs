@@ -5,7 +5,7 @@
 //! body's custody, the safety signal on the envelope still reads. The second is the
 //! anti-drift pins: `cairn_prospective_sensitivity` (db/049 section 6) duplicates
 //! `cairn_effective_sensitivity`'s arms (db/048 section 11), and these tests pin the two
-//! against each other. db/049 and `safety_emission.rs` point at them by name.
+//! against each other. db/049 names two of them; `safety_emission.rs` points at this file.
 //!
 //! This is one of three suites that pin the read model's three properties. The other two
 //! are `safety_read_totality.rs` (TOTAL over any stored shape) and
@@ -376,7 +376,8 @@ async fn the_prospective_thread_arms_match_coarsen_and_bound() {
     //    `cairn_thread_patient` cannot resolve it and the arm correctly stays silent.
     //
     //    THE OTHER HALF — a thread that DOES resolve, on ANOTHER chart, which must coarsen
-    //    — cannot be built here: this suite has no custody, so no thread ever resolves.
+    //    — cannot be built here: no test in this file authors a medication thread, so no
+    //    thread ever resolves.
     //    FOR THIS FUNCTION IT IS NOT PINNED ANYWHERE YET (#1440). This comment used to say
     //    safety_emission.rs's
     //    `a_grade_on_another_thread_of_the_same_chart_does_not_coarsen_this_one` pinned it;

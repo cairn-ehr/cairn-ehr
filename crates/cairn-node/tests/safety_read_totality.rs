@@ -1,7 +1,9 @@
 //! §5.9 part B (ADR-0063) — the read model is TOTAL over any stored shape.
 //!
 //! An unrecognised or missing rung reads as `existence`; a `class` beside a coarser rung is
-//! never surfaced; an unrecognised severity ranks MAX; an event with no signal yields no row.
+//! never surfaced; an event with no signal yields no row; and a severity this reader may not
+//! see ranks MAX (a withheld severity is SQL NULL, which lands on the same `ELSE` as an
+//! unrecognised one).
 //!
 //! # Why totality is the point of this file
 //!
@@ -9,9 +11,10 @@
 //! signal rather than refusing it, because refusing would drop the clinical event the
 //! signal rides on (ADR-0060 — a defect in a de-identified advisory field must never
 //! cancel a clinical order). That leniency is only safe because the READER refuses to ACT
-//! on a contradiction. Every test below pins one arm of that refusal, so the pair
-//! (`safety_doors.rs` admits, this file declines to act) is what makes the design sound
-//! rather than merely lenient.
+//! on a contradiction. The first three tests below each pin one arm of that refusal, so the
+//! pair (`safety_doors.rs` admits, this file declines to act) is what makes the design sound
+//! rather than merely lenient. The last two pin totality where nothing is malformed: no
+//! signal at all, and a well-formed signal whose severity is withheld.
 //!
 //! This is one of three suites that pin the read model's three properties. The other two
 //! are `safety_read_recoarsening.rs` (re-coarsens by the CURRENT grade) and

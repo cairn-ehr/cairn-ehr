@@ -1154,8 +1154,8 @@ async fn a_failing_class_lookup_still_records_the_medication() {
     )
     .await;
 
-    // Restored BEFORE the assertions, so a failing assertion still leaves the database
-    // usable for the SQL mirror.
+    // Restored BEFORE the assertions, so a failing assertion still leaves the dev database
+    // clean (see `break_advisory_lookup` for why that is worth doing at all).
     restore_advisory_lookups(&c).await;
     let thread = thread.expect(
         "an advisory class lookup that cannot run must not cancel the clinical write — \
