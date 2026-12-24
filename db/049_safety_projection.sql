@@ -244,7 +244,10 @@ $$;
 --    (2026-08-14 review). The first passes p_thread = NULL and uses a `note.added`, which
 --    db/048 section 10b classifies as thread-free — so it pins
 --    prospective(patient, NULL) == effective(event) for a THREAD-LESS event, not the
---    thread arms. Agreement for a thread-BEARING event is unpinned (#399).
+--    thread arms. Agreement for a thread-BEARING event has its own pin (#399):
+--    crates/cairn-node/tests/safety_emission.rs's
+--    prospective_matches_effective_for_a_thread_bearing_event_given_equal_custody, in that
+--    suite for the same CUSTODY reason as the #404 pin below.
 --
 --    THE THREAD ARM DRIFTED ONCE AND WAS REPAIRED (#404) — do not re-introduce it. It read
 --    `p_thread IS NULL OR s.subject_id <> p_thread`, which with the matched arm above was
@@ -351,9 +354,9 @@ LANGUAGE sql STABLE AS $$
            -- string safety_ladder.rs pins via has_function_privilege — it would resolve the
            -- STALE function and pass while the new one kept PUBLIC's default), crates/
            -- cairn-node/src/safety.rs's `prospective_rung`, safety_read.rs's four direct
-           -- calls, and safety_emission.rs's BREAK_GRADE_LOOKUP outage rig (a 2-arg raiser
-           -- would become an overload BESIDE a working function, so the staged outage would
-           -- stop staging anything).
+           -- calls, safety_emission.rs's direct call in the #399 agreement pin, and that
+           -- file's BREAK_GRADE_LOOKUP outage rig (a 2-arg raiser would become an overload
+           -- BESIDE a working function, so the staged outage would stop staging anything).
            OR (s.subject_kind = 'thread'
                AND (p_thread IS NULL
                     OR COALESCE(cairn_thread_patient(s.subject_id), p_patient) <> p_patient))

@@ -881,8 +881,9 @@ async fn the_prospective_thread_arms_match_coarsen_and_bound() {
     //
     // WHAT THIS PINS AND WHAT IT DOES NOT. `p_thread` is a PARAMETER, so all three arms are
     // reachable directly and are pinned here. This does NOT pin agreement with db/048
-    // section 11 for a thread-BEARING event, which would need a sealed medication verb with
-    // read-custody so `cairn_event_thread` resolves — see the report's Concerns.
+    // section 11 for a thread-BEARING event, which needs a sealed medication verb with
+    // read-custody so `cairn_event_thread` resolves. That pin is safety_emission.rs's
+    // `prospective_matches_effective_for_a_thread_bearing_event_given_equal_custody` (#399).
     let thread = Uuid::now_v7();
     assert_grade(
         &c,
