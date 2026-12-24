@@ -107,6 +107,16 @@ pub enum LocalStateError {
     /// The bytes are not a valid bundle / container / sidecar (bad magic or malformed body).
     #[error("decode: {0}")]
     Decode(String),
+    /// The bytes are well-formed, but a NEWER cairn-node than this build wrote them: a bundle
+    /// `version` above [`SUPPORTED_LOCAL_STATE_VERSION`], or a field this build does not know.
+    /// This is NOT corruption. The export is good and this node is behind it, so the remedy
+    /// is to upgrade this node, never to hunt for another copy of the medium (#558).
+    #[error(
+        "written by a newer cairn-node than this build ({0}) — the export is not damaged; \
+         upgrade cairn-node to restore it (refusing rather than dropping content this build \
+         does not understand)"
+    )]
+    NewerFormat(String),
     /// A sealing/unsealing step failed (wrong secret, tamper, or entropy failure).
     /// Reachable from `establish_lsk`, `seal_local_state`, and their callers.
     #[error("seal: {0}")]
@@ -159,6 +169,14 @@ pub const SUPPORTED_LOCAL_STATE_VERSION: u8 = 1;
 /// to guard against. With this, an unknown field is a LOUD refusal instead. `default` (for
 /// missing fields) and `deny_unknown_fields` (for extra fields) are orthogonal and compose:
 /// an OLDER bundle still deserializes, a NEWER one is refused rather than silently lossy.
+/// That refusal is typed [`LocalStateError::NewerFormat`], so it reads as "upgrade this
+/// node" and never as a damaged export (#558).
+///
+/// **Why refuse, when [`crate::backup::BackupHealth`] PRESERVES unknown fields instead.** The
+/// two answers are both deliberate. `BackupHealth` is read, changed and written back, so a
+/// field it does not know can ride through untouched and nothing is lost. This bundle is read
+/// once and APPLIED: there is nowhere for an unknown slot to ride to, so "preserving" it
+/// would mean installing only the part this build understands and calling the restore done.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocalState {
@@ -497,8 +515,7 @@ pub fn episode_dek_to_cbor(d: &EpisodeDek) -> Vec<u8> {
 /// [`recovered_unwrap_secret`] applies one struct over — which is exactly where this check
 /// was missing.
 pub fn episode_dek_from_cbor(bytes: &[u8]) -> Result<EpisodeDek, LocalStateError> {
-    let row: EpisodeDek =
-        ciborium::from_reader(bytes).map_err(|e| LocalStateError::Decode(e.to_string()))?;
+    let row: EpisodeDek = ciborium::from_reader(bytes).map_err(decode_refusal)?;
     if row.dek_wrapped.len() != cairn_event::seal::WRAPPED_DEK_LEN {
         return Err(LocalStateError::Decode(format!(
             "custody row for event {} carries a {}-byte wrapped DEK, not {} — it could never \
@@ -670,7 +687,7 @@ pub fn actor_registry_row_to_cbor(r: &ActorRegistryRow) -> Vec<u8> {
 /// fixed-length invariant to check here — an actor-registry row has no field whose wrong
 /// length makes it provably useless the way a mis-sized wrapped DEK is.
 pub fn actor_registry_row_from_cbor(bytes: &[u8]) -> Result<ActorRegistryRow, LocalStateError> {
-    ciborium::from_reader(bytes).map_err(|e| LocalStateError::Decode(e.to_string()))
+    ciborium::from_reader(bytes).map_err(decode_refusal)
 }
 
 /// Serialize a bundle to CBOR. Pure. (No magic header — the bundle is always carried
@@ -682,20 +699,59 @@ pub fn to_cbor(ls: &LocalState) -> Vec<u8> {
     out
 }
 
-/// Parse a bundle from CBOR. Errors (never panics) on a malformed body, an UNKNOWN field
-/// (a newer-format bundle — `deny_unknown_fields`), or a `version` this build cannot fully
-/// honour. All three refuse rather than silently drop content (review finding A7c).
-pub fn from_cbor(bytes: &[u8]) -> Result<LocalState, LocalStateError> {
-    let ls: LocalState =
-        ciborium::from_reader(bytes).map_err(|e| LocalStateError::Decode(e.to_string()))?;
-    if ls.version > SUPPORTED_LOCAL_STATE_VERSION {
-        return Err(LocalStateError::Decode(format!(
-            "local-state bundle version {} exceeds supported {} — this build may not understand \
-             all of its content; upgrade cairn-node to restore it (refusing rather than dropping)",
-            ls.version, SUPPORTED_LOCAL_STATE_VERSION
-        )));
+/// Type a strict decode's failure: [`LocalStateError::NewerFormat`] when serde refused a field
+/// this build does not know (`deny_unknown_fields`), [`LocalStateError::Decode`] for anything
+/// else. Shared by the bundle and both carried-row decoders, so the three cannot drift (#558).
+///
+/// **Why an unknown field means "newer writer" and not "bit rot".** Every caller decodes
+/// bytes that came out of the export container, whose AEAD has already verified them. Damage
+/// in transit fails there, long before this. A field name this build does not know was
+/// therefore WRITTEN by a writer that knows it, which is a newer cairn-node.
+///
+/// ciborium flattens serde's refusal to text, so the wording is the only signal there is. It
+/// is serde's own (`de::Error::unknown_field`), and the unit tests below pin it: a serde that
+/// reworded it would redden them rather than silently restore the wrong diagnosis.
+fn decode_refusal<E: std::fmt::Debug>(e: ciborium::de::Error<E>) -> LocalStateError {
+    match &e {
+        ciborium::de::Error::Semantic(_, said) if said.starts_with("unknown field `") => {
+            LocalStateError::NewerFormat(said.clone())
+        }
+        _ => LocalStateError::Decode(e.to_string()),
     }
-    Ok(ls)
+}
+
+/// Parse a bundle from CBOR. Errors, never panics, and never silently drops content (review
+/// finding A7c). The two refusals an operator must be able to tell apart are typed apart:
+///
+/// - [`LocalStateError::NewerFormat`]: a newer cairn-node wrote this bundle, either a
+///   `version` above [`SUPPORTED_LOCAL_STATE_VERSION`] or a field this build does not know.
+///   The export is good; the remedy is to upgrade this node.
+/// - [`LocalStateError::Decode`]: the body is malformed.
+///
+/// **The version is read FIRST, through a lenient probe (#558).** It used to be checked after
+/// the strict decode, where it could never fire for a real newer bundle: such a bundle also
+/// carries a field this build does not know, and `deny_unknown_fields` refused that first,
+/// as a `Decode` whose text read as corruption. An operator mid-recovery was sent to find
+/// another copy of an export that was in fact good.
+pub fn from_cbor(bytes: &[u8]) -> Result<LocalState, LocalStateError> {
+    /// Only the bundle's `version`. No `deny_unknown_fields`, so serde skips every other
+    /// value without keeping it: the probe never holds a copy of the carried secret.
+    /// `u64`, wider than the real field, so a version past `u8` is still read as "newer".
+    #[derive(Deserialize)]
+    struct VersionProbe {
+        version: u64,
+    }
+    // A probe that fails (garbage, no `version`) is not an answer: fall through and let the
+    // strict decode below report what is actually wrong.
+    if let Ok(probe) = ciborium::from_reader::<VersionProbe, _>(bytes) {
+        if probe.version > u64::from(SUPPORTED_LOCAL_STATE_VERSION) {
+            return Err(LocalStateError::NewerFormat(format!(
+                "local-state bundle version {} exceeds supported {}",
+                probe.version, SUPPORTED_LOCAL_STATE_VERSION
+            )));
+        }
+    }
+    ciborium::from_reader(bytes).map_err(decode_refusal)
 }
 
 // The LSK's cryptography — the dual-wrapped key, the sealed export, and sealing/unsealing
@@ -1519,8 +1575,12 @@ mod tests {
             ("recorded_at", text("2026-01-01 00:00:00+00")),
             ("custody_scope", text("a field from a newer build")),
         ];
+        // `NewerFormat`, not `Decode` (#558): the row is good and this build is behind it.
         assert!(
-            actor_registry_row_from_cbor(&cbor_map(&registry)).is_err(),
+            matches!(
+                actor_registry_row_from_cbor(&cbor_map(&registry)),
+                Err(LocalStateError::NewerFormat(_))
+            ),
             "an unknown field on a registry row must refuse, never be dropped"
         );
 
@@ -1533,7 +1593,10 @@ mod tests {
             ("rewrap_epoch", ciborium::value::Value::Integer(2.into())),
         ];
         assert!(
-            episode_dek_from_cbor(&cbor_map(&dek)).is_err(),
+            matches!(
+                episode_dek_from_cbor(&cbor_map(&dek)),
+                Err(LocalStateError::NewerFormat(_))
+            ),
             "an unknown field on a custody row must refuse, never be dropped"
         );
     }
@@ -1565,7 +1628,17 @@ mod tests {
 
     #[test]
     fn from_cbor_rejects_garbage() {
-        assert!(from_cbor(b"not a bundle").is_err());
+        // Genuinely malformed bytes stay `Decode`: `NewerFormat` must not swallow them (#558).
+        assert!(matches!(
+            from_cbor(b"not a bundle"),
+            Err(LocalStateError::Decode(_))
+        ));
+        // A bundle with no `version` is malformed too, whatever else it carries.
+        let no_version = encode_map(vec![("drafts", ciborium::value::Value::Array(vec![]))]);
+        assert!(matches!(
+            from_cbor(&no_version),
+            Err(LocalStateError::Decode(_))
+        ));
     }
 
     #[test]
@@ -1619,9 +1692,17 @@ mod tests {
             ),
         ]);
         let err = from_cbor(&bytes).expect_err("an unknown field must be refused, not dropped");
+        // #558: the refusal must say the NODE is behind the export, not that the export is
+        // malformed. An operator told "decode: unknown field" mid-recovery goes looking for
+        // another copy of an artifact that is in fact good.
         assert!(
-            matches!(err, LocalStateError::Decode(_)),
-            "unknown field -> Decode error"
+            matches!(err, LocalStateError::NewerFormat(_)),
+            "unknown field -> NewerFormat, not Decode: {err}"
+        );
+        let said = err.to_string();
+        assert!(
+            said.contains("upgrade cairn-node") && said.contains("episode_wrapped_deks_v2"),
+            "the refusal must name the remedy and the field it could not read: {said}"
         );
     }
 
@@ -1629,13 +1710,27 @@ mod tests {
     fn bundle_version_beyond_supported_is_refused() {
         // A bundle declaring a version this build cannot fully honour must be refused rather
         // than partially applied (the version-gate half of the A7c contract).
-        let bytes = encode_map(vec![(
-            "version",
-            ciborium::value::Value::Integer(((SUPPORTED_LOCAL_STATE_VERSION + 1) as i32).into()),
-        )]);
+        //
+        // It ALSO carries a field this build does not know, as a real newer bundle would.
+        // Until #558 the strict decode refused that field first, so the version message below
+        // could never be shown — the gate was unreachable for the very bundles it exists for.
+        let bytes = encode_map(vec![
+            (
+                "version",
+                ciborium::value::Value::Integer(
+                    ((SUPPORTED_LOCAL_STATE_VERSION + 1) as i32).into(),
+                ),
+            ),
+            ("a_slot_from_the_future", ciborium::value::Value::Null),
+        ]);
+        let err = from_cbor(&bytes).expect_err("a too-new version must be refused");
         assert!(
-            from_cbor(&bytes).is_err(),
-            "a too-new version must be refused"
+            matches!(err, LocalStateError::NewerFormat(_)),
+            "a too-new version -> NewerFormat: {err}"
+        );
+        assert!(
+            err.to_string().contains("exceeds supported"),
+            "the version gate must answer before the unknown field does: {err}"
         );
     }
 
