@@ -14,6 +14,8 @@ use super::register::{
     supplied_identifiers,
 };
 use crate::db_diagnosis::Committed;
+use crate::medication::AuthorParams;
+use cairn_event::contributor::with_human_author;
 use cairn_event::registration::RegistrationClass;
 use cairn_event::{sign, SigningKey};
 use cairn_patient_search::{CandidateList, SearchAttestation, SearchQuery};
@@ -41,6 +43,43 @@ pub async fn register_patient_in_tx(
     // callers pass `true` and both go through `register_synthetic_patient_returning_event`,
     // whose name says it; every other caller passes a literal `false` beside this comment's
     // twin at its call site. The search-before-create funnel applies to both kinds alike.
+    synthetic: bool,
+) -> anyhow::Result<Committed<Uuid>> {
+    register_in_tx_by(
+        tx,
+        sk,
+        kid,
+        node_origin,
+        None,
+        name,
+        query,
+        displayed,
+        synthetic,
+    )
+    .await
+}
+
+/// [`register_patient_in_tx`], with an optional human REGISTRAR who signs the registration
+/// act (#359, ADR-0061 decision 4). `Some` ⇒ the act becomes `{registrar, authored} +
+/// {node, recorded}`, signed by the registrar's key, which the classifier grades `Attested`
+/// (the bearing actor IS the verified signer; db/005's `cairn_authorship_bound` already
+/// requires exactly that, so no new floor rule exists or belongs here). `None` ⇒ the node
+/// signs and the act grades `Device`: registrar unattributed, never guessed (principle 4).
+///
+/// Only the registration act is the registrar's. The name/dob/identifier facts stay
+/// node-recorded, as they are for every registration: their `registrar-entered` provenance
+/// already says a clerk entered them, and the act is what the six-months-later question
+/// ("who chose to create this chart past these candidates?") is about.
+#[allow(clippy::too_many_arguments)] // register_patient_in_tx's eight, plus the registrar
+pub(crate) async fn register_in_tx_by(
+    tx: &tokio_postgres::Transaction<'_>,
+    sk: &SigningKey,
+    kid: &str,
+    node_origin: &str,
+    registrar: Option<&AuthorParams<'_>>,
+    name: Option<&str>,
+    query: &SearchQuery,
+    displayed: &CandidateList,
     synthetic: bool,
 ) -> anyhow::Result<Committed<Uuid>> {
     let patient_id = Uuid::now_v7();
@@ -105,7 +144,13 @@ pub async fn register_patient_in_tx(
         kid,
         h_registration,
     );
-    let registration_signed = sign(&registration_body, sk)?;
+    let registration_signed = match registrar {
+        Some(r) => sign(
+            &with_human_author(registration_body, r.human_kid),
+            r.human_sk,
+        )?,
+        None => sign(&registration_body, sk)?,
+    };
 
     // `.zip` pairs each supplied value with its already-ticked HLC (one is `Some` iff the
     // other is); `.transpose()?` signs iff present, propagating a real signing error.
