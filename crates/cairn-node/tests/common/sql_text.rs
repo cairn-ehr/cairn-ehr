@@ -98,3 +98,25 @@ pub fn normalised(body: &str) -> String {
         .join(" ")
         .to_uppercase()
 }
+
+/// Does this body `INSERT` into `table`? **Pure.**
+///
+/// The table name must be followed by a space or `(`, so `node_event_quarantine` (a pen written
+/// from Rust, not a door) never matches `node_event`. A `public.`-qualified write counts too.
+/// Asked of the [`normalised`] body, so prose about an INSERT is not one.
+///
+/// Here rather than in the guard that first needed it because a second guard now derives a
+/// writer set from it (`node_door_input_guards.rs`, #634), and two spellings of "writes this
+/// table" would be two inventories of the doors.
+pub fn inserts_into(body: &str, table: &str) -> bool {
+    let n = normalised(body);
+    let table = table.to_uppercase();
+    [
+        format!("INSERT INTO {table} "),
+        format!("INSERT INTO {table}("),
+        format!("INSERT INTO PUBLIC.{table} "),
+        format!("INSERT INTO PUBLIC.{table}("),
+    ]
+    .iter()
+    .any(|needle| n.contains(needle.as_str()))
+}

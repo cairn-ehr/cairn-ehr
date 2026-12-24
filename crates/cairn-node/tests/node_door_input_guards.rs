@@ -182,13 +182,51 @@ fn the_cast_and_catch_detector_sees_both_spellings() {
     assert!(uuid_cast_and_catch_lines(uncaught).is_empty());
 }
 
+/// `DOORS` is every function that writes `node_event` — derived, not believed.
+///
+/// The catalogue tests below iterate `DOORS`, a hand-written list, so on their own they cover
+/// exactly the doors their author knew about; this file's doc used to say a door added in an
+/// unfamiliar file was "still covered by the next test" when both tests read the same list
+/// (#634). This asks `pg_proc` which functions actually INSERT into `node_event` and requires the
+/// list to be those. A fourth door, loaded from a file nobody thought to grep, fails HERE, with a
+/// message about input guards — and adding it to `DOORS` puts it under every test that reads it.
+#[tokio::test]
+async fn the_door_list_is_every_node_event_writer() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let c = db::connect_and_load_schema(&base).await.unwrap();
+    let rows = c
+        .query(sql_text::public_sql_function_bodies().as_str(), &[])
+        .await
+        .unwrap();
+    let mut writers: Vec<String> = rows
+        .iter()
+        .filter(|r| sql_text::inserts_into(r.get::<_, &str>(1), "node_event"))
+        .map(|r| r.get(0))
+        .collect();
+    writers.sort();
+    let mut doors = DOORS.to_vec();
+    doors.sort();
+    assert_eq!(
+        writers, doors,
+        "the functions that write node_event are no longer exactly DOORS. A new writer takes a \
+         peer's or a caller's signed bytes, so it needs the same input guards as the others \
+         (cairn_uuid_or_raise, cairn_hlc_nonneg_or_raise, cairn_node_role_or_raise — a field \
+         that raises PostgreSQL's own code instead of P0001 is penned or frozen rather than \
+         skipped, #621). Give it the guards, then add it to DOORS so the tests below read it."
+    );
+}
+
 /// Every door still CALLS each guard.
 ///
 /// The mirror-image failure of the guard above, and the one a refactor actually causes: a call
 /// site reverts to `(b ->> 'event_id')::uuid` and nothing goes red, because the malformed event
-/// is still refused — under the SQLSTATE that freezes the link. Asked of the catalogue, so a
-/// door added in a file this test never heard of is still covered by the next test, and this one
-/// stays honest about the three that exist.
+/// is still refused — under the SQLSTATE that freezes the link. Asked of the catalogue, so the
+/// body read is the one that runs; WHICH doors are read is `DOORS`, and the test above this one
+/// is what keeps that list equal to the doors that exist.
 #[tokio::test]
 async fn every_node_door_calls_every_input_guard() {
     let Some(base) = cs() else {
@@ -217,9 +255,12 @@ async fn every_node_door_calls_every_input_guard() {
 
 /// No BARE `::uuid` cast survives in any door body.
 ///
-/// This is the rule that covers the cast nobody has written yet — the reason #228 stayed open for
-/// casts after it closed for hex. A new field read out of a signed body is exactly the moment a
-/// bare cast gets typed, and the author has no reason to suspect the SQLSTATE matters.
+/// This is the rule for the cast #621 was filed about — the reason #228 stayed open for casts
+/// after it closed for hex. A new field read out of a signed body is exactly the moment a bare
+/// cast gets typed, and the author has no reason to suspect the SQLSTATE matters. It covers
+/// `::uuid` ONLY; the cast nobody has written yet, to any other type, is
+/// `node_door_casts_are_known.rs`'s allowlist (#634). This one is kept beside it for its message,
+/// which names the helper to use.
 ///
 /// Comments are stripped first, which is load-bearing in BOTH directions here: db/007's own
 /// comment explains why a bare `::uuid` is wrong and therefore contains the words, and a guard

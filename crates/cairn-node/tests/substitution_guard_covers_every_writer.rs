@@ -35,7 +35,7 @@
 mod sql_text;
 
 use cairn_node::db;
-use sql_text::{normalised, public_sql_function_bodies};
+use sql_text::{inserts_into, normalised, public_sql_function_bodies};
 
 /// The test database, or `None` when `$CAIRN_TEST_PG` is unset — the repo-wide self-skip,
 /// policed by `tests/db_gate_actually_ran.rs`.
@@ -43,22 +43,12 @@ fn cs() -> Option<String> {
     std::env::var("CAIRN_TEST_PG").ok()
 }
 
-/// Does this body `INSERT` into one of the two event logs? **Pure.**
-///
-/// The table name must be followed by a space or `(`, so `node_event_quarantine` (a pen written
-/// from Rust, not a door) never matches `node_event`. A `public.`-qualified write counts too.
+/// Does this body `INSERT` into one of the two event logs? **Pure.** The matching rule itself
+/// (what follows the table name, `public.`, comments) is `sql_text::inserts_into`'s.
 fn writes_an_event_log(body: &str) -> bool {
-    let n = normalised(body);
-    ["EVENT_LOG", "NODE_EVENT"].iter().any(|table| {
-        [
-            format!("INSERT INTO {table} "),
-            format!("INSERT INTO {table}("),
-            format!("INSERT INTO PUBLIC.{table} "),
-            format!("INSERT INTO PUBLIC.{table}("),
-        ]
+    ["event_log", "node_event"]
         .iter()
-        .any(|needle| n.contains(needle.as_str()))
-    })
+        .any(|table| inserts_into(body, table))
 }
 
 /// Does this body call the shared refusal? **Pure.**
