@@ -56,7 +56,21 @@ esac
 PG_TARGET="$(scripts/pg-target.sh)" || exit 1
 read -r PGHOST PGPORT <<<"$PG_TARGET"
 export PGHOST PGPORT
-echo "== using PostgreSQL at ${PGHOST}:${PGPORT}"
+# Name the server and role too, so the log shows the target even when the run succeeds.
+echo "== using PostgreSQL at ${PGHOST}:${PGPORT} ($(psql -d postgres -X -tAc \
+    "select 'PostgreSQL ' || current_setting('server_version') || ', role ' || current_user"))"
+
+# Check the cluster carries cairn_pgx at the version these migrations need, BEFORE anything
+# is dropped (#373). Without this, a cluster lacking it failed at CREATE EXTENSION with an
+# error about the extension rather than about which server was reached. Sourcing
+# pg-target.sh only defines its functions; it probes nothing.
+# shellcheck source=pg-target.sh
+. scripts/pg-target.sh
+PGX_AVAILABLE="$(psql -d postgres -X -tAc \
+    "select default_version from pg_available_extensions where name = 'cairn_pgx'")"
+pg_target_pgx_verdict "$PGX_AVAILABLE" \
+    "$(pg_target_pgx_required extensions/cairn_pgx/cairn_pgx.control)" \
+    "${PGHOST}:${PGPORT}" || exit 1
 
 echo "== recreating throwaway database ${DBNAME}"
 dropdb --if-exists "$DBNAME"

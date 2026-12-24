@@ -130,6 +130,84 @@ pg_target_decide() {
 }
 
 # ---------------------------------------------------------------------------
+# The extension check (#373) — no PostgreSQL needed. A PG18 cluster is necessary but not sufficient: the
+# migrations also call `cairn_pgx`, at the version they were written against. A cluster
+# with no build of it, or a stale one, used to fail at `CREATE EXTENSION cairn_pgx` (or many
+# migrations later, on a missing function) with an error about the EXTENSION. The operator
+# went to debug the extension when the real cause was WHICH server they had reached.
+#
+# These functions only read the repo and decide. `run-db-sql-tests.sh` asks the server what it carries
+# and hands the answer in, so the policy is testable with no PostgreSQL, like the one above.
+# ---------------------------------------------------------------------------
+
+# pg_target_pgx_required CONTROL_FILE — print the `default_version` the repo's control file
+# states. That is the version the migrations in this checkout are written against, so
+# reading it here means the check cannot drift from the build.
+pg_target_pgx_required() {
+    sed -nE "s/^default_version[[:space:]]*=[[:space:]]*'([^']*)'.*/\1/p" "$1"
+}
+
+# pg_target_version_ge A B — exit 0 when dotted version A >= B. Components compare as
+# NUMBERS (0.10.0 > 0.9.0, which a string compare gets wrong); a missing component is 0.
+# Callers validate both as digits-and-dots first (`10#` would reject anything else).
+pg_target_version_ge() {
+    local -a a b
+    IFS=. read -ra a <<<"$1"
+    IFS=. read -ra b <<<"$2"
+    local i x y n="${#a[@]}"
+    [ "${#b[@]}" -gt "$n" ] && n="${#b[@]}"
+    for ((i = 0; i < n; i++)); do
+        x=$((10#${a[i]:-0}))
+        y=$((10#${b[i]:-0}))
+        [ "$x" -gt "$y" ] && return 0
+        [ "$x" -lt "$y" ] && return 1
+    done
+    return 0
+}
+
+# pg_target_pgx_verdict AVAILABLE REQUIRED HOST:PORT — exit 0 when the cluster's cairn_pgx
+# (AVAILABLE, empty when it has none) is at least REQUIRED. Otherwise print a diagnosis that
+# names the cluster, both versions and the probable cause, and exit 1. A newer build passes:
+# it still carries everything these migrations call.
+#
+# shortcut: compares the control file's version only, so a stale build that kept the same
+# version string still passes (it has happened: see #1434); upgrade to a feature probe there.
+pg_target_pgx_verdict() {
+    local available="$1" required="$2" target="$3"
+    local version_re='^[0-9]+(\.[0-9]+)*$'
+    local cause="If you did not name this cluster yourself (PGHOST/PGPORT), the resolver picked it,
+and it is probably not the cluster you built cairn_pgx into. Either install cairn_pgx there
+(see extensions/cairn_pgx) or set PGHOST/PGPORT to the cluster that carries it."
+
+    if [ -z "$available" ]; then
+        {
+            echo "cairn_pgx is not installed on the PostgreSQL cluster at $target."
+            echo "The migrations need cairn_pgx >= $required."
+            echo "$cause"
+        } >&2
+        return 1
+    fi
+
+    # A version this cannot read is a refusal, never a silent pass.
+    if ! [[ $available =~ $version_re && $required =~ $version_re ]]; then
+        {
+            echo "Cannot compare cairn_pgx '$available' on the cluster at $target with the"
+            echo "required '$required' (expected plain dotted numbers, e.g. 0.4.0)."
+            echo "$cause"
+        } >&2
+        return 1
+    fi
+
+    pg_target_version_ge "$available" "$required" && return 0
+
+    {
+        echo "cairn_pgx $available on the PostgreSQL cluster at $target is below the required $required."
+        echo "$cause"
+    } >&2
+    return 1
+}
+
+# ---------------------------------------------------------------------------
 # Probing — impure. Ask one candidate its version, or report it unreachable.
 # ---------------------------------------------------------------------------
 pg_target_probe() {
