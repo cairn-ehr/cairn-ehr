@@ -130,13 +130,13 @@ pg_target_decide() {
 }
 
 # ---------------------------------------------------------------------------
-# The extension check (#373) — PURE. A PG18 cluster is necessary but not sufficient: the
+# The extension check (#373) — no PostgreSQL needed. A PG18 cluster is necessary but not sufficient: the
 # migrations also call `cairn_pgx`, at the version they were written against. A cluster
 # with no build of it, or a stale one, used to fail at `CREATE EXTENSION cairn_pgx` (or many
 # migrations later, on a missing function) with an error about the EXTENSION. The operator
 # went to debug the extension when the real cause was WHICH server they had reached.
 #
-# These two functions only decide. `run-db-sql-tests.sh` asks the server what it carries
+# These functions only read the repo and decide. `run-db-sql-tests.sh` asks the server what it carries
 # and hands the answer in, so the policy is testable with no PostgreSQL, like the one above.
 # ---------------------------------------------------------------------------
 
@@ -171,7 +171,7 @@ pg_target_version_ge() {
 # it still carries everything these migrations call.
 #
 # shortcut: compares the control file's version only, so a stale build that kept the same
-# version string still passes; upgrade to a feature probe if that ever bites.
+# version string still passes (it has happened: see #1434); upgrade to a feature probe there.
 pg_target_pgx_verdict() {
     local available="$1" required="$2" target="$3"
     local version_re='^[0-9]+(\.[0-9]+)*$'

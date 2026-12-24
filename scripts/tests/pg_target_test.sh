@@ -256,7 +256,7 @@ t_assert_eq "and exits 0" "0" "$DECIDE_STATUS"
 # operator went to debug the extension when the real cause was which server they reached.
 # ---------------------------------------------------------------------------
 
-# pgx CASE AVAILABLE REQUIRED — run pg_target_pgx_verdict, capturing stderr and status.
+# pgx AVAILABLE REQUIRED — run pg_target_pgx_verdict, capturing stderr and status.
 pgx() {
   PGX_ERR=""
   PGX_STATUS=0
