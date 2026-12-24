@@ -34,6 +34,11 @@
 //!
 //! Neither pin makes a listed call correct. Each listed call is a premise a reviewer has
 //! already weighed. Read the constructor's doc before adding one.
+//!
+//! The pins read text, so they cover the spellings Rust offers (turbofish, `use … as`,
+//! `type … =`, `Self(…)`), not every conceivable disguise. A macro that pastes the name
+//! together would get past them. The goal is that the plain ways, and the obvious renames,
+//! cannot land unseen.
 #[path = "common/sources.rs"]
 mod sources;
 
@@ -100,14 +105,25 @@ fn fn_signature_head(line: &str) -> Option<String> {
     Some(format!("{vis}fn {name}"))
 }
 
-/// The attribute lines stacked directly above `lines[at]`, nearest first.
+/// The code lines between the previous item and `lines[at]`, in source order: the item's
+/// attributes.
+///
+/// It walks up to the line that ends the previous item (code ending in `}` or `;`) rather than
+/// stopping at the first non-attribute. Rust lets a doc comment, a plain comment or a blank
+/// line sit between two attributes, so `#[derive(Default)]` placed above the doc block is still
+/// on the struct. Comments and blank lines are dropped, which leaves only attribute text. A
+/// derive wrapped over several lines comes back as several fragments and so fails the exact
+/// comparison: the loud direction.
 fn attributes_above<'a>(lines: &[&'a str], at: usize) -> Vec<&'a str> {
-    lines[..at]
+    let mut attrs: Vec<&str> = lines[..at]
         .iter()
         .rev()
-        .map(|l| l.trim())
-        .take_while(|l| l.starts_with("#["))
-        .collect()
+        .map(|l| code_part(l).trim())
+        .take_while(|l| !(l.ends_with('}') || l.ends_with(';')))
+        .filter(|l| !l.is_empty())
+        .collect();
+    attrs.reverse();
+    attrs
 }
 
 /// Every `.rs` file in the trees that link `cairn-event`, with tests included.
@@ -205,11 +221,21 @@ fn the_type_gains_no_new_constructor() {
         owned(&[(DEFINING_FILE, 2)]),
         "a new `{TYPE}(…)` expression appeared (#428): each one is a mint"
     );
-    assert_eq!(
-        code_sites(&root, &format!("{TYPE} {{")),
-        vec![],
-        "a `{TYPE} {{ 0: … }}` expression appeared (#428): each one is a mint"
-    );
+    // The other spellings of the same expression, and the renames that would hide one from
+    // every pin in this file: a turbofish (`VerifiedKid::<'a>(s)`), a `use … as K` (after
+    // which `K(s)` and `impl From<&str> for K` name the type nowhere), and a `type K = …`.
+    for spelling in [
+        format!("{TYPE} {{"),
+        format!("{TYPE}::<"),
+        format!("{TYPE} as "),
+        format!("= {TYPE}<"),
+    ] {
+        assert_eq!(
+            code_sites(&root, &spelling),
+            vec![],
+            "`{spelling}` appeared (#428): it builds or renames {TYPE} out of this guard's sight"
+        );
+    }
 
     // The crate-private verifier mint is sound only because its one caller hands it the key
     // the signature verified against (`VerifiedEvent::signer`). A second caller inside
@@ -266,18 +292,15 @@ fn the_type_gains_no_new_constructor() {
         "{TYPE}'s inherent functions changed (#428): a new constructor is a new mint"
     );
 
-    // Inside the block, `Self(…)` and `Self { 0: … }` are the same expression as `VerifiedKid(…)`
-    // under another name. Neither is used today. An associated `const` built either way would
-    // be a mint with no `fn` line for the set above to see.
-    let block = lines[start..end]
-        .iter()
-        .map(|l| code_part(l))
-        .collect::<Vec<_>>()
-        .join("\n");
+    // `Self(…)` and `Self { 0: … }` are the same expression as `VerifiedKid(…)` under another
+    // name. Neither is used anywhere in the defining file today. Checked over the WHOLE file,
+    // not only the inherent block: an associated `const`, or a trait impl written through an
+    // alias, could use either spelling with no `fn` line or `impl … VerifiedKid` to see.
     for spelling in ["Self(", "{ 0:", "{0:"] {
-        assert!(
-            !block.contains(spelling),
-            "`{spelling}` appeared in {TYPE}'s impl block (#428): it builds the value directly"
+        assert_eq!(
+            code_occurrences(&src, spelling),
+            0,
+            "`{spelling}` appeared in {DEFINING_FILE} (#428): it builds the value directly"
         );
     }
 }
@@ -315,18 +338,22 @@ fn a_function_line_reads_as_visibility_and_name() {
     assert_eq!(fn_signature_head(&format!("        {TYPE}(kid_hex)")), None);
 }
 
-/// Positive control for the attribute walk: it must collect a stacked attribute, not only the
-/// line nearest the struct, and stop at the first line that is not one.
+/// Positive control for the attribute walk: it must collect an attribute above the doc block
+/// and one stacked directly on the struct, and stop at the end of the previous item.
 #[test]
 fn a_stacked_derive_is_collected() {
     let lines = [
-        "/// doc",
+        "#[derive(Clone)]",
+        "pub struct Before;",
         "#[derive(Default)]",
+        "/// doc",
+        "",
+        "// a comment",
         "#[derive(Debug)]",
         "pub struct X;",
     ];
     assert_eq!(
-        attributes_above(&lines, 3),
-        vec!["#[derive(Debug)]", "#[derive(Default)]"]
+        attributes_above(&lines, 7),
+        vec!["#[derive(Default)]", "#[derive(Debug)]"]
     );
 }
