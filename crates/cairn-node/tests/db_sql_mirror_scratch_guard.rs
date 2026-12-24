@@ -25,7 +25,9 @@
 //! WHAT THIS FILE PINS. Three source-level guards (no database needed, so they run in every plain
 //! `cargo test`): every mirror carries the preamble, as a real directive rather than prose; nothing
 //! that writes precedes it; and the preamble stays pure SQL. Plus one DB-gated test that executes
-//! the REAL guard file and exercises BOTH arms — refusal without the marker, silence with it.
+//! the REAL guard file and exercises BOTH arms — refusal without the marker, silence with it. And
+//! one test that runs the runner's own shell suite, because the runner's `dropdb` obeys the same
+//! marker (#411).
 use cairn_node::db;
 use std::fs;
 use std::path::PathBuf;
@@ -187,6 +189,32 @@ fn the_guard_file_is_pure_sql() {
         offending.is_empty(),
         "db/tests/{GUARD_FILE} must contain no psql meta-commands (it is executed as plain SQL by \
          the DB-gated test); found: {offending:?}"
+    );
+}
+
+/// #411 — the runner's own `dropdb` obeys the marker too.
+///
+/// The mirrors check the marker, but they run AFTER `scripts/run-db-sql-tests.sh` has dropped and
+/// recreated its target. So the runner asks first, and drops only a database that is absent or
+/// marked. That decision is a pure shell function (`pg_target_drop_verdict` in
+/// `scripts/pg-target.sh`), tested case by case in `scripts/tests/pg_target_test.sh` together with
+/// the check that the runner calls it above its only `dropdb`.
+///
+/// CI runs that suite as its own step. This runs it under `cargo test` as well, so the local gate
+/// asks the same question. The suite needs no PostgreSQL.
+#[test]
+fn the_pg_target_suite_passes() {
+    let suite =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scripts/tests/pg_target_test.sh");
+    let run = std::process::Command::new("bash")
+        .arg(&suite)
+        .output()
+        .expect("run bash scripts/tests/pg_target_test.sh");
+    assert!(
+        run.status.success(),
+        "scripts/tests/pg_target_test.sh failed:\n{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
     );
 }
 

@@ -131,9 +131,12 @@ Three things that have bitten us, so they are worth stating outright:
   fixtures — several commit, and `017` drops constraints and replays a migration — so since
   [#169](https://github.com/cairn-ehr/cairn-ehr/issues/169) each one refuses any database that does not
   carry the `cairn_scratch_database` marker table, which that script stamps on the throwaway
-  `cairn_sqltest` it drops and recreates at the start of every run. Pointing a mirror at the shared `cairn_test` by hand used
-  to collide with residue left by a finished `cargo test`; pointing one at a real node would have been
-  much worse. Use `-f`, not stdin: psql's `\ir` cannot resolve the shared preamble from a piped script.
+  `cairn_sqltest` it drops and recreates at the start of every run. The script obeys the marker itself
+  ([#411](https://github.com/cairn-ehr/cairn-ehr/issues/411)): it refuses to drop an existing database
+  that lacks it, and names the `dropdb` to run by hand if that database is a leftover. Pointing a mirror
+  at the shared `cairn_test` by hand used to collide with residue left by a finished `cargo test`;
+  pointing one at a real node would have been much worse. Use `-f`, not stdin: psql's `\ir` cannot
+  resolve the shared preamble from a piped script.
 - **A `db/*.sql` change that removes or reshapes anything the reference window reaches raises the
   floor.** `db/window_door_surface.txt` snapshots every function and column `cairn_window` can reach
   and fails if one vanishes; a new state value in anything the window renders likewise raises the

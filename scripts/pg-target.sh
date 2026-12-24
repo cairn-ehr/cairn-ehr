@@ -208,6 +208,43 @@ and it is probably not the cluster you built cairn_pgx into. Either install cair
 }
 
 # ---------------------------------------------------------------------------
+# The drop check (#411) — no PostgreSQL needed. `run-db-sql-tests.sh` DROPS its target
+# database. The #169 marker table (`cairn_scratch_database`) says "this database is a
+# throwaway", but only the mirrors read it, and they run after the drop. So a database that
+# merely had the target's name, on whichever cluster the run reached, was destroyed unasked.
+#
+# The runner asks the server two questions and hands the answers in:
+#
+# pg_target_drop_verdict EXISTS MARKED DBNAME HOST:PORT
+#   EXISTS  how many databases are named DBNAME (`0` or `1`)
+#   MARKED  `t` when that database carries the marker table
+#
+# Exit 0 when there is nothing to drop, or the database is marked. Anything else prints a
+# refusal and exits 1. An empty answer (the probe failed) is "anything else": this is an
+# allow-list, like the mirrors' own guard.
+# ---------------------------------------------------------------------------
+pg_target_drop_verdict() {
+    local exists="$1" marked="$2" dbname="$3" target="$4"
+
+    [ "$exists" = "0" ] && return 0
+    [ "$exists" = "1" ] && [ "$marked" = "t" ] && return 0
+
+    {
+        echo "Refusing to drop database \"$dbname\" on the PostgreSQL cluster at $target."
+        echo "This script drops and recreates its target, so it drops only a database carrying"
+        echo "the marker table \"public.cairn_scratch_database\" (which it stamps on the ones it"
+        echo "creates). It could not confirm that \"$dbname\" is absent or carries that marker,"
+        echo "so the database may hold data that is not this script's to destroy."
+        echo
+        echo "If it IS a leftover throwaway (from a run that died before stamping it, or from"
+        echo "before the marker existed), remove it yourself and run this again:"
+        echo "    dropdb -h ${target%:*} -p ${target##*:} $dbname"
+        echo "Otherwise pass another database name, or set PGHOST/PGPORT to the cluster you meant."
+    } >&2
+    return 1
+}
+
+# ---------------------------------------------------------------------------
 # Probing — impure. Ask one candidate its version, or report it unreachable.
 # ---------------------------------------------------------------------------
 pg_target_probe() {
