@@ -244,7 +244,10 @@ $$;
 --    (2026-08-14 review). The first passes p_thread = NULL and uses a `note.added`, which
 --    db/048 section 10b classifies as thread-free — so it pins
 --    prospective(patient, NULL) == effective(event) for a THREAD-LESS event, not the
---    thread arms. Agreement for a thread-BEARING event is unpinned (#399).
+--    thread arms. Agreement for a thread-BEARING event has its own pin (#399):
+--    crates/cairn-node/tests/safety_emission.rs's
+--    prospective_matches_effective_for_a_thread_bearing_event_given_equal_custody, in that
+--    suite for the same CUSTODY reason as the #404 pin below.
 --
 --    THE THREAD ARM DRIFTED ONCE AND WAS REPAIRED (#404) — do not re-introduce it. It read
 --    `p_thread IS NULL OR s.subject_id <> p_thread`, which with the matched arm above was
@@ -347,13 +350,24 @@ LANGUAGE sql STABLE AS $$
            -- file stops creating — so the 2-arg definition survives in every existing
            -- database and silently keeps serving any caller you miss. Verified. Use db/005's
            -- `DROP FUNCTION IF EXISTS submit_event(bytea, bytea, bytea);` idiom, and update
-           -- all five call sites together: this file's REVOKE/GRANT pair (whose signature
-           -- string safety_ladder.rs pins via has_function_privilege — it would resolve the
-           -- STALE function and pass while the new one kept PUBLIC's default), crates/
-           -- cairn-node/src/safety.rs's `prospective_rung`, safety_read.rs's four direct
-           -- calls, and safety_emission.rs's BREAK_GRADE_LOOKUP outage rig (a 2-arg raiser
-           -- would become an overload BESIDE a working function, so the staged outage would
-           -- stop staging anything).
+           -- every caller together. `grep -rn cairn_prospective_sensitivity db crates` is
+           -- the authoritative list: the one below drifted once (it missed db/005 until the
+           -- #399 review), so check it against the grep. As of that review:
+           --   * this file's REVOKE/GRANT pair (whose signature string safety_ladder.rs pins
+           --     via has_function_privilege — it would resolve the STALE function and pass
+           --     while the new one kept PUBLIC's default);
+           --   * db/005's overclaim check (#405), the other PRODUCTION caller. Left on the
+           --     stale 2-arg function it would compute the licensed rung by the OLD rule
+           --     while emission chose its rung by the new one — a detector that no longer
+           --     reproduces the emitter's inputs, which ADR-0064 says manufactures false
+           --     accusations;
+           --   * crates/cairn-node/src/safety.rs's `prospective_rung`;
+           --   * the direct test calls in safety_read.rs, safety_overclaim.rs and
+           --     safety_emission.rs (the #399 agreement pin);
+           --   * the outage rigs that REPLACE this function — BREAK_GRADE_LOOKUP in
+           --     safety_emission.rs and in safety_overclaim.rs, and STALL_GRADE_LOOKUP in
+           --     safety_overclaim.rs (a 2-arg raiser would become an overload BESIDE a
+           --     working function, so the staged outage would stop staging anything).
            OR (s.subject_kind = 'thread'
                AND (p_thread IS NULL
                     OR COALESCE(cairn_thread_patient(s.subject_id), p_patient) <> p_patient))

@@ -341,7 +341,8 @@ async fn every_clinical_event_type_is_thread_bearing_so_the_missing_gate_cannot_
     // drops what a file stops creating, and a stale 2-arg definition would silently keep
     // serving every un-updated caller, this suite's `has_function_privilege` pins and
     // safety_emission.rs's staged-outage rig included. It needs db/005's
-    // `DROP FUNCTION IF EXISTS` idiom and all five call sites in one pass.
+    // `DROP FUNCTION IF EXISTS` idiom and every caller in one pass (db/049 section 6 lists
+    // them, and says to check that list against a grep).
     //
     // WHAT THIS TEST DOES NOT COVER, said plainly: it keys on the `clinical.` prefix, which
     // is a proxy for "reaches the emission seam", not the thing itself. A thread-free verb

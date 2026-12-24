@@ -466,6 +466,149 @@ async fn a_grade_on_another_thread_of_the_same_chart_does_not_coarsen_this_one()
     );
 }
 
+/// One whole sensitivity verdict: `(grade, subject_kind, winning assertion's address)`.
+///
+/// The agreement pin below compares all three columns, not just the grade. Two functions
+/// can return the same grade for different reasons (a thread grade that matched, and the
+/// same grade arriving through the chart-wide catch-all, both read `sensitive`), and only
+/// `subject_kind` tells those apart. The address is `None` exactly when nothing applies.
+type Verdict = (String, String, Option<Vec<u8>>);
+
+/// Run one of the two grade functions and return its single row as a [`Verdict`].
+///
+/// Both functions return exactly one row, even when nothing applies (db/048 section 11's
+/// LEFT JOIN over a one-row constant), so `query_one` is safe. The ids go in as text and
+/// are cast in SQL because `with-uuid-1` is not enabled (see `assert_event_of`).
+async fn verdict(c: &tokio_postgres::Client, sql: &str, ids: &[Uuid]) -> Verdict {
+    let texts: Vec<String> = ids.iter().map(Uuid::to_string).collect();
+    let params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = texts
+        .iter()
+        .map(|t| t as &(dyn tokio_postgres::types::ToSql + Sync))
+        .collect();
+    let row = c.query_one(sql, &params).await.expect("a grade verdict");
+    (row.get(0), row.get(1), row.get(2))
+}
+
+#[tokio::test]
+async fn prospective_matches_effective_for_a_thread_bearing_event_given_equal_custody() {
+    let Some(base) = cs() else { return };
+    let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
+    let mut c = cairn_node::db::connect_and_load_schema(&base)
+        .await
+        .unwrap();
+    let (sk, kid, _hsk, _hkid) = medication_setup(&c).await;
+    let patient = fresh_chart(&c, &sk, &kid).await;
+
+    // THE #399 PIN: THE TWO GRADE FUNCTIONS AGREE ON A THREAD-BEARING EVENT.
+    //
+    // `cairn_prospective_sensitivity` (db/049 section 6) duplicates
+    // `cairn_effective_sensitivity`'s arms (db/048 section 11) minus the one that names the
+    // event itself, because at emission the event does not exist yet. ADR-0063 calls that
+    // duplication the slice's one drift risk. safety_read.rs pins the two against each other
+    // for a `note.added` only, and db/048 section 10b stops the matched-thread arm and the
+    // unresolved bound firing for a note, so those arms were never compared: either
+    // function's matched-thread arm could change alone and nothing went red.
+    //
+    // This is the only test in this file that calls `cairn_prospective_sensitivity`
+    // directly, and the only one that compares whole verdicts. The others read the RUNG,
+    // which is the prospective grade after a lossy mapping.
+    //
+    // WHAT IT DOES NOT PIN (#1440): the clause that coarsens when a graded thread is on
+    // ANOTHER chart, the ranking when several assertions stand, and verbs other than the
+    // assert. And do not reuse `verdict` to compare the two with a NULL thread: there the
+    // grades agree but the labels differ by design (`coarsened` against `thread`).
+    //
+    // "GIVEN EQUAL CUSTODY" IS PART OF THE CLAIM, NOT DECORATION. The effective grade is
+    // node-relative and non-monotone in custody (ADR-0062 decision 9): on a node that cannot
+    // open the sealed body, `cairn_event_thread` returns NULL and the answer is the
+    // conservative bound instead. Both calls here run on one node that holds custody
+    // (`medication_setup`), which is the only setting where the equality is owed.
+    //
+    // The class map is neither owned nor seeded: whether these asserts emit a signal does
+    // not matter here. This test is about the grade lookup, not the rung built from it.
+    let graded = assert_medication(
+        &mut c,
+        &sk,
+        &kid,
+        "n1",
+        patient,
+        &coded("the sensitive one", MOIETY_ANTI_D),
+        None,
+        None,
+    )
+    .await
+    .expect("thread A");
+    let plain = assert_medication(
+        &mut c,
+        &sk,
+        &kid,
+        "n1",
+        patient,
+        &coded("an unrelated medication", MOIETY_STATIN),
+        None,
+        None,
+    )
+    .await
+    .expect("thread B");
+
+    cairn_node::sensitivity::assert_sensitivity(
+        &mut c,
+        &sk,
+        &kid,
+        "n1",
+        patient,
+        SubjectKind::Thread,
+        graded,
+        "sensitive",
+        Some("test fixture: grade thread A only"),
+    )
+    .await
+    .expect("grade thread A");
+
+    const PROSPECTIVE: &str = "SELECT grade, subject_kind, content_address \
+         FROM cairn_prospective_sensitivity($1::text::uuid, $2::text::uuid)";
+    const EFFECTIVE: &str = "SELECT grade, subject_kind, content_address \
+         FROM cairn_effective_sensitivity($1::text::uuid)";
+
+    // Thread A: the matched-thread arm of each function. The events compared are the
+    // threads' own assert events, which carry no event-scoped assertion.
+    let graded_event = assert_event_of(&c, graded).await;
+    let prospective = verdict(&c, PROSPECTIVE, &[patient, graded]).await;
+    assert_eq!(
+        prospective,
+        verdict(&c, EFFECTIVE, &[graded_event]).await,
+        "emission and read must reach the same verdict for an event on a graded thread; \
+         if they differ, db/048 section 11 and db/049 section 6 have drifted apart"
+    );
+    // The literal check that the fixture exercised the arm at all. Without it a broken
+    // fixture (the grade never landing) would pass as `routine == routine`.
+    assert_eq!(
+        (prospective.0.as_str(), prospective.1.as_str()),
+        ("sensitive", "thread"),
+        "the winner must be the THREAD assertion; `coarsened` here means the grade came in \
+         through the chart-wide catch-all and the matched-thread arm was not compared"
+    );
+
+    // Thread B, the control: same chart, same standing assertion, other thread. It must
+    // read routine in both. This is what shows the thread is live on BOTH sides of the
+    // comparison above. A prospective function that ignored its thread argument would
+    // answer `sensitive` here. So would an effective function whose thread lookup had
+    // stopped resolving: its unresolved bound also reports (`sensitive`, `thread`), so
+    // thread A alone cannot tell that bound from the matched arm, and thread B can.
+    let plain_event = assert_event_of(&c, plain).await;
+    let unrelated = verdict(&c, PROSPECTIVE, &[patient, plain]).await;
+    assert_eq!(
+        unrelated,
+        verdict(&c, EFFECTIVE, &[plain_event]).await,
+        "the two functions must also agree that a grade on thread A leaves thread B alone"
+    );
+    assert_eq!(
+        unrelated,
+        ("routine".to_string(), "none".to_string(), None),
+        "a thread-scoped grade must not reach another thread of the same chart"
+    );
+}
+
 #[tokio::test]
 async fn a_blank_class_map_row_emits_no_signal_and_still_records_the_medication() {
     let Some(base) = cs() else { return };
