@@ -6284,10 +6284,11 @@ fn decide_custody(kid: &str, requester_pub: PublicKey32, lookup: TrustLookup) ->
 /// "provisioned but nothing peered" from "never initialised" — `trust_peer` is empty
 /// in both, because it filters on a `local_node` subquery that is NULL in the second.
 ///
-/// Comparison is exact, not case-folded, deliberately: `peer_pubkey` is stored verbatim
-/// from the pairing bundle and every other consumer of the trust set compares it
-/// verbatim too, so folding HERE would make custody admit a peer the mTLS pin rejects.
-/// Normalising belongs at the pairing door, once, on write — filed as #392.
+/// Comparison is exact, not case-folded, deliberately: every consumer of the trust set
+/// compares `peer_pubkey` exactly, so folding HERE alone would make custody admit a peer
+/// the mTLS pin rejects. The pairing door normalises it instead, once, on write: db/007's
+/// `cairn_peer_pubkey_or_raise` stores the lowercase hex `kid` is built with, or refuses
+/// a malformed key (#392).
 ///
 /// Errors never propagate: a failed lookup is an *answer* here (fail closed), not a
 /// reason to drop the connection and deny the peer its events.
