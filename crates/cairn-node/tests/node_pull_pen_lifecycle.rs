@@ -70,15 +70,15 @@ async fn a_full_pen_freezes_the_cursor_and_an_ack_frees_it() {
     let seq_over = serve_raw(&n.a, &poisoned_event(&n, 8)).await;
 
     let stats = full_pull(&base, &n).await;
+    // ONE assertion over both halves of the boundary, so a quota that is gone (both events pen,
+    // nothing freezes) and a quota that is one row too tight (the first event freezes) each fail
+    // HERE, under the sentence that states the claim, rather than under half of it.
     assert_eq!(
-        stats.quarantined, 1,
-        "one row below the cap the pen must still accept: {stats:?}"
-    );
-    assert_eq!(
-        stats.frozen,
-        Some(seq_over),
-        "AT the cap the pen refuses, and the cursor must freeze below the event it could not \
-         hold — advancing would lose the refusal until the next full sweep: {stats:?}"
+        (stats.quarantined, stats.frozen),
+        (1, Some(seq_over)),
+        "one row below the cap the pen must still accept; AT the cap it refuses, and the cursor \
+         must freeze below the event it could not hold — advancing would lose the refusal until \
+         the next full sweep: {stats:?}"
     );
     assert_eq!(
         pen_count(&n.a).await,
