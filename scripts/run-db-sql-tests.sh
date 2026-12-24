@@ -29,7 +29,9 @@
 # Usage:
 #   scripts/run-db-sql-tests.sh [dbname]            # resolver picks the cluster
 #   PGPORT=5532 scripts/run-db-sql-tests.sh [dbname] # or name one
-#   dbname defaults to cairn_sqltest.
+#   dbname defaults to cairn_sqltest. A database of that name that already exists is dropped
+#   only if it carries the marker this script stamps on its own (#411); otherwise the run
+#   refuses and says how to remove a leftover by hand.
 
 set -euo pipefail
 
@@ -72,10 +74,25 @@ pg_target_pgx_verdict "$PGX_AVAILABLE" \
     "$(pg_target_pgx_required extensions/cairn_pgx/cairn_pgx.control)" \
     "${PGHOST}:${PGPORT}" || exit 1
 
+# Drop only a database this script may destroy (#411): one that is absent, or one carrying the
+# #169 marker it stamps below. The `cairn_test*` refusal above is a deny-list of names; without
+# this, any OTHER database that happened to be called "$DBNAME" on the cluster reached was
+# dropped unasked. If either probe fails the answer stays empty, and the verdict refuses.
+#
+# The name reaches SQL as a psql variable, so it is quoted by psql rather than pasted in. That
+# needs stdin: psql does not substitute variables in a `-c` command.
+DB_EXISTS="$(psql -d postgres -X -tA -v dbname="$DBNAME" \
+    <<<"select count(*) from pg_database where datname = :'dbname'")" || DB_EXISTS=""
+DB_MARKED=""
+if [ "$DB_EXISTS" = "1" ]; then
+    DB_MARKED="$(psql -d "$DBNAME" -X -tAc \
+        "select to_regclass('public.cairn_scratch_database') is not null")" || DB_MARKED=""
+fi
+pg_target_drop_verdict "$DB_EXISTS" "$DB_MARKED" "$DBNAME" "${PGHOST}:${PGPORT}" || exit 1
+
 echo "== recreating throwaway database ${DBNAME}"
 dropdb --if-exists "$DBNAME"
 createdb "$DBNAME"
-psql -d "$DBNAME" -v ON_ERROR_STOP=1 -q -c "CREATE EXTENSION cairn_pgx;"
 
 # Mark the database disposable. Every mirror opens with db/tests/_scratch_database_guard.sql,
 # which refuses to run unless this marker exists (issue #169) — an allow-list, so a mirror
@@ -85,9 +102,14 @@ psql -d "$DBNAME" -v ON_ERROR_STOP=1 -q -c "CREATE EXTENSION cairn_pgx;"
 # database — the marker states a fact this script itself made true, rather than one a caller
 # asserted. (The database is recreated at the START of each run, so one is left standing in between;
 # the mirrors' residue is why it is never reused without that recreate.)
+#
+# Stamped FIRST, before the extension or any migration: the next run drops this database only if
+# it finds the marker (#411), so a run that fails later must not leave it unmarked.
 psql -d "$DBNAME" -v ON_ERROR_STOP=1 -q \
     -c "CREATE TABLE IF NOT EXISTS cairn_scratch_database ();" \
     -c "COMMENT ON TABLE cairn_scratch_database IS 'db/tests mirrors may run here; see db/tests/_scratch_database_guard.sql';"
+
+psql -d "$DBNAME" -v ON_ERROR_STOP=1 -q -c "CREATE EXTENSION cairn_pgx;"
 
 # Load EVERY migration in numeric order — including the spike-only 008 (see header).
 # The db/*.sql prefixes are zero-padded, so lexicographic glob order IS numeric order.

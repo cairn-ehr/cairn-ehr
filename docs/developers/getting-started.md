@@ -112,7 +112,8 @@ Three things that will otherwise surprise you:
   guard on `CAIRN_TEST_PG` whatever database its own work then uses.
 - **Run the SQL mirrors only through `scripts/run-db-sql-tests.sh`** (which the gate script calls).
   They are destructive fixtures that run in a throwaway `cairn_sqltest` database the script drops and
-  recreates, and each refuses any database without the `cairn_scratch_database` marker.
+  recreates, and each refuses any database without the `cairn_scratch_database` marker. The script
+  will not drop an existing database without that marker either.
 
 The full rules for the local gate (and what the required CI checks are) live in the root
 `CONTRIBUTING.md`, which is kept current with the workflows. Read its *Running the tests locally*

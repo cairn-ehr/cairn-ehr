@@ -305,6 +305,59 @@ CONTROL_PGX="$(grep -E '^default_version' "$REPO_ROOT/extensions/cairn_pgx/cairn
 t_assert_eq "the control file states a version this test could read" "1" "$([ -n "$CONTROL_PGX" ] && echo 1 || echo 0)"
 t_assert_eq "and pg_target_pgx_required reads the same one" "$CONTROL_PGX" "$REQUIRED_PGX"
 
+# ---------------------------------------------------------------------------
+# THE DROP CHECK (#411). `run-db-sql-tests.sh` DROPS its target database. The #169 marker
+# was checked only by the mirrors, which run after the drop, so a database that merely had
+# the target's name on the cluster the run reached was destroyed without being asked about.
+# The runner now drops only a database that is absent or carries the marker.
+# ---------------------------------------------------------------------------
+
+# drop_verdict EXISTS MARKED — run pg_target_drop_verdict, capturing stderr and status.
+# EXISTS is the count of databases with the target's name; MARKED is `t` when it carries
+# the marker. Either is empty when its probe could not answer.
+drop_verdict() {
+  DROP_ERR=""
+  DROP_STATUS=0
+  local errfile
+  errfile="$(mktemp)"
+  pg_target_drop_verdict "$1" "$2" "cairn_sqltest" "127.0.0.1:5532" 2>"$errfile" || DROP_STATUS=$?
+  DROP_ERR="$(cat "$errfile")"
+  rm -f "$errfile"
+}
+
+# The two allowed cases, and the anti-vacuity floor for the refusals below.
+drop_verdict "0" ""
+t_assert_eq "no database of that name: nothing to drop, go ahead" "0" "$DROP_STATUS"
+t_assert_eq "and says nothing" "" "$DROP_ERR"
+
+drop_verdict "1" "t"
+t_assert_eq "a marked database may be dropped" "0" "$DROP_STATUS"
+t_assert_eq "and says nothing" "" "$DROP_ERR"
+
+# The defect: an existing database without the marker.
+drop_verdict "1" "f"
+t_assert_eq "an unmarked database is refused" "1" "$DROP_STATUS"
+t_assert_contains "naming the database" "cairn_sqltest" "$DROP_ERR"
+t_assert_contains "and WHICH cluster it is on" "127.0.0.1:5532" "$DROP_ERR"
+t_assert_contains "and the marker it lacks" "cairn_scratch_database" "$DROP_ERR"
+t_assert_contains "and how to remove a leftover by hand" "dropdb" "$DROP_ERR"
+
+# A probe that could not answer is a refusal, never a pass: this is an allow-list.
+drop_verdict "1" ""
+t_assert_eq "an unanswered marker probe is refused" "1" "$DROP_STATUS"
+drop_verdict "" ""
+t_assert_eq "an unanswered existence probe is refused" "1" "$DROP_STATUS"
+
+# The verdict protects nothing unless the runner asks it BEFORE its drop, and has no second
+# drop elsewhere. Read from the runner itself, so moving either line fails here.
+RUNNER="$REPO_ROOT/scripts/run-db-sql-tests.sh"
+VERDICT_AT="$(grep -n '^pg_target_drop_verdict ' "$RUNNER" | head -1 | cut -d: -f1)"
+DROP_AT="$(grep -nE '^[[:space:]]*dropdb ' "$RUNNER" | head -1 | cut -d: -f1)"
+t_assert_eq "the runner has exactly one dropdb" "1" "$(grep -cE '^[[:space:]]*dropdb ' "$RUNNER")"
+t_assert_eq "and it calls the drop verdict" "1" "$([ -n "$VERDICT_AT" ] && echo 1 || echo 0)"
+t_assert_eq "above that dropdb" "1" \
+    "$([ -n "$VERDICT_AT" ] && [ -n "$DROP_AT" ] && [ "$VERDICT_AT" -lt "$DROP_AT" ] && echo 1 || echo 0)"
+
 echo
 echo "ran $TESTS_RUN, failed $TESTS_FAILED"
 [ "$TESTS_FAILED" -eq 0 ]
