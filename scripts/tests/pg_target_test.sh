@@ -368,9 +368,9 @@ t_assert_eq "the runner stamps the marker before it creates the extension" "1" \
 
 # The probes are only as good as the NAME they are given. psql reads a `-d` value containing
 # `=` as a connection string while dropdb and createdb take it as a name, so `dbname=prod`
-# would probe one database and stamp the marker on another. And PostgreSQL truncates a name
-# over 63 bytes, so the probe would look for a name that cannot exist and the drop would hit
-# its 63-byte prefix. The runner refuses both before it reaches any server.
+# would probe one database and stamp the marker on another. And PostgreSQL silently shortens
+# a name over 63 bytes, so the run would be about the database with that prefix, which nobody
+# named. The runner refuses both before it reaches any server.
 #
 # runner_refuses NAME — run the real runner with NAME. PGPORT names a port nothing listens
 # on, so if the refusal were missing the run would stop at the resolver (exit 1) and could

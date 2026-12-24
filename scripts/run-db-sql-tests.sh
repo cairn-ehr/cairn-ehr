@@ -45,12 +45,13 @@ DBNAME="${1:-cairn_sqltest}"
 #   * psql reads a `-d` value containing `=` (or a postgresql:// URI) as a CONNECTION STRING,
 #     while dropdb and createdb take it as a name. `dbname=prod` would be probed and created
 #     under that literal name, and then stamped and loaded into `prod`.
-#   * PostgreSQL keeps 63 bytes of a name. A longer one is probed in full (never found) and
-#     then dropped by its 63-byte prefix, which may be a database nobody asked about.
+#   * PostgreSQL keeps 63 bytes of a name and silently shortens a longer one. The run would
+#     then be about the database with that 63-byte prefix, which nobody named.
 if ! [[ $DBNAME =~ ^[A-Za-z0-9_]{1,63}$ ]]; then
     echo "refusing database name '${DBNAME}': use letters, digits and underscores only, at" >&2
-    echo "most 63 characters. psql would read anything else differently from dropdb and" >&2
-    echo "createdb, so this script could check one database and then drop or write another." >&2
+    echo "most 63 characters. PostgreSQL shortens a longer name, and psql reads some other" >&2
+    echo "characters as a connection string, so this script could end up dropping or" >&2
+    echo "writing a database other than the one named." >&2
     exit 2
 fi
 
