@@ -225,6 +225,10 @@ pub async fn separate_medications(
 /// `pub` as the two-thread sibling of `seal_sign_submit`: the door for a body the caller
 /// has already built. `reconcile_medications` / `separate_medications` are what a verb
 /// calls; a test that must hand-build a body (#394's injected safety claim) calls this.
+/// It runs no advisory Rust guard of its own (`validate_distinct_subjects` is the verbs'):
+/// the floor refuses a self-reconcile whoever built the body (`db/033`). `patient` is used
+/// only as the chart a vouch is filed on when this node does not know a subject's thread;
+/// the event's own chart is `body.patient_id`.
 #[allow(clippy::too_many_arguments)] // signer + node context + body + patient/2 subjects/author/attest
 pub async fn submit_reconcile_like(
     client: &mut tokio_postgres::Client,

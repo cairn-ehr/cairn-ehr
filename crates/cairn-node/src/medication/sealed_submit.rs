@@ -104,15 +104,17 @@ pub async fn ensure_unwrap_key(
 ///
 /// Pure (no I/O), so the seal-then-sign discipline lives in exactly one place.
 ///
-/// §5.9: PRODUCTION CODE DOES NOT CALL THIS DIRECTLY (ADR-0063, #394). The clear disclosure
-/// rung is chosen by `apply_safety_rung`, which cannot live here: the choice needs a
-/// database and this function is pure. It lives one step up, in `prepare_sealed_as`, the
-/// only production caller — reached by `seal_sign_submit`, by the two-thread
-/// reconcile/separate door, by the attestation event and by the note. A caller that sealed
-/// a body here by itself would emit no clear signal at all: harmless for a body with no drug
+/// §5.9: NO PRODUCTION CODE OUTSIDE THIS FILE CALLS THIS (ADR-0063, #394). The clear
+/// disclosure rung is chosen by `apply_safety_rung`, which cannot live here: the choice
+/// needs a database and this function is pure. It lives one step up, in
+/// `prepare_sealed_as`, the only production caller, which every sealed write reaches
+/// (through `seal_sign_submit`, `prepare_sealed`, or directly). A caller that sealed a body
+/// here by itself would emit no clear signal at all: harmless for a body with no drug
 /// claim, and a precise claim sealed with nothing published beside it for a body with one.
-/// Two call sites once did exactly that, on convention alone; `tests/sealing_has_one_home.rs`
-/// now fails the build if a shipped file outside this one names this function.
+/// Two call sites once did exactly that (the two-thread reconcile/separate door's attested
+/// arm, and the attestation event), on convention alone. `tests/sealing_has_one_home.rs`
+/// now fails the build if another shipped file names this function, or if this file comes
+/// to call it a second time.
 ///
 /// It stays `pub` for the test kits under `tests/`, which build sealed fixtures with it.
 pub fn seal_and_sign(

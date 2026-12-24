@@ -11,14 +11,16 @@
 //! published nothing beside it, with no test failing.
 //!
 //! Both now go through `prepare_sealed` / `prepare_sealed_as`, which choose the rung before they
-//! seal. This guard keeps it that way: it fails when a shipped file outside the allow-list names
-//! `seal_and_sign(` or the primitive under it, `seal_event_payload(`.
+//! seal. This guard keeps it that way. It fails when a shipped file outside the allow-list names
+//! `seal_and_sign(` or the primitive under it, `seal_event_payload(` — and when an allow-listed
+//! file names one more often than its pinned count, so a second caller added INSIDE
+//! `sealed_submit.rs` (one that skipped `apply_safety_rung`) is caught too.
 //!
-//! It scans the production lines (test-gated modules and `*tests.rs` files skipped, comment
-//! lines dropped) of every shipped `src/` tree (`tests/common/sources.rs`). `seal_and_sign` stays
-//! `pub` because the test kits under `tests/` build sealed fixtures with it; a `tests/` directory
-//! is not shipped and is not scanned. It is a net against an accidental bypass, not against
-//! concealment: a call spelled through an alias or a re-export would pass.
+//! It scans the production lines (test-gated modules and `tests.rs` / `*_tests.rs` files
+//! skipped, comment lines dropped) of every shipped `src/` tree (`tests/common/sources.rs`).
+//! `seal_and_sign` stays `pub` because the test kits under `tests/` build sealed fixtures with
+//! it; a `tests/` directory is not shipped and is not scanned. It is a net against an accidental
+//! bypass, not against concealment: a call spelled through an alias or a re-export would pass.
 
 #[path = "common/sources.rs"]
 mod sources;
@@ -28,51 +30,63 @@ use sources::{production_rust_files, production_rust_lines, read_source, repo_ro
 /// The calls that turn a clear body into a sealed one.
 const SEALERS: [&str; 2] = ["seal_and_sign(", "seal_event_payload("];
 
-/// (repo-relative file, sealer, why it may name the sealer there).
-const ALLOWED: &[(&str, &str, &str)] = &[
+/// (repo-relative file, sealer, how many times the file names it, why it may).
+const ALLOWED: &[(&str, &str, usize, &str)] = &[
     (
         "crates/cairn-node/src/medication/sealed_submit.rs",
         "seal_and_sign(",
+        2,
         "its definition, and `prepare_sealed_as`: THE caller, after `apply_safety_rung`.",
     ),
     (
         "crates/cairn-node/src/medication/sealed_submit.rs",
         "seal_event_payload(",
+        1,
         "`seal_and_sign`'s own body: the one place seal-then-sign happens.",
     ),
     (
         "crates/cairn-event/src/seal.rs",
         "seal_event_payload(",
+        1,
         "the primitive's definition; the wire crate is pure and submits nothing.",
     ),
     (
         "crates/cairn-sync/src/main.rs",
         "seal_event_payload(",
+        2,
         "`cmd_bench_seal`: times the primitive over a sample payload; nothing is signed or submitted.",
     ),
 ];
 
-/// True iff `code` names `sealer` as a whole identifier. A bare `contains` would not do:
-/// `unseal_event_payload(` ends in `seal_event_payload(`, and every reader of a sealed body
-/// calls it.
-fn names(code: &str, sealer: &str) -> bool {
-    code.match_indices(sealer).any(|(at, _)| {
-        !code[..at]
-            .chars()
-            .next_back()
-            .is_some_and(|c| c.is_alphanumeric() || c == '_')
-    })
+/// How many times `code` names `sealer` as a whole identifier. A bare substring count would
+/// not do: `unseal_event_payload(` ends in `seal_event_payload(`, and every reader of a sealed
+/// body calls it.
+fn uses(code: &str, sealer: &str) -> usize {
+    code.match_indices(sealer)
+        .filter(|(at, _)| {
+            !code[..*at]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        })
+        .count()
 }
 
 #[test]
-fn names_matches_a_whole_identifier_only() {
-    assert!(names(
-        "let x = seal_event_payload(&p);",
-        "seal_event_payload("
-    ));
-    assert!(names("seal::seal_event_payload(&p)", "seal_event_payload("));
-    assert!(!names("unseal_event_payload(&c)", "seal_event_payload("));
-    assert!(!names("re_seal_and_sign(b)", "seal_and_sign("));
+fn uses_counts_whole_identifiers_only() {
+    assert_eq!(
+        uses("let x = seal_event_payload(&p);", "seal_event_payload("),
+        1
+    );
+    assert_eq!(
+        uses(
+            "seal::seal_event_payload(&p); seal_event_payload(&q)",
+            "seal_event_payload("
+        ),
+        2
+    );
+    assert_eq!(uses("unseal_event_payload(&c)", "seal_event_payload("), 0);
+    assert_eq!(uses("re_seal_and_sign(b)", "seal_and_sign("), 0);
 }
 
 #[test]
@@ -86,7 +100,7 @@ fn a_clinical_body_is_sealed_only_behind_the_rung_choice() {
             .expect("the walk stays under the root")
             .to_string_lossy()
             .into_owned();
-        if rel.ends_with("tests.rs") {
+        if rel.ends_with("/tests.rs") || rel.ends_with("_tests.rs") {
             continue;
         }
         scanned += 1;
@@ -98,8 +112,9 @@ fn a_clinical_body_is_sealed_only_behind_the_rung_choice() {
             .collect::<Vec<_>>()
             .join("\n");
         for sealer in SEALERS {
-            if names(&code, sealer) {
-                hits.push((rel.clone(), sealer));
+            let count = uses(&code, sealer);
+            if count > 0 {
+                hits.push((rel.clone(), sealer, count));
             }
         }
     }
@@ -109,19 +124,25 @@ fn a_clinical_body_is_sealed_only_behind_the_rung_choice() {
     );
     let unexpected: Vec<_> = hits
         .iter()
-        .filter(|(f, s)| !ALLOWED.iter().any(|(af, a, _)| af == f && a == s))
+        .filter(|(f, s, n)| {
+            !ALLOWED
+                .iter()
+                .any(|(af, a, an, _)| af == f && a == s && an == n)
+        })
         .collect();
     assert!(
         unexpected.is_empty(),
-        "a clinical body is sealed outside `sealed_submit`, so it skips the §5.9 rung choice \
-         (`apply_safety_rung`, ADR-0063). Submit through `seal_sign_submit`, `prepare_sealed` or \
-         `prepare_sealed_as` instead: {unexpected:?}"
+        "a body is sealed where the §5.9 rung choice (`apply_safety_rung`, ADR-0063) is not in \
+         front of it — a file outside ALLOWED, or more calls in an allowed file than its pinned \
+         count. Submit through `seal_sign_submit`, `prepare_sealed` or `prepare_sealed_as` \
+         instead. (file, sealer, times named): {unexpected:?}"
     );
     // Positive control: a walk that silently missed the real callers would pass the check above.
-    for (f, s, _) in ALLOWED {
+    for (f, s, n, _) in ALLOWED {
         assert!(
-            hits.iter().any(|(hf, hs)| hf == f && hs == s),
-            "{f} no longer names {s}: update ALLOWED"
+            hits.iter()
+                .any(|(hf, hs, hn)| hf == f && hs == s && hn == n),
+            "{f} no longer names {s} {n} time(s): update ALLOWED"
         );
     }
 }

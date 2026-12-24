@@ -166,8 +166,11 @@ pub async fn attest_thread_in_tx(
     // no clinical body is sealed anywhere the rung choice is not (#394). The body is
     // already shaped for its signer — the vouching human, with a `responsibility` marker —
     // so it takes the `_as` entry, which does not rewrite authorship. An attestation
-    // carries no drug claim, so the rung step attaches nothing; and the unwrap-key check
-    // repeats one an earlier step of every caller already made, for the price of one read.
+    // carries no drug claim, so the rung step attaches nothing and reads nothing; and the
+    // unwrap-key check repeats a check every caller has already made, for the price of
+    // one read. (If an attestation ever DID carry a claim, its rung would have to be
+    // chosen before this transaction opened: a grade lookup that errors inside a
+    // transaction aborts it, which the advisory fallback cannot undo — #1437.)
     // Seal-then-sign means the content_address the token binds to covers the ciphertext
     // and survives a shred. Then the 4-arg strict door, with the human token AND the DEK.
     let crate::medication::sealed_submit::Prepared {
