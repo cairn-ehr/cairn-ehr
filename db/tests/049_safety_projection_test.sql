@@ -223,6 +223,50 @@ BEGIN
     DELETE FROM safety_overclaim_flag WHERE content_address = v_ca;
 END $$;
 
+-- 5b. #422: the ledger's defining relation is a table CHECK, not only the call site's IF.
+--     A row is an overclaim only when `emitted` is strictly FINER (lower rank) than
+--     `licensed`; an equal or inverted pair would read exactly like a real finding, so the
+--     table itself refuses it. (The one writer sits inside submit_event's swallowing
+--     handler, so the refusal can never fail a clinical write — ADR-0063 decision 8.)
+DO $$
+DECLARE
+    v_p uuid := gen_random_uuid();
+    pair text[];
+BEGIN
+    FOREACH pair SLICE 1 IN ARRAY ARRAY[
+        ARRAY['kind', 'kind'],            -- equal: discloses exactly what is licensed
+        ARRAY['existence', 'precise'],    -- inverted: over-cautious, not over-disclosed
+        ARRAY['rung:novel', 'existence']  -- unknown emitted rung ranks coarsest (db/049 s.2)
+    ] LOOP
+        BEGIN
+            PERFORM cairn_record_safety_overclaim_flag(
+                '\x1220'::bytea || digest('not-an-overclaim-' || pair[1], 'sha256'),
+                v_p, pair[1], pair[2]);
+            RAISE EXCEPTION 'FAIL: emitted=% licensed=% is not an overclaim but was stored (#422)',
+                pair[1], pair[2];
+        EXCEPTION WHEN check_violation THEN
+            NULL;  -- refused, as it must be
+        END;
+    END LOOP;
+    RAISE NOTICE 'PASS: the overclaim ledger refuses equal, inverted and unknown-emitted pairs';
+END $$;
+
+-- The paired, guarded ALTER installs the CHECK on a PRE-EXISTING table — the only path a
+-- deployed node takes, since its CREATE TABLE IF NOT EXISTS is a no-op (#207). Fresh
+-- databases never exercise the ALTER otherwise; simulate the older table, then replay.
+ALTER TABLE safety_overclaim_flag DROP CONSTRAINT safety_overclaim_flag_rung_order_check;
+\i db/049_safety_projection.sql
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                    WHERE conname = 'safety_overclaim_flag_rung_order_check'
+                      AND conrelid = 'safety_overclaim_flag'::regclass) THEN
+        RAISE EXCEPTION 'FAIL: replay did not install the rung-order CHECK on an existing '
+                        'table — the paired ALTER is missing or mis-guarded (#207, #422)';
+    END IF;
+    RAISE NOTICE 'PASS: guarded ALTER installs the rung-order CHECK on a pre-existing table';
+END $$;
+
 -- ---------------------------------------------------------------------------
 -- 6. #405 part 1: the column floor under the read model. Mirrors
 --    crates/cairn-node/tests/safety_read_grants.rs.
