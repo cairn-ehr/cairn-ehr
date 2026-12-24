@@ -139,7 +139,11 @@ BEGIN
             signer_key_id, peer_pubkey, fingerprint, role, scope_hint, target_event_id,
             hlc_wall, hlc_counter, node_origin, signed_bytes, content_address)
         VALUES (v_eid, v_op, v_author_node, v_subject,
-            v_signer, v_payload ->> 'peer_pubkey', v_payload ->> 'fingerprint',
+            -- Case folded, never refused (#392): the trust readers compare exactly against
+            -- lowercase hex, so this cures an uppercase key a medium carries, while a refusal
+            -- would abort the whole restore over a key the old submit door let through. The
+            -- refusing check is db/007's cairn_peer_pubkey_or_raise, at the authoring door only.
+            v_signer, lower(v_payload ->> 'peer_pubkey'), v_payload ->> 'fingerprint',
             cairn_node_role_or_raise(v_payload ->> 'role', 'restore_node_event'),
             v_payload ->> 'scope_hint',
             CASE WHEN NULLIF(v_payload ->> 'target_event_id','') IS NULL THEN NULL

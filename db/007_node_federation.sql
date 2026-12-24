@@ -126,6 +126,48 @@ END;
 $$;
 REVOKE EXECUTE ON FUNCTION cairn_node_role_or_raise(text, text) FROM PUBLIC;
 
+-- A peer's Ed25519 public key in its ONE canonical spelling (lowercase hex), or a LEGIBLE P0001
+-- refusal (#392). NULL passes: a `peer.revoked` carries no key.
+--
+-- WHY. Every reader of the trust set compares `peer_pubkey` EXACTLY — `refresh_trust_set` (the
+-- mTLS pin), cairn-sync's `look_up_peer_trust` (the #231 custody pin), and the genesis arm below
+-- (`peer_pubkey = v_signer`) — against a key that is always presented as `hex::encode`'s lowercase.
+-- A key stored as `ABCD…` therefore made a row an operator could see in psql that matched nothing,
+-- ever, while the refusal sent them to re-run a pairing that would not help. Normalising HERE,
+-- once, on write, keeps the readers exact and identical to each other; folding the case at one
+-- reader alone would make custody admit a peer the mTLS pin still rejects.
+--
+-- WHY REFUSE rather than store. A value that is not 32 bytes of hex can never equal a presented
+-- key, so storing it builds exactly the silent never-matching row. The hex shape is checked by
+-- cairn_decode_hex_or_raise (db/001), which also refuses whitespace padding; `encode` then yields
+-- the canonical lowercase form whatever case it was given.
+--
+-- ONLY submit_node_event calls this. The trust readers see only rows THIS node authored, which
+-- reach node_event through this door or the restore door; db/009's restore folds the case but
+-- refuses nothing, since narrowing it would abort a restore the old door's medium needs. Rows
+-- already held are left as they are — node_event is append-only — and the remedy for one is to
+-- pair again, which now stores the canonical spelling and supersedes the old row in trust_peer.
+CREATE OR REPLACE FUNCTION cairn_peer_pubkey_or_raise(p_value TEXT, p_door TEXT)
+RETURNS TEXT
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_key BYTEA;
+BEGIN
+    IF p_value IS NULL THEN
+        RETURN NULL;
+    END IF;
+    v_key := cairn_decode_hex_or_raise('peer_pubkey', p_value, p_door);
+    IF octet_length(v_key) <> 32 THEN
+        RAISE EXCEPTION '%: peer_pubkey is % bytes, not the 32 of an Ed25519 public key',
+            p_door, octet_length(v_key);
+    END IF;
+    RETURN encode(v_key, 'hex');
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_peer_pubkey_or_raise(text, text) FROM PUBLIC;
+
 CREATE INDEX IF NOT EXISTS node_event_signer_idx  ON node_event (signer_key_id);
 CREATE INDEX IF NOT EXISTS node_event_subject_idx ON node_event (subject_node_id);
 
@@ -368,7 +410,9 @@ BEGIN
         VALUES (v_eid, v_op, v_local_node,
             cairn_decode_hex_or_raise('peer_node_id_hex',
                 v_payload ->> 'peer_node_id_hex', 'submit_node_event'),
-            v_signer, v_payload ->> 'peer_pubkey', v_payload ->> 'fingerprint',
+            v_signer,
+            cairn_peer_pubkey_or_raise(v_payload ->> 'peer_pubkey', 'submit_node_event'),
+            v_payload ->> 'fingerprint',
             cairn_node_role_or_raise(v_payload ->> 'role', 'submit_node_event'),
             v_payload ->> 'scope_hint',
             -- Optional: absent or empty stays NULL, and only a PRESENT value is validated —
