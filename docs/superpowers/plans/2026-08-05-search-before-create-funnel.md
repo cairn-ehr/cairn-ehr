@@ -35,6 +35,7 @@ PL/pgSQL, `serde_json`, `uuid`.
   *(Corrected after implementation: the optional `--attester-key` itself was never built — every
   registration the shipped slice authors is graded `Device`; the attested path is
   [#359](https://github.com/cairn-ehr/cairn-ehr/issues/359). The no-gate decision stands.)*
+  *(#359 has since built it, as `patient-register --author-as`: ADR-0061 Erratum E4.)*
 - **`search.displayed` MAY be empty** — the normal case for a genuinely new patient.
 - **UUIDs bind as text.** `cairn-node` does not enable `tokio-postgres`'s `with-uuid-1`, so a `Uuid`
   parameter has no `ToSql`. Bind `&uuid.to_string()` and cast in SQL: `$1::text::uuid`. Cast UUID

@@ -2,10 +2,12 @@
 //!
 //! The terminal service claims a registration request, re-runs the search, registers, and
 //! settles the request in ONE transaction, so the registration cannot open or commit its own.
-//! This is the body of `register::register_patient_returning_event` moved here verbatim (that
-//! file is already past its size cap); it ticks every HLC and submits every event on the
-//! caller's transaction and NEVER commits. Nothing here assumes it is the outermost
-//! transaction, so a caller may run it on a savepoint and roll just that back.
+//! `register_in_tx_by` holds the body of `register::register_patient_returning_event`, moved
+//! here verbatim (that file is already past its size cap) and since given an optional
+//! registrar (#359); `register_patient_in_tx` is that body with no registrar. It ticks every
+//! HLC and submits every event on the caller's transaction and NEVER commits. Nothing here
+//! assumes it is the outermost transaction, so a caller may run it on a savepoint and roll
+//! just that back.
 //! Every precondition and rule of `register::register_patient` applies unchanged, above all
 //! that `name` is the very string `query` was built from.
 
@@ -14,6 +16,9 @@ use super::register::{
     supplied_identifiers,
 };
 use crate::db_diagnosis::Committed;
+use crate::medication::sealed_submit::apply_author;
+use crate::medication::AuthorParams;
+use crate::node_key::NodeKey;
 use cairn_event::registration::RegistrationClass;
 use cairn_event::{sign, SigningKey};
 use cairn_patient_search::{CandidateList, SearchAttestation, SearchQuery};
@@ -41,6 +46,49 @@ pub async fn register_patient_in_tx(
     // callers pass `true` and both go through `register_synthetic_patient_returning_event`,
     // whose name says it; every other caller passes a literal `false` beside this comment's
     // twin at its call site. The search-before-create funnel applies to both kinds alike.
+    synthetic: bool,
+) -> anyhow::Result<Committed<Uuid>> {
+    register_in_tx_by(
+        tx,
+        sk,
+        kid,
+        node_origin,
+        None,
+        name,
+        query,
+        displayed,
+        synthetic,
+    )
+    .await
+}
+
+/// [`register_patient_in_tx`], with an optional human REGISTRAR who signs the registration
+/// act (#359, ADR-0061 decision 4). `Some` ⇒ the act becomes `{registrar, authored} +
+/// {node, recorded}` (medication's `apply_author`, the one home of that rewrite), signed by
+/// the registrar's key, which the classifier grades `Attested` (the bearing actor IS the
+/// verified signer; db/005's `cairn_authorship_bound` already requires exactly that, so no new
+/// floor rule exists or belongs here). `None` ⇒ the node signs and the act grades `Device`:
+/// registrar unattributed, never guessed (principle 4).
+///
+/// Only the registration act is the registrar's. The name/dob/identifier facts stay
+/// node-recorded, as they are for every registration: their `registrar-entered` provenance
+/// already says a clerk entered them, and the act is what the six-months-later question
+/// ("who chose to create this chart past these candidates?") is about.
+///
+/// **Across sync:** actor enrolment is node-local (db/020's "KNOWN LIMITATION"), so a peer that
+/// has not enrolled this registrar quarantines the act while the node-signed facts beside it
+/// apply. On that peer the chart has its name but no birth act until the registrar is enrolled
+/// there. A human-authored medication event behaves the same way.
+#[allow(clippy::too_many_arguments)] // register_patient_in_tx's eight, plus the registrar
+pub(crate) async fn register_in_tx_by(
+    tx: &tokio_postgres::Transaction<'_>,
+    sk: &SigningKey,
+    kid: &str,
+    node_origin: &str,
+    registrar: Option<&AuthorParams<'_>>,
+    name: Option<&str>,
+    query: &SearchQuery,
+    displayed: &CandidateList,
     synthetic: bool,
 ) -> anyhow::Result<Committed<Uuid>> {
     let patient_id = Uuid::now_v7();
@@ -105,7 +153,11 @@ pub async fn register_patient_in_tx(
         kid,
         h_registration,
     );
-    let registration_signed = sign(&registration_body, sk)?;
+    // The registrar (if any) authors and signs the act; else the node signs. Through the ONE
+    // home of ADR-0053's authoring rewrite, so the two can never drift apart.
+    let (registration_body, registration_signer) =
+        apply_author(registration_body, registrar, NodeKey::Full(sk))?;
+    let registration_signed = sign(&registration_body, registration_signer)?;
 
     // `.zip` pairs each supplied value with its already-ticked HLC (one is `Some` iff the
     // other is); `.transpose()?` signs iff present, propagating a real signing error.

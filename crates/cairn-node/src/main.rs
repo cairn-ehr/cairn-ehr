@@ -2318,6 +2318,11 @@ enum Cmd {
         /// `register-john-doe`).
         #[arg(long)]
         synthetic: bool,
+        // The registrar, optionally (#359, ADR-0061 decision 4): `--author-as` signs the
+        // registration act as theirs, so it grades `Attested`. Absent, the node signs and the
+        // registrar is unattributed (`Device`) — never refused.
+        #[command(flatten)]
+        author: AuthorFlags,
     },
 
     /// Record demographics a registration does not: the patient's sex, gender, ethnicity,
@@ -5184,6 +5189,7 @@ async fn run() -> anyhow::Result<()> {
             identifiers,
             confirm_new,
             synthetic,
+            author,
         } => {
             let identifiers = parse_identifier_pairs(&identifiers)?;
             // Fail cheap, before any I/O (same discipline as `parse_identifier_pairs` above,
@@ -5223,6 +5229,8 @@ async fn run() -> anyhow::Result<()> {
             // does not enrol it — nothing on a write path does, since #654 — and the refusal
             // names `cairn-node enroll-device-actor`. Mirrors RegisterJohnDoe.
             cairn_node::actor_enrolment::require_device_actor(&db, &kid).await?;
+            // Before the search, so a wrong key is refused before candidates are printed.
+            let registrar = resolve_author(&db, &author).await?;
 
             // THE SEARCH RUNS HERE, immediately before the write, over THIS process's own DB
             // connection — never a result an operator retyped from an earlier `patient-search`
@@ -5261,12 +5269,14 @@ async fn run() -> anyhow::Result<()> {
             // Two named functions and no shared `bool` argument: see
             // `register_synthetic_patient_returning_event` for why the mark is not a flag here.
             use cairn_node::patient::register as reg;
+            let registrar = author_params(&registrar);
             if synthetic {
-                let recorded = reg::register_synthetic_patient_returning_event(
+                let recorded = reg::register_synthetic_patient_returning_event_by(
                     &mut db,
                     &sk,
                     &kid,
                     &id.node_id_hex,
+                    registrar.as_ref(),
                     Some(name.as_str()),
                     &query,
                     &list,
@@ -5277,11 +5287,12 @@ async fn run() -> anyhow::Result<()> {
                     reg::registered_synthetic_patient_lines(recorded.value, recorded.event_id)
                 );
             } else {
-                let recorded = reg::register_patient_returning_event(
+                let recorded = reg::register_patient_returning_event_by(
                     &mut db,
                     &sk,
                     &kid,
                     &id.node_id_hex,
+                    registrar.as_ref(),
                     Some(name.as_str()),
                     &query,
                     &list,

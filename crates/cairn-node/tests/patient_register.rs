@@ -229,10 +229,9 @@ async fn registering_with_no_human_author_succeeds() {
     // attestation token. Exactly the 03:00 shape the brief calls out: this MUST succeed, or
     // care documentation is blocked at the worst possible moment.
     //
-    // (Named for what it exercises — NO HUMAN AUTHOR — not for an `--attester-key` flag: the
-    // design spec's optional attester key was never built, so there is no flag to omit; the
-    // attested registration path is future work, #359. When #359 lands, THIS test is the
-    // one that keeps its absence-side green.)
+    // (Named for what it exercises — NO HUMAN AUTHOR. The optional registrar key exists
+    // since #359 (`a_registrar_who_signs_makes_the_registration_attested`); THIS test keeps
+    // its absence side green.)
     let Some(base) = cs() else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
@@ -391,4 +390,117 @@ async fn a_synthetic_registration_is_marked_and_still_carries_its_search() {
     assert_eq!(class, "standard");
     assert_eq!(displayed_count, 1);
     assert_eq!(incomplete, Some(false));
+}
+
+/// Grade the registration act of chart `p` the way a reader must: verify the stored signed
+/// bytes, then classify the VERIFIED signer's contributor set. Never from the `signer_key_id`
+/// column read as a claim (#412).
+async fn registration_grade(c: &Client, p: Uuid) -> cairn_event::contributor::AuthorshipConfidence {
+    let bytes: Vec<u8> = c
+        .query_one(
+            "SELECT signed_bytes FROM event_log WHERE patient_id::text = $1 \
+             AND event_type = 'identity.registration.asserted'",
+            &[&p.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let v = cairn_event::verify_self_described_event(&bytes).expect("stored bytes verify");
+    cairn_event::contributor::classify_authorship_confidence(
+        &v.body().contributors,
+        v.signer(),
+        None,
+    )
+}
+
+/// #359 / ADR-0061 decision 4: a registrar who CAN sign makes the registration act theirs,
+/// and the classifier grades it `Attested`; without one it stays `Device` (registrar
+/// unattributed, never guessed). The name, dob and identifier facts the same call writes stay
+/// node-recorded either way: only the registration act names its registrar.
+#[tokio::test]
+async fn a_registrar_who_signs_makes_the_registration_attested() {
+    use cairn_event::contributor::AuthorshipConfidence;
+    use cairn_node::medication::AuthorParams;
+    use cairn_node::patient::register::{
+        register_patient_returning_event_by, register_synthetic_patient_returning_event_by,
+    };
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let (sk, kid) = setup(&c, &EXTRA_TABLES).await;
+    let (human_sk, human_kid) = common::enroll_human(&c).await;
+    let registrar = AuthorParams {
+        human_sk: &human_sk,
+        human_kid: &human_kid,
+    };
+    let list = CandidateList {
+        people: vec![],
+        partial: None,
+    };
+    let query = SearchQuery::new("smith", Some("1980-01-01"), &[]);
+
+    let signed = register_patient_returning_event_by(
+        &mut c,
+        &sk,
+        &kid,
+        "n",
+        Some(&registrar),
+        Some("smith"),
+        &query,
+        &list,
+    )
+    .await
+    .expect("a registrar-signed registration is accepted")
+    .value;
+    let invented = register_synthetic_patient_returning_event_by(
+        &mut c,
+        &sk,
+        &kid,
+        "n",
+        Some(&registrar),
+        None,
+        &query,
+        &list,
+    )
+    .await
+    .expect("a registrar-signed synthetic registration is accepted")
+    .value;
+    let unsigned = register_patient(&mut c, &sk, &kid, "n", None, &query, &list)
+        .await
+        .expect("an unattributed registration is still accepted");
+
+    assert_eq!(
+        registration_grade(&c, signed).await,
+        AuthorshipConfidence::Attested
+    );
+    assert_eq!(
+        registration_grade(&c, invented).await,
+        AuthorshipConfidence::Attested
+    );
+    assert_eq!(
+        registration_grade(&c, unsigned).await,
+        AuthorshipConfidence::Device
+    );
+
+    // Who signed what: the registrar the act, the node the name and dob it recorded.
+    let rows = c
+        .query(
+            "SELECT event_type, signer_key_id FROM event_log WHERE patient_id::text = $1",
+            &[&signed.to_string()],
+        )
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 3, "registration + name + dob");
+    for r in rows {
+        let (ty, signer): (String, String) = (r.get(0), r.get(1));
+        let want = if ty == "identity.registration.asserted" {
+            &human_kid
+        } else {
+            &kid
+        };
+        assert_eq!(&signer, want, "{ty} signed by the wrong key");
+    }
 }

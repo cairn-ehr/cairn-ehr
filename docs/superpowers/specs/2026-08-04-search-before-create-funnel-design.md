@@ -211,6 +211,8 @@ unknown), composing into the §5.7/§5.10 trust projection with **no new stream*
 > half of this section is real (db/005's unconditional `cairn_authorship_bound`); the opt-in attested
 > path is future work, tracked as [#359](https://github.com/cairn-ehr/cairn-ehr/issues/359), and must
 > not be assumed by anything reading this document.
+>
+> *(#359 has since built it, as `patient-register --author-as`: ADR-0061 Erratum E4.)*
 
 **Wanting attested registrations is policy, not mechanism** (principle 9). A deployment that requires
 it expresses it as [ADR-0024](../../spec/decisions/0024-hard-policy-expression-the-policy-assertion-stream.md)

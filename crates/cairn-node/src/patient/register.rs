@@ -23,7 +23,8 @@
 //! own header explains why a gate would block care documentation at 03:00 when a clerk's key
 //! is not unlocked. The contributor set below is the same "the NODE recorded it" shape every
 //! additive event in this codebase uses (see `john_doe::build_callsign_name_body`) — a human
-//! registrar, when one signs, is added by the CALLER as a bearing role.
+//! registrar, when one signs, is added on top as an `authored` contributor who signs the act
+//! (#359: the `_by` registrations below, shaped in `register_tx::register_in_tx_by`).
 //!
 //! # #350 / Task 8b — the funnel could not catch its own duplicate, and why
 //!
@@ -81,6 +82,7 @@
 //! what keeps this the only place it happens.
 
 use crate::db_diagnosis::Committed;
+use crate::medication::AuthorParams;
 use anyhow::Context;
 use cairn_event::demographics::{
     dob_assertion_body, identifier_assertion_body, name_assertion_body, render_dob_twin,
@@ -213,8 +215,8 @@ pub fn build_registration_body(
         t_effective: None,
         signer_key_id: kid.into(),
         // "recorded", never "authored": the NODE recorded this registration. A human
-        // registrar, when one signs, is added by the CALLER as a bearing role — see the
-        // module doc for why no such requirement belongs in this builder.
+        // registrar, when one signs, is added on top by `register_tx::register_in_tx_by` —
+        // see the module doc for why no such requirement belongs in this builder.
         contributors: serde_json::json!([{"actor_id": kid, "role": "recorded"}]),
         payload: registration_assertion_body(&assertion),
         attachments: vec![],
@@ -447,9 +449,19 @@ pub async fn register_patient(
     query: &SearchQuery,
     displayed: &CandidateList,
 ) -> anyhow::Result<Uuid> {
-    register_with_mark(client, sk, kid, node_origin, name, query, displayed, false)
-        .await
-        .map(|r| r.value)
+    register_with_mark(
+        client,
+        sk,
+        kid,
+        node_origin,
+        None,
+        name,
+        query,
+        displayed,
+        false,
+    )
+    .await
+    .map(|r| r.value)
 }
 
 /// [`register_patient`], also returning the registration event's id (#828): the id a lost
@@ -465,7 +477,65 @@ pub async fn register_patient_returning_event(
     query: &SearchQuery,
     displayed: &CandidateList,
 ) -> anyhow::Result<Committed<Uuid>> {
-    register_with_mark(client, sk, kid, node_origin, name, query, displayed, false).await
+    register_patient_returning_event_by(client, sk, kid, node_origin, None, name, query, displayed)
+        .await
+}
+
+/// [`register_patient_returning_event`], with an optional human `registrar` who signs the
+/// registration act and so makes it grade `Attested` (#359, ADR-0061 decision 4; see
+/// `register_tx::register_in_tx_by` for the shape). `None` is exactly the function above. The
+/// caller checks the registrar is an enrolled human first, for a legible refusal; the db/005
+/// door is what actually refuses a key that is not an actor.
+#[allow(clippy::too_many_arguments)] // the plain pair's seven, plus the registrar
+pub async fn register_patient_returning_event_by(
+    client: &mut Client,
+    sk: &SigningKey,
+    kid: &str,
+    node_origin: &str,
+    registrar: Option<&AuthorParams<'_>>,
+    name: Option<&str>,
+    query: &SearchQuery,
+    displayed: &CandidateList,
+) -> anyhow::Result<Committed<Uuid>> {
+    register_with_mark(
+        client,
+        sk,
+        kid,
+        node_origin,
+        registrar,
+        name,
+        query,
+        displayed,
+        false,
+    )
+    .await
+}
+
+/// [`register_synthetic_patient_returning_event`], with an optional signing `registrar`, as
+/// [`register_patient_returning_event_by`] is to its plain twin.
+#[allow(clippy::too_many_arguments)] // the plain pair's seven, plus the registrar
+pub async fn register_synthetic_patient_returning_event_by(
+    client: &mut Client,
+    sk: &SigningKey,
+    kid: &str,
+    node_origin: &str,
+    registrar: Option<&AuthorParams<'_>>,
+    name: Option<&str>,
+    query: &SearchQuery,
+    displayed: &CandidateList,
+) -> anyhow::Result<Committed<Uuid>> {
+    register_with_mark(
+        client,
+        sk,
+        kid,
+        node_origin,
+        registrar,
+        name,
+        query,
+        displayed,
+        true,
+    )
+    .await
 }
 
 /// Register an INVENTED patient: a training or test chart, not a person (ADR-0115).
@@ -487,17 +557,28 @@ pub async fn register_synthetic_patient_returning_event(
     query: &SearchQuery,
     displayed: &CandidateList,
 ) -> anyhow::Result<Committed<Uuid>> {
-    register_with_mark(client, sk, kid, node_origin, name, query, displayed, true).await
+    register_synthetic_patient_returning_event_by(
+        client,
+        sk,
+        kid,
+        node_origin,
+        None,
+        name,
+        query,
+        displayed,
+    )
+    .await
 }
 
-/// The one body both public registrations share. Private, so the bare `synthetic` flag is
-/// reachable only through the two names above.
-#[allow(clippy::too_many_arguments)] // the public pair's seven, plus the mark
+/// The one body every public registration shares. Private, so the bare `synthetic` flag is
+/// reachable only through the names above.
+#[allow(clippy::too_many_arguments)] // the public pair's seven, the registrar, and the mark
 async fn register_with_mark(
     client: &mut Client,
     sk: &SigningKey,
     kid: &str,
     node_origin: &str,
+    registrar: Option<&AuthorParams<'_>>,
     name: Option<&str>,
     query: &SearchQuery,
     displayed: &CandidateList,
@@ -516,11 +597,12 @@ async fn register_with_mark(
     tx.query_one("SELECT cairn_registration_take_turn()", &[])
         .await
         .context("taking the registration turn")?;
-    let done = super::register_tx::register_patient_in_tx(
+    let done = super::register_tx::register_in_tx_by(
         &tx,
         sk,
         kid,
         node_origin,
+        registrar,
         name,
         query,
         displayed,

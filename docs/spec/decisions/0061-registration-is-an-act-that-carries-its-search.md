@@ -20,7 +20,8 @@
 - **Errata:** **E1**–**E3**, appended 2026-08-06 after the implementation review found three passages
   describing code that was never built. Each is a marked blockquote immediately below the passage it
   corrects, the original wording is preserved above it, and **no decision content changes** — see the
-  errata rule in [README](README.md#rules).
+  errata rule in [README](README.md#rules). **E4**, appended 2026-12-24, records that E2's missing path
+  has since been built (#359).
 - **Implementation notes:** **N1** (2026-08-08) — decision 3's deferred enforcement shipped. Appended
   below decision 3 in the same never-substitute form as the errata; nothing above it is edited, and this
   ADR's index row in [README](README.md) still reads as it did on the day it was accepted. **N2**
@@ -233,6 +234,13 @@ trust projection with **no new stream**.
 > is future work, tracked as [#359](https://github.com/cairn-ehr/cairn-ehr/issues/359) (`identify-patient`
 > already carries the attester plumbing to mirror); nothing reading this ADR may assume it until #359
 > closes.
+
+> **Erratum E4 (2026-12-24) — factual; the decision is unchanged.** E2's missing path now exists
+> ([#359](https://github.com/cairn-ehr/cairn-ehr/issues/359)), as `patient-register --author-as`
+> rather than an attester key: the registrar's own key signs the registration act, which then carries
+> `{registrar, authored} + {node, recorded}` and grades `Attested`. Without the flag the node signs and
+> the act grades `Device`, as before. No floor rule was added. The name, birth-date and identifier facts
+> the same call records stay node-signed.
 
 **Wanting attested registrations is policy, not mechanism** (principle 9). A deployment that requires it
 expresses it as [ADR-0024](0024-hard-policy-expression-the-policy-assertion-stream.md) hard policy or a
