@@ -937,10 +937,14 @@ async fn the_prospective_thread_arms_match_coarsen_and_bound() {
     //
     //    THE OTHER HALF — a thread that DOES resolve, on ANOTHER chart, which must coarsen
     //    — cannot be built here: this suite has no custody, so no thread ever resolves.
-    //    IT IS NOT PINNED ANYWHERE YET (#1440). This comment used to say safety_emission.rs's
+    //    FOR THIS FUNCTION IT IS NOT PINNED ANYWHERE YET (#1440). This comment used to say
+    //    safety_emission.rs's
     //    `a_grade_on_another_thread_of_the_same_chart_does_not_coarsen_this_one` pinned it;
     //    that test has real, resolvable threads, but both are on the SAME chart, so the
-    //    coarsening clause never fires in it.
+    //    coarsening clause never fires in it. db/048's copy of the clause IS pinned, by
+    //    sensitivity_ladder.rs's
+    //    `f2iv_a_thread_assertion_naming_a_thread_on_another_chart_coarsens`, which shows
+    //    how to build the case: through the remote door, since the local one refuses it.
     assert_eq!(
         prospective(Some(Uuid::now_v7())).await,
         ("routine".into(), "none".into()),
