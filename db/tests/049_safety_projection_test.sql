@@ -250,22 +250,7 @@ BEGIN
     END LOOP;
     RAISE NOTICE 'PASS: the overclaim ledger refuses equal, inverted and unknown-emitted pairs';
 END $$;
-
--- The paired, guarded ALTER installs the CHECK on a PRE-EXISTING table — the only path a
--- deployed node takes, since its CREATE TABLE IF NOT EXISTS is a no-op (#207). Fresh
--- databases never exercise the ALTER otherwise; simulate the older table, then replay.
-ALTER TABLE safety_overclaim_flag DROP CONSTRAINT safety_overclaim_flag_rung_order_check;
-\i db/049_safety_projection.sql
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint
-                    WHERE conname = 'safety_overclaim_flag_rung_order_check'
-                      AND conrelid = 'safety_overclaim_flag'::regclass) THEN
-        RAISE EXCEPTION 'FAIL: replay did not install the rung-order CHECK on an existing '
-                        'table — the paired ALTER is missing or mis-guarded (#207, #422)';
-    END IF;
-    RAISE NOTICE 'PASS: guarded ALTER installs the rung-order CHECK on a pre-existing table';
-END $$;
+--     (The replay half of #422 — the paired ALTER — is section 7, at the END of this file.)
 
 -- ---------------------------------------------------------------------------
 -- 6. #405 part 1: the column floor under the read model. Mirrors
@@ -324,4 +309,28 @@ BEGIN
               FROM pg_proc WHERE oid = 'cairn_patient_safety(uuid)'::regprocedure),
         'cairn_patient_safety names event_log in its own FROM clause, so it needs the '
         'pg_temp-safe path independently of cairn_event_safety';
+END $$;
+
+-- ---------------------------------------------------------------------------
+-- 7. #422: the paired, guarded ALTER installs the rung-order CHECK on a PRE-EXISTING table —
+--    the only path a deployed node takes, since its CREATE TABLE IF NOT EXISTS is a no-op
+--    (#207). Fresh databases never exercise the ALTER otherwise; simulate the older table,
+--    then replay db/049.
+--
+--    LAST IN THE FILE ON PURPOSE: the replay re-runs all of db/049, including section 8's
+--    REVOKE/GRANT on event_log. Run any earlier and it would re-apply them just before
+--    section 6 checks them, so section 6 would no longer test "a database built from
+--    db/*.sql in order".
+-- ---------------------------------------------------------------------------
+ALTER TABLE safety_overclaim_flag DROP CONSTRAINT safety_overclaim_flag_rung_order_check;
+\i db/049_safety_projection.sql
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                    WHERE conname = 'safety_overclaim_flag_rung_order_check'
+                      AND conrelid = 'safety_overclaim_flag'::regclass) THEN
+        RAISE EXCEPTION 'FAIL: replay did not install the rung-order CHECK on an existing '
+                        'table — the paired ALTER is missing or mis-guarded (#207, #422)';
+    END IF;
+    RAISE NOTICE 'PASS: guarded ALTER installs the rung-order CHECK on a pre-existing table';
 END $$;
