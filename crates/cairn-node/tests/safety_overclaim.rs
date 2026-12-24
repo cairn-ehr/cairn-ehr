@@ -511,6 +511,13 @@ async fn a_stalled_grade_lookup_under_a_statement_timeout_still_admits_the_medic
 /// ledger fills with accusations against nodes behaving exactly as designed. ADR-0063
 /// decision 8 names that outcome directly: a ledger whose rows are mostly false accusations
 /// is worse than no ledger.
+///
+/// Since #422 the table's own CHECK (`safety_overclaim_flag_rung_order_check`, db/049) also
+/// refuses such a row, so a `<>` at the call site no longer turns THIS test red: the refused
+/// insert is swallowed by submit_event's advisory handler and `n == 0` still holds. What the
+/// test pins now is the ledger-level property (no false accusation is ever stored), which the
+/// call site and the CHECK each enforce; a `<>` mutation would show only as a spurious
+/// "safety-overclaim check failed" WARNING on every over-coarsened write.
 #[tokio::test]
 async fn an_over_coarsened_rung_is_not_an_overclaim() {
     let Some(base) = cs() else { return };
