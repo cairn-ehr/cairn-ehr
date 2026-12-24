@@ -26,8 +26,11 @@
 //! 2. **No new way to build one.** A `VerifiedKid::new(&str)`, a `pub` tuple field, a
 //!    `#[derive(Default)]` or an `impl From<&str> for VerifiedKid` would each re-open #412
 //!    with no call to `from_event_log_column` anywhere, so pin 1 alone would stay green.
-//!    [`the_type_gains_no_new_constructor`] pins the struct line, the derive line, the one
-//!    inherent `impl` block's function set, and the absence of any other `impl … VerifiedKid`.
+//!    [`the_type_gains_no_new_constructor`] pins the struct line and every attribute on it,
+//!    the one inherent `impl` block's function set, the absence of any other `impl …
+//!    VerifiedKid`, and every tuple expression that builds the value (a free fn in the
+//!    defining module can build one, because the field is private to the module, not the
+//!    impl). It also pins the one caller of the crate-private verifier mint.
 //!
 //! Neither pin makes a listed call correct. Each listed call is a premise a reviewer has
 //! already weighed. Read the constructor's doc before adding one.
@@ -43,6 +46,9 @@ const MINT: &str = concat!("from_event_log_", "column");
 
 /// The type under guard, also built with `concat!`, for the same reason.
 const TYPE: &str = concat!("Verified", "Kid");
+
+/// The crate-private mint `VerifiedEvent::signer` uses, also built with `concat!`.
+const VERIFIER_MINT: &str = concat!("from_verified_", "signature");
 
 /// The file that defines `VerifiedKid`.
 const DEFINING_FILE: &str = "crates/cairn-event/src/contributor.rs";
@@ -94,6 +100,16 @@ fn fn_signature_head(line: &str) -> Option<String> {
     Some(format!("{vis}fn {name}"))
 }
 
+/// The attribute lines stacked directly above `lines[at]`, nearest first.
+fn attributes_above<'a>(lines: &[&'a str], at: usize) -> Vec<&'a str> {
+    lines[..at]
+        .iter()
+        .rev()
+        .map(|l| l.trim())
+        .take_while(|l| l.starts_with("#["))
+        .collect()
+}
+
 /// Every `.rs` file in the trees that link `cairn-event`, with tests included.
 ///
 /// Tests are scanned on purpose. A test mint is harmless today, but a test that builds a
@@ -113,6 +129,24 @@ fn rel(root: &Path, p: &Path) -> String {
         .replace('\\', "/")
 }
 
+/// Every scanned file whose code names `needle`, with how many times, sorted by path.
+fn code_sites(root: &Path, needle: &str) -> Vec<(String, usize)> {
+    let mut found: Vec<(String, usize)> = rust_files(root)
+        .iter()
+        .filter_map(|p| {
+            let n = code_occurrences(&read_source(p), needle);
+            (n > 0).then(|| (rel(root, p), n))
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// A `(file, count)` table in the owned form [`code_sites`] returns.
+fn owned(table: &[(&str, usize)]) -> Vec<(String, usize)> {
+    table.iter().map(|(f, n)| (f.to_string(), *n)).collect()
+}
+
 #[test]
 fn every_db_provenance_mint_site_is_on_the_reviewed_list() {
     let root = repo_root();
@@ -125,21 +159,9 @@ fn every_db_provenance_mint_site_is_on_the_reviewed_list() {
         files.len()
     );
 
-    let mut found: Vec<(String, usize)> = files
-        .iter()
-        .filter_map(|p| {
-            let n = code_occurrences(&read_source(p), MINT);
-            (n > 0).then(|| (rel(&root, p), n))
-        })
-        .collect();
-    found.sort();
-
-    let expected: Vec<(String, usize)> = MINT_SITES
-        .iter()
-        .map(|(f, n)| (f.to_string(), *n))
-        .collect();
     assert_eq!(
-        found, expected,
+        code_sites(&root, MINT),
+        owned(MINT_SITES),
         "the set of `{MINT}` call sites changed (#428).\n\
          This constructor trusts its caller's word that the key came from a proof-carrying \
          event_log column. A value read from a deserialised EventBody is a CLAIM, and minting \
@@ -164,20 +186,51 @@ fn the_type_gains_no_new_constructor() {
         .unwrap_or_else(|| {
             panic!("`{decl}` not found in {DEFINING_FILE}: is the field still private?")
         });
+    // Every attribute stacked on the struct, not just the nearest one: a second
+    // `#[derive(Default)]` or `#[derive(Deserialize)]` line above the pinned one is as much a
+    // mint as an edit to it, and the borrowed `Deserialize` would mint from untrusted bytes.
     assert_eq!(
-        lines[at - 1].trim(),
-        "#[derive(Debug, Clone, Copy, PartialEq, Eq)]",
-        "the derive list on {TYPE} changed (#428): a derived Default or similar is a new mint"
+        attributes_above(&lines, at),
+        vec!["#[derive(Debug, Clone, Copy, PartialEq, Eq)]"],
+        "the attributes on {TYPE} changed (#428): a derived Default or Deserialize is a new mint"
+    );
+
+    // The tuple expression is the one way to build the value, and the field is private to the
+    // MODULE, not to the impl block. So a free fn anywhere in `contributor.rs` could write
+    // `VerifiedKid(&body.signer_key_id)` without a new impl or a call to the listed mint. Pin
+    // the two expressions there are: one in each constructor's body. (`Self(` and `{ 0:`
+    // inside the impl block are pinned below, as the other spellings of the same expression.)
+    assert_eq!(
+        code_sites(&root, &format!("{TYPE}(")),
+        owned(&[(DEFINING_FILE, 2)]),
+        "a new `{TYPE}(…)` expression appeared (#428): each one is a mint"
+    );
+    assert_eq!(
+        code_sites(&root, &format!("{TYPE} {{")),
+        vec![],
+        "a `{TYPE} {{ 0: … }}` expression appeared (#428): each one is a mint"
+    );
+
+    // The crate-private verifier mint is sound only because its one caller hands it the key
+    // the signature verified against (`VerifiedEvent::signer`). A second caller inside
+    // `cairn-event` could pass it a body field instead.
+    assert_eq!(
+        code_sites(&root, VERIFIER_MINT),
+        owned(&[(DEFINING_FILE, 1), ("crates/cairn-event/src/lib.rs", 1)]),
+        "`{VERIFIER_MINT}` gained a caller (#428): its premise is a signature just verified"
     );
 
     // Exactly one `impl` names the type, anywhere in the scanned trees: the inherent block.
     // `impl From<&str> for VerifiedKid` or a second inherent block would be a new mint that
-    // never names `from_event_log_column`, so pin 1 could not see it.
+    // never names `from_event_log_column`, so pin 1 could not see it. A `for VerifiedKid` on
+    // a line of its own is matched too, in case rustfmt wraps a long trait-impl header.
     let mut impls: Vec<String> = Vec::new();
     for p in rust_files(&root) {
         for l in read_source(&p).lines() {
             let code = code_part(l).trim_start();
-            if code.starts_with("impl") && code.contains(TYPE) {
+            if (code.starts_with("impl") && code.contains(TYPE))
+                || code.contains(&format!("for {TYPE}"))
+            {
                 impls.push(format!("{}: {}", rel(&root, &p), code.trim_end()));
             }
         }
@@ -207,11 +260,26 @@ fn the_type_gains_no_new_constructor() {
         fns,
         vec![
             format!("pub fn {MINT}"),
-            "pub(crate) fn from_verified_signature".to_string(),
+            format!("pub(crate) fn {VERIFIER_MINT}"),
             "pub fn as_str".to_string(),
         ],
         "{TYPE}'s inherent functions changed (#428): a new constructor is a new mint"
     );
+
+    // Inside the block, `Self(…)` and `Self { 0: … }` are the same expression as `VerifiedKid(…)`
+    // under another name. Neither is used today. An associated `const` built either way would
+    // be a mint with no `fn` line for the set above to see.
+    let block = lines[start..end]
+        .iter()
+        .map(|l| code_part(l))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for spelling in ["Self(", "{ 0:", "{0:"] {
+        assert!(
+            !block.contains(spelling),
+            "`{spelling}` appeared in {TYPE}'s impl block (#428): it builds the value directly"
+        );
+    }
 }
 
 /// Positive control for the comment stripping that both tests rely on. If `code_part` ever
@@ -231,16 +299,34 @@ fn a_call_counts_and_a_comment_does_not() {
 }
 
 /// Positive control for [`fn_signature_head`]: both visibilities, a lifetime-generic
-/// argument, and a non-function line.
+/// argument, and a non-function line. Built from the constants for the same reason as above.
 #[test]
 fn a_function_line_reads_as_visibility_and_name() {
     assert_eq!(
-        fn_signature_head("    pub(crate) fn from_verified_signature(kid_hex: &'a str) -> Self {"),
-        Some("pub(crate) fn from_verified_signature".to_string())
+        fn_signature_head(&format!(
+            "    pub(crate) fn {VERIFIER_MINT}(kid_hex: &'a str) -> Self {{"
+        )),
+        Some(format!("pub(crate) fn {VERIFIER_MINT}"))
     );
     assert_eq!(
         fn_signature_head("    pub fn as_str(&self) -> &'a str {"),
         Some("pub fn as_str".to_string())
     );
-    assert_eq!(fn_signature_head("        VerifiedKid(kid_hex)"), None);
+    assert_eq!(fn_signature_head(&format!("        {TYPE}(kid_hex)")), None);
+}
+
+/// Positive control for the attribute walk: it must collect a stacked attribute, not only the
+/// line nearest the struct, and stop at the first line that is not one.
+#[test]
+fn a_stacked_derive_is_collected() {
+    let lines = [
+        "/// doc",
+        "#[derive(Default)]",
+        "#[derive(Debug)]",
+        "pub struct X;",
+    ];
+    assert_eq!(
+        attributes_above(&lines, 3),
+        vec!["#[derive(Debug)]", "#[derive(Default)]"]
+    );
 }
