@@ -258,9 +258,9 @@ async fn every_node_door_calls_every_input_guard() {
 /// This is the rule for the cast #621 was filed about — the reason #228 stayed open for casts
 /// after it closed for hex. A new field read out of a signed body is exactly the moment a bare
 /// cast gets typed, and the author has no reason to suspect the SQLSTATE matters. It covers
-/// `::uuid` ONLY; the cast nobody has written yet, to any other type, is
-/// `node_door_casts_are_known.rs`'s allowlist (#634). This one is kept beside it for its message,
-/// which names the helper to use.
+/// `::uuid` ONLY; a `::` cast to any other type is `node_door_casts_are_known.rs`'s allowlist
+/// (#634), whose doc lists the conversions neither guard can see. This one is kept beside it for
+/// its message, which names the helper to use.
 ///
 /// Comments are stripped first, which is load-bearing in BOTH directions here: db/007's own
 /// comment explains why a bare `::uuid` is wrong and therefore contains the words, and a guard

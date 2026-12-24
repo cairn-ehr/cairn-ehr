@@ -19,10 +19,21 @@
 //! to grep is still read. Comments are stripped first with the shared `sql_text` kit, because
 //! db/007's own comments quote the casts they explain.
 //!
-//! **Honest limits.** The extractor is literal-blind, like the stripper: a `::` inside a string
-//! literal is read as a cast (it fails CLOSED — an unknown cast, never a missed one). A cast
-//! reached through a helper function is the helper's, and is not seen here. The SQL-standard
-//! `CAST(x AS t)` spelling is refused outright rather than parsed.
+//! **Honest limits.** This reads the `::` spelling and nothing else. The extractor is
+//! literal-blind: a `::` inside a string literal is read as a cast, which fails CLOSED (an
+//! unknown cast). The SQL-standard `CAST(x AS t)` spelling is refused outright rather than
+//! parsed. Four conversions are NOT seen, and each can raise the same `22P02` / `22007`:
+//!
+//! * an assignment to a typed variable — `v_at timestamptz := v_payload ->> 'expires_at';`
+//!   converts through text with no `::` anywhere, and is the most natural way to write it;
+//! * the function spelling — `uuid(x)`, `int4(x)`, `timestamptz(x)`;
+//! * a cast inside a helper the door calls — that cast is the helper's;
+//! * a cast on a line after a `--` that sits inside a string literal — the comment stripper
+//!   (`sql_text.rs`) drops the rest of that line.
+//!
+//! So this guard narrows where an unvouched conversion can hide; it does not close the question
+//! (#1448 tracks the unseen spellings). What a door actually raises on a malformed field is
+//! `node_door_refusals_are_p0001.rs`'s to prove, field by field.
 
 #[path = "common/sql_text.rs"]
 mod sql_text;

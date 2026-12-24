@@ -305,7 +305,8 @@ pub fn deterministic_apply_failure(sqlstate: Option<&str>) -> bool {
 /// rather than growing: delayed, never lost — and loud.
 ///
 /// `pub` so `tests/node_pull_pen_lifecycle.rs` fills the pen to THIS number rather than to a
-/// copy of it (#634): a test that hard-coded the cap would keep passing after the cap moved.
+/// copy of it (#634): a copied cap would fail that test the day the cap moved, for a reason
+/// that is the fixture's and not the puller's.
 pub const MAX_NODE_QUARANTINE_ROWS_PER_PEER: i64 = 10_000;
 const MAX_NODE_QUARANTINE_BYTES_PER_PEER: i64 = 64 * 1024 * 1024;
 

@@ -1,8 +1,10 @@
 //! #634 — how a pen row LEAVES the node pen, and what the puller does when the pen is FULL.
 //!
 //! `node_pull_deterministic_refusal.rs` proves what ENTERS the pen (#621). Three claims about the
-//! rest of a row's life were made in `pull_into`'s comments, in ADR-0074 and in db/022, with no
-//! test holding any of them:
+//! rest of a row's life were made in `pull_into`'s comments, in ADR-0074 and in db/022. Nothing
+//! held the first or the third. The second was held for UNVERIFIABLE pens only
+//! (`node_quarantine.rs::a_penned_event_that_now_applies_is_auto_released`), never for a
+//! deterministic one, which is the kind whose doc promises it:
 //!
 //! | the claim | the test | what breaks without it |
 //! | --- | --- | --- |
