@@ -248,6 +248,63 @@ decide "127.0.0.1 5532 180001" "127.0.0.1 5532 180001"
 t_assert_eq "the same cluster found twice is not ambiguous" "127.0.0.1 5532" "$DECIDE_OUT"
 t_assert_eq "and exits 0" "0" "$DECIDE_STATUS"
 
+# ---------------------------------------------------------------------------
+# THE EXTENSION CHECK (#373). A PG18 cluster is necessary, not sufficient: the mirrors also
+# need `cairn_pgx` at the version the migrations are written against. Without this check a
+# cluster carrying no build, or a stale one, failed at `CREATE EXTENSION` (or many
+# migrations later, on a missing function) with an error about the EXTENSION — and the
+# operator went to debug the extension when the real cause was which server they reached.
+# ---------------------------------------------------------------------------
+
+# pgx CASE AVAILABLE REQUIRED — run pg_target_pgx_verdict, capturing stderr and status.
+pgx() {
+  PGX_ERR=""
+  PGX_STATUS=0
+  local errfile
+  errfile="$(mktemp)"
+  pg_target_pgx_verdict "$1" "$2" "127.0.0.1:5532" 2>"$errfile" || PGX_STATUS=$?
+  PGX_ERR="$(cat "$errfile")"
+  rm -f "$errfile"
+}
+
+pgx "0.4.0" "0.4.0"
+t_assert_eq "the exact required cairn_pgx is accepted" "0" "$PGX_STATUS"
+t_assert_eq "and says nothing" "" "$PGX_ERR"
+
+# A newer build (another branch's) still carries everything the migrations call.
+pgx "0.5.0" "0.4.0"
+t_assert_eq "a newer cairn_pgx is accepted" "0" "$PGX_STATUS"
+
+# Components compare as NUMBERS: a string compare would call 0.10.0 older than 0.9.0.
+pgx "0.10.0" "0.9.0"
+t_assert_eq "0.10.0 is newer than 0.9.0, not older" "0" "$PGX_STATUS"
+pgx "0.9.0" "0.10.0"
+t_assert_eq "and 0.9.0 is below 0.10.0" "1" "$PGX_STATUS"
+
+pgx "0.3.0" "0.4.0"
+t_assert_eq "a stale cairn_pgx is refused" "1" "$PGX_STATUS"
+t_assert_contains "naming the version found" "0.3.0" "$PGX_ERR"
+t_assert_contains "and the version required" "0.4.0" "$PGX_ERR"
+t_assert_contains "and WHICH cluster carries it" "127.0.0.1:5532" "$PGX_ERR"
+t_assert_contains "and pointing at the probable cause, the target" "PGPORT" "$PGX_ERR"
+
+pgx "" "0.4.0"
+t_assert_eq "a cluster with no cairn_pgx at all is refused" "1" "$PGX_STATUS"
+t_assert_contains_ci "and says it is not installed" "not installed" "$PGX_ERR"
+t_assert_contains "naming the cluster" "127.0.0.1:5532" "$PGX_ERR"
+
+# A version this check cannot read is a refusal, never a silent pass.
+pgx "0.4.0-dev" "0.4.0"
+t_assert_eq "an unparseable version is refused, not passed" "1" "$PGX_STATUS"
+
+# The required version comes from the repo's own control file, so it cannot drift from the
+# build. Bound here to the REAL file: a reader that silently returned nothing would make
+# every check above meaningless.
+REQUIRED_PGX="$(pg_target_pgx_required "$REPO_ROOT/extensions/cairn_pgx/cairn_pgx.control")"
+CONTROL_PGX="$(grep -E '^default_version' "$REPO_ROOT/extensions/cairn_pgx/cairn_pgx.control" | grep -oE '[0-9]+(\.[0-9]+)*')"
+t_assert_eq "the control file states a version this test could read" "1" "$([ -n "$CONTROL_PGX" ] && echo 1 || echo 0)"
+t_assert_eq "and pg_target_pgx_required reads the same one" "$CONTROL_PGX" "$REQUIRED_PGX"
+
 echo
 echo "ran $TESTS_RUN, failed $TESTS_FAILED"
 [ "$TESTS_FAILED" -eq 0 ]
