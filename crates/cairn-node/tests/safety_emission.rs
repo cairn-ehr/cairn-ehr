@@ -359,8 +359,8 @@ async fn a_grade_on_another_thread_of_the_same_chart_does_not_coarsen_this_one()
     // db/049 now mirrors db/048's actual predicate: the catch-all fires only when the named
     // thread is DEMONSTRABLY on another chart. This suite is where the pin belongs because
     // `medication_setup` gives it custody, so `cairn_thread_patient` genuinely RESOLVES a
-    // thread here — the reason safety_read.rs's version of this test could only reach the
-    // unresolvable case.
+    // thread here — the reason safety_read_survival.rs's version of this test could only
+    // reach the unresolvable case.
     //
     // It is also the test that finally catches the thread PLUMBING: with the arms no longer
     // exhaustive, hardcoding `apply_safety_rung`'s thread lookup to `None` sends this down
@@ -504,9 +504,9 @@ async fn prospective_matches_effective_for_a_thread_bearing_event_given_equal_cu
     // `cairn_prospective_sensitivity` (db/049 section 6) duplicates
     // `cairn_effective_sensitivity`'s arms (db/048 section 11) minus the one that names the
     // event itself, because at emission the event does not exist yet. ADR-0063 calls that
-    // duplication the slice's one drift risk. safety_read.rs pins the two against each other
-    // for a `note.added` only, and db/048 section 10b stops the matched-thread arm and the
-    // unresolved bound firing for a note, so those arms were never compared: either
+    // duplication the slice's one drift risk. safety_read_survival.rs pins the two against
+    // each other for a `note.added` only, and db/048 section 10b stops the matched-thread arm
+    // and the unresolved bound firing for a note, so those arms were never compared: either
     // function's matched-thread arm could change alone and nothing went red.
     //
     // This is the only test in this file that calls `cairn_prospective_sensitivity`
@@ -1085,8 +1085,11 @@ const DB049: &str = include_str!("../../../db/049_safety_projection.sql");
 /// restore. Every DB-gated test's `test_serial_guard` clears the schema stamp, so that
 /// test's `connect_and_load_schema` replays every `db/*.sql` (ADR-0080), and db/049's own
 /// `CREATE OR REPLACE` puts the real function back — so the next DB-gated test in any suite
-/// repairs the database on its way in. The explicit restore below is
-/// for the psql-driven SQL mirror (`db/tests/049_…`), which does not replay the schema.
+/// repairs the database on its way in. The explicit restore below is still worth keeping: it
+/// leaves the dev database clean as soon as the test ends, rather than at the next
+/// `connect_and_load_schema`. It is NOT there for the psql-driven SQL mirror
+/// (`db/tests/049_…`): `scripts/run-db-sql-tests.sh` drops and recreates its own throwaway
+/// database and refuses a `cairn_test*` name, so the mirror never sees this residue (#402).
 async fn break_advisory_lookup(c: &tokio_postgres::Client, ddl: &str) {
     c.batch_execute(ddl)
         .await
@@ -1151,8 +1154,8 @@ async fn a_failing_class_lookup_still_records_the_medication() {
     )
     .await;
 
-    // Restored BEFORE the assertions, so a failing assertion still leaves the database
-    // usable for the SQL mirror.
+    // Restored BEFORE the assertions, so a failing assertion still leaves the dev database
+    // clean (see `break_advisory_lookup` for why that is worth doing at all).
     restore_advisory_lookups(&c).await;
     let thread = thread.expect(
         "an advisory class lookup that cannot run must not cancel the clinical write — \

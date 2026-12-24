@@ -237,8 +237,7 @@ linked ADRs — the *why* is in each ADR and is not restated here).**
   #375; [ADR-0063](spec/decisions/0063-the-safety-projection-and-the-seal-as-coarsening-boundary.md), v0.65): **the
   seal boundary is the coarsening boundary**; `safety_class_map` ships EMPTY. Fixed #404, #394 (no shipped
   file seals a body outside `sealed_submit.rs`; `sealing_has_one_home.rs`). Open: #395 · #397 · #398 · #400 ·
-  #401 · [#402](https://github.com/cairn-ehr/cairn-ehr/issues/402) ·
-  [#406](https://github.com/cairn-ehr/cairn-ehr/issues/406) ·
+  #401 · [#406](https://github.com/cairn-ehr/cairn-ehr/issues/406) ·
   [#407](https://github.com/cairn-ehr/cairn-ehr/issues/407).
 - **68** ([ADR-0064](spec/decisions/0064-admit-the-claim-withhold-the-power.md), v0.66; closes #380, #412, #405,
   #426): one `cairn_claim_authority` predicate gates effect, never admission; a column `REVOKE` cannot narrow a table

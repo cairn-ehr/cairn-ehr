@@ -236,7 +236,7 @@ $$;
 --    arm: an event about to be authored can carry no assertion naming it.
 --
 --    !!! KEEP IN LOCKSTEP WITH db/048 SECTION 11 !!! The two functions duplicate the
---    chart / thread / catch-all arms. crates/cairn-node/tests/safety_read.rs's
+--    chart / thread / catch-all arms. crates/cairn-node/tests/safety_read_survival.rs's
 --    prospective_matches_effective_given_the_same_chart_and_thread and
 --    a_dangling_event_scoped_assertion_coarsens_prospectively_too are the anti-drift pins.
 --
@@ -255,7 +255,7 @@ $$;
 --    coarsened unconditionally. The catch-all now asks db/048's POSITIVE question. The pin
 --    is crates/cairn-node/tests/safety_emission.rs's
 --    a_grade_on_another_thread_of_the_same_chart_does_not_coarsen_this_one, which lives in
---    that suite rather than safety_read.rs because it needs CUSTODY for
+--    that suite rather than safety_read_survival.rs because it needs CUSTODY for
 --    cairn_thread_patient to resolve a thread at all.
 --
 --    Both delegate to cairn_sensitivity_standing, which stays the SINGLE definition of
@@ -362,8 +362,8 @@ LANGUAGE sql STABLE AS $$
            --     reproduces the emitter's inputs, which ADR-0064 says manufactures false
            --     accusations;
            --   * crates/cairn-node/src/safety.rs's `prospective_rung`;
-           --   * the direct test calls in safety_read.rs, safety_overclaim.rs and
-           --     safety_emission.rs (the #399 agreement pin);
+           --   * the direct test calls in safety_read_survival.rs, safety_overclaim.rs
+           --     and safety_emission.rs (the #399 agreement pin);
            --   * the outage rigs that REPLACE this function — BREAK_GRADE_LOOKUP in
            --     safety_emission.rs and in safety_overclaim.rs, and STALL_GRADE_LOOKUP in
            --     safety_overclaim.rs (a 2-arg raiser would become an overload BESIDE a

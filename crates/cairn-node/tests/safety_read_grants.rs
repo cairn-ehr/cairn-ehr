@@ -34,12 +34,13 @@
 //! worth pinning: the convenient path is closed, the sanctioned path works, the definers
 //! cannot be blinded, and nothing decides a new column's disclosure by inheritance.
 //!
-//! # Why a whole file rather than more tests in `safety_read.rs`
+//! # Why a whole file rather than more tests in the `safety_read_*` suites
 //!
-//! That file is already close to a thousand lines and #402 asks for it to be split along
-//! the three properties its header names. These tests are about PRIVILEGE, not about the
-//! read model's semantics, and they are the only tests in the repo that must keep working
-//! when `event_log` gains a column — so they are easier to find here.
+//! `safety_read_totality.rs`, `safety_read_recoarsening.rs` and `safety_read_survival.rs`
+//! (one file until #402 split it along the three properties it pinned) are about the read
+//! model's semantics. These tests are about PRIVILEGE, and they are the only tests in the
+//! repo that must keep working when `event_log` gains a column — so they are easier to find
+//! here.
 //!
 //! Every test self-skips without `$CAIRN_TEST_PG` (`cs()` returns `None`). Be clear about
 //! what that looks like: the tests RUN and return early, so cargo prints `… ok` for each and
@@ -104,9 +105,9 @@ const WITHHELD_COLUMNS: [&str; 1] = ["safety"];
 ///
 /// The pairing is the whole point — emission says `precise`, the local grade licenses only
 /// `existence`, so a correct reader must coarsen and a raw column read must not be
-/// possible. Both fixtures go through `apply_remote_event` for the reason `safety_read.rs`
-/// documents: the local door would refuse this shape, and "already on disk" is precisely
-/// the situation the read model exists for.
+/// possible. Both fixtures go through `apply_remote_event` for the reason
+/// `common/safety_read_kit.rs` documents: the local door would refuse this shape, and
+/// "already on disk" is precisely the situation the read model exists for.
 async fn chart_with_an_overclaiming_note(
     c: &tokio_postgres::Client,
     sk: &cairn_event::SigningKey,
