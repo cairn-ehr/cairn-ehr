@@ -217,7 +217,8 @@ $$;
 
 -- Fold one reconciliation/separation event into the edge overlay, then recompute the
 -- component around both endpoints. A txn-scoped advisory lock serializes recomputes
--- (the db/018 read-modify-write race). #157 collision recording is deferred (design §10).
+-- (the db/018 read-modify-write race). #157 collision recording is deferred: §10 of
+-- docs/superpowers/specs/2026-07-13-medication-reconciliation-resolution-design.md.
 --
 -- The per-type trigger is superseded by cairn_projection_dispatch_trg (db/005,
 -- ADR-0057); this fn is now registered in cairn_projection_apply below (#208).
