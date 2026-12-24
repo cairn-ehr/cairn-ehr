@@ -505,12 +505,18 @@ async fn prospective_matches_effective_for_a_thread_bearing_event_given_equal_cu
     // `cairn_effective_sensitivity`'s arms (db/048 section 11) minus the one that names the
     // event itself, because at emission the event does not exist yet. ADR-0063 calls that
     // duplication the slice's one drift risk. safety_read.rs pins the two against each other
-    // for a `note.added` only, and db/048 section 10b switches the thread arms OFF for a
-    // note, so the thread arms were never compared: either function's matched-thread arm
-    // could change alone and nothing went red.
+    // for a `note.added` only, and db/048 section 10b stops the matched-thread arm and the
+    // unresolved bound firing for a note, so those arms were never compared: either
+    // function's matched-thread arm could change alone and nothing went red.
     //
-    // Every other test in this file reads the RUNG, which is the prospective grade after a
-    // lossy mapping. This one calls both functions directly and compares whole verdicts.
+    // This is the only test in this file that calls `cairn_prospective_sensitivity`
+    // directly, and the only one that compares whole verdicts. The others read the RUNG,
+    // which is the prospective grade after a lossy mapping.
+    //
+    // WHAT IT DOES NOT PIN (#1440): the clause that coarsens when a graded thread is on
+    // ANOTHER chart, the ranking when several assertions stand, and verbs other than the
+    // assert. And do not reuse `verdict` to compare the two with a NULL thread: there the
+    // grades agree but the labels differ by design (`coarsened` against `thread`).
     //
     // "GIVEN EQUAL CUSTODY" IS PART OF THE CLAIM, NOT DECORATION. The effective grade is
     // node-relative and non-monotone in custody (ADR-0062 decision 9): on a node that cannot
@@ -584,8 +590,11 @@ async fn prospective_matches_effective_for_a_thread_bearing_event_given_equal_cu
     );
 
     // Thread B, the control: same chart, same standing assertion, other thread. It must
-    // read routine in both. This is what shows the thread argument is live in the
-    // comparison above; a prospective function that ignored it would answer `sensitive`.
+    // read routine in both. This is what shows the thread is live on BOTH sides of the
+    // comparison above. A prospective function that ignored its thread argument would
+    // answer `sensitive` here. So would an effective function whose thread lookup had
+    // stopped resolving: its unresolved bound also reports (`sensitive`, `thread`), so
+    // thread A alone cannot tell that bound from the matched arm, and thread B can.
     let plain_event = assert_event_of(&c, plain).await;
     let unrelated = verdict(&c, PROSPECTIVE, &[patient, plain]).await;
     assert_eq!(

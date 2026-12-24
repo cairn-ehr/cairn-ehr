@@ -876,8 +876,9 @@ async fn the_prospective_thread_arms_match_coarsen_and_bound() {
 
     // The other two arms of cairn_prospective_sensitivity. The anti-drift tests above
     // exercise only the chart and dangling-event arms, because both of their fixtures are
-    // `note.added` — a type db/048 section 10b's gate declares thread-free, so the thread
-    // arms are switched off for them entirely and could be deleted with those tests green.
+    // `note.added` — a type db/048 section 10b's gate declares thread-free, so the
+    // matched-thread arm and the unresolved bound never fire for them and could be deleted
+    // with those tests green.
     //
     // WHAT THIS PINS AND WHAT IT DOES NOT. `p_thread` is a PARAMETER, so all three arms are
     // reachable directly and are pinned here. This does NOT pin agreement with db/048
@@ -935,10 +936,11 @@ async fn the_prospective_thread_arms_match_coarsen_and_bound() {
     //    `cairn_thread_patient` cannot resolve it and the arm correctly stays silent.
     //
     //    THE OTHER HALF — a thread that DOES resolve, on ANOTHER chart, which must coarsen
-    //    — cannot be built here: this suite has no custody, so no thread ever resolves. It
-    //    is pinned in safety_emission.rs's
-    //    `a_grade_on_another_thread_of_the_same_chart_does_not_coarsen_this_one`, which has
-    //    `medication_setup` and therefore real, resolvable threads.
+    //    — cannot be built here: this suite has no custody, so no thread ever resolves.
+    //    IT IS NOT PINNED ANYWHERE YET (#1440). This comment used to say safety_emission.rs's
+    //    `a_grade_on_another_thread_of_the_same_chart_does_not_coarsen_this_one` pinned it;
+    //    that test has real, resolvable threads, but both are on the SAME chart, so the
+    //    coarsening clause never fires in it.
     assert_eq!(
         prospective(Some(Uuid::now_v7())).await,
         ("routine".into(), "none".into()),
