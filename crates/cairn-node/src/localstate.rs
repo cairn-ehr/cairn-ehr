@@ -107,10 +107,10 @@ pub enum LocalStateError {
     /// The bytes are not a valid bundle / container / sidecar (bad magic or malformed body).
     #[error("decode: {0}")]
     Decode(String),
-    /// The bytes are well-formed, but a NEWER cairn-node than this build wrote them: a bundle
-    /// `version` above [`SUPPORTED_LOCAL_STATE_VERSION`], or a field this build does not know.
-    /// This is NOT corruption. The export is good and this node is behind it, so the remedy
-    /// is to upgrade this node, never to hunt for another copy of the medium (#558).
+    /// A NEWER cairn-node than this build wrote these bytes: a bundle `version` above
+    /// [`SUPPORTED_LOCAL_STATE_VERSION`], or a field this build does not know. This is NOT
+    /// read as corruption. The export is good and this node is behind it, so the remedy is to
+    /// upgrade this node, never to hunt for another copy of the medium (#558).
     #[error(
         "written by a newer cairn-node than this build ({0}) — the export is not damaged; \
          upgrade cairn-node to restore it (refusing rather than dropping content this build \
@@ -690,6 +690,27 @@ pub fn actor_registry_row_from_cbor(bytes: &[u8]) -> Result<ActorRegistryRow, Lo
     ciborium::from_reader(bytes).map_err(decode_refusal)
 }
 
+/// The refusal [`apply_local_state`] gives for carried actor-registry row number `i`, which
+/// this build could not decode. Pure, so its wording is testable without a database.
+///
+/// The closing remedy follows the diagnosis (#558): a row from a NEWER node is a good export
+/// this build is behind, and sending that operator to find a different export is the wrong
+/// errand.
+fn undecodable_registry_row(i: usize, e: &LocalStateError) -> anyhow::Error {
+    let remedy = match e {
+        LocalStateError::NewerFormat(_) => {
+            "Upgrade cairn-node and restore again: the export itself is good."
+        }
+        _ => "Restore from an export this build can read.",
+    };
+    anyhow::anyhow!(
+        "the restored local-state export carries an actor-registry row (#{i}) this build \
+         cannot decode ({e}) — refusing to install a PARTIAL registry. A registry is not a bag \
+         of independent facts: a dropped revoke silently re-authorises a recalled actor. \
+         {remedy}"
+    )
+}
+
 /// Serialize a bundle to CBOR. Pure. (No magic header — the bundle is always carried
 /// INSIDE a sealed container, which has its own magic; this is the plaintext that gets
 /// encrypted.)
@@ -703,10 +724,12 @@ pub fn to_cbor(ls: &LocalState) -> Vec<u8> {
 /// this build does not know (`deny_unknown_fields`), [`LocalStateError::Decode`] for anything
 /// else. Shared by the bundle and both carried-row decoders, so the three cannot drift (#558).
 ///
-/// **Why an unknown field means "newer writer" and not "bit rot".** Every caller decodes
-/// bytes that came out of the export container, whose AEAD has already verified them. Damage
-/// in transit fails there, long before this. A field name this build does not know was
-/// therefore WRITTEN by a writer that knows it, which is a newer cairn-node.
+/// **Why an unknown field means "newer writer" and not "bit rot".** On the restore path,
+/// which is the only production caller, these bytes came out of the export container, whose
+/// AEAD has already verified them. Damage in transit fails there, long before this. A field
+/// name this build does not know was therefore WRITTEN that way, most likely by a newer
+/// cairn-node. (A foreign or hand-built bundle is the other possibility; nothing here can
+/// tell the two apart, and "newer" is the one an operator will actually meet.)
 ///
 /// ciborium flattens serde's refusal to text, so the wording is the only signal there is. It
 /// is serde's own (`de::Error::unknown_field`), and the unit tests below pin it: a serde that
@@ -733,25 +756,41 @@ fn decode_refusal<E: std::fmt::Debug>(e: ciborium::de::Error<E>) -> LocalStateEr
 /// carries a field this build does not know, and `deny_unknown_fields` refused that first,
 /// as a `Decode` whose text read as corruption. An operator mid-recovery was sent to find
 /// another copy of an export that was in fact good.
+///
+/// **The version is checked AGAIN after the strict decode, and that second check is the
+/// gate.** The probe only chooses which message a newer bundle gets. It is a different
+/// decode from the strict one and the two can disagree about a bundle's shape (a long chain
+/// of CBOR tags exhausts the probe's recursion budget and costs the strict decode nothing),
+/// so a probe that fails must never be what lets a too-new bundle through.
 pub fn from_cbor(bytes: &[u8]) -> Result<LocalState, LocalStateError> {
     /// Only the bundle's `version`. No `deny_unknown_fields`, so serde skips every other
-    /// value without keeping it: the probe never holds a copy of the carried secret.
-    /// `u64`, wider than the real field, so a version past `u8` is still read as "newer".
+    /// value instead of building it. In the encoding cairn-node writes, the carried secret
+    /// is an array of integers, each discarded as it is read, so the probe keeps no copy of
+    /// it. `u64`, wider than the real field, so a version past `u8` still reads as "newer".
     #[derive(Deserialize)]
     struct VersionProbe {
         version: u64,
     }
+    let too_new = |version: u64| {
+        (version > u64::from(SUPPORTED_LOCAL_STATE_VERSION)).then(|| {
+            LocalStateError::NewerFormat(format!(
+                "local-state bundle version {version} exceeds supported \
+                 {SUPPORTED_LOCAL_STATE_VERSION}"
+            ))
+        })
+    };
     // A probe that fails (garbage, no `version`) is not an answer: fall through and let the
     // strict decode below report what is actually wrong.
     if let Ok(probe) = ciborium::from_reader::<VersionProbe, _>(bytes) {
-        if probe.version > u64::from(SUPPORTED_LOCAL_STATE_VERSION) {
-            return Err(LocalStateError::NewerFormat(format!(
-                "local-state bundle version {} exceeds supported {}",
-                probe.version, SUPPORTED_LOCAL_STATE_VERSION
-            )));
+        if let Some(refusal) = too_new(probe.version) {
+            return Err(refusal);
         }
     }
-    ciborium::from_reader(bytes).map_err(decode_refusal)
+    let ls: LocalState = ciborium::from_reader(bytes).map_err(decode_refusal)?;
+    match too_new(u64::from(ls.version)) {
+        Some(refusal) => Err(refusal),
+        None => Ok(ls),
+    }
 }
 
 // The LSK's cryptography — the dual-wrapped key, the sealed export, and sealing/unsealing
@@ -1361,16 +1400,8 @@ pub async fn apply_local_state(
     // and telling the operator which row is unreadable.
     let mut registry: Vec<ActorRegistryRow> = Vec::with_capacity(ls.actor_registry.len());
     for (i, raw) in ls.actor_registry.iter().enumerate() {
-        registry.push(actor_registry_row_from_cbor(raw).map_err(|e| {
-            anyhow::anyhow!(
-                "the restored local-state export carries an actor-registry row (#{i}) this \
-                 build cannot decode ({e}) — refusing to install a PARTIAL registry. A \
-                 registry is not a bag of independent facts: a dropped revoke silently \
-                 re-authorises a recalled actor. Restore from an export this build can read.",
-                i = i,
-                e = e
-            )
-        })?);
+        registry
+            .push(actor_registry_row_from_cbor(raw).map_err(|e| undecodable_registry_row(i, &e))?);
     }
     let actor_registry_restored = if registry.is_empty() {
         0
@@ -1731,6 +1762,72 @@ mod tests {
         assert!(
             err.to_string().contains("exceeds supported"),
             "the version gate must answer before the unknown field does: {err}"
+        );
+
+        // The plain cases: a newer version with nothing else in the bundle, and one past
+        // `u8` (the real field's width), which must still read as "newer", not as malformed.
+        for version in [i32::from(SUPPORTED_LOCAL_STATE_VERSION) + 1, 256] {
+            let bytes = encode_map(vec![(
+                "version",
+                ciborium::value::Value::Integer(version.into()),
+            )]);
+            assert!(
+                matches!(from_cbor(&bytes), Err(LocalStateError::NewerFormat(_))),
+                "version {version} must be refused as newer"
+            );
+        }
+    }
+
+    /// The version gate must hold even where the lenient probe cannot read the bundle.
+    ///
+    /// The probe decides which MESSAGE a newer bundle gets; it must never decide whether the
+    /// bundle is ACCEPTED. Here it gives up: every CBOR tag costs it one step of ciborium's
+    /// recursion budget, and the strict decode skips tags for free. Without the check after
+    /// the strict decode, this version-2 bundle came back `Ok` and would have been applied.
+    #[test]
+    fn a_too_new_bundle_the_probe_cannot_read_is_still_refused() {
+        let mut drafts = ciborium::value::Value::Array(vec![]);
+        for _ in 0..300 {
+            drafts = ciborium::value::Value::Tag(1, Box::new(drafts));
+        }
+        let bytes = encode_map(vec![
+            (
+                "version",
+                ciborium::value::Value::Integer(
+                    ((SUPPORTED_LOCAL_STATE_VERSION + 1) as i32).into(),
+                ),
+            ),
+            ("drafts", drafts),
+        ]);
+        let got = from_cbor(&bytes);
+        assert!(
+            matches!(got, Err(LocalStateError::NewerFormat(_))),
+            "a too-new bundle must be refused whatever its shape: {got:?}"
+        );
+    }
+
+    /// A registry row from a NEWER node must not be answered with "find another export".
+    ///
+    /// #558 one layer down: a newer node can add a field to a registry row without bumping
+    /// the bundle version, so the bundle decodes and the ROW is what refuses. The remedy the
+    /// operator reads last has to match the diagnosis in front of it.
+    #[test]
+    fn a_registry_row_from_a_newer_node_names_the_upgrade_not_another_export() {
+        let newer = undecodable_registry_row(
+            0,
+            &LocalStateError::NewerFormat("unknown field `custody_scope`".into()),
+        )
+        .to_string();
+        assert!(
+            newer.contains("Upgrade cairn-node") && !newer.contains("an export this build can"),
+            "{newer}"
+        );
+
+        let damaged =
+            undecodable_registry_row(0, &LocalStateError::Decode("bad row".into())).to_string();
+        assert!(
+            damaged.contains("an export this build can read") && !damaged.contains("Upgrade"),
+            "a malformed row keeps its own remedy: {damaged}"
         );
     }
 
