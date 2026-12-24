@@ -269,6 +269,8 @@ pub enum AuthorshipConfidence {
 ///     Same proof, different route, and no bytes left to re-verify; the compiler cannot
 ///     check the premise, so what remains is making a wrong call site conspicuous in review
 ///     and greppable in the tree — a deliberate act instead of the path of least resistance.
+///     That grep is `crates/cairn-node/tests/verified_kid_mint_sites.rs`, which pins every
+///     call site with its count, and pins this type's constructor set (#428).
 ///
 /// Keeping the two constructors distinct is what keeps that grep honest: every
 /// `from_event_log_column` hit is a real DB-provenance assertion a reviewer must weigh, and
