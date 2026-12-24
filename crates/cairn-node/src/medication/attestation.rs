@@ -160,15 +160,22 @@ pub async fn attest_thread_in_tx(
         params.human_kid,
         hlc,
     );
-    // ADR-0052: the attestation event is clinical.* and must be born-sealed too. Seal +
-    // sign via the shared helper (seal-then-sign, so the content_address the token binds
-    // to covers the ciphertext and survives a shred), then submit through the 4-arg
-    // strict door carrying the human token AND the DEK. The node's unwrap key is already
-    // registered by the content-authoring path that precedes every attestation — the
-    // verb's own submit (author-time), or the earlier authoring of the thread a post-hoc
-    // vouch reviews — so no ensure_unwrap_key is needed here.
-    let (signed_bytes, dek) =
-        crate::medication::sealed_submit::seal_and_sign(body, params.human_sk)?;
+    // ADR-0052: the attestation event is clinical.* and must be born-sealed too. It goes
+    // through the same prefix as every other clinical write (`prepare_sealed_as`: the §5.9
+    // rung choice, seal-then-sign, the unwrap-key check) rather than sealing by itself, so
+    // no clinical body is sealed anywhere the rung choice is not (#394). The body is
+    // already shaped for its signer — the vouching human, with a `responsibility` marker —
+    // so it takes the `_as` entry, which does not rewrite authorship. An attestation
+    // carries no drug claim, so the rung step attaches nothing and reads nothing; and the
+    // unwrap-key check repeats a check every caller has already made, for the price of
+    // one read. (If an attestation ever DID carry a claim, its rung would have to be
+    // chosen before this transaction opened: a grade lookup that errors inside a
+    // transaction aborts it, which the advisory fallback cannot undo — #1437.)
+    // Seal-then-sign means the content_address the token binds to covers the ciphertext
+    // and survives a shred. Then the 4-arg strict door, with the human token AND the DEK.
+    let crate::medication::sealed_submit::Prepared {
+        signed_bytes, dek, ..
+    } = crate::medication::sealed_submit::prepare_sealed_as(tx, body, params.human_sk).await?;
     let ca = event_address(&signed_bytes);
     let token = sign_attestation(&ca, params.human_kid, "attested", params.human_sk)?;
     let attester_vk = params.human_sk.verifying_key().to_bytes().to_vec();

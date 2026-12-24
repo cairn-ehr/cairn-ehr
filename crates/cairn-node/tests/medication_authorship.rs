@@ -432,7 +432,7 @@ async fn human_author_owns_suppression_rights() {
 /// ADR-0053 x ADR-0049: `--author-as` and `--attest-as` COMPOSE, and they are
 /// SEPARABLE (principle 10 — authorship is compositional, accountability is separable).
 ///
-/// This is the two-thread reconcile path, which is the only caller that reaches
+/// This is the two-thread reconcile path, the only verb path that reaches
 /// `submit_reconcile_like`'s attested arm; it exercises the shared `apply_author`
 /// helper under `attest = Some`, the combination no other test covers. Deliberately
 /// uses TWO DIFFERENT humans — a registrar AUTHORS the reconciliation, a supervising

@@ -102,19 +102,21 @@ pub async fn ensure_unwrap_key(
 /// resulting ciphertext container. Returns the signed wire bytes and the DEK the strict
 /// door needs as its 4th argument.
 ///
-/// Pure (no I/O): both `seal_sign_submit` and the two-thread reconciliation/separation
-/// verbs build on it so the seal-then-sign discipline lives in exactly one place.
+/// Pure (no I/O), so the seal-then-sign discipline lives in exactly one place.
 ///
-/// §5.9 NOTE FOR A CALLER REACHING THIS DIRECTLY (ADR-0063). The clear disclosure rung is
-/// chosen by `apply_safety_rung`, which lives in `seal_sign_submit` — not here, because the
-/// choice needs a database and this function is pure. A caller that bypasses
-/// `seal_sign_submit` (today: `reconciliation::submit_reconcile_like`'s ATTESTED arm, and
-/// `attestation::attest_thread_in_tx`, which calls this directly at
-/// to seal the attestation event itself) therefore emits no
-/// clear signal at all. That is correct for both of today's callers, whose bodies carry no
-/// drug claim and so never write `payload.safety` — but a FUTURE two-thread verb that does
-/// carry a coding would need `apply_safety_rung` called on its body first, or it would seal
-/// a precise claim and publish nothing beside it.
+/// §5.9: NO PRODUCTION CODE OUTSIDE THIS FILE CALLS THIS (ADR-0063, #394). The clear
+/// disclosure rung is chosen by `apply_safety_rung`, which cannot live here: the choice
+/// needs a database and this function is pure. It lives one step up, in
+/// `prepare_sealed_as`, the only production caller, which every sealed write reaches
+/// (through `seal_sign_submit`, `prepare_sealed`, or directly). A caller that sealed a body
+/// here by itself would emit no clear signal at all: harmless for a body with no drug
+/// claim, and a precise claim sealed with nothing published beside it for a body with one.
+/// Two call sites once did exactly that (the two-thread reconcile/separate door's attested
+/// arm, and the attestation event), on convention alone. `tests/sealing_has_one_home.rs`
+/// now fails (a test in the `cargo test` gate, not the compile) if another shipped file
+/// names this function, or if this file comes to call it a second time.
+///
+/// It stays `pub` for the test kits under `tests/`, which build sealed fixtures with it.
 pub fn seal_and_sign(
     mut body: EventBody,
     sk: &(impl EventSigner + ?Sized),

@@ -25,8 +25,8 @@
 mod common;
 use cairn_event::sensitivity::SubjectKind;
 use cairn_node::medication::{
-    assert_medication, reconcile_medications, AssertMedicationInput, ReconcileInput,
-    SubstanceCoding,
+    assert_medication, build_reconcile_body, reconcile_medications, submit_reconcile_like,
+    AssertMedicationInput, AttestParams, ReconcileInput, SubstanceCoding,
 };
 use common::{cs, medication_setup, submit_registration};
 use uuid::Uuid;
@@ -804,6 +804,105 @@ async fn the_reconciliation_path_emits_no_signal() {
             .is_some(),
         "the asserts either side of the reconciliation still emit"
     );
+}
+
+/// #394 — a two-thread verb's ATTESTED arm chooses the clear rung like every other write.
+///
+/// No two-thread verb carries a drug claim today (the test above pins that), so the claim is
+/// put into a reconciliation body by hand — the idiom `medication_coding.rs`'s
+/// `submit_raw_substance_for` uses — and the body goes through `submit_reconcile_like`, the
+/// door `reconcile_medications` and `separate_medications` both submit through.
+///
+/// Before #394 that arm sealed the body itself (`seal_and_sign`, with no `apply_safety_rung`
+/// in front of it) and stored no clear signal at all: the day a two-thread verb carried a
+/// coding, it would have sealed a precise claim and published nothing beside it. A graded
+/// chart is used so the assertion is about the RUNG, not merely about a signal existing.
+#[tokio::test]
+async fn an_attested_two_thread_verb_carrying_a_claim_emits_a_coarsened_signal() {
+    let Some(base) = cs() else { return };
+    let _guard = cairn_node::db::test_serial_guard(&base).await.unwrap();
+    let mut c = cairn_node::db::connect_and_load_schema(&base)
+        .await
+        .unwrap();
+    let (sk, kid, hsk, hkid) = medication_setup(&c).await;
+    // Empty on purpose: the two asserts below then emit nothing, and the only precise claim
+    // in this test is the one injected into the reconciliation body.
+    own_the_class_map(&c).await;
+    let patient = fresh_chart(&c, &sk, &kid).await;
+
+    cairn_node::sensitivity::assert_sensitivity(
+        &mut c,
+        &sk,
+        &kid,
+        "n1",
+        patient,
+        SubjectKind::Patient,
+        patient,
+        "sensitive",
+        Some("test fixture"),
+    )
+    .await
+    .expect("grade the chart");
+
+    let mut threads = Vec::new();
+    for term in ["atorvastatin", "Lipitor"] {
+        threads.push(
+            assert_medication(
+                &mut c,
+                &sk,
+                &kid,
+                "n1",
+                patient,
+                &coded(term, MOIETY_STATIN),
+                None,
+                None,
+            )
+            .await
+            .expect("assert a thread to reconcile"),
+        );
+    }
+    let (a, b) = (threads[0], threads[1]);
+
+    let event_id = Uuid::now_v7();
+    let hlc = cairn_node::db::next_hlc(&c, "n1").await.expect("hlc");
+    let mut body = build_reconcile_body(
+        event_id,
+        a,
+        b,
+        patient,
+        &ReconcileInput {
+            provenance: "clinician-judgment",
+            reason: Some("brand vs generic"),
+        },
+        &kid,
+        hlc,
+    );
+    body.payload["safety"] =
+        serde_json::json!({"class": "statin-interaction", "severity": "moderate"});
+
+    let attest = AttestParams {
+        human_sk: &hsk,
+        human_kid: &hkid,
+        basis: Some("reconciliation review"),
+        note: None,
+    };
+    submit_reconcile_like(&mut c, &sk, "n1", body, patient, a, b, None, Some(&attest))
+        .await
+        .expect("the attested two-thread submit");
+
+    let s = stored_signal(&c, event_id)
+        .await
+        .expect("the attested arm passes through the rung choice, so a claim emits a signal");
+    assert_eq!(s["rung"], "kind", "'sensitive' coarsens to kind");
+    assert!(
+        s.get("class").is_none(),
+        "the class is never published in the clear on a graded chart"
+    );
+    assert_eq!(s["severity"], "moderate");
+
+    // The sealed tier keeps the whole claim, as on every other path.
+    let clear = clear_payload(&c, event_id).await;
+    assert_eq!(clear["safety"]["class"], "statin-interaction");
 }
 
 // ---------------------------------------------------------------------------

@@ -221,8 +221,16 @@ pub async fn separate_medications(
 /// human key — while custody stays the NODE's regardless (custody is the node's own
 /// PROVISIONED unwrap key, never the author's, and `ensure_unwrap_key` verifies it is
 /// registered; born-sealed erasability, ADR-0052 / ADR-0066 decision 6).
+///
+/// `pub` as the two-thread sibling of `seal_sign_submit`: the door for a body the caller
+/// has already built. `reconcile_medications` / `separate_medications` are what a verb
+/// calls; a test that must hand-build a body (#394's injected safety claim) calls this.
+/// It runs no advisory Rust guard of its own (`validate_distinct_subjects` is the verbs'):
+/// the floor refuses a self-reconcile whoever built the body (`db/033`). `patient` is used
+/// only as the chart a vouch is filed on when this node does not know a subject's thread;
+/// the event's own chart is `body.patient_id`.
 #[allow(clippy::too_many_arguments)] // signer + node context + body + patient/2 subjects/author/attest
-async fn submit_reconcile_like(
+pub async fn submit_reconcile_like(
     client: &mut tokio_postgres::Client,
     node_sk: &SigningKey,
     node_origin: &str,
@@ -245,30 +253,29 @@ async fn submit_reconcile_like(
             .await?;
         }
         Some(params) => {
-            // Named by the outcome-unknown marker if the commit below is lost mid-flight (#814).
-            let event_id: Uuid = body
-                .event_id
-                .parse()
-                .map_err(|e| anyhow::anyhow!("the reconciliation's event_id is not a uuid: {e}"))?;
             // Two attestation HLCs (one per subject thread), minted up front.
             let hlc_a = crate::db::next_hlc(client, node_origin).await?;
             let hlc_b = crate::db::next_hlc(client, node_origin).await?;
-            // ADR-0053: the human authors the content event too — rewrite + sign with
-            // the author key when present; the node still holds custody + signs the
-            // attestations (attest_thread_in_tx below is unchanged). Shared with the
-            // single-thread door via `apply_author` so the two can never drift.
-            let (body, signing_sk) = crate::medication::sealed_submit::apply_author(
+            // The SAME prefix the single-thread door runs (`prepare_sealed`), so the two can
+            // never drift (#394): the human authors the content event when `author` is
+            // present (ADR-0053), the clear §5.9 rung is chosen (ADR-0063), the body is
+            // sealed then signed, and the NODE's unwrap key is verified registered — ahead
+            // of the txn, so an unprovisioned node is refused before anything is written
+            // (ADR-0066 decision 6). No reconcile/separate body carries a drug claim today,
+            // so the rung step attaches nothing; a two-thread verb that comes to carry one
+            // is coarsened here without having to remember to ask. `event_id` is what the
+            // outcome-unknown marker names if the commit below is lost mid-flight (#814).
+            let crate::medication::sealed_submit::Prepared {
+                event_id,
+                signed_bytes,
+                dek,
+            } = crate::medication::sealed_submit::prepare_sealed(
+                &*client,
+                NodeKey::Full(node_sk),
                 body,
                 author,
-                NodeKey::Full(node_sk),
-            )?;
-            let (signed_bytes, dek) =
-                crate::medication::sealed_submit::seal_and_sign(body, signing_sk)?;
-            // The door needs the NODE's provisioned unwrap key registered before it can
-            // wrap this event's DEK into custody — the node keeps custody regardless of
-            // who signed. Checked ahead of the txn so an unprovisioned node is refused
-            // before anything is written (ADR-0066 decision 6).
-            crate::medication::sealed_submit::ensure_unwrap_key(client).await?;
+            )
+            .await?;
             let tx = client.transaction().await?;
             tx.execute(
                 "SELECT submit_event($1, NULL, NULL, $2)",
