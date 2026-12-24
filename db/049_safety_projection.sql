@@ -566,8 +566,24 @@ CREATE TABLE IF NOT EXISTS safety_overclaim_flag (
     patient_id      UUID        NOT NULL,
     emitted_rung    TEXT        NOT NULL,
     licensed_rung   TEXT        NOT NULL,
-    recorded_at     TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+    recorded_at     TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    -- #422: the row's whole meaning — emitted is strictly FINER (lower rank) than licensed.
+    -- The submit_event call site checks the same relation, but inside a handler built to
+    -- swallow errors, so the table states it too. Safe BECAUSE of that handler: a refused
+    -- insert drops the flag row, never the clinical write (ADR-0063 decision 8).
+    CONSTRAINT safety_overclaim_flag_rung_order_check
+        CHECK (cairn_safety_rung_rank(emitted_rung) < cairn_safety_rung_rank(licensed_rung))
 );
+-- Paired with the CREATE above for a table made before the check (#207's rule). NOT VALID:
+-- new rows must pass, but an older row must never turn schema replay into an outage.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'safety_overclaim_flag'::regclass
+                    AND conname = 'safety_overclaim_flag_rung_order_check') THEN
+        ALTER TABLE safety_overclaim_flag ADD CONSTRAINT safety_overclaim_flag_rung_order_check
+            CHECK (cairn_safety_rung_rank(emitted_rung) < cairn_safety_rung_rank(licensed_rung))
+            NOT VALID;
+    END IF;
+END $$;
 GRANT SELECT ON safety_overclaim_flag TO cairn_agent;
 
 -- Idempotent on replay: the PK is the content address, so a re-offered event re-records
