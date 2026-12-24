@@ -532,6 +532,17 @@ drug claim today, so none writes `payload.safety` and none has a class to leak. 
 that *does* carry a coding would seal a precise claim and publish nothing beside it. The hazard is recorded
 in a comment at `seal_and_sign` itself as well as here.
 
+> **Implementation note N1 (2026-12-24) — the residual above is now closed; the decision is unchanged.**
+> The paragraph stands as written — it was true when this ADR was accepted. What changed is the build
+> ([#394](https://github.com/cairn-ehr/cairn-ehr/issues/394)): both call sites now go through the same
+> prefix as every other clinical write (`sealed_submit::prepare_sealed` / `prepare_sealed_as`, which choose
+> the rung and then seal), so no production code calls `seal_and_sign` outside `sealed_submit.rs`. That is
+> held by a source guard, `crates/cairn-node/tests/sealing_has_one_home.rs`, rather than by a comment: a
+> shipped file that seals a body by another route fails the build. The guard reads source text, so it is a
+> net against an accidental bypass in this codebase, not against a client that writes through the door by
+> itself. For that client the door still records a rung finer than the chart licenses
+> (`safety_overclaim_flag`, `db/049`), and still does not flag a claim sealed with no signal beside it.
+
 ## Consequences
 
 **Easier.**
