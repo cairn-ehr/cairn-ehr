@@ -113,8 +113,8 @@ pub async fn ensure_unwrap_key(
 /// claim, and a precise claim sealed with nothing published beside it for a body with one.
 /// Two call sites once did exactly that (the two-thread reconcile/separate door's attested
 /// arm, and the attestation event), on convention alone. `tests/sealing_has_one_home.rs`
-/// now fails the build if another shipped file names this function, or if this file comes
-/// to call it a second time.
+/// now fails (a test in the `cargo test` gate, not the compile) if another shipped file
+/// names this function, or if this file comes to call it a second time.
 ///
 /// It stays `pub` for the test kits under `tests/`, which build sealed fixtures with it.
 pub fn seal_and_sign(
