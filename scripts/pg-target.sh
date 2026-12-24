@@ -233,8 +233,8 @@ pg_target_drop_verdict() {
         echo "Refusing to drop database \"$dbname\" on the PostgreSQL cluster at $target."
         echo "This script drops and recreates its target, so it drops only a database carrying"
         echo "the marker table \"public.cairn_scratch_database\" (which it stamps on the ones it"
-        echo "creates). It could not confirm that marker on \"$dbname\", so the database may"
-        echo "hold data that is not this script's to destroy."
+        echo "creates). It could not confirm that \"$dbname\" is absent or carries that marker,"
+        echo "so the database may hold data that is not this script's to destroy."
         echo
         echo "If it IS a leftover throwaway (from a run that died before stamping it, or from"
         echo "before the marker existed), remove it yourself and run this again:"

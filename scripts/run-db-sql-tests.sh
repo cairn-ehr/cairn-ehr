@@ -29,15 +29,30 @@
 # Usage:
 #   scripts/run-db-sql-tests.sh [dbname]            # resolver picks the cluster
 #   PGPORT=5532 scripts/run-db-sql-tests.sh [dbname] # or name one
-#   dbname defaults to cairn_sqltest. A database of that name that already exists is dropped
-#   only if it carries the marker this script stamps on its own (#411); otherwise the run
-#   refuses and says how to remove a leftover by hand.
+#   dbname defaults to cairn_sqltest, and must be a plain name (letters, digits, underscores).
+#   A database of that name that already exists is dropped only if it carries the marker this
+#   script stamps on its own (#411); otherwise the run refuses and says how to remove a
+#   leftover by hand.
 
 set -euo pipefail
 
 cd "$(dirname "$0")/.."   # repo root: db/ paths below are relative to it
 
 DBNAME="${1:-cairn_sqltest}"
+
+# A plain name only: letters, digits and underscores, at most 63 of them. The marker check
+# further down is only as good as the name it is given, and two kinds of name defeat it:
+#   * psql reads a `-d` value containing `=` (or a postgresql:// URI) as a CONNECTION STRING,
+#     while dropdb and createdb take it as a name. `dbname=prod` would be probed and created
+#     under that literal name, and then stamped and loaded into `prod`.
+#   * PostgreSQL keeps 63 bytes of a name. A longer one is probed in full (never found) and
+#     then dropped by its 63-byte prefix, which may be a database nobody asked about.
+if ! [[ $DBNAME =~ ^[A-Za-z0-9_]{1,63}$ ]]; then
+    echo "refusing database name '${DBNAME}': use letters, digits and underscores only, at" >&2
+    echo "most 63 characters. psql would read anything else differently from dropdb and" >&2
+    echo "createdb, so this script could check one database and then drop or write another." >&2
+    exit 2
+fi
 
 # The database is DROPPED and recreated below — refuse the names the Rust and
 # matcher suites share (cairn_test, cairn_test2, …) so a mistyped argument cannot

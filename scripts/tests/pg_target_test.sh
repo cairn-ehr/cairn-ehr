@@ -348,15 +348,53 @@ t_assert_eq "an unanswered marker probe is refused" "1" "$DROP_STATUS"
 drop_verdict "" ""
 t_assert_eq "an unanswered existence probe is refused" "1" "$DROP_STATUS"
 
-# The verdict protects nothing unless the runner asks it BEFORE its drop, and has no second
-# drop elsewhere. Read from the runner itself, so moving either line fails here.
+# The verdict protects nothing unless the runner asks it BEFORE its drop, stops on a refusal,
+# and has no second dropdb. Read from the runner itself, so moving either line fails here.
 RUNNER="$REPO_ROOT/scripts/run-db-sql-tests.sh"
-VERDICT_AT="$(grep -n '^pg_target_drop_verdict ' "$RUNNER" | head -1 | cut -d: -f1)"
+VERDICT_AT="$(grep -nE '^pg_target_drop_verdict .*\|\| exit 1$' "$RUNNER" | head -1 | cut -d: -f1)"
 DROP_AT="$(grep -nE '^[[:space:]]*dropdb ' "$RUNNER" | head -1 | cut -d: -f1)"
 t_assert_eq "the runner has exactly one dropdb" "1" "$(grep -cE '^[[:space:]]*dropdb ' "$RUNNER")"
-t_assert_eq "and it calls the drop verdict" "1" "$([ -n "$VERDICT_AT" ] && echo 1 || echo 0)"
+t_assert_eq "and it calls the drop verdict, exiting on a refusal" "1" "$([ -n "$VERDICT_AT" ] && echo 1 || echo 0)"
 t_assert_eq "above that dropdb" "1" \
     "$([ -n "$VERDICT_AT" ] && [ -n "$DROP_AT" ] && [ "$VERDICT_AT" -lt "$DROP_AT" ] && echo 1 || echo 0)"
+
+# The marker must be stamped before the extension is created. A run that fails at the extension
+# (a stale build does) would otherwise leave an unmarked database, and every later run would
+# refuse it until someone dropped it by hand.
+STAMP_AT="$(grep -n -- '-c "CREATE TABLE IF NOT EXISTS cairn_scratch_database' "$RUNNER" | head -1 | cut -d: -f1)"
+EXTENSION_AT="$(grep -nE '^psql .*CREATE EXTENSION cairn_pgx' "$RUNNER" | head -1 | cut -d: -f1)"
+t_assert_eq "the runner stamps the marker before it creates the extension" "1" \
+    "$([ -n "$STAMP_AT" ] && [ -n "$EXTENSION_AT" ] && [ "$STAMP_AT" -lt "$EXTENSION_AT" ] && echo 1 || echo 0)"
+
+# The probes are only as good as the NAME they are given. psql reads a `-d` value containing
+# `=` as a connection string while dropdb and createdb take it as a name, so `dbname=prod`
+# would probe one database and stamp the marker on another. And PostgreSQL truncates a name
+# over 63 bytes, so the probe would look for a name that cannot exist and the drop would hit
+# its 63-byte prefix. The runner refuses both before it reaches any server.
+#
+# runner_refuses NAME — run the real runner with NAME. PGPORT names a port nothing listens
+# on, so if the refusal were missing the run would stop at the resolver (exit 1) and could
+# not reach a real cluster from this test.
+runner_refuses() {
+  RUNNER_STATUS=0
+  RUNNER_ERR="$(PGHOST=127.0.0.1 PGPORT=1 CAIRN_PG_PROBE_TIMEOUT=2 bash "$RUNNER" "$1" 2>&1 >/dev/null)" \
+    || RUNNER_STATUS=$?
+}
+
+runner_refuses "dbname=prod"
+t_assert_eq "a name psql would read as a connection string is refused" "2" "$RUNNER_STATUS"
+t_assert_contains "naming it" "dbname=prod" "$RUNNER_ERR"
+
+LONG_NAME="$(printf 'a%.0s' $(seq 1 64))"
+runner_refuses "$LONG_NAME"
+t_assert_eq "a name longer than PostgreSQL keeps is refused" "2" "$RUNNER_STATUS"
+
+runner_refuses "postgresql://127.0.0.1/prod"
+t_assert_eq "a connection URI is refused" "2" "$RUNNER_STATUS"
+
+# Anti-vacuity: an ordinary name gets PAST the name check, and fails later at the resolver.
+runner_refuses "cairn_sqltest"
+t_assert_eq "an ordinary name is not refused by the name check" "1" "$RUNNER_STATUS"
 
 echo
 echo "ran $TESTS_RUN, failed $TESTS_FAILED"
