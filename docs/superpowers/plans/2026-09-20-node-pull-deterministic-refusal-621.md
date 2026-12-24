@@ -99,10 +99,16 @@ build. Close #621 by hand after merge (the closing-keyword guard).
 
 ## Mutation ledger
 
-`scripts/mutations/2026-09-20-621.sh` — **15 defined, 15 run, 15 killed**, each at the assertion
-that names its claim (the harness prints the panic line). No survivors, declared or otherwise.
-M14–M15 were added by the PR review's findings, so the two fixes it prompted are pinned like the
-rest.
+`scripts/mutations/2026-09-20-621.sh` — **16 defined; M1–M15 run by the harness, 15 killed**, each
+at the assertion that names its claim (the harness prints the panic line). No survivors, declared
+or otherwise. M14–M15 were added by the PR review's findings, so the two fixes it prompted are
+pinned like the rest.
+
+M16 was added later (#634) and is the one row NOT backed by a harness run: its kill was shown by
+hand — the same swap applied with an editor, `cargo test -p cairn-node --test
+node_pull_refusal_class`, then reverted — because the headless session that wrote it may not run
+this script. It failed at the assertion below, with the `58030` message. Run
+`scripts/mutations/2026-09-20-621.sh M16` to see it from the harness.
 
 The harness itself needed one fix first, and it is the reason the run is trustworthy: a
 mis-assembled copy ran **zero** mutations and still printed *"tree is clean: every revert landed"*
@@ -126,6 +132,7 @@ the arguments asked for.
 | M13 | the new arm stops freezing when its pen could not be written | `node_pull_deterministic_refusal::a_deterministic_refusal_whose_pen_cannot_be_written_freezes` |
 | M14 | `XX001`/`XX002` lose their exception, so a corrupt index pens the peer's whole log | `node_pull_refusal_class::a_failure_local_to_this_node…` |
 | M15 | the role CHECK goes back to VALIDATING on every connect | `node_door_input_guards::the_role_check_declines_to_re_litigate_history` |
+| M16 | class `58` REMOVED from the local list — M12 only ever added one (#634; by hand, see above) | `node_pull_refusal_class::a_failure_local_to_this_node…` |
 
 M9 and M10 are the two worth reading twice: each leaves every REFUSAL test green and is caught only
 by a positive control (M9) or a structural guard (M10). M9 is the mirror of PR #623's finding 1 —
