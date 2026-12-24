@@ -142,11 +142,14 @@ REVOKE EXECUTE ON FUNCTION cairn_node_role_or_raise(text, text) FROM PUBLIC;
 -- cairn_decode_hex_or_raise (db/001), which also refuses whitespace padding; `encode` then yields
 -- the canonical lowercase form whatever case it was given.
 --
--- ONLY submit_node_event calls this. The trust readers see only rows THIS node authored, which
--- reach node_event through this door or the restore door; db/009's restore folds the case but
--- refuses nothing, since narrowing it would abort a restore the old door's medium needs. Rows
--- already held are left as they are — node_event is append-only — and the remedy for one is to
--- pair again, which now stores the canonical spelling and supersedes the old row in trust_peer.
+-- ONLY submit_node_event calls this, because it is the only door that writes a row the trust
+-- readers see: they read rows authored by the CURRENT local node. A peer's rows (the remote door)
+-- carry that peer as author, and a restore's rows (db/009) carry the superseded node — the
+-- restored node mints a new identity and re-peers from empty (ADR-0026). So neither of those
+-- doors is narrowed here: a refusal at restore would abort a whole disaster recovery and buy
+-- nothing. Rows already held are left as they are — node_event is append-only — and the remedy
+-- for one is to pair again, which stores the canonical spelling and supersedes the old row in
+-- trust_peer.
 CREATE OR REPLACE FUNCTION cairn_peer_pubkey_or_raise(p_value TEXT, p_door TEXT)
 RETURNS TEXT
 LANGUAGE plpgsql

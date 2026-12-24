@@ -174,7 +174,7 @@ fn the_helper_is_declared_in_db001_so_every_subset_can_reach_it() {
 #[test]
 fn every_hex_door_still_calls_the_helper() {
     let needle = "cairn_decode_hex_or_raise('";
-    // (migration, how many of its arms decode a hex node-id from a payload)
+    // (migration, how many of its code paths decode a hex payload field through the helper)
     let want: Vec<(String, usize)> = [
         // submit_node_event: supersede + peer/revoke;
         // apply_remote_node_event: supersede + peer/revoke;

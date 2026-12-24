@@ -504,8 +504,8 @@ REVOKE EXECUTE ON FUNCTION cairn_value_glimpse(text) FROM PUBLIC;
 -- binds a function call at first EXECUTION. Declaring a shared helper beside its current
 -- callers is what turns a later clinical-plane call site into a first-write outage — the
 -- late-binding trap of issue #198. It started with six node-plane call sites (#228); the
--- next doors did reach for it — there are eleven today, clinical ones among them (db/027,
--- db/048), counted in hex_decode_helper.rs.
+-- next doors did reach for it, clinical ones among them (db/027, db/048); the current count
+-- is pinned in hex_decode_helper.rs.
 --
 -- DELIBERATELY NOT `STRICT`: a STRICT function returns NULL on NULL input without ever
 -- entering the body, which would skip the guard below and hand the caller's NOT NULL

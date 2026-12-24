@@ -20,8 +20,8 @@
 //!   genesis admissible — the end-to-end consequence, not just the column's spelling;
 //! * a key that is not 32 bytes of hex is refused there LEGIBLY (P0001, naming the door and field)
 //!   rather than stored as a row that can never match;
-//! * the restore door FOLDS the case but refuses nothing new: it aborts the whole restore on any
-//!   raise, so narrowing it would brick a medium the old door accepted.
+//! * the restore door is NOT narrowed: its rows are authored by the superseded node, so they never
+//!   reach a trust reader, and a refusal there would abort a whole restore for nothing.
 //!
 //! The readers deliberately stay exact; folding at a reader alone would make custody admit a peer
 //! the mTLS pin still rejects. DB-backed: needs `$CAIRN_TEST_PG`, takes `db::test_serial_guard`.
@@ -157,11 +157,13 @@ async fn a_malformed_peer_key_is_refused_legibly_at_the_pairing_door() {
     }
 }
 
-/// The restore door folds the case and refuses nothing it used to accept. It aborts the WHOLE
-/// restore on any raise, mid-disaster, on an operator's only copy — so a key the old submit door
-/// let through must still restore. Folding the case still cures the issue's row on the way in.
+/// The restore door refuses no key it used to accept. It aborts the WHOLE restore on any raise,
+/// mid-disaster, on an operator's only copy, and the key check would buy nothing there: restored
+/// rows are authored by the superseded node, never by the new local node, so no trust reader
+/// ever sees them (`restore.rs` pins that `trust_peer` is empty after a restore). This guards
+/// against copying the pairing door's check into restore "for symmetry".
 #[tokio::test]
-async fn the_restore_door_folds_the_case_but_narrows_nothing() {
+async fn the_restore_door_narrows_nothing() {
     let Some(base) = cs() else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
@@ -199,22 +201,11 @@ async fn the_restore_door_folds_the_case_but_narrows_nothing() {
     .await
     .expect("restore must not refuse a key the pre-#392 submit door could have stored");
 
-    // `trust_peer` reads local_node, which restore does not write, so ask node_event directly.
-    let held: Vec<(String, String)> = c
-        .query(
-            "SELECT encode(subject_node_id, 'hex'), peer_pubkey FROM node_event
-              WHERE op = 'peer' ORDER BY subject_node_id",
-            &[],
-        )
+    // Both were really written, not skipped: the door returning is not proof on its own.
+    let held: i64 = c
+        .query_one("SELECT count(*) FROM node_event WHERE op = 'peer'", &[])
         .await
         .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1)))
-        .collect();
-    let mut want = vec![
-        (upper, peer_key.clone()),
-        (short, peer_key[..62].to_string()),
-    ];
-    want.sort();
-    assert_eq!(held, want, "uppercase folded, the short key kept as it was");
+        .get(0);
+    assert_eq!(held, 2, "both restored peer rows must be held");
 }
