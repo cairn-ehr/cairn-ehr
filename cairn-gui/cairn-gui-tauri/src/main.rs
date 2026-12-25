@@ -129,6 +129,8 @@ mod signer;
 mod signer_webview_tests;
 #[cfg(test)]
 mod source_guard;
+#[cfg(test)]
+mod stale_list_webview_tests;
 mod state;
 mod superuser_panel;
 mod supervision_panel;

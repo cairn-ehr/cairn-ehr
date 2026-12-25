@@ -3080,7 +3080,7 @@ second review):
 
 **⇒ #811 — A RE-READ AFTER AN INTERRUPTED COMMIT SAYS ONLY WHAT IT KNOWS — do not undo** (pins: `funnel/view_tests.rs`'s
 wire test, `judgement_view_tests.rs`, `duplicates/verdict_tests.rs`, and the source guards in
-`reread_webview_tests.rs` / `read_again_webview_tests.rs`):
+`reread_webview_tests.rs` / `stale_list_webview_tests.rs` / `read_again_webview_tests.rs`):
 - **`Retry::AfterReread(Recorded)`: `No` = a stale refusal, nothing recorded; `Unknown` = an interrupted commit
   (#713), it may have been.** It words only the out-of-date notice (`LIST_OUT_OF_DATE` vs `LIST_MAY_BE_OUT_OF_DATE`).
   **Tempting wrong fix:** collapsing it back to a unit variant because the window "does the same" for both. It does
@@ -3163,8 +3163,8 @@ wire test, `judgement_view_tests.rs`, `duplicates/verdict_tests.rs`, and the sou
 **⇒ #797 — A CHANGED RECORD RE-READS ITSELF AND SAYS WHAT CHANGED (PR #805) — do not undo any of these** (pins: the Rust
 halves by `crates/cairn-node` tests of `stale_picture_refusal`'s callers, `cairn-gui-live`'s error mapping tests,
 `cairn-gui-tauri`'s `chart_set/change.rs`, `write_failure.rs` and `link/judgement_view.rs` tests; the JS halves by SOURCE
-guards in `cairn-gui-tauri/src/reread_webview_tests.rs` and `read_again_webview_tests.rs`, each mutation-checked, and
-a headless walk on the PR). The
+guards in `cairn-gui-tauri/src/reread_webview_tests.rs`, `stale_list_webview_tests.rs` and
+`read_again_webview_tests.rs`, each mutation-checked, and a headless walk on the PR). The
 maintainer's governing rule, which every item below serves: *"The chart I hold in my hand when I make changes is my
 responsibility — my obligation to know its contents. I need only to be informed of what changed between me taking the
 chart and finishing amends that I cannot know (that is, anything that wasn't in the chart when I took it and I didn't

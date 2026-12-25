@@ -365,6 +365,11 @@ pub async fn set_change(
 #[path = "tests.rs"]
 mod tests;
 
+/// The one read `set_change` makes, against a real node (#809).
+#[cfg(test)]
+#[path = "db_tests.rs"]
+mod db_tests;
+
 /// Every chart command actually CALLS the set check (ADR-0076 decision 3).
 ///
 /// Declared beside the check (not in `commands.rs`) so a reader of `check_displayed_set` finds
