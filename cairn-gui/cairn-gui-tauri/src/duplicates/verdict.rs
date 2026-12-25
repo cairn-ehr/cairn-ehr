@@ -4,7 +4,7 @@
 //! banner's own sentences) to keep both files under 500 lines; the command that calls these is
 //! `duplicates::different_people_impl`.
 use super::view::NOTHING_OPEN;
-use crate::funnel::view::{ErrorView, Recorded, Retry};
+use crate::funnel::view::{ErrorView, Retry};
 use crate::link::judgement_view::{judgement_error_view, refused, Charts, LinkReportView};
 use cairn_node::chart_link::LinkEffect;
 use uuid::Uuid;
@@ -33,9 +33,9 @@ pub fn different_people_error_view(e: &anyhow::Error) -> ErrorView {
 ///   hazard) — carrying the most retryable class among them (`combined_retry`).
 /// - Anything recorded → one sentence per pair, and `reload`: the banner must re-read, since
 ///   a pair that was not confirmed may or may not still be open. `behind_the_record` carries the
-///   strongest [`Recorded`] (`max`: `No` over `Unknown`) of the failed pairs that were
-///   `Retry::AfterReread`, so that re-read knows the list is stale (#797 review) and words its
-///   out-of-date notice for the cause (#811).
+///   strongest `Recorded` (by `Recorded::rank`: `No` over `Unknown`) of the failed pairs that
+///   were `Retry::AfterReread`, so that re-read knows the list is stale (#797 review) and words
+///   its out-of-date notice for the cause (#811).
 ///
 /// The `reload` is `true` even when every recorded pair was `Outranked` (see
 /// [`LinkReportView::reload`]): whatever was recorded, the banner must be re-read.
@@ -65,7 +65,7 @@ pub fn different_people_report(results: Vec<PairResult>) -> Result<LinkReportVie
                 Retry::AfterReread(recorded) => Some(recorded),
                 _ => None,
             })
-            .max(),
+            .max_by_key(|recorded| recorded.rank()),
     })
 }
 
@@ -95,8 +95,8 @@ fn combined_retry<'a>(errors: impl Iterator<Item = &'a ErrorView>) -> Retry {
         Retry::Never => 0,
         Retry::AfterOperator => 1,
         Retry::Now => 2,
-        Retry::AfterReread(Recorded::Unknown) => 3,
-        Retry::AfterReread(Recorded::No) => 4,
+        // One ranking of the two, shared with `behind_the_record` above.
+        Retry::AfterReread(recorded) => 3 + recorded.rank(),
     };
     // Never empty (only called with two or more failures); were it ever, nothing was decided,
     // so the fallback keeps the button rather than claim a verdict.

@@ -16,13 +16,13 @@
 //! gestures share (`chart_set_of`, the live chart-set read; `as_text`, a read's error as text).
 use super::chart_set_of;
 use super::judgement_view::{
-    key_locked, link_error_view, link_report, refused, stale, LinkReportView,
+    compare_refusal, key_locked, link_error_view, link_report, refused, LinkReportView, Side,
 };
 use super::view::{
     comparison_view, fixture_facts, ComparisonParts, ComparisonView, ALREADY_IN_RECORD,
-    NOT_ON_SCREEN, OTHER_CHANGED, THIS_CHANGED,
+    NOT_ON_SCREEN,
 };
-use crate::chart_set::{check_displayed_set, ChartSetError};
+use crate::chart_set::check_displayed_set;
 use crate::commands::read_chart_of;
 use crate::funnel::view::ErrorView;
 use crate::signer::Credential;
@@ -47,8 +47,8 @@ enum Act {
 /// For Compare, `charts` is the medication list's displayed set, and a changed set keeps the
 /// list's own wording (`CHANGED`). For Link, `charts` is the set the COMPARISON was
 /// built over (`ComparisonView::left_charts`, sent back by the webview), so a changed set means
-/// the comparison is stale and is worded [`THIS_CHANGED`] — final review I1. Both are
-/// `Retry::AfterReread`.
+/// the comparison is stale and is worded `THIS_CHANGED` ([`compare_refusal`]) — final review
+/// I1. Both are `Retry::AfterReread`.
 /// An unreadable set is a window fault, not a change, and keeps its own wording either way.
 async fn resolve_pair(
     state: &AppState,
@@ -67,8 +67,8 @@ async fn resolve_pair(
 > {
     let patient = state.displayed_patient(patient_id).await.map_err(refused)?;
     let left = check_displayed_set(&chart_set_of(state, patient).await?, charts).map_err(|e| {
-        if act == Act::Link && e == ChartSetError::Changed {
-            stale(THIS_CHANGED)
+        if act == Act::Link {
+            compare_refusal(e, Side::This)
         } else {
             e.into_view()
         }
@@ -208,7 +208,7 @@ async fn read_in_one_snapshot(
 ///
 /// `charts` and `other_charts` are the two sets the comparison showed (not the medication
 /// list's): each must still be the record's current set, or the judgement is refused with
-/// [`THIS_CHANGED`] / [`OTHER_CHANGED`] — a link is never signed over a set nobody compared.
+/// `THIS_CHANGED` / `OTHER_CHANGED` — a link is never signed over a set nobody compared.
 /// Their union is handed to [`link_report`] so the outcome names any chart the record now
 /// combines that the comparison never showed.
 pub async fn link_impl(
@@ -223,14 +223,8 @@ pub async fn link_impl(
         resolve_pair(state, Act::Link, patient_id, &charts, other_id).await?;
     // Only a CHANGED set is "the other record changed"; an unreadable one is a window fault
     // and keeps its own wording — the right-hand twin of `resolve_pair`'s rule (PR #707 review).
-    let right =
-        check_displayed_set(&chart_set_of(state, other).await?, &other_charts).map_err(|e| {
-            if e == ChartSetError::Changed {
-                refused(OTHER_CHANGED)
-            } else {
-                e.into_view()
-            }
-        })?;
+    let right = check_displayed_set(&chart_set_of(state, other).await?, &other_charts)
+        .map_err(|e| compare_refusal(e, Side::Other))?;
     // Both sets non-empty, so the union always builds; `single` is an unreachable fallback.
     let compared = ChartSet::new(left.members().iter().chain(right.members()).copied())
         .unwrap_or_else(|| ChartSet::single(patient));

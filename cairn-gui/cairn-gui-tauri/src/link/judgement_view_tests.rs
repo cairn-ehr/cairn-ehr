@@ -251,6 +251,30 @@ fn a_stale_refusal_is_not_recorded_and_re_reads() {
 }
 
 /// `stale` is the window's own "the screen is behind the record": a re-read, never a live retry.
+/// #812: the one table for a set check made over a COMPARISON's two records. Five call sites
+/// used to spell it by hand; a sixth that swapped `stale` and `refused` would have re-read the
+/// chart for a change it cannot show, or left a stale list unmarked.
+#[test]
+fn a_comparisons_set_check_is_routed_by_the_side_that_changed() {
+    use crate::chart_set::ChartSetError;
+    use crate::link::view::{OTHER_CHANGED, THIS_CHANGED};
+    assert_eq!(
+        compare_refusal(ChartSetError::Changed, Side::This),
+        stale(THIS_CHANGED)
+    );
+    assert_eq!(
+        compare_refusal(ChartSetError::Changed, Side::Other),
+        refused(OTHER_CHANGED)
+    );
+    // An unreadable list is a window fault on either side, never "changed".
+    for side in [Side::This, Side::Other] {
+        assert_eq!(
+            compare_refusal(ChartSetError::Unreadable, side),
+            ChartSetError::Unreadable.into_view()
+        );
+    }
+}
+
 #[test]
 fn stale_re_reads_and_refused_does_not() {
     assert_eq!(stale("x").retry, Retry::AfterReread(Recorded::No));

@@ -61,10 +61,13 @@ pub enum Retry {
 /// interrupted act may have changed is said in that act's own sentence
 /// (`judgement_error_view`), which the window keeps as the re-read's lead.
 ///
-/// Ordered `Unknown < No`, so the value for several failures is their `max`, and `No` wins (#811
+/// The value for several failures is the one of highest [`Recorded::rank`], and `No` wins (#811
 /// review): one stale refusal PROVES the list is out of date, which outranks "may be". An
 /// unknown pair's own sentence still says that its outcome is unknown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+///
+/// Deliberately not `Ord` (#812): a derived order is the order the variants are DECLARED in, so
+/// moving a line would silently change which one wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Recorded {
     /// A write's COMMIT was interrupted (#713): it may have been recorded.
@@ -72,6 +75,17 @@ pub enum Recorded {
     /// The record changed under the clinician (a `Stale` refusal, or the window's own set
     /// check): nothing was recorded.
     No,
+}
+
+impl Recorded {
+    /// Which of several wins, highest first: `No` over `Unknown` (see the type's doc). Use it as
+    /// `max_by_key(|r| r.rank())`.
+    pub fn rank(self) -> u8 {
+        match self {
+            Recorded::Unknown => 0,
+            Recorded::No => 1,
+        }
+    }
 }
 
 /// A failure, as the clerk reads it.

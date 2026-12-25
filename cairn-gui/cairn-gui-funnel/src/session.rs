@@ -59,8 +59,12 @@ impl FormSnapshot {
 }
 
 /// What [`FunnelSession::record`] did with a search.
+///
+/// Named for the search, not bare `Recorded`: the window has its own `funnel::view::Recorded`
+/// (whether a refused ACT was recorded), and two unrelated enums of one name in the funnel's
+/// files — one of them with a `Stale` variant — read as one (#812).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Recorded {
+pub enum RecordedSearch {
     /// Recorded; this token redeems it.
     Current(SearchToken),
     /// A newer revision of the form had already been seen, so this search described a form
@@ -149,9 +153,9 @@ impl FunnelSession {
         &mut self,
         form: &FormSnapshot,
         prompt: PromptList,
-    ) -> Result<Recorded, TokenError> {
+    ) -> Result<RecordedSearch, TokenError> {
         if form.revision < self.revision {
-            return Ok(Recorded::Stale);
+            return Ok(RecordedSearch::Stale);
         }
         self.revision = form.revision;
         // Cleared BEFORE the `?`: a refused record has invalidated the store too, so the old
@@ -159,7 +163,7 @@ impl FunnelSession {
         self.name_for = None;
         let token = self.store.record(form.query(), prompt)?;
         self.name_for = Some((token, form.raw_name.clone()));
-        Ok(Recorded::Current(token))
+        Ok(RecordedSearch::Current(token))
     }
 
     /// Take the search `token` names for a registration, WITH the raw name it ran on.
@@ -252,8 +256,8 @@ mod tests {
     /// Record at `form` and insist it was current — the common opening of these tests.
     fn current(s: &mut FunnelSession, f: &FormSnapshot, n: u128) -> SearchToken {
         match s.record(f, prompt(n)).expect("a searchable form records") {
-            Recorded::Current(t) => t,
-            Recorded::Stale => panic!("expected a current search"),
+            RecordedSearch::Current(t) => t,
+            RecordedSearch::Stale => panic!("expected a current search"),
         }
     }
 
@@ -279,7 +283,7 @@ mod tests {
         assert_eq!(
             s.record(&form(1, "Jon Smith", "1980-01-01"), prompt(1))
                 .unwrap(),
-            Recorded::Stale
+            RecordedSearch::Stale
         );
         let (attested, name) = s.take_for_register(newer).unwrap().into_parts();
         assert_eq!(name, "John Smith");
@@ -297,11 +301,11 @@ mod tests {
         s.edited(5);
         assert_eq!(
             s.record(&form(4, "Jon", "1980"), prompt(1)).unwrap(),
-            Recorded::Stale
+            RecordedSearch::Stale
         );
         assert!(matches!(
             s.record(&form(5, "John", "1980"), prompt(1)).unwrap(),
-            Recorded::Current(_)
+            RecordedSearch::Current(_)
         ));
     }
 
@@ -334,7 +338,7 @@ mod tests {
         assert_eq!(s.take_for_register(t).unwrap_err(), TokenError::Absent);
         assert_eq!(
             s.record(&form(2, "John Smith", "1980"), prompt(1)).unwrap(),
-            Recorded::Stale,
+            RecordedSearch::Stale,
             "revision 3 was already seen, so a revision-2 search is still stale"
         );
     }

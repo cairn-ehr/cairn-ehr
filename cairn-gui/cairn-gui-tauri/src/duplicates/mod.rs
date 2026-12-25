@@ -14,14 +14,12 @@
 pub mod verdict;
 pub mod view;
 
-use crate::chart_set::{
-    check_displayed_set, linked_members, member_line, ChartSetError, MemberLine,
-};
+use crate::chart_set::{check_displayed_set, linked_members, member_line, MemberLine};
 use crate::commands::read_chart_of;
 use crate::funnel::view::{ErrorView, Retry};
 use crate::link::chart_set_of;
-use crate::link::judgement_view::{key_locked_for, refused, stale, LinkReportView};
-use crate::link::view::{ALREADY_IN_RECORD, NOT_ON_SCREEN, OTHER_CHANGED, THIS_CHANGED};
+use crate::link::judgement_view::{compare_refusal, key_locked_for, refused, LinkReportView, Side};
+use crate::link::view::{ALREADY_IN_RECORD, NOT_ON_SCREEN};
 use crate::signer::Credential;
 use crate::state::{AppState, Now};
 use cairn_medication_view::ChartSet;
@@ -270,25 +268,14 @@ pub async fn different_people_impl(
     credential: Option<Credential>,
 ) -> Result<LinkReportView, ErrorView> {
     let patient = state.displayed_patient(patient_id).await.map_err(refused)?;
-    let left = check_displayed_set(&chart_set_of(state, patient).await?, &charts).map_err(|e| {
-        if e == ChartSetError::Changed {
-            stale(THIS_CHANGED)
-        } else {
-            e.into_view()
-        }
-    })?;
+    let left = check_displayed_set(&chart_set_of(state, patient).await?, &charts)
+        .map_err(|e| compare_refusal(e, Side::This))?;
     let other: Uuid = other_id.parse().map_err(|_| refused(NOT_ON_SCREEN))?;
     if left.contains(&other) {
         return Err(refused(ALREADY_IN_RECORD));
     }
-    let right =
-        check_displayed_set(&chart_set_of(state, other).await?, &other_charts).map_err(|e| {
-            if e == ChartSetError::Changed {
-                refused(OTHER_CHANGED)
-            } else {
-                e.into_view()
-            }
-        })?;
+    let right = check_displayed_set(&chart_set_of(state, other).await?, &other_charts)
+        .map_err(|e| compare_refusal(e, Side::Other))?;
     if state.is_mock() {
         return Err(refused(
             "fixture mode: this window is showing mock data and cannot write",

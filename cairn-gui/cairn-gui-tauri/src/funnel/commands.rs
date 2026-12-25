@@ -27,7 +27,7 @@ use crate::funnel::view::{
 use crate::funnel::window::OpenChart;
 use crate::state::AppState;
 use cairn_gui_funnel::{
-    bound_for_prompt, trigger_state, FormSnapshot, Recorded, Restored, SearchToken,
+    bound_for_prompt, trigger_state, FormSnapshot, RecordedSearch, Restored, SearchToken,
 };
 use cairn_patient_search::CandidateList;
 use serde::Serialize;
@@ -214,7 +214,7 @@ pub async fn prompt_search_impl(
     let counts = prompt.counts();
     let recorded = state.funnel.lock().await.record(&form, prompt);
     match recorded {
-        Ok(Recorded::Current(token)) => {
+        Ok(RecordedSearch::Current(token)) => {
             remember_shown(state, &bounded).await;
             Ok(PromptView {
                 revision: form.revision,
@@ -226,7 +226,7 @@ pub async fn prompt_search_impl(
                 incomplete_reason: bounded.partial,
             })
         }
-        Ok(Recorded::Stale) => Ok(PromptView {
+        Ok(RecordedSearch::Stale) => Ok(PromptView {
             stale: true,
             waiting: None,
             ..PromptView::saying(form.revision, String::new())

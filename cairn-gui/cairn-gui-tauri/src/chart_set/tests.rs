@@ -744,3 +744,57 @@ fn a_member_not_held_says_its_registration_is_missing_once_not_twice() {
         .text
         .contains("registration not yet received on this node"));
 }
+
+// ---- #812: what a re-read's set comparison found is a TYPE, not an `Option` ----------------
+
+/// A first read sends no seen set. There is no earlier screen to differ from, so nothing is
+/// said and nothing is wrong: `Unchanged`, not `NotCompared`.
+#[tokio::test]
+async fn a_first_read_is_unchanged() {
+    let state = AppState::mock(Some(Uuid::from_u128(1)));
+    let found = set_change(&state, None, Uuid::from_u128(1), &set(&[1]), &[]).await;
+    assert_eq!(found, change::SetChange::Unchanged);
+}
+
+#[tokio::test]
+async fn an_equal_seen_set_is_unchanged() {
+    let state = AppState::mock(Some(Uuid::from_u128(1)));
+    let seen = ids(&[2, 1]);
+    let found = set_change(&state, Some(&seen), Uuid::from_u128(1), &set(&[1, 2]), &[]).await;
+    assert_eq!(found, change::SetChange::Unchanged);
+}
+
+/// Principle 4, unknown is not none: a seen set the window SENT but that cannot be compared —
+/// empty, an unparseable id, or one without the opened chart — is not "nothing changed". Only a
+/// window fault sends one, and as `None` it was indistinguishable from an equal set: a
+/// colleague's change would go unsaid with nothing anywhere to show the comparison never ran.
+#[tokio::test]
+async fn a_seen_set_that_cannot_be_compared_is_not_unchanged() {
+    let state = AppState::mock(Some(Uuid::from_u128(1)));
+    for sent in [vec![], vec!["not-a-uuid".to_string()], ids(&[7])] {
+        let found = set_change(&state, Some(&sent), Uuid::from_u128(1), &set(&[1]), &[]).await;
+        assert_eq!(
+            found,
+            change::SetChange::NotCompared,
+            "{} id(s)",
+            sent.len()
+        );
+    }
+}
+
+/// A change carries its sentence. Chart 2 JOINED, so nothing is read by id and the mock (no
+/// database) can answer; with no member lines it is named unread, by id.
+#[tokio::test]
+async fn a_changed_set_carries_its_sentence() {
+    let state = AppState::mock(Some(Uuid::from_u128(1)));
+    let seen = ids(&[1]);
+    let found = set_change(&state, Some(&seen), Uuid::from_u128(1), &set(&[1, 2]), &[]).await;
+    assert_eq!(
+        found,
+        change::SetChange::Changed(format!(
+            "This record changed while it was on screen. Now part of it: chart {} (its name \
+             could not be read here).",
+            Uuid::from_u128(2)
+        ))
+    );
+}
