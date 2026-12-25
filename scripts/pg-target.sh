@@ -245,6 +245,71 @@ pg_target_drop_verdict() {
 }
 
 # ---------------------------------------------------------------------------
+# The target named by a connection string (#862) — PURE. `run-db-gated-tests.sh` hands
+# CAIRN_TEST_PG to the Rust suites and PGHOST/PGPORT to the SQL mirrors. Reading the second
+# pair out of the first is what keeps both halves of one gate on one cluster.
+#
+# pg_target_from_conninfo CONNINFO ENV_HOST ENV_PORT
+#   CONNINFO   a keyword string, `host=… port=… …` (no port= means 5432, the driver's default)
+#   ENV_HOST   the caller's own PGHOST, empty when unset
+#   ENV_PORT   the caller's own PGPORT, empty when unset
+#
+# Prints `<host> <port>` like the resolver. Refuses (exit 1, nothing on stdout) a string it
+# cannot read with certainty, and a PGHOST/PGPORT that names somewhere else: guessing either
+# way is how the two halves came apart.
+#
+# shortcut: any quote or backslash is refused, even in an unrelated value such as a password;
+# parse libpq's quoting here if a rig ever needs one.
+# ---------------------------------------------------------------------------
+pg_target_from_conninfo() {
+    local conninfo="$1" env_host="$2" env_port="$3"
+    local host="" port="" readable=1 word
+    local -a words=()
+
+    case "$conninfo" in *[\'\\]*) readable=0 ;; esac
+
+    # `-d ''` reads past a newline, which separates keywords as a space does. `read` then
+    # reports end-of-input as a failure, which is not one here.
+    read -r -d '' -a words <<<"$conninfo" || true
+    for word in ${words[@]+"${words[@]}"}; do
+        case "$word" in
+            # A second host= or port=, or a comma, is a LIST of servers to the Rust driver,
+            # and hostaddr= overrides host=. None of them names one cluster.
+            host=*) [ -z "$host" ] || readable=0; host="${word#host=}" ;;
+            port=*) [ -z "$port" ] || readable=0; port="${word#port=}"
+                    case "$port" in ''|*[!0-9]*) readable=0 ;; esac ;;
+            hostaddr=*) readable=0 ;;
+            *=*) ;;
+            *) readable=0 ;;   # a URI, or spaces around `=`
+        esac
+    done
+    case "$host" in ''|*,*) readable=0 ;; esac
+    port="${port:-5432}"
+
+    # The string itself is not printed: it may carry a password, and the gate logs its output.
+    if [ "$readable" -eq 0 ]; then
+        {
+            echo "Cannot tell which PostgreSQL cluster CAIRN_TEST_PG names, so the SQL mirrors"
+            echo "could not be aimed at the same one as the Rust suites."
+            echo "Write it as plain keywords naming one server, with no quotes and no hostaddr=:"
+            echo "    host=127.0.0.1 port=5532 user=me dbname=cairn_test"
+        } >&2
+        return 1
+    fi
+
+    if [ "${env_host:-$host}" != "$host" ] || [ "${env_port:-$port}" != "$port" ]; then
+        {
+            echo "CAIRN_TEST_PG names the PostgreSQL cluster at $host:$port, but the environment"
+            echo "says PGHOST=${env_host:-(unset)} PGPORT=${env_port:-(unset)}. The Rust suites would run on one"
+            echo "and the SQL mirrors on the other. Unset PGHOST/PGPORT, or make them agree."
+        } >&2
+        return 1
+    fi
+
+    printf '%s %s\n' "$host" "$port"
+}
+
+# ---------------------------------------------------------------------------
 # Probing — impure. Ask one candidate its version, or report it unreachable.
 # ---------------------------------------------------------------------------
 pg_target_probe() {

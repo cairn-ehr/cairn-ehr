@@ -396,6 +396,89 @@ t_assert_eq "a connection URI is refused" "2" "$RUNNER_STATUS"
 runner_refuses "cairn_sqltest"
 t_assert_eq "an ordinary name is not refused by the name check" "1" "$RUNNER_STATUS"
 
+# ---------------------------------------------------------------------------
+# ONE GATE, ONE CLUSTER (#862). `run-db-gated-tests.sh` honors caller-supplied CAIRN_TEST_PG*
+# strings for its Rust half, but its SQL half goes wherever PGHOST/PGPORT point. It used to
+# default those to :5432 without looking at the strings. With PostgreSQL 16 on :5432 and the
+# strings naming the PG18 rig on :5532, the gate stopped at "TOO OLD" before any test ran;
+# with a PG18 on :5432 as well, the two halves would have tested two clusters and said `ok`.
+# The SQL half's target now comes from CAIRN_TEST_PG itself.
+# ---------------------------------------------------------------------------
+
+# conninfo STRING [ENV_HOST [ENV_PORT]] — run pg_target_from_conninfo, capturing stdout,
+# stderr and status. ENV_HOST/ENV_PORT are the caller's own PGHOST/PGPORT, empty when unset.
+conninfo() {
+  CONNINFO_OUT=""
+  CONNINFO_ERR=""
+  CONNINFO_STATUS=0
+  local errfile
+  errfile="$(mktemp)"
+  CONNINFO_OUT="$(pg_target_from_conninfo "$1" "${2:-}" "${3:-}" 2>"$errfile")" || CONNINFO_STATUS=$?
+  CONNINFO_ERR="$(cat "$errfile")"
+  rm -f "$errfile"
+}
+
+# The issue's scenario: the strings name :5532 and PGPORT is unset.
+conninfo "host=127.0.0.1 port=5532 user=u dbname=cairn_test"
+t_assert_eq "the SQL half's target is read from the connection string" "127.0.0.1 5532" "$CONNINFO_OUT"
+t_assert_eq "and it exits 0" "0" "$CONNINFO_STATUS"
+
+# A string without port= reaches 5432 in the Rust driver, so the SQL half must go there too.
+conninfo "host=db.example user=u dbname=cairn_test"
+t_assert_eq "no port= means the driver's default, 5432" "db.example 5432" "$CONNINFO_OUT"
+
+# Keys are matched whole: `sslhost=` and `application_name=host=…` are not the host.
+conninfo "sslhost=wrong application_name=host=wrong host=127.0.0.1 port=5532"
+t_assert_eq "a key that merely contains 'host=' is not the host" "127.0.0.1 5532" "$CONNINFO_OUT"
+
+# A caller who names the cluster both ways, consistently, is not refused.
+conninfo "host=127.0.0.1 port=5532 dbname=cairn_test" "127.0.0.1" "5532"
+t_assert_eq "PGHOST/PGPORT that agree with the string are accepted" "127.0.0.1 5532" "$CONNINFO_OUT"
+conninfo "host=127.0.0.1 port=5532 dbname=cairn_test" "" "5532"
+t_assert_eq "and so is PGPORT alone" "127.0.0.1 5532" "$CONNINFO_OUT"
+
+# Two explicit targets that disagree are a refusal, never a pick: whichever won, one half of
+# the gate would run somewhere the caller did not expect.
+conninfo "host=127.0.0.1 port=5532 dbname=cairn_test" "" "5432"
+t_assert_eq "a PGPORT that contradicts the string is refused" "1" "$CONNINFO_STATUS"
+t_assert_eq "and prints no target" "" "$CONNINFO_OUT"
+t_assert_contains "naming the string's port" "5532" "$CONNINFO_ERR"
+t_assert_contains "and the environment's" "5432" "$CONNINFO_ERR"
+t_assert_contains "and the variable to fix" "PGPORT" "$CONNINFO_ERR"
+
+conninfo "host=127.0.0.1 port=5532 dbname=cairn_test" "10.0.0.3" ""
+t_assert_eq "a PGHOST that contradicts the string is refused" "1" "$CONNINFO_STATUS"
+t_assert_contains "naming the variable to fix" "PGHOST" "$CONNINFO_ERR"
+
+# A string this cannot read is a refusal, never a fall-back to a default cluster: that
+# fall-back is the defect. The first five are forms libpq accepts. The last three are ones
+# where the Rust driver would not connect to the single `host=` this would have printed:
+# `hostaddr=` overrides it, and a repeated or comma-separated host is a list of several.
+for unreadable in \
+    "postgresql://u@127.0.0.1:5532/cairn_test" \
+    "host='127.0.0.1' port=5532 dbname=cairn_test" \
+    "host = 127.0.0.1 port = 5532" \
+    "host=127.0.0.1 port='5532'" \
+    "port=5532 dbname=cairn_test" \
+    "host=127.0.0.1 hostaddr=10.0.0.3 port=5532" \
+    "host=127.0.0.1 host=10.0.0.3 port=5532" \
+    "host=127.0.0.1,10.0.0.3 port=5532"; do
+  conninfo "$unreadable"
+  t_assert_eq "unreadable is refused: $unreadable" "1" "$CONNINFO_STATUS"
+  t_assert_eq "and prints no target" "" "$CONNINFO_OUT"
+  t_assert_contains "and names the form it can read" "host=" "$CONNINFO_ERR"
+done
+
+# The function protects nothing unless the gate asks it and stops on a refusal, and has no
+# default port left to fall back to. Read from the gate script itself, as the drop check is.
+# Comment lines are left out of the second count: the header quotes the old default.
+GATE="$REPO_ROOT/scripts/run-db-gated-tests.sh"
+# shellcheck disable=SC2016 # the pattern is the gate's literal text, not an expansion
+t_assert_eq "the gate takes its target from CAIRN_TEST_PG, exiting on a refusal" "1" \
+    "$(grep -cE 'pg_target_from_conninfo "\$CAIRN_TEST_PG" .*\|\| exit 1$' "$GATE")"
+t_assert_eq "and has no default port of its own" "0" \
+    "$(grep -vE '^[[:space:]]*#' "$GATE" | grep -cE 'PG(HOST|PORT):-[0-9]')"
+
 echo
 echo "ran $TESTS_RUN, failed $TESTS_FAILED"
 [ "$TESTS_FAILED" -eq 0 ]

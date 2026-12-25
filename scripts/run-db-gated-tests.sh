@@ -31,8 +31,9 @@
 # wrong everywhere else; the resolver discovers a running cluster meeting the schema's
 # PostgreSQL floor, refuses one below it, and refuses to guess when several qualify. Name a
 # cluster with PGPORT to skip discovery, or set the full CAIRN_TEST_PG* strings yourself and
-# they are honored untouched (role defaults to the current user; databases cairn_test/2/3 —
-# docs/HANDOVER.md "Test env").
+# they are honored untouched: the SQL mirrors then run on the cluster CAIRN_TEST_PG names, and
+# a PGHOST/PGPORT that contradicts it is refused (#862). The role defaults to the current
+# user; databases cairn_test/2/3 — docs/HANDOVER.md "Test env".
 set -euo pipefail
 
 cd "$(dirname "$0")/.."   # repo root, same convention as the sibling scripts
@@ -60,15 +61,18 @@ LOGGER=$!
 # Close our end and wait for tee/grep to drain, or the last lines (the failure) can be lost.
 trap 'echo "== full log: $PWD/$LOG"; exec >&- 2>&-; wait "$LOGGER"' EXIT
 
-# Only resolve when the caller has not already supplied the full connection strings: if all
-# three are set there is nothing left to discover, and probing would refuse a rig the caller
-# has legitimately pointed somewhere this script cannot see (a remote cluster, a tunnel).
-if [ -z "${CAIRN_TEST_PG:-}" ] || [ -z "${CAIRN_TEST_PG2:-}" ] || [ -z "${CAIRN_TEST_PG3:-}" ]; then
+# Only discover when the caller has not named a cluster in CAIRN_TEST_PG: if they have, that
+# string is the target for the SQL mirrors too, so both halves of the gate test one cluster
+# (#862), including a rig discovery cannot see (a remote cluster, a tunnel).
+if [ -n "${CAIRN_TEST_PG:-}" ]; then
+    # shellcheck source=scripts/pg-target.sh
+    . scripts/pg-target.sh
+    PG_TARGET="$(pg_target_from_conninfo "$CAIRN_TEST_PG" "${PGHOST:-}" "${PGPORT:-}")" || exit 1
+else
     PG_TARGET="$(scripts/pg-target.sh)" || exit 1
-    read -r PGHOST PGPORT <<<"$PG_TARGET"
 fi
-export PGHOST="${PGHOST:-127.0.0.1}"
-export PGPORT="${PGPORT:-5432}"
+read -r PGHOST PGPORT <<<"$PG_TARGET"
+export PGHOST PGPORT
 PG_ROLE="${PGUSER:-${USER:-$(id -un)}}"
 export CAIRN_TEST_PG="${CAIRN_TEST_PG:-host=$PGHOST port=$PGPORT user=$PG_ROLE dbname=cairn_test}"
 export CAIRN_TEST_PG2="${CAIRN_TEST_PG2:-host=$PGHOST port=$PGPORT user=$PG_ROLE dbname=cairn_test2}"

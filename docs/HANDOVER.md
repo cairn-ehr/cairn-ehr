@@ -3,7 +3,7 @@
 ## ⇒ NEXT
 
 > [!IMPORTANT]
-> **⇒ IN FLIGHT: the window's frame, on DRAFT PR #1399 (branch `design/window-frame`), NOT merged.** Design
+> **⇒ MERGED 2026-12-22: the window's frame, PR #1399; its three calls and RUNBOOK §46 are still owed.** Design
 > [`superpowers/specs/2026-12-16-window-frame-design.md`](superpowers/specs/2026-12-16-window-frame-design.md), plan
 > [`superpowers/plans/2026-12-17-window-frame.md`](superpowers/plans/2026-12-17-window-frame.md); L3 only: no event,
 > door, command, grant or database file, and no ADR. **Built:** a title bar; a rail (*Find another patient*, *Staff*);
@@ -207,10 +207,8 @@
 > [!NOTE]
 > **Merged 2026-10-18 → 10-31** (PRs #802 → #895; ROADMAP has each, durable-rules their blocks; ADR-0081, ADR-0082).
 > Still open from them: **#858** · **#850** · **#837** · **#825** · **#185** · **#870** · **#871** · **#866** ·
-> **#867** · **#891** (brainstorm first) · **#894** (satellite rig) · **#862** (`run-db-gated-tests.sh` with
-> `CAIRN_TEST_PG*` but no `PGPORT` runs its SQL step against :5432 — pass `PGHOST=127.0.0.1 PGPORT=5532`). The repair
-> path (#679 · #680 · #681) is built through R7; design
-> `docs/superpowers/specs/2026-09-27-duplicate-repair-path-679-680-681-design.md`; R4's runbook
+> **#867** · **#891** (brainstorm first) · **#894** (satellite rig). The repair path (#679 · #680 · #681) is built
+> through R7; design `docs/superpowers/specs/2026-09-27-duplicate-repair-path-679-680-681-design.md`; R4's runbook
 > `docs/developers/running-the-duplicate-check.md`; human passes RUNBOOK §11–§14. DOB-near-miss follow-ups: #759 ·
 > #760 · #762 · #764 · #765 · #766. Trap: a new blocking key can generate a pair an older test asserts absent — fix
 > the fixture date, never the assertion.
@@ -528,10 +526,10 @@ GP-software failure modes, all absorbed, **0 new architecture**. **`docs/ecosyst
   **#168**, **#287**.
 - **⇒ Test env — `scripts/run-db-gated-tests.sh` is the ONE command for the local gate** (it catches fail-fast, a
   piped exit status and a cross-crate suite that never builds). The cluster is discovered (`scripts/pg-target.sh`, PG
-  ≥ 18; `PGPORT` names one); measure its cost, never budget from a figure here. A bare run FAILS unless
-  `CAIRN_ALLOW_DB_SKIP=1` (#450). Mirrors are DESTRUCTIVE, refusing a DB without the `cairn_scratch_database` marker
-  (#169). Matcher: `cd matcher && CAIRN_TEST_PG=… uv run --extra pipeline pytest` (gap **#314**). `clinical_pull`
-  flakes under a full run: `--test-threads=2`.
+  ≥ 18; `PGPORT` names one, or `CAIRN_TEST_PG` does for both halves, #862); measure its cost, never budget from a
+  figure here. A bare run FAILS unless `CAIRN_ALLOW_DB_SKIP=1` (#450). Mirrors are DESTRUCTIVE, refusing a DB without
+  the `cairn_scratch_database` marker (#169). Matcher: `cd matcher && CAIRN_TEST_PG=… uv run --extra pipeline pytest`
+  (gap **#314**). `clinical_pull` flakes under a full run: `--test-threads=2`.
 - **Clinical case-mining** — the highest-signal generative mode; record in
   [`docs/case-studies/`](case-studies/README.md). Open from Case 0001: **①** re-affirmation-without-change currency
   (#163); **②** open-loop/obligation, a projection surfaced by salience not a modal; **③** impossible-vs-uncertain for
