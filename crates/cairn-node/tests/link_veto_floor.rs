@@ -17,7 +17,6 @@
 //!     until a human resolves it (unlink, or a human-attested re-link).
 //!
 //! Real Postgres, gated on `$CAIRN_TEST_PG`, serialized via `db::test_serial_guard`.
-use cairn_event::demographics::{dob_assertion_body, render_dob_twin};
 use cairn_event::identity::{
     link_assertion_body, pending_assertion_body, render_link_twin, render_pending_twin,
     render_unlink_twin, unlink_assertion_body, LinkAssertion, PendingAssertion,
@@ -29,8 +28,13 @@ use cairn_node::db;
 use tokio_postgres::Client;
 use uuid::Uuid;
 
-// Shared scaffolding, for `submit_registration` (#345, #120/#327 — one copy).
+// Shared scaffolding (#120/#327 — one copy): the hard-vetoed pair every test here starts
+// from, and the "this node has no code for a link yet" arrangement.
 mod common;
+#[path = "common/link_precedence_kit.rs"]
+mod link_precedence_kit;
+use common::vetoed_pair;
+use link_precedence_kit::forget_link_type;
 
 fn cs() -> Option<String> {
     std::env::var("CAIRN_TEST_PG").ok()
@@ -72,59 +76,6 @@ async fn setup(c: &Client) -> (SigningKey, String, SigningKey, String) {
     .await
     .unwrap();
     (sk_a, kid_a, sk_h, kid_h)
-}
-
-/// Submit one document-verified DOB assertion so the pair (a, b) trips the db/016
-/// hard veto (both verified, same precision, different values).
-async fn submit_dob(c: &Client, sk: &SigningKey, kid: &str, patient: Uuid, wall: i64, value: &str) {
-    let body = EventBody {
-        event_id: Uuid::now_v7().to_string(),
-        patient_id: patient.to_string(),
-        event_type: "demographic.field.asserted".into(),
-        schema_version: "demographic.field/1".into(),
-        hlc: Hlc {
-            wall,
-            counter: 0,
-            node_origin: "n".into(),
-        },
-        t_effective: None,
-        signer_key_id: kid.into(),
-        contributors: serde_json::json!([{"actor_id": kid, "role": "recorded"}]),
-        payload: dob_assertion_body(value, "day", Some("document"), "document-verified"),
-        attachments: vec![],
-        plaintext_twin: Some(render_dob_twin(value, "day", "document-verified")),
-        clock_grade: cairn_event::ClockGrade::SelfAsserted,
-        safety: None,
-    };
-    let signed = sign(&body, sk).unwrap();
-    c.execute("SELECT submit_event($1)", &[&signed.signed_bytes])
-        .await
-        .expect("valid dob accepted");
-}
-
-/// Two fresh patients with a verified-DOB clash — a hard veto by construction.
-async fn vetoed_pair(c: &Client, sk: &SigningKey, kid: &str) -> (Uuid, Uuid) {
-    let a = Uuid::now_v7();
-    let b = Uuid::now_v7();
-    // #345: both charts are registered before their dob assertions — the precedence rule means a
-    // demographic assertion can no longer be a chart's first event.
-    common::submit_registration(c, sk, kid, a, 0).await;
-    common::submit_registration(c, sk, kid, b, 0).await;
-    submit_dob(c, sk, kid, a, 1, "1980-07-15").await;
-    submit_dob(c, sk, kid, b, 2, "1975-01-02").await;
-    let vetoed: bool = c
-        .query_one(
-            "SELECT cairn_has_hard_veto($1::text::uuid, $2::text::uuid)",
-            &[&a.to_string(), &b.to_string()],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(
-        vetoed,
-        "test precondition: the pair must trip the hard veto"
-    );
-    (a, b)
 }
 
 /// A signed link/unlink body. `responsibility` adds the responsibility-bearing
@@ -599,19 +550,9 @@ async fn an_unvouched_token_is_not_a_link_attestation() {
     let (sk_a, kid_a, _sk_h, _kid_h) = setup(&c).await;
     let (a, b) = vetoed_pair(&c, &sk_a, &kid_a).await;
 
-    // Simulate "this node has no code for identity.link.asserted yet" the same way
-    // deferred_admission.rs does for patient.amended: remove BOTH things the migration
-    // provides. Removing only the class row produces a registered-but-unclassified state no
-    // real node can reach, and the AFTER-INSERT dispatcher would still fire. All three rows
-    // are restored by the next migration replay — the forced one below, or the next test's
-    // (`test_serial_guard` clears the stamp, #726) — so this is self-healing.
-    for sql in [
-        "DELETE FROM cairn_projection_apply WHERE event_type = 'identity.link.asserted'",
-        "DELETE FROM cairn_event_twin_check WHERE event_type = 'identity.link.asserted'",
-        "DELETE FROM event_type_class WHERE event_type = 'identity.link.asserted'",
-    ] {
-        c.execute(sql, &[]).await.unwrap();
-    }
+    // Simulate "this node has no code for identity.link.asserted yet": a link applied now
+    // is admitted uninterpreted, and the forced replay below restores the code.
+    forget_link_type(&c).await;
 
     // An AGENT link — no human decision anywhere — carrying a garbage token. Derived at
     // runtime, never a literal (house rule 6).
