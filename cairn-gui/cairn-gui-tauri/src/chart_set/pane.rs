@@ -34,8 +34,9 @@ pub struct ChartPane {
     /// bridged "different people" judgement (R6) — empty for a chart linked to nothing.
     pub links: Vec<crate::link::record_links::RecordLinkView>,
     /// Set when those links could not be read (the list is then empty), or when only the
-    /// "unverified here" notes could not be (the lines show, without notes); the member lines
-    /// still show either way.
+    /// "unverified here" notes could not be (the lines show, without notes), or when the links
+    /// read do not join every member to the opened chart (the lines show, and this names the
+    /// members they do not reach, #712); the member lines still show in every case.
     pub links_error: Option<String>,
     /// The possible-duplicate banner (R5a); empty and hidden when checked and none open.
     pub duplicates: crate::duplicates::view::DuplicateSection,
@@ -115,7 +116,7 @@ pub fn chart_pane(
         ),
     };
     let (links, links_error) =
-        crate::link::record_links::links_section(links, &members, &list.charts);
+        crate::link::record_links::links_section(links, &members, &list.charts, opened);
     // #691: each header line leads with its chart's tag, the one the rows name it by ("recorded
     // on chart B"). Only here, after the link lines took their names: the tag belongs to the
     // header the rows point at, not to the sentences elsewhere that quote a member's line.

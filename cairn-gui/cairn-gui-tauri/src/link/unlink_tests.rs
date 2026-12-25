@@ -401,9 +401,10 @@ fn a_recorded_verdict_disarms_a_newer_comparison_of_the_same_pair() {
 }
 
 /// The window's half of the stale-pair guarantee (PR #777 review): the node's pair re-check
-/// under the chart-link lock runs only inside the `_as_shown` entry points. The window has no
-/// DB-backed tests (#738), so no GUI test reaches the node call, and the node's own tests
-/// (`confirm_link.rs`, `unlink_as_shown.rs`) call the node directly. Reverting either verdict
+/// under the chart-link lock runs only inside the `_as_shown` entry points. The window's one
+/// DB-backed walk of a verdict (`unlink_db_tests.rs`, #712) skips without a database and takes
+/// the passing path only (#738), and the node's own tests (`confirm_link.rs`,
+/// `unlink_as_shown.rs`) call the node directly. Reverting either verdict
 /// to the plain `unlink_charts` / `link_charts` would silently bring back the overrule of a
 /// colleague's mid-review judgement with every test green — so this reads the source.
 #[test]
@@ -424,9 +425,10 @@ fn both_verdicts_sign_only_through_the_node_s_as_shown_checks() {
 
 /// The Compare's half of the pre-click check (the fix review of PR #777): `line_still_shows` is
 /// pure and pinned above, and the webview's half is pinned by
-/// `the_door_sends_the_attestation_its_line_showed` — but no GUI test reaches the call between
-/// them (#738), so deleting it would leave every test green and the race open. It must run
-/// before the panel reads which judgement stands, so no panel is drawn over a stale line.
+/// `the_door_sends_the_attestation_its_line_showed` — but the one GUI test that reaches the
+/// call between them (`unlink_db_tests.rs`) walks a line that still matches, and skips without
+/// a database (#738), so deleting it would leave every test green and the race open. It must
+/// run before the panel reads which judgement stands, so no panel is drawn over a stale line.
 #[test]
 fn the_compare_refuses_a_stale_line_before_it_reads_the_pair() {
     let compare = rust_fn(include_str!("unlink.rs"), "compare_linked_impl");
@@ -450,8 +452,8 @@ fn an_unread_list_before_a_confirm_says_nothing_was_done() {
 
 /// A pair judged since its list line was drawn is the screen being behind the record: the window
 /// re-reads ([`stale`]), and the sentence names no remedy it cannot perform. The branch needs a
-/// live links read to reach (no DB-gated harness at this layer, issue #738), so the source and
-/// the exact copy are pinned instead.
+/// live links read to reach, and the one DB-gated walk at this layer (`unlink_db_tests.rs`)
+/// does not take it (issue #738), so the source and the exact copy are pinned instead.
 #[test]
 fn a_line_judged_since_it_was_drawn_is_stale_not_refused() {
     let compare = rust_fn(include_str!("unlink.rs"), "compare_linked_impl");

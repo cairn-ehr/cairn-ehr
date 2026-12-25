@@ -31,7 +31,7 @@ fn record() -> ChartSet {
 }
 
 fn lines(links: RecordLinks) -> Vec<RecordLinkView> {
-    let (lines, error) = links_section(Ok(links), &[], &record());
+    let (lines, error) = links_section(Ok(links), &[], &record(), Uuid::from_u128(1));
     assert!(error.is_none(), "{error:?}");
     lines
 }
@@ -137,6 +137,7 @@ fn a_failed_note_read_still_draws_every_line_and_says_so() {
         }),
         &[],
         &record(),
+        Uuid::from_u128(1),
     );
     assert_eq!(l.len(), 1, "the line and its door survive");
     assert_eq!(l[0].button, REVIEW_LINK);
