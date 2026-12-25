@@ -1,6 +1,6 @@
 //! Display helpers shared by more than one surface: [`short_kid`] for every surface that shows
-//! an actor key id, and [`shown_name`] for every list that shows a coded drug (the medication
-//! list and the allergy list).
+//! an actor key id, [`shown_name`] for every list that shows a coded drug (the medication list
+//! and the allergy list), and [`coded_name`] for whether a coded display names anything.
 //!
 //! WHY `short_kid` IS ONE FUNCTION AND NOT TWO. The med-list window shows a key id in two places
 //! at once: the signature column (from the view model) and the "signing as …" line (from
@@ -76,13 +76,22 @@ pub fn shown_name(display: &str, term: &str) -> String {
     }
 }
 
+/// The coded display, when it names something: a blank one is no name (#852), and the reader
+/// falls back to the asserted term. The floor refuses an empty or space-only display (db/041's
+/// `cairn_check_coding_object`), but a tab or a no-break space passes it, and a peer's event
+/// already admitted elsewhere cannot be refused here without forking the event set. So the rule
+/// sits on the read side, in this one function, for every surface that names a coded drug. Pure.
+pub fn coded_name(coding_display: Option<&str>) -> Option<&str> {
+    coding_display.filter(|display| !display.trim().is_empty())
+}
+
 impl crate::row::MedicationRow {
     /// The name a reader sees in the list's name cell: [`shown_name`] of the coded display and
-    /// the term when the row is coded, else the term as asserted. Sorting stays on
-    /// [`display_name`](crate::row::MedicationRow::display_name): the bracket only ever FOLLOWS
-    /// that name, so it never moves a row.
+    /// the term when the row is coded ([`coded_name`]), else the term as asserted. Sorting stays
+    /// on [`display_name`](crate::row::MedicationRow::display_name): the bracket only ever
+    /// FOLLOWS that name, so it never moves a row.
     pub fn shown_name(&self) -> String {
-        match self.coding_display.as_deref() {
+        match coded_name(self.coding_display.as_deref()) {
             Some(display) => shown_name(display, &self.term),
             None => self.display_name().to_string(),
         }
@@ -91,7 +100,18 @@ impl crate::row::MedicationRow {
 
 #[cfg(test)]
 mod shown_name_tests {
-    use super::shown_name;
+    use super::{coded_name, shown_name};
+
+    /// #852: whitespace alone names nothing, whichever whitespace it is (the floor refuses only
+    /// the empty and the space-only display). A real display comes back untouched.
+    #[test]
+    fn a_blank_coded_display_is_no_name() {
+        for blank in ["", "  ", "\t", "\n", "\u{a0}"] {
+            assert_eq!(coded_name(Some(blank)), None, "{blank:?}");
+        }
+        assert_eq!(coded_name(None), None);
+        assert_eq!(coded_name(Some(" Lipitor ")), Some(" Lipitor "));
+    }
 
     #[test]
     fn shown_name_adds_the_typed_word_only_when_different() {

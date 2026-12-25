@@ -371,9 +371,10 @@ impl MedicationRow {
     /// use this (the list's name cell adds the term after it: `shown_name`), or the chart is
     /// ordered by a string the reader cannot see (a coded chart would sort under its invisible
     /// `term` while the clinician reads `coding_display` — e.g. "Lipitor" filed under
-    /// "atorvastatin").
+    /// "atorvastatin"). A blank coded display counts as not coded (#852, `coded_name`): a blank
+    /// name would leave a line the clinician cannot identify, with the term on record.
     pub fn display_name(&self) -> &str {
-        self.coding_display.as_deref().unwrap_or(&self.term)
+        crate::display::coded_name(self.coding_display.as_deref()).unwrap_or(&self.term)
     }
 }
 
@@ -585,6 +586,17 @@ mod tests {
             row("atorvastatin", Some("Lipitor 40 mg tablet")).display_name(),
             "Lipitor 40 mg tablet"
         );
+    }
+
+    /// #852: a blank coded display never becomes the name. The asserted term does, with no
+    /// bracket: the clinician must be able to tell which drug the line is.
+    #[test]
+    fn a_blank_coded_display_falls_back_to_the_term() {
+        for blank in ["", "  ", "\t"] {
+            let r = row("atorvastatin", Some(blank));
+            assert_eq!(r.display_name(), "atorvastatin", "{blank:?}");
+            assert_eq!(r.shown_name(), "atorvastatin", "{blank:?}");
+        }
     }
 
     /// The case the accessor exists to prevent: sorting a coded chart by the invisible

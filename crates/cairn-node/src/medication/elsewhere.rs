@@ -30,7 +30,7 @@
 //! set chart lists. In that window the line shows in neither place for one read (a gap the
 //! next read closes), never in a false one.
 use anyhow::Context;
-use cairn_medication_view::{ChartSet, ElsewhereLine, MedicationStatus};
+use cairn_medication_view::{coded_name, ChartSet, ElsewhereLine, MedicationStatus};
 use uuid::Uuid;
 
 /// The lines elsewhere for `charts`, sorted by line id. `listed_threads` and `listed_groups` are
@@ -49,7 +49,8 @@ pub async fn read_elsewhere(
     listed_threads: &[Uuid],
     listed_groups: &[Uuid],
 ) -> anyhow::Result<Vec<ElsewhereLine>> {
-    // `name` follows `MedicationRow::display_name` (coded display, else the term). A line's
+    // The name follows `MedicationRow::display_name` (coded display, else the term), picked in
+    // Rust by the same `coded_name` rule, so a blank display falls back here too (#852). A line's
     // status comes from whichever list view emits it; `active` sorts first, should both.
     // LEFT JOIN + COALESCE: an unreconciled thread has no `medication_group_member` row and is
     // its own line (db/033), the same trap `read_conflict_charts` documents.
@@ -73,7 +74,7 @@ pub async fn read_elsewhere(
                                      WHERE t.group_id = COALESCE(gm.group_id, h.medication_id) \
                                        AND t.patient_id = ANY($1::text[]::uuid[]))) \
                SELECT l.group_id::text AS group_id, \
-                      COALESCE(v.coding_display, v.term) AS name, v.status, \
+                      v.term, v.coding_display, v.status, \
                       ARRAY(SELECT DISTINCT t.patient_id::text FROM medication_thread_group t \
                              WHERE t.group_id = l.group_id) AS charts \
                  FROM line l \
@@ -110,12 +111,16 @@ pub async fn read_elsewhere(
             .collect::<Result<Vec<Uuid>, _>>()
             .context("an elsewhere line's chart id is not a uuid")?;
         line_charts.sort();
+        let coded: Option<String> = row.get("coding_display");
         out.push(ElsewhereLine {
             group_id: row
                 .get::<_, String>("group_id")
                 .parse()
                 .context("an elsewhere line's id is not a uuid")?,
-            name: row.get("name"),
+            // Both NULL (no readable statement here) stays `None`: no data is never a name.
+            name: coded_name(coded.as_deref())
+                .map(str::to_string)
+                .or(row.get("term")),
             status,
             charts: line_charts,
         });

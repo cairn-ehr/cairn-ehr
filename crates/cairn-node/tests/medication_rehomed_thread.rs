@@ -24,7 +24,7 @@ use cairn_node::medication::read::list_patient_medications;
 use cairn_node::medication::signoff::{sign_off_medication_list, ChartsShown};
 use cairn_node::medication::{
     build_assert_body, build_cease_body, build_dose_change_body, build_withhold_body, AttestParams,
-    CeaseMedicationInput, ChangeDoseInput,
+    CeaseMedicationInput, ChangeDoseInput, SubstanceCoding,
 };
 use cairn_node::node_key::NodeKey;
 use tokio_postgres::Client;
@@ -394,6 +394,36 @@ async fn a_sign_off_outcome_carries_the_lines_elsewhere() {
     .unwrap();
     assert_eq!(out.attested, vec![own], "{out:?}");
     assert_eq!(out.elsewhere, vec![metoprolol_on(med, b)]);
+}
+
+/// #852: a coded display of whitespace alone names nothing (a tab passes db/041's check), so a
+/// line is named by its term, on its own chart's list and as a line elsewhere. The peer's assert
+/// that moves A's thread to B carries the coding.
+#[tokio::test]
+async fn a_blank_coded_display_never_names_a_line() {
+    let Some(base) = cs() else { return };
+    let _guard = db::test_serial_guard(&base).await.unwrap();
+    let mut c = db::connect_and_load_schema(&base).await.unwrap();
+    let (sk, kid) = setup_node(&c).await;
+    let (a, med) = chart_with_one_med(&mut c, &sk, &kid).await;
+    let (b, _) = chart_with_one_med(&mut c, &sk, &kid).await;
+    let wall = db::next_hlc(&c, "test-node").await.unwrap().wall + 1_000;
+    let (mut moved, code) = (sample_input(), Uuid::now_v7().to_string());
+    moved.coding = Some(SubstanceCoding {
+        system: "drugref-moiety",
+        code: &code,
+        display: "\t",
+    });
+    let body = build_assert_body(Uuid::now_v7(), med, b, &moved, &kid, peer_hlc(wall), None);
+    apply_remote(&c, &sk, &body).await.unwrap();
+
+    let list_b = list_patient_medications(&c, b).await.unwrap();
+    let line = list_b.rows.iter().find(|r| r.group_id == med).unwrap();
+    // Precondition, or the rest passes with no coding on the line at all.
+    assert_eq!(line.coding_display.as_deref(), Some("\t"));
+    assert_eq!(line.display_name(), "metoprolol");
+    let list_a = list_patient_medications(&c, a).await.unwrap();
+    assert_eq!(list_a.elsewhere, vec![metoprolol_on(med, b)]);
 }
 
 /// `medication-sign-off` prints the elsewhere report in every outcome, as it prints the missing
