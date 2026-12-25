@@ -272,7 +272,7 @@ fn an_older_read_landing_late_keeps_a_stale_mark() {
     let remark = position(draw, "if (marked && !ended) markListStale();");
     let say = position(
         draw,
-        "else sayAfterReread(ended ? withOwed(lead, owed) : lead, ended, pane);",
+        "else sayAfterReread(leadAtDraw(lead, revision, ended, own ? [lead, ...owed] : owed), ended, pane);",
     );
     assert!(owed < ended && ended < remark && remark < say, "{draw}");
 }
@@ -284,12 +284,16 @@ fn an_older_read_landing_late_keeps_a_stale_mark() {
 /// before `drewRead` forgets it, and said by whichever read ends the state, after its own lead
 /// and only if that lead does not already say it — so the act's own read never says it twice.
 /// Otherwise a change the clinician's own link made would be named as another source's.
+///
+/// "Never twice" also holds inside the owed list (#808): the act's own re-read, when OVERTAKEN,
+/// speaks after the line as it stands and is owed its sentence on two counts (as the interrupted
+/// act's, and as its own lead: `sayAfterDraw`). The `Set` says it once. An empty entry is skipped.
 #[test]
 fn an_interrupted_act_s_sentence_survives_an_overtaken_re_read() {
     let owed = js_fn(CHART_STALE_JS, "withOwed");
     for line in [
         "const line = lead || \"\";",
-        "return sentences(line, ...owed.filter((s) => !line.includes(s)));",
+        "return sentences(line, ...new Set(owed.filter((s) => s && !line.includes(s))));",
     ] {
         assert!(owed.contains(line), "{line} in {owed}");
     }

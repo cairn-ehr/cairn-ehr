@@ -475,8 +475,8 @@ designed + as built, with its plan under `docs/superpowers/plans/` and its §1.2
   [#895](https://github.com/cairn-ehr/cairn-ehr/pull/895) (#893: a cut command "was not finished within 15 s"); §14
   (c), (d) owed. PR #890 (#810) split four oversized cairn-node files.
 - **Next:** RUNBOOK §15 (#838, #861's check) and §14 (c), (d); **#804** (needs #690); decisions **#866**, **#867**,
-  **#825**, **#850**, **#870**, **#871**, **#837** item 3; **#858**, **#808**, **#894**, **#891** (brainstorm first); then
-  HANDOVER's ⇒ NEXT. #699 stays open.
+  **#825**, **#850**, **#870**, **#871**, **#837** item 3; **#858**, **#1457**, **#894**, **#891** (brainstorm first);
+  then HANDOVER's ⇒ NEXT. #699 stays open.
 
 ## Above the foundation line (NOT in this roadmap)
 
