@@ -97,9 +97,10 @@ fn a_dropped_search_says_to_wait_for_the_new_one_not_to_press_register() {
 }
 
 /// #812 item 5: the front door's three `DataError::Stale` arms. Only registration's is reachable
-/// today (#909: a chart appeared since the search), which is why none had a test. Each must be
-/// `Retry::Never`, never `AfterReread`: the front door has no chart on screen to re-read, and
-/// `funnel.js` reads `after_reread` only as "every search is spent" (an unknown outcome).
+/// today (#909: a chart appeared since the search), which is why none had a test. The two that
+/// carry a retry class (search, registration) must be `Retry::Never`, never `AfterReread`: the
+/// front door has no chart on screen to re-read, and `funnel.js` reads `after_reread` only as
+/// "every search is spent" (an unknown outcome). The third is a sentence only.
 #[test]
 fn a_stale_refusal_at_the_front_door_is_worded_and_never_an_after_reread() {
     let stale = DataError::Stale("a chart appeared since the search".into());

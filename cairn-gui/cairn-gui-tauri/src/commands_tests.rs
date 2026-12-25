@@ -278,7 +278,12 @@ async fn med_list_opens_and_guesses_nothing_over_a_seen_set_it_cannot_compare() 
 fn commands_rs_builds_one_error_view_by_hand_and_no_more() {
     let source = include_str!("commands.rs");
     assert_eq!(source.matches("ErrorView {").count(), 1);
-    assert!(source.contains("retry_when_nothing_written(ceased, &unknown, &retries)"));
+    // ...and that one IS the cease refusal, not some other literal that took its place.
+    // Whitespace is squeezed out so a reformat cannot fail this.
+    let squeezed: String = source.split_whitespace().collect();
+    assert!(squeezed.contains(
+        "ifletSome(retry)=retry_when_nothing_written(ceased,&unknown,&retries){returnErr(ErrorView{"
+    ));
 }
 
 /// Checked FIRST, before fixture mode or the key: whatever else would refuse, a sign-off

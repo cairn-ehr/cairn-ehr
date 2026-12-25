@@ -78,8 +78,8 @@ pub enum Recorded {
 }
 
 impl Recorded {
-    /// Which of several wins, highest first: `No` over `Unknown` (see the type's doc). Use it as
-    /// `max_by_key(|r| r.rank())`.
+    /// Of several, the one with the highest rank wins: `No` over `Unknown` (see the type's
+    /// doc). Use it as `max_by_key(|r| r.rank())`.
     pub fn rank(self) -> u8 {
         match self {
             Recorded::Unknown => 0,

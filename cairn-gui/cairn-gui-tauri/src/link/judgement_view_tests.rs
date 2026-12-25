@@ -250,7 +250,6 @@ fn a_stale_refusal_is_not_recorded_and_re_reads() {
     assert!(view.text.contains("the record changed"));
 }
 
-/// `stale` is the window's own "the screen is behind the record": a re-read, never a live retry.
 /// #812: the one table for a set check made over a COMPARISON's two records. Five call sites
 /// used to spell it by hand; a sixth that swapped `stale` and `refused` would have re-read the
 /// chart for a change it cannot show, or left a stale list unmarked.
@@ -275,6 +274,7 @@ fn a_comparisons_set_check_is_routed_by_the_side_that_changed() {
     }
 }
 
+/// `stale` is the window's own "the screen is behind the record": a re-read, never a live retry.
 #[test]
 fn stale_re_reads_and_refused_does_not() {
     assert_eq!(stale("x").retry, Retry::AfterReread(Recorded::No));
