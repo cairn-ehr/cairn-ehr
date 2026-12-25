@@ -3574,11 +3574,17 @@ unlink_view_tests.rs,unlink_offer_tests.rs}`, the `unlink.js` field-name drift g
 - **Nothing provisions an actor on a write path** (`enrolment_is_never_a_write_side_effect.rs` — **when it goes red,
   do not add your call site to `ALLOWED`**). `resolve_matcher_actor` still enrols (#663); a SUPERSEDED key's class is
   undecided (#666, then #664). **`init` must not `?` its enrolment.**
-- **`cairn-gui-live` holds the DB-backed ports.** The P0001 rule has three homes (#652); the `gui` job's step-level
+- **`cairn-gui-live` holds the DB-backed ports.** The P0001 rule has ONE home,
+  `cairn_node::db_diagnosis::refusal_is_deliberate` (#652): import it, never re-write it. `cairn-sync` keeps the one
+  mirror (its `cairn-node` edge is test-only), compared over a table of codes by
+  `refusal_is_deliberate_agrees_with_cairn_nodes` — **change the rule and you change the mirror AND add the code to
+  that table.** `floor_refusals_carry_no_errcode.rs` fails on a same-named definition in any other shipped source
+  file (not under another name, not in a `tests/` directory); #1449 carries the mirror. The `gui` job's step-level
   `CAIRN_ALLOW_DB_SKIP=1` is load-bearing, so the `test` job's `-p` step is the ONLY place the tree's DB suites meet
   a database — `db_gated_ci_steps_exist.rs` reads `rust.yml` and fails if a crate that reads `CAIRN_TEST_PG` leaves
-  that list, or the root/matcher/SQL-mirror steps go (#656); derived truncate lists miss identity tables (#658). **`--mock` holds ONE `MockData`** (half of #668); its matching is NOT db/046's and it has no link
-  concept — every mock row is a person of one (#722).
+  that list, or the root/matcher/SQL-mirror steps go (#656); derived truncate lists miss identity tables (#658).
+  **`--mock` holds ONE `MockData`** (half of #668); its matching is NOT db/046's and it has no link concept — every
+  mock row is a person of one (#722).
 
 ## The eighteen traps
 

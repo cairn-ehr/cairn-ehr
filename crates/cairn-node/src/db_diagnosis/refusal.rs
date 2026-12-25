@@ -235,30 +235,24 @@ pub fn cli_remedy(e: &anyhow::Error) -> Option<String> {
 ///
 /// # Named for the DISCRIMINATOR, not the conclusion — and that matters here
 ///
-/// **Four** sibling items are called some spelling of *deliberate refusal*, and they mean the
-/// opposite thing about SQLSTATE. All four test for **`P0001`**:
+/// Sibling items are called some spelling of *deliberate refusal*, and they mean the opposite
+/// thing about SQLSTATE. They test for **`P0001`**:
 ///
-/// - `crate::restore::clinical::refusal_is_deliberate` — **in this very crate**, and therefore
-///   the one most easily mistaken for this function;
-/// - `cairn-sync`'s `refusal_is_deliberate` and its separate `is_deliberate_refusal` — two
-///   distinct items, not one;
-/// - `cairn-gui-live::error::refusal_is_deliberate`, which is in the **`cairn-gui` workspace**,
-///   not this one.
+/// - [`refusal_is_deliberate`], in this module: the one home of the floor's rule (#652);
+/// - `cairn-sync`'s `refusal_is_deliberate`, its test-pinned mirror, and the
+///   `is_deliberate_refusal` method that calls it.
 ///
 /// This function is true exactly when there is **no SQLSTATE at all**. A reader grepping the
-/// obvious name finds four items and no way to tell which is which, so this one says what it
-/// inspects: a marker on the chain. (PR #661 review — an earlier version of this paragraph
-/// said "two" and "three", omitted the sibling in this same crate, and called `cairn-gui-live`
-/// part of "this workspace". #652/#655 carry the consolidation this list argues for.)
+/// obvious name could not tell which is which, so this one says what it inspects: a marker on
+/// the chain. (PR #661 review.)
 ///
-/// Walks the **whole** `anyhow` chain, for the same reason [`operator_chain`] and
-/// `cairn-gui-live`'s `sqlstate_of` do: every orchestrator adds `.context("…")` layers naming
-/// the operation, so a check that read only the outermost error would answer `false` for every
-/// refusal a real call site produces.
+/// Walks the **whole** `anyhow` chain, for the same reason [`operator_chain`] and [`sqlstate_of`]
+/// do: every orchestrator adds `.context("…")` layers naming the operation, so a check that read
+/// only the outermost error would answer `false` for every refusal a real call site produces.
 ///
 /// A `false` here means only *"not one of these"*. A caller must still ask the SQLSTATE question
-/// about the floor's own refusals — the two discriminators are complementary, not alternatives,
-/// and `cairn-gui-live`'s `data_error_from` consults both.
+/// ([`refusal_is_deliberate`]) about the floor's own refusals — the two discriminators are
+/// complementary, not alternatives, and `cairn-gui-live`'s `data_error_from` consults both.
 pub fn carries_refusal_marker(e: &anyhow::Error) -> bool {
     e.chain()
         .any(|cause| cause.downcast_ref::<DeliberateRefusal>().is_some())
@@ -365,13 +359,92 @@ pub fn answered_with_error(e: &anyhow::Error) -> bool {
 /// (see [`commit_failure`]) is never one. Walks the whole chain, because callers add `.context(…)`
 /// layers above the database error. **Pure.**
 ///
-/// The restore's `refusal_is_deliberate` asks the same question of an already-extracted SQLSTATE,
-/// as a mirror of `cairn-sync`'s across a crate wall; this one starts from the error itself.
+/// [`refusal_is_deliberate`] asks the same question of an already-extracted SQLSTATE; this one
+/// starts from the error itself and returns the sentence.
 pub(crate) fn floor_refusal_message(e: &anyhow::Error) -> Option<&str> {
     e.chain()
         .filter_map(|cause| cause.downcast_ref::<tokio_postgres::Error>()?.as_db_error())
         .find(|db| db.code() == &tokio_postgres::error::SqlState::RAISE_EXCEPTION)
         .map(|db| db.message())
+}
+
+/// Did the in-DB floor DELIBERATELY refuse this call, or did something break? **Pure.**
+///
+/// # The one home of this rule (#652)
+///
+/// Every refusal the floor raises is a bare `RAISE EXCEPTION`, which PostgreSQL assigns SQLSTATE
+/// `P0001`. `db/001_envelope.sql` states that as a contract and
+/// `tests/floor_refusals_carry_no_errcode.rs` enforces it across every `db/*.sql` (#633). So
+/// `P0001` means the floor decided against this call and will decide the same way on every
+/// retry. Anything else (a lock timeout, a serialization failure, a full disk, a dropped
+/// connection) decided nothing, and the same call may succeed next time.
+///
+/// `None` means no SQLSTATE reached the caller at all. That is never a verdict.
+///
+/// A wrong answer is a wrong DECISION and not merely a wrong sentence, so the callers share
+/// this one definition and do not each write their own:
+///
+/// - The node pull loop (`crate::sync`) skips a refused node event and freezes on a fault.
+/// - The restore (`crate::restore::clinical`) pens a refused record. Backwards, it reports the
+///   operator's own disk fault as the floor refusing their medium (#480, #489).
+/// - `cairn-gui-live` shows a clerk the floor's sentence for a refusal and a retry button for an
+///   outage. Backwards, the clerk gets a retry for a registration that can never succeed (#648).
+/// - `cairn-gui-tauri`'s superuser and supervision panels choose the sentence for a failed write.
+///
+/// **There is ONE mirror: `cairn-sync`'s own `refusal_is_deliberate`.** Its pull loop pens a
+/// refused event and freezes on a fault (backwards, the pen fills with events nobody refused,
+/// or one bad event wedges the peer link, #270). `cairn-sync` is a binary-only crate whose
+/// `cairn-node` dependency is a dev-dependency on purpose (the crates stay separable, #878), so
+/// its production code cannot import this. Its test
+/// `refusal_is_deliberate_agrees_with_cairn_nodes` compares the two over a table of codes.
+/// **Change this rule and you must change that copy too; if the code you changed is not in
+/// that table, add it, or the test cannot see the two disagree.**
+///
+/// The rule used to be written out once per caller. `tests/floor_refusals_carry_no_errcode.rs`
+/// now fails if a function of this name is defined in any other shipped source file. Its doc
+/// lists what it cannot see: a copy under another name, and helpers in `tests/` directories.
+///
+/// # What `false` does NOT mean
+///
+/// It does not mean "transient". A constraint violation (class `23`) or a privilege refusal
+/// (`42501`) is deterministic and still answers `false` here, because it carries its own
+/// SQLSTATE. Callers that need that half split do it themselves (`cairn-sync`'s
+/// `apply_failure_is_local`);
+/// [#655](https://github.com/cairn-ehr/cairn-ehr/issues/655) carries the general question.
+pub fn refusal_is_deliberate(sqlstate: Option<&str>) -> bool {
+    sqlstate == Some(tokio_postgres::error::SqlState::RAISE_EXCEPTION.code())
+}
+
+/// The SQLSTATE on an orchestrator's error, for a caller that holds an `anyhow::Error` and not
+/// the `tokio_postgres::Error` itself (#652: moved here from `cairn-gui-live`, with
+/// [`refusal_is_deliberate`]). **Pure.**
+///
+/// Walks the whole `anyhow` chain and does not stop at the outermost error, because every
+/// orchestrator adds `.context("…")` layers naming the operation. [`operator_chain`] performs
+/// the same walk for the same reason.
+///
+/// **This returns `None` when a call site rendered its database error into a string** — e.g.
+/// `anyhow!("submit: {}", legible_db_error(&e))` — because that destroys the source and the
+/// `tokio_postgres::Error` is no longer in the chain to be found. The failure is silent and
+/// one-directional: every refusal becomes an outage. Only a test against a real floor can
+/// catch it, which is why `cairn-gui-live`'s `tests/refusal_is_not_an_outage.rs` exists and why
+/// it must never be relaxed into asserting merely that the call failed.
+///
+/// The `and_then` is INSIDE the `find_map` on purpose. A `tokio_postgres::Error` that carries
+/// no `DbError` (a client-side decode failure, say) must not end the walk: the layer that
+/// matters may be deeper. Hoisting it out — `find_map(downcast).and_then(as_db_error)` — reads
+/// the same and silently answers `None` for a chain whose verdict is one link further down.
+///
+/// Borrows and does not allocate: `SqlState::code` returns a `&str` tied to the `DbError`,
+/// which lives as long as `e` does.
+pub fn sqlstate_of(e: &anyhow::Error) -> Option<&str> {
+    e.chain()
+        .find_map(|cause| {
+            cause
+                .downcast_ref::<tokio_postgres::Error>()
+                .and_then(|pg| pg.as_db_error())
+        })
+        .map(|db| db.code().code())
 }
 
 /// What a write returned (`value`), plus the id of the event a lost commit of that same write

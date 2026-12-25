@@ -134,7 +134,7 @@ pub fn done_sentence(op: SupervisionOp, staff_id: &str, supervisor: Option<&str>
 /// panel's two sentences (an answer came back, so nothing was recorded; or it may have landed).
 fn write_failure(e: &anyhow::Error) -> String {
     let deliberate =
-        cairn_gui_live::error::refusal_is_deliberate(cairn_gui_live::error::sqlstate_of(e));
+        cairn_node::db_diagnosis::refusal_is_deliberate(cairn_node::db_diagnosis::sqlstate_of(e));
     if deliberate {
         return REFUSED.into();
     }

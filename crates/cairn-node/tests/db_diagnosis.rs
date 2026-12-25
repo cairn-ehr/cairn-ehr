@@ -682,10 +682,13 @@ async fn an_answered_commit_failure_is_not_marked_and_a_dead_connection_is() {
         .expect_err("the DO block always raises");
     let e = commit_failure(id, LocalDbFault::new("committing", answered).into());
     assert_eq!(commit_outcome_unknown_event(&e), None, "answered: {e:#}");
-    assert_eq!(
-        sqlstate_on_chain(&e).as_deref(),
-        Some("P0001"),
-        "the SQLSTATE survives"
+    // `sqlstate_of` must find it UNDER the `LocalDbFault` layer (#652: the walk reads the whole
+    // chain, not only the outermost error), and the rule must then call it a verdict.
+    let sqlstate = cairn_node::db_diagnosis::sqlstate_of(&e);
+    assert_eq!(sqlstate, Some("P0001"), "the SQLSTATE survives");
+    assert!(
+        cairn_node::db_diagnosis::refusal_is_deliberate(sqlstate),
+        "a bare raise is the floor's verdict"
     );
 
     let pid: i32 = c
@@ -745,17 +748,6 @@ async fn a_fatal_answer_is_marked_outcome_unknown() {
     );
     let e = commit_failure(id, fatal.into());
     assert_eq!(commit_outcome_unknown_event(&e), Some(id), "FATAL: {e:#}");
-}
-
-/// The SQLSTATE on `e`'s chain, read as `cairn-gui-live`'s `sqlstate_of` reads it (that crate is
-/// not a dependency of this one).
-fn sqlstate_on_chain(e: &anyhow::Error) -> Option<String> {
-    e.chain().find_map(|cause| {
-        cause
-            .downcast_ref::<tokio_postgres::Error>()
-            .and_then(|pg| pg.as_db_error())
-            .map(|db| db.code().code().to_string())
-    })
 }
 
 /// #585: a `RAISE WARNING` from the floor must not vanish. `apply_remote_event` (db/020)

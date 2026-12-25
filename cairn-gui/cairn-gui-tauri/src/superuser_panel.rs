@@ -197,7 +197,7 @@ pub fn write_failure_sentence(deliberate: bool, answered: bool) -> &'static str 
 
 fn write_failure(e: &anyhow::Error) -> &'static str {
     write_failure_sentence(
-        cairn_gui_live::error::refusal_is_deliberate(cairn_gui_live::error::sqlstate_of(e)),
+        cairn_node::db_diagnosis::refusal_is_deliberate(cairn_node::db_diagnosis::sqlstate_of(e)),
         cairn_node::db_diagnosis::answered_with_error(e),
     )
 }

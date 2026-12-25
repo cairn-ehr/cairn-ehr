@@ -33,7 +33,7 @@ use tokio_rustls::rustls::{ClientConfig, ServerConfig};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
 use crate::db;
-use crate::db_diagnosis::{legible_db_error, operator_chain, LocalDbFault};
+use crate::db_diagnosis::{legible_db_error, operator_chain, refusal_is_deliberate, LocalDbFault};
 use crate::transport::{self, TrustStore};
 
 /// Is a refused node event a SUBSTITUTION? (#619, ADR-0073) — see the module's own header.
@@ -1088,8 +1088,8 @@ pub async fn pull_into(
                 }
                 // Bytes VERIFY, but the door refused. Distinguish a DELIBERATE refusal from a
                 // transient DB fault by SQLSTATE: apply_remote_node_event's refusals are all
-                // bare `RAISE EXCEPTION` (P0001, db/001's contract).
-                Ok(body) if e.code().map(|c| c.code()) == Some("P0001") => {
+                // bare `RAISE EXCEPTION` (P0001, db/001's contract). The rule has one home (#652).
+                Ok(body) if refusal_is_deliberate(e.code().map(|c| c.code())) => {
                     // #619 / ADR-0073: ONE question before skipping. A P0001 is normally the
                     // self-healing deny-all — but a rival under an id this node already holds can
                     // never apply (the id is taken), so it is penned as evidence instead. Asked of

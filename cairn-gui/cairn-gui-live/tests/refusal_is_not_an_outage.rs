@@ -142,7 +142,7 @@ async fn a_deterministic_floor_refusal_is_refused_not_unavailable() {
             "the floor's verdict arrived as {other:?}. If that is `Unavailable`, the anyhow \
              chain lost its tokio_postgres::Error somewhere on this path and EVERY floor \
              refusal now reads as an outage — find the call site that rendered its error into \
-             a string, and see `sqlstate_of`'s doc in src/error.rs."
+             a string, and see `cairn_node::db_diagnosis::sqlstate_of`'s doc."
         ),
     }
 
@@ -216,7 +216,8 @@ async fn a_rust_side_pre_flight_refusal_is_refused_not_unavailable() {
 
 /// THE TEST THAT PINS THE CHAIN WALK, and the reason it had to be written separately.
 ///
-/// `sqlstate_of` walks the WHOLE `anyhow` chain. Nothing above proves that it needs to:
+/// `sqlstate_of` (in `cairn_node::db_diagnosis` since #652; this crate's `data_error_from` is
+/// its caller) walks the WHOLE `anyhow` chain. Nothing above proves that it needs to:
 /// `register_patient`'s door refusal arrives with the `tokio_postgres::Error` OUTERMOST, so a
 /// mutation replacing `e.chain()` with `e.chain().take(1)` — read only the first layer —
 /// passes every other test in this crate. That is a live code path with no coverage, one
@@ -243,7 +244,7 @@ async fn a_sqlstate_is_found_under_context_layers_not_only_at_the_top() {
     // Bare: the shape the register path actually produces today.
     let bare = anyhow::Error::new(pg);
     assert_eq!(
-        cairn_gui_live::error::sqlstate_of(&bare),
+        cairn_node::db_diagnosis::sqlstate_of(&bare),
         Some("P0001"),
         "the SQLSTATE must be readable when the database error is outermost"
     );
@@ -255,7 +256,7 @@ async fn a_sqlstate_is_found_under_context_layers_not_only_at_the_top() {
         .context("registering the patient")
         .unwrap_err();
     assert_eq!(
-        cairn_gui_live::error::sqlstate_of(&buried),
+        cairn_node::db_diagnosis::sqlstate_of(&buried),
         Some("P0001"),
         "a context layer must not hide the verdict: `sqlstate_of` walks the chain precisely \
          so that adding one stays a legibility improvement rather than silently turning every \

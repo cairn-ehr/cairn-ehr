@@ -748,6 +748,15 @@ const SQLSTATE_RAISE_EXCEPTION: &str = "P0001";
 ///
 /// `None` means the error carried no SQLSTATE at all (a dropped connection,
 /// a client-side decode failure) — never a door verdict, so never deliberate.
+///
+/// **A MIRROR, held equal by a test (#652).** The rule's one home is
+/// `cairn_node::db_diagnosis::refusal_is_deliberate`, which the restore path, the node
+/// pull loop and the GUI crates import. This crate cannot: it is binary-only and its
+/// `cairn-node` dependency is a dev-dependency on purpose (the crates stay separable,
+/// #878; `requeue::EXIT_INCOMPLETE` meets the same wall). So this is a second definition,
+/// and `refusal_is_deliberate_agrees_with_cairn_nodes` below fails if the two answer
+/// differently for any code in its table. Change both, or neither, and add the code you
+/// changed to that table: it compares samples, so it cannot see a code it does not list.
 fn refusal_is_deliberate(sqlstate: Option<&str>) -> bool {
     sqlstate == Some(SQLSTATE_RAISE_EXCEPTION)
 }
@@ -7480,6 +7489,60 @@ mod tests {
         assert!(!refusal_is_deliberate(Some("23514")), "check violation");
         // No SQLSTATE at all (dropped connection, client-side failure).
         assert!(!refusal_is_deliberate(None));
+    }
+
+    /// #652: this crate's `refusal_is_deliberate` is a MIRROR of
+    /// `cairn_node::db_diagnosis::refusal_is_deliberate`, the rule's one home. The restore path,
+    /// the node pull loop and the GUI import that one; this crate's production code cannot
+    /// (`cairn-node` is a dev-dependency here, see the function's doc), so this test is the
+    /// earliest point in the build where both are visible at once.
+    ///
+    /// The two must answer the same, or the two pull loops and the restore disagree about
+    /// what a refusal is: one pens an event the other freezes on.
+    ///
+    /// **This compares a TABLE, not every code.** It covers the verdict, the rest of class
+    /// `P0` (the codes a widened rule would most plausibly claim), each class the callers
+    /// route on, the deterministic codes #655 is about, near misses, and no code at all. A
+    /// rule change about a code that is not listed here passes unseen: add the code.
+    #[test]
+    fn refusal_is_deliberate_agrees_with_cairn_nodes() {
+        for sqlstate in [
+            // The verdict, and the rest of PL/pgSQL's class P0 (plpgsql_error,
+            // no_data_found, too_many_rows, assert_failure).
+            Some("P0001"),
+            Some("P0000"),
+            Some("P0002"),
+            Some("P0003"),
+            Some("P0004"),
+            // Near misses: the match is exact.
+            Some("p0001"),
+            Some("P000"),
+            Some(""),
+            // This node's machine.
+            Some("40001"),
+            Some("40P01"),
+            Some("57014"),
+            Some("53100"),
+            Some("55P03"),
+            Some("08006"),
+            Some("XX000"),
+            // Deterministic, carrying their own SQLSTATE (#655).
+            Some("22P02"),
+            Some("23502"),
+            Some("23503"),
+            Some("23505"),
+            Some("23514"),
+            Some("42501"),
+            Some("42P01"),
+            None,
+        ] {
+            assert_eq!(
+                refusal_is_deliberate(sqlstate),
+                cairn_node::db_diagnosis::refusal_is_deliberate(sqlstate),
+                "cairn-sync's copy of the floor-refusal rule and cairn-node's disagree about \
+                 {sqlstate:?}. They are one rule in two places: change both, or neither."
+            );
+        }
     }
 
     /// **PR #493 review.** `refusal_is_deliberate` answers *was this a verdict*. It does
