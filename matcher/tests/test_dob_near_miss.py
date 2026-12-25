@@ -89,8 +89,8 @@ def test_near_is_weak_positive_evidence_below_exact():
 
 def test_a_learned_table_without_near_still_prices_it_at_zero():
     # An older persisted (B3-learned) table has no NEAR key; score() prices a level missing
-    # WITHIN a field's entry at 0.0 rather than crashing. That is NOT the shipped +2: loading
-    # such a table must be refused once the pipeline loads learned models (#765).
+    # WITHIN a field's entry at 0.0 rather than crashing. That is NOT the shipped +2, so
+    # model_io refuses to LOAD a model fitted before 0.2.0 (#765; test_eval_model_io).
     legacy = Weights(per_field={"dob": FieldWeights({
         AgreementLevel.EXACT: 6.0, AgreementLevel.PARTIAL: 1.5, AgreementLevel.DISAGREE: -4.0,
     })})

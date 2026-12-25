@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from cairn_matcher.orchestrator import DEFAULT_CONFIG, ComparatorConfig
 from cairn_matcher.pipeline import judged, queue_db, runner, targeted
 from cairn_matcher.pipeline.banding import DEFAULT_THRESHOLDS, Thresholds
-from cairn_matcher.pipeline.sweep import SweepResult, sweep
+from cairn_matcher.pipeline.sweep import SweepResult, describe_failure, sweep
 from cairn_matcher.pipeline.worker_plan import (
     Mode,
     RetryBook,
@@ -238,6 +238,7 @@ def drain(conn, settings: Settings, book: RetryBook, clock=time.monotonic,
     gate = SweepGate()
     first_waiting = None
     checked = failed = 0
+    seen_failures: set[str] = set()        # per-chart failures already logged with a traceback
     while True:
         waiting = queue_db.charts_waiting(conn)
         conn.rollback()
@@ -264,6 +265,18 @@ def drain(conn, settings: Settings, book: RetryBook, clock=time.monotonic,
                          waiting, result.generated, result.auto_candidate + result.review,
                          result.synthetic_auto_candidate + result.synthetic_review,
                          len(result.errors), len(result.skipped_blocks))
+                if result.errors:
+                    # The count above is at INFO, among the routine lines (#765). Failed pairs
+                    # are not routine: after a version bump re-queues every chart, one
+                    # systematic error can fail them all. No "of N" here: `errors` also holds
+                    # pairs from the sweep's reconciliation pass, which `generated` leaves out.
+                    # run_bulk kept the notices of these pairs' charts, so a chart that was
+                    # waiting is checked again; one that was not waits for its next change or
+                    # the next sweep. The tracebacks are the sweep's (sweep.record_failure).
+                    first = result.errors[0]
+                    log.warning("%d pairs failed in the sweep (a chart of theirs that was "
+                                "waiting keeps its notice); the first was %s / %s: %s",
+                                len(result.errors), *first.pair, first.message)
         batch = queue_db.next_charts(conn, settings.batch, book.held(clock()))
         conn.rollback()
         if not batch:
@@ -282,8 +295,13 @@ def drain(conn, settings: Settings, book: RetryBook, clock=time.monotonic,
                 conn.rollback()
                 book.failed(patient, clock())
                 failed += 1
-                log.warning("duplicate check failed for %s (held %.0fs): %s: %s",
-                            patient, settings.retry_after_s, type(exc).__name__, exc)
+                # Every failed chart gets its line; the traceback goes with the first chart to
+                # fail in each distinct way this round (#765, sweep.describe_failure). The
+                # message alone does not say which statement failed, but after a failed sweep
+                # this loop walks the whole backlog, and one stack per chart would flood.
+                message, new = describe_failure(exc, seen_failures)
+                log.warning("duplicate check failed for %s (held %.0fs): %s",
+                            patient, settings.retry_after_s, message, exc_info=new)
             if settings.pace_ms:
                 sleep(settings.pace_ms / 1000)
     if first_waiting == 0:

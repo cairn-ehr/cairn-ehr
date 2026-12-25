@@ -14,6 +14,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from cairn_matcher import __version__
 from cairn_matcher.agreement import AgreementLevel
 from cairn_matcher.eval.dataset import (
     LabelledDataset,
@@ -176,6 +177,10 @@ class LearnMetadata:
     artificially easy (generator._repair injected a verbatim seed name, #211 gap 4) — reported,
     not excluded: the learned weights are unchanged, but a reader knows how much of the training
     signal was synthetically easy. 0 on a real (unmarked) dataset.
+
+    matcher_version is the package version whose comparators graded the training pairs. The
+    weights mean nothing apart from those gradings: a table fitted before 0.2.0 counted a DOB
+    one keying error off as DISAGREE, so model_io refuses to load one (#765).
     """
 
     alpha: float
@@ -185,6 +190,7 @@ class LearnMetadata:
     train_matches: int
     train_repaired_pairs: int
     review_auto_collided: bool
+    matcher_version: str
 
 
 @dataclass(frozen=True)
@@ -229,5 +235,6 @@ def learn_model(
         train_matches=sum(1 for is_m, _ in labelled if is_m),
         train_repaired_pairs=len(repaired_truth_pairs(ds)),
         review_auto_collided=collided,
+        matcher_version=__version__,
     )
     return LearnedModel(weights=weights, thresholds=thresholds, metadata=metadata)

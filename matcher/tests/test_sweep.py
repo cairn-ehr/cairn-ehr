@@ -66,9 +66,11 @@ def test_sweep_reports_oversized_blocks(pg_conn):
     assert any(sb.pass_name == "dob" and sb.size == 3 for sb in result.skipped_blocks)
 
 
-def test_sweep_skips_and_reports_a_failing_pair(pg_conn, monkeypatch):
+def test_sweep_skips_and_reports_a_failing_pair(pg_conn, monkeypatch, caplog):
     # Two independent strong pairs. propose() is forced to raise on ONE; the sweep must
     # record the error, recover the connection, and still score the other pair.
+    import logging
+
     from cairn_matcher.pipeline import sweep as sweep_mod
     from cairn_matcher.pipeline.runner import propose as real_propose
 
@@ -85,10 +87,14 @@ def test_sweep_skips_and_reports_a_failing_pair(pg_conn, monkeypatch):
         return real_propose(conn, a, b, **kw)
 
     monkeypatch.setattr(sweep_mod, "propose", flaky)
-    result = sweep_mod.sweep(pg_conn)
+    with caplog.at_level(logging.WARNING, logger="cairn_matcher.worker"):
+        result = sweep_mod.sweep(pg_conn)
     assert len(result.errors) == 1
     assert result.errors[0].pair == failing
     assert "boom" in result.errors[0].message
+    # ... and the sweep itself logged it with the traceback (#765), not only returned it.
+    [logged] = [r for r in caplog.records if "propose() failed" in r.getMessage()]
+    assert logged.exc_info and logged.exc_info[0] is RuntimeError
     # the other pair was still scored and persisted
     assert _proposal_status(pg_conn, *canonical_pair(PC, PD)) == "pending"
 

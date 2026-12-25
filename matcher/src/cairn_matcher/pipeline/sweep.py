@@ -15,6 +15,7 @@ the batch.
 Requires the optional `pipeline` extra (psycopg) at CALL time, because it drives db/runner.
 """
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -23,6 +24,10 @@ from cairn_matcher.pipeline.banding import DEFAULT_THRESHOLDS, Band, Thresholds
 from cairn_matcher.pipeline.runner import propose
 from cairn_matcher.pipeline.synthetic_line import both_synthetic
 from cairn_matcher.scoring import DEFAULT_WEIGHTS, Weights
+
+# The worker's logger name (worker.py, watch.py): the worker is the sweep's only caller, and
+# one name is one thing for an operator to filter on.
+log = logging.getLogger("cairn_matcher.worker")
 
 
 @dataclass(frozen=True)
@@ -73,6 +78,48 @@ class SweepResult:
         """Proposals written this sweep, leaving out those between two synthetic charts."""
         return (self.auto_candidate + self.review
                 - self.synthetic_auto_candidate - self.synthetic_review)
+
+
+def describe_failure(exc: BaseException, seen: set[str]) -> tuple[str, bool]:
+    """("ErrorType: message", is it new?) for an exception, remembering it in `seen`.
+
+    The rule the worker logs tracebacks by (#765): one per DISTINCT failure, not one per failed
+    pair or chart. A systematic failure — a missing grant, a schema mismatch — fails thousands
+    of them with the same text, and a traceback each would bury every other line; a failure
+    with different text has a different cause and is worth its own. `seen` is the caller's set
+    (one per sweep, one per drain round) and is added to in place.
+
+    The limit: text that names the pair or chart is different every time, so such a failure
+    still gets a traceback each.
+
+    Never raises. It runs inside the handlers that keep one bad pair or chart from stopping the
+    batch, so an exception whose own __str__ raises must not get out through here.
+    """
+    try:
+        text = str(exc)
+    except Exception:  # noqa: BLE001 — describing a failure must not become a second one
+        text = "<its text could not be built>"
+    message = f"{type(exc).__name__}: {text}"
+    new = message not in seen
+    seen.add(message)
+    return message, new
+
+
+def record_failure(
+    errors: list[SweepError], seen: set[str], pair: tuple[str, str], exc: Exception
+) -> None:
+    """Record a pair whose propose() raised; log it with its traceback if the failure is new.
+
+    Every failed pair goes into `errors` (the caller's list, appended in place), so none is
+    dropped silently. Only the first pair to fail in each distinct way is logged (see
+    describe_failure); the worker reports how many failed in all (worker.drain).
+    """
+    message, new = describe_failure(exc, seen)
+    if new:
+        log.warning("propose() failed for the pair %s / %s: %s (later pairs failing with the "
+                    "same error in this sweep are counted, not logged)", *pair, message,
+                    exc_info=exc)
+    errors.append(SweepError(pair, message))
 
 
 def sweep(
@@ -147,6 +194,7 @@ def sweep(
     auto = review = below = 0
     synthetic_auto = synthetic_review = 0
     errors: list[SweepError] = []
+    seen_failures: set[str] = set()      # one traceback per distinct failure: record_failure
 
     def progressed() -> None:
         if on_progress is not None:
@@ -161,7 +209,7 @@ def sweep(
         except Exception as exc:  # noqa: BLE001 — batch must survive one bad pair (house rule #5)
             # Clear the aborted transaction so the connection is usable for the next pair.
             conn.rollback()
-            errors.append(SweepError((low, high), f"{type(exc).__name__}: {exc}"))
+            record_failure(errors, seen_failures, (low, high), exc)
             continue
         progressed()
         training_pair = both_synthetic(low, high, kinds)
@@ -200,7 +248,7 @@ def sweep(
             )
         except Exception as exc:  # noqa: BLE001 — one bad pair must not abort reconciliation
             conn.rollback()
-            errors.append(SweepError((low, high), f"{type(exc).__name__}: {exc}"))
+            record_failure(errors, seen_failures, (low, high), exc)
             continue
         progressed()
         reconciled += 1
