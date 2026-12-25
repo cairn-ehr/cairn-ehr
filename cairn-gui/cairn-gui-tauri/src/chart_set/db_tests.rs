@@ -41,7 +41,7 @@ async fn a_departed_chart_is_named_by_the_identity_the_node_holds() {
         lines[0].text
     );
     assert!(
-        said.as_deref() == Some(expected.as_str()),
+        said == change::SetChange::Changed(expected),
         "the departed chart is not named by its own line"
     );
 }

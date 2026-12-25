@@ -219,6 +219,41 @@ async fn give_signs_and_the_line_leaves_the_current_list() {
     assert_eq!(count(&owner, "clinical.medication-given.asserted").await, 1);
 }
 
+/// #812 item 5: Stop on a line the record no longer shows (a reconcile re-keyed its group, or it
+/// was never this chart's) is a STALE refusal — the list on screen is behind the record, so the
+/// window re-reads — and it is refused before the key. Fixture mode cannot reach this arm (it
+/// refuses earlier), so only a live node pins it. A group id no line carries stands in for the
+/// re-keyed one.
+#[tokio::test]
+async fn cease_on_a_line_no_longer_on_the_chart_is_stale_before_the_key() {
+    let Some((_guard, owner, state, chart)) = bea_list().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let patient = chart.to_string();
+    let before = release_mark(&owner).await;
+    let refused = crate::commands::cease_impl(
+        &state,
+        &patient,
+        vec![patient.clone()],
+        &Uuid::now_v7().to_string(),
+        "no longer indicated",
+        credential("bea"),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        refused.text,
+        "that drug is no longer on this chart — nothing was done"
+    );
+    assert_eq!(refused.retry, Retry::AfterReread(Recorded::No));
+    assert_eq!(
+        release_mark(&owner).await,
+        before,
+        "the vault was not asked"
+    );
+}
+
 /// Review Focus 5: a line stopped since the pane was drawn is no longer waiting; Given is refused
 /// before the key, and nothing is written.
 #[tokio::test]

@@ -5,6 +5,8 @@
 //! The wording IS the safety content (principle 3): an outcome line never calls a judgement
 //! that did not take effect "linked", and a failure never offers a live retry over a commit
 //! whose outcome is unknown (#713).
+use super::view::{OTHER_CHANGED, THIS_CHANGED};
+use crate::chart_set::ChartSetError;
 use crate::funnel::view::{ErrorView, Recorded, Retry};
 use crate::signer::KeyRefusal;
 use cairn_gui_data::port::DataError;
@@ -109,6 +111,37 @@ pub fn stale(text: impl Into<String>) -> ErrorView {
     ErrorView {
         text: text.into(),
         retry: Retry::AfterReread(Recorded::No),
+    }
+}
+
+/// Which record of a comparison a set check was made on: the one the clinician holds, or the
+/// one it was compared with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// The record on screen.
+    This,
+    /// The record it was compared with.
+    Other,
+}
+
+/// The refusal for a set check made over a COMPARISON (Link, Unlink, Confirm, "Different
+/// people"), where `charts` is the set the comparison was built from. One table, so the five
+/// commands that make this check cannot route it differently (#812).
+///
+/// - This record changed → [`stale`]`(THIS_CHANGED)`: the list on screen is behind the record
+///   too, so the window re-reads the whole chart.
+/// - The other record changed → [`refused`]`(OTHER_CHANGED)`: nothing on screen is stale — the
+///   other record is not drawn here — so there is nothing to re-read; its sentence says to
+///   compare again.
+/// - An unreadable list is a window fault on either side, and keeps its own wording.
+///
+/// A check made over the medication LIST's set (a Compare) is not a comparison's: it keeps the
+/// list's own wording, `ChartSetError::into_view`.
+pub fn compare_refusal(e: ChartSetError, side: Side) -> ErrorView {
+    match (e, side) {
+        (ChartSetError::Changed, Side::This) => stale(THIS_CHANGED),
+        (ChartSetError::Changed, Side::Other) => refused(OTHER_CHANGED),
+        (ChartSetError::Unreadable, _) => e.into_view(),
     }
 }
 

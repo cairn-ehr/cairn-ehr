@@ -96,6 +96,45 @@ fn a_dropped_search_says_to_wait_for_the_new_one_not_to_press_register() {
     assert!(!v.text.contains("Press Register again"), "{}", v.text);
 }
 
+/// #812 item 5: the front door's three `DataError::Stale` arms. Only registration's is reachable
+/// today (#909: a chart appeared since the search), which is why none had a test. The two that
+/// carry a retry class (search, registration) must be `Retry::Never`, never `AfterReread`: the
+/// front door has no chart on screen to re-read, and `funnel.js` reads `after_reread` only as
+/// "every search is spent" (an unknown outcome). The third is a sentence only.
+#[test]
+fn a_stale_refusal_at_the_front_door_is_worded_and_never_an_after_reread() {
+    let stale = DataError::Stale("a chart appeared since the search".into());
+
+    let search = search_error_view(&stale);
+    assert_eq!(search.text, "a chart appeared since the search");
+    assert_eq!(search.retry, Retry::Never);
+
+    let register = register_error_view(&stale, Restored::Kept);
+    assert_eq!(
+        register.text,
+        "Nothing was saved: a chart appeared since the search"
+    );
+    assert_eq!(register.retry, Retry::Never);
+
+    // The standing probe: only the words matter there, so `Stale` reads "could not check".
+    assert_eq!(
+        provisioning_sentence(Err(stale), "kid").as_deref(),
+        Some(
+            "Could not check whether this node may write (a chart appeared since the search), \
+             so registering may be refused."
+        )
+    );
+}
+
+/// #812 item 8: of two reasons a list is behind the record, the stale refusal wins — it PROVES
+/// the list is out of date, where an interrupted commit only may have changed it (#811 review).
+/// Ranked explicitly: `Recorded` has no `Ord`, so the order its variants are declared in decides
+/// nothing.
+#[test]
+fn a_stale_refusal_outranks_an_unknown_outcome() {
+    assert!(Recorded::No.rank() > Recorded::Unknown.rank());
+}
+
 #[test]
 fn a_token_refusal_is_its_own_sentence_and_never_retried() {
     let v = token_error_view(TokenError::Absent);

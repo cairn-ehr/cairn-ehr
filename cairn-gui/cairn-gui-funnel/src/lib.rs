@@ -41,7 +41,7 @@ pub mod token;
 pub mod trigger;
 
 pub use prompt::{bound_for_prompt, PromptCounts, PromptList, PROMPT_CAP};
-pub use session::{FormSnapshot, FunnelSession, NamedAttestation, Recorded};
+pub use session::{FormSnapshot, FunnelSession, NamedAttestation, RecordedSearch};
 pub use token::{
     AttestedSearch, RegistrationFailure, Restored, SearchToken, TokenError, TokenStore,
 };

@@ -42,7 +42,8 @@ pub struct ChartPane {
     pub duplicates: crate::duplicates::view::DuplicateSection,
     /// On a re-read only: the one sentence naming the charts that joined or left the record
     /// since the set the window had on screen (#797, [`super::change::set_change_sentence`]).
-    /// `None` when nothing changed or the window sent no set to compare.
+    /// `None` when nothing changed, the window sent no set to compare, or it sent one that
+    /// could not be compared (`change::SetChange::NotCompared`, which `med_list_impl` logs).
     pub set_change: Option<String>,
     /// Set when the allergy list could not be read, so no line was checked against it
     /// (`allergy_check::ALLERGIES_NOT_READ`); the window draws it above the list.

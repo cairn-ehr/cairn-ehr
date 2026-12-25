@@ -19,6 +19,7 @@
 //!    clinician needs to act on.
 //! 2. **Report partial completion, never imply it** (ADR-0060 decision 2). Every report
 //!    type here carries what did NOT happen alongside what did, and the renderer shows it.
+use crate::chart_set::change::SetChange;
 use crate::chart_set::{
     cease_plan, chart_pane, check_displayed_set, linked_members, set_change, signed_across_message,
     ChartPane, ChartSetError,
@@ -86,14 +87,29 @@ pub async fn med_list_impl(
     .await;
     // What joined or left the record since the set the window had on screen; never a failed
     // open (an unread departed chart is named by id).
-    let change = set_change(
+    let change = match set_change(
         state,
         seen_charts.as_deref(),
         patient,
         &list.charts,
         members.as_deref().unwrap_or(&[]),
     )
-    .await;
+    .await
+    {
+        SetChange::Changed(sentence) => Some(sentence),
+        SetChange::Unchanged => None,
+        // A window fault (#812): the chart still opens and nothing is guessed, but a colleague's
+        // change may have gone unsaid, so the operator gets a line. Fixed words and a count
+        // only — never the ids the window sent.
+        SetChange::NotCompared => {
+            eprintln!(
+                "the window sent a seen chart set that could not be compared ({} id(s)); \
+                 whether the record's charts changed while it was on screen was NOT said",
+                seen_charts.as_deref().map_or(0, <[String]>::len)
+            );
+            None
+        }
+    };
     // Every current line against the live drug allergies (allergy slice 3). Never a failed open:
     // an unread allergy list is a worded line above the list, an absent or failing drug list
     // leaves lines "not checked".

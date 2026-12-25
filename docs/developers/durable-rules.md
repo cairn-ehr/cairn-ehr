@@ -3085,8 +3085,9 @@ wire test, `judgement_view_tests.rs`, `duplicates/verdict_tests.rs`, and the sou
   (#713), it may have been.** It words only the out-of-date notice (`LIST_OUT_OF_DATE` vs `LIST_MAY_BE_OUT_OF_DATE`).
   **Tempting wrong fix:** collapsing it back to a unit variant because the window "does the same" for both. It does
   the same, but must not SAY the same.
-- **`No` wins** (`Recorded` is ordered `Unknown < No`; `combined_retry`, `behind_the_record`, and `staleAfter` in
-  `chart_stale.js`, which a later `"unknown"` never clears): one stale refusal PROVES the list is out of date.
+- **`No` wins** (`Recorded::rank`, an explicit rank — `Recorded` is deliberately not `Ord`, so declaration order
+  decides nothing, #812; `combined_retry`, `behind_the_record`, and `staleAfter` in `chart_stale.js`, which a later
+  `"unknown"` never clears): one stale refusal PROVES the list is out of date.
   **Tempting wrong fix:** letting `Unknown` win "because it is worse". The banner then says "whether your last act
   was recorded is not known" right after a Stop whose own line said "nothing was done".
 - **…but only until a list read AFTER the stale refusal draws** (`drewRead` clears `staleAfter` on its own, before

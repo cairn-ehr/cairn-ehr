@@ -338,14 +338,24 @@ pub async fn chart_identities(state: &AppState, ids: &[Uuid]) -> Result<Vec<Memb
 /// read words each of them unread, with its error ([`change::DepartedLine::Unread`], #881) —
 /// the change is still said, never dropped. Nothing is read when there is nothing to compare
 /// ([`change::seen_set`]) or nothing left.
+///
+/// The answer is a [`change::SetChange`], not an `Option`: a set the window sent but that could
+/// not be compared is `NotCompared`, kept apart from "nothing changed" (#812).
 pub async fn set_change(
     state: &AppState,
     seen_charts: Option<&[String]>,
     opened: Uuid,
     now: &ChartSet,
     members: &[MemberLine],
-) -> Option<String> {
-    let seen = change::seen_set(seen_charts, opened)?;
+) -> change::SetChange {
+    use change::SetChange;
+    let Some(seen) = change::seen_set(seen_charts, opened) else {
+        // No set sent is a first read; a set sent that would not compare is a window fault.
+        return match seen_charts {
+            None => SetChange::Unchanged,
+            Some(_) => SetChange::NotCompared,
+        };
+    };
     let gone = change::departed_ids(&seen, now);
     let departed: Vec<change::DepartedLine> = if gone.is_empty() {
         vec![]
@@ -358,7 +368,10 @@ pub async fn set_change(
                 .collect(),
         }
     };
-    change::set_change_sentence(&seen, now, members, &departed)
+    match change::set_change_sentence(&seen, now, members, &departed) {
+        Some(sentence) => SetChange::Changed(sentence),
+        None => SetChange::Unchanged,
+    }
 }
 
 #[cfg(test)]

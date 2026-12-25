@@ -44,6 +44,28 @@ pub enum DepartedLine {
     Unread(Uuid, String),
 }
 
+/// What a re-read found when it compared the set the window had on screen with the set just read
+/// (`chart_set::set_change`, #812).
+///
+/// Three answers, because the pane's `Option<String>` could only say two: as `None`, a comparison
+/// that never ran looked exactly like one that found nothing. The pane still carries an
+/// `Option<String>` (the webview is unchanged); this type exists so the caller can tell the two
+/// apart and log the one that is a fault.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SetChange {
+    /// Nothing to tell the clinician: the sets are equal, or the window sent no set at all (a
+    /// first read has no earlier screen to differ from).
+    Unchanged,
+    /// The record's chart set moved; the one sentence saying how ([`set_change_sentence`]).
+    Changed(String),
+    /// The window SENT a set and it could not be compared: empty, an unparseable id, or one
+    /// without the opened chart ([`seen_set`]). Only a window fault sends one — the webview drops
+    /// its held set when it leaves a chart (`chart_stale.js`'s `holdCharts(null)`). Nothing is
+    /// said to the clinician (a guessed change is worse than none), but "unknown" is not "none"
+    /// (principle 4): a colleague's change may have gone unsaid, so the caller logs it.
+    NotCompared,
+}
+
 /// The set the window says it had on screen, or `None` when there is nothing honest to compare.
 ///
 /// `None` when the window sent no set (`seen_charts` absent: the first read of a chart, or a

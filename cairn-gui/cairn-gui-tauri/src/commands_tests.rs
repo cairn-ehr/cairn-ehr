@@ -248,6 +248,44 @@ async fn med_list_names_a_change_from_the_seen_set() {
     );
 }
 
+/// A seen set the window sent but that cannot be compared (#812, `SetChange::NotCompared`) is a
+/// window fault, logged for the operator. It must never cost the clinician the chart, and
+/// nothing is guessed: the list opens and no change is said.
+#[tokio::test]
+async fn med_list_opens_and_guesses_nothing_over_a_seen_set_it_cannot_compare() {
+    let (state, on_screen) = open_on_the_fixture_chart();
+    for sent in [
+        vec![],
+        vec!["not-a-uuid".to_string()],
+        vec![another_chart()],
+    ] {
+        let pane = med_list_impl(&state, &on_screen, Some(sent))
+            .await
+            .expect("the chart still opens");
+        assert_eq!(pane.set_change, None);
+    }
+}
+
+/// #812 item 3: `commands.rs` builds its refusals through the named constructors (`refused`,
+/// `stale`, `key_locked`, `node_cannot_write`, `node_failure`, `chart_read_failed`), each of
+/// which fixes the retry class with the wording. A raw `ErrorView { .. }` picks the class by
+/// hand — PR #805's sign-off and cease read-failure mapping was that freedom used wrongly.
+///
+/// ONE is allowed: cease's "nothing was stopped", whose class is COMPUTED from the failed
+/// writes (`retry_when_nothing_written`), so no constructor fits. A second one fails here; give
+/// it a constructor, or raise this count and say why.
+#[test]
+fn commands_rs_builds_one_error_view_by_hand_and_no_more() {
+    let source = include_str!("commands.rs");
+    assert_eq!(source.matches("ErrorView {").count(), 1);
+    // ...and that one IS the cease refusal, not some other literal that took its place.
+    // Whitespace is squeezed out so a reformat cannot fail this.
+    let squeezed: String = source.split_whitespace().collect();
+    assert!(squeezed.contains(
+        "ifletSome(retry)=retry_when_nothing_written(ceased,&unknown,&retries){returnErr(ErrorView{"
+    ));
+}
+
 /// Checked FIRST, before fixture mode or the key: whatever else would refuse, a sign-off
 /// naming a chart that is not on screen is refused for THAT reason.
 #[tokio::test]

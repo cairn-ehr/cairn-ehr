@@ -25,15 +25,16 @@
 //! chart-link lock (`unlink_charts_as_shown_from`) and refuses a changed one, so this attested
 //! unlink — stamped later — never silently overrules the colleague's.
 
-use super::judgement_view::{key_locked_for, refused, stale, LinkReportView};
+use super::judgement_view::{
+    compare_refusal, key_locked_for, refused, stale, LinkReportView, Side,
+};
 use super::record_links::{read_record_links, PairKind, RecordLinks};
 use super::unlink_view::{
     link_review_view, require_standing, unlink_error_view, unlink_report, LinkReviewView,
     UnlinkParts, LINK_GONE,
 };
-use super::view::THIS_CHANGED;
 use super::{as_text, chart_set_of};
-use crate::chart_set::{check_displayed_set, ChartSetError};
+use crate::chart_set::check_displayed_set;
 use crate::funnel::view::{ErrorView, Retry};
 use crate::signer::Credential;
 use crate::state::{AppState, Now};
@@ -110,8 +111,9 @@ pub(super) struct ResolvedEdge {
 ///
 /// For Compare a changed set keeps the list's own wording (`CHANGED`); for a verdict
 /// `charts` is the set the COMPARISON was made from, so a change means the comparison is stale
-/// and reads [`THIS_CHANGED`] (the R2b-1 rule). An unparseable id and a pair the record no
-/// longer shows as `kind` both read [`LINK_GONE`]: nothing is guessed, nothing is signed.
+/// and reads `THIS_CHANGED` ([`compare_refusal`], the R2b-1 rule). An unparseable id and a pair
+/// the record no longer shows as `kind` both read [`LINK_GONE`]: nothing is guessed, nothing is
+/// signed.
 ///
 /// Takes `state.db`'s lock itself (through `chart_set_of` and `read_record_links`), so the
 /// caller must not hold it.
@@ -126,8 +128,8 @@ pub(super) async fn resolve_edge(
 ) -> Result<ResolvedEdge, ErrorView> {
     let patient = state.displayed_patient(patient_id).await.map_err(refused)?;
     let set = check_displayed_set(&chart_set_of(state, patient).await?, charts).map_err(|e| {
-        if act.is_verdict() && e == ChartSetError::Changed {
-            stale(THIS_CHANGED)
+        if act.is_verdict() {
+            compare_refusal(e, Side::This)
         } else {
             e.into_view()
         }
