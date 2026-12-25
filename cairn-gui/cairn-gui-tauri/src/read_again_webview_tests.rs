@@ -120,11 +120,16 @@ fn read_again_keeps_the_outcome_line_but_not_a_failure_it_retries() {
 /// no longer the newest) speaks after the line as it stands, as "Read this chart again" does
 /// (`rereadLead`: a failed read's line goes back to the NEWER read's lead), not after its own.
 ///
-/// One case keeps its own lead: an overtaken read that ENDS a stale state says it after the line,
-/// if the line lacks it (`withOwed`). That lead is the refusal the state began with, and a refusal
-/// behind the record from the allergy strip or the list's Sign is said ONLY as its re-read's lead
-/// (`refresh(text, behind)`), so dropping it would leave that refusal unsaid. A read that is not
-/// overtaken speaks exactly as before.
+/// One read keeps its own lead when overtaken: the re-read a refusal (or an interrupted act) sent
+/// for ITSELF (`isOwnReread`). A refusal behind the record from the allergy strip or the list's
+/// Sign is said ONLY as that re-read's lead (`refresh(text, behind)`), so dropping it would leave
+/// the refusal unsaid. It is owed to the line like an interrupted act's sentence, and said once
+/// (`withOwed`). Not every read that ends a stale state: the lead of "Read this chart again" is
+/// the whole line as it stood, which would then come back after the newer outcome. A read that
+/// is not overtaken speaks as before.
+///
+/// `isOwnReread` is "the revision after `behindAfter`", which holds only while the refusal is
+/// learnt immediately before its read takes a revision (`readMedList`); pinned below.
 ///
 /// "Overtaken" is read off the revision counter, so the counter has to mean it. Every bump that
 /// is NOT a read being sent (`clearChart`, `holdOwnAct`, the table a Sign draws from its own
@@ -134,26 +139,41 @@ fn read_again_keeps_the_outcome_line_but_not_a_failure_it_retries() {
 /// overtaken and drop its own lead; the second half of this guard is red for one.
 #[test]
 fn an_overtaken_read_adds_to_the_line_as_it_stands() {
+    // What is owed is read BEFORE `drewRead` forgets the state, and the line is said through
+    // `leadAtDraw`, in one place.
     let draw = js_fn(CHART_STALE_JS, "sayAfterDraw");
-    assert!(
-        draw.contains("else sayAfterReread(leadAtDraw(lead, revision, ended, owed), ended, pane);"),
-        "{draw}"
+    let steps = [
+        "const owed = unknownLeads;",
+        "const own = isOwnReread(revision);",
+        "const ended = drewRead(revision);",
+        "else sayAfterReread(leadAtDraw(lead, revision, ended, own ? [lead, ...owed] : owed), ended, pane);",
+    ]
+    .map(|step| position(draw, step));
+    assert!(steps.is_sorted(), "{draw}");
+    assert_eq!(draw.matches("sayAfterReread(").count(), 1, "{draw}");
+
+    // Each helper whole, so a statement added to one is red too.
+    assert_eq!(
+        js_fn(CHART_STALE_JS, "leadAtDraw"),
+        "function leadAtDraw(lead, revision, ended, owed) {\n  \
+         const after = revision === chartReadRevision ? lead : rereadLead();\n  \
+         return ended ? withOwed(after, owed) : after;"
     );
     assert_eq!(
-        draw.matches("lead").count() - draw.matches("leadAtDraw").count(),
-        2,
-        "the read's own lead is its parameter and `leadAtDraw`'s argument, nothing else: {draw}"
+        js_fn(CHART_STALE_JS, "isOwnReread"),
+        "function isOwnReread(revision) {\n  \
+         return behindAfter !== null && revision === behindAfter + 1;"
     );
-    // In order: the newest read speaks as it always did; an overtaken one reads the line, and
-    // says its own lead only where it ends a stale state.
-    let at_draw = js_fn(CHART_STALE_JS, "leadAtDraw");
-    let steps = [
-        "if (revision === chartReadRevision) return ended ? withOwed(lead, owed) : lead;",
-        "const line = rereadLead();",
-        "return ended ? withOwed(line, lead ? [lead, ...owed] : owed) : line;",
-    ]
-    .map(|step| position(at_draw, step));
-    assert!(steps.is_sorted(), "{at_draw}");
+    // Nothing but comments between learning the refusal and its read taking a revision.
+    let read = js_fn(MAIN_JS, "readMedList");
+    let known = "if (behind) knowListBehind(behind, lead);";
+    let between = &read[position(read, known) + known.len()
+        ..position(read, "const revision = ++chartReadRevision;")];
+    let only_comments = between.lines().all(|line| {
+        let code = line.trim();
+        code.is_empty() || code.starts_with("//")
+    });
+    assert!(only_comments, "{between}");
 
     // Every statement that moves the counter, in every script of the window.
     let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src-ui");
@@ -202,6 +222,8 @@ fn an_overtaken_read_adds_to_the_line_as_it_stands() {
         for line in js.lines().filter(is_code) {
             let other = [
                 "chartReadRevision++",
+                "chartReadRevision--",
+                "--chartReadRevision",
                 "chartReadRevision +=",
                 "chartReadRevision -=",
             ]

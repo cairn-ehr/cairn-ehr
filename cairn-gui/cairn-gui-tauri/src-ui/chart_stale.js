@@ -140,27 +140,39 @@ function listMarkedStale() {
  * failed read, is left as it is: never a known-stale list under a live "Sign off N".
  */
 function sayAfterDraw(lead, revision, marked, pane) {
-  const owed = unknownLeads; // read first: `drewRead` forgets them when this list ends the state
+  // Both read first: `drewRead` forgets them when this list ends the state.
+  const owed = unknownLeads;
+  const own = isOwnReread(revision);
   const ended = drewRead(revision);
   if (marked && !ended) markListStale();
-  else sayAfterReread(leadAtDraw(lead, revision, ended, owed), ended, pane);
+  else sayAfterReread(leadAtDraw(lead, revision, ended, own ? [lead, ...owed] : owed), ended, pane);
+}
+
+/**
+ * Whether the read that took `revision` is the re-read the newest refusal (or interrupted act)
+ * sent for ITSELF. `knowListBehind` runs just before that read takes the next revision (main.js's
+ * `readMedList`), so it is the revision after `behindAfter`. Its lead is that refusal's sentence,
+ * and a refusal can be said ONLY as its re-read's lead (allergies.js, med_list_sign.js). So that
+ * sentence is owed to the line (`sayAfterDraw`), even when the read is overtaken (`leadAtDraw`).
+ */
+function isOwnReread(revision) {
+  return behindAfter !== null && revision === behindAfter + 1;
 }
 
 /**
  * The lead a DRAWN read speaks after. `lead` was captured when the read STARTED; `ended`: its list
- * ended a stale state, so the interrupted acts' sentences (`owed`) are said too (`withOwed`).
+ * ended a stale state, so the sentences owed to the line (`owed`) are said too (`withOwed`).
  *
  * #808: if a newer read was sent while this one was in flight, an act may have spoken since.
  * "Read this chart again" is pressed, and before its read lands a sign-off says its report and
  * sends its own re-read. Speaking after the old lead would replace that report, and a partial
  * sign-off must never be replaced (ADR-0060). So an OVERTAKEN read does not speak after its own
  * lead. It speaks after the line as it stands, as "Read this chart again" does (`rereadLead`: where
- * the line says the newer read failed, that is the newer read's lead, and the failure goes).
+ * the line says a read failed, what that failure was said after, since this list drew).
  *
- * Its own lead is still said where it ends a stale state, if the line lacks it. That lead is then
- * the refusal the state began with, and a refusal can be said ONLY as its re-read's lead
- * (allergies.js, med_list_sign.js): dropped, it would go unsaid. Any other lead was said where its
- * act was made before the read was sent, and the line has moved on from it.
+ * Its own lead is not lost where it matters: a refusal's own re-read has it in `owed`
+ * (`isOwnReread`). Any other lead was said where its act was made before the read was sent (the
+ * line, or the act's own status line), and the line has moved on from it.
  *
  * "A newer read was sent" is `revision !== chartReadRevision` only because every other bump of the
  * counter (`clearChart`, `holdOwnAct`, a Sign's own table) raises the draw floor with it, and a
@@ -171,19 +183,21 @@ function sayAfterDraw(lead, revision, marked, pane) {
  * change the line already ends with.
  */
 function leadAtDraw(lead, revision, ended, owed) {
-  if (revision === chartReadRevision) return ended ? withOwed(lead, owed) : lead;
-  const line = rereadLead();
-  return ended ? withOwed(line, lead ? [lead, ...owed] : owed) : line;
+  const after = revision === chartReadRevision ? lead : rereadLead();
+  return ended ? withOwed(after, owed) : after;
 }
 
 /**
- * `lead`, then each interrupted act's sentence (`unknownLeads`) it does not already say (pure). The
- * act's own re-read has its sentence as the lead, so it is said once; a read that overtook it
- * says it too, so a change the clinician's own act made is never named as another source's.
+ * `lead`, then each sentence owed to the line that it does not already say, once each (pure).
+ * Owed: the interrupted acts' sentences (`unknownLeads`) and a refusal's own re-read's lead
+ * (`sayAfterDraw`). An act's own re-read, when it is the newest read, has its sentence as the
+ * lead, so it is said once; a read that overtook it says it too, so a change the clinician's own
+ * act made is never named as another source's. An interrupted act's sentence is owed on both
+ * counts, hence "once each".
  */
 function withOwed(lead, owed) {
   const line = lead || "";
-  return sentences(line, ...owed.filter((s) => !line.includes(s)));
+  return sentences(line, ...new Set(owed.filter((s) => s && !line.includes(s))));
 }
 
 /**
