@@ -285,8 +285,9 @@ fn a_report_says_no_set_until_its_command_gives_one() {
     assert!(json["charts_after"].is_null(), "serialized as null");
 }
 
-/// The window has no DB-backed tests (#738), so no GUI test reaches the node call: this reads
-/// the source. Each of the three acts that can change the record the clinician holds — Link,
+/// Only the Unlink has a DB-backed walk that reaches the node call (`unlink_db_tests.rs`, #712),
+/// and it skips without a database (#738): this reads the source, for all three. Each of the
+/// three acts that can change the record the clinician holds — Link,
 /// Unlink, Confirm — reports the set the node read INSIDE its transaction (`outcome.charts`),
 /// for the chart on screen. A command that dropped it would announce the clinician's own link
 /// back to them on the next re-read, with every other test green.

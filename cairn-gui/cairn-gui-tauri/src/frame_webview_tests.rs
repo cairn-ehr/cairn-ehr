@@ -177,7 +177,7 @@ fn what_must_stay_in_sight_sits_in_a_pinned_head() {
         );
     }
     // A head that never scrolls cannot hold sentences of unbounded length. Why a combined record's
-    // member identities are not shown is a long sentence plus a raw error (chart_set/mod.rs): it
+    // member identities are not shown is a long sentence plus a raw error (chart_set/pane.rs): it
     // sits in the patient section's body, where those identities would be; an alert, so it is said.
     let patient = position(INDEX_HTML, "<section id=\"dash-patient\"");
     let body = patient + position(&INDEX_HTML[patient..], "<div class=\"dash-body\">");

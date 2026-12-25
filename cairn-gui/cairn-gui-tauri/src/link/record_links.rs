@@ -14,6 +14,7 @@ use crate::state::AppState;
 use cairn_medication_view::ChartSet;
 use cairn_node::patient::edges::{DoubtKind, LinkDoubt, RecordEdge, UnverifiedLink};
 use serde::Serialize;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 /// The door on a standing link's line.
@@ -201,6 +202,73 @@ fn has_orphan_clash(links: &RecordLinks) -> bool {
         })
 }
 
+/// The record's member charts that the standing links read do not join to `opened`, in the
+/// set's own order (#712). A single chart is joined to nothing and has none. Pure.
+///
+/// It walks outward from the opened chart over `edges` (a link joins its two ends either way)
+/// and returns the members the walk never arrives at. So it catches a member no link names AND
+/// a group of members linked to each other but cut off from the opened chart: both draw lines
+/// that do not explain why the chart is in this record.
+///
+/// Three things leave a member unreached, and they are mended differently:
+/// - the set and the links were read at different moments and a link changed between them (a
+///   re-read mends it);
+/// - db/018 left the membership stale-but-honest after skipping an oversized component's
+///   recompute (only the operator mends it: `identity_projection_flag` is their worklist);
+/// - the member IS joined, through a chart this record does not show: db/088 drops a chart on
+///   the other side of the synthetic line from the set, and `record_edges` reads only links
+///   with both ends in the set (a peer's link across that line is the operator's to repair).
+pub(super) fn unreached_members(
+    charts: &ChartSet,
+    edges: &[RecordEdge],
+    opened: Uuid,
+) -> Vec<Uuid> {
+    let mut joined: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for e in edges {
+        joined.entry(e.low).or_default().push(e.high);
+        joined.entry(e.high).or_default().push(e.low);
+    }
+    let mut reached = HashSet::from([opened]);
+    let mut to_visit = vec![opened];
+    while let Some(at) = to_visit.pop() {
+        for other in joined.get(&at).into_iter().flatten() {
+            if reached.insert(*other) {
+                to_visit.push(*other);
+            }
+        }
+    }
+    charts
+        .members()
+        .iter()
+        .filter(|id| !reached.contains(id))
+        .copied()
+        .collect()
+}
+
+/// The sentence for [`unreached_members`], or `None` when every member is reached.
+///
+/// It says what is known (no link read here joins the chart to the opened one) and names the
+/// two things that may be true instead of asserting either (principle 4): the chart no longer
+/// belongs to the record, or it is joined through a chart not shown here. Both ways out are
+/// named, because the causes differ: a re-read mends a race, the operator the other two.
+fn unreached_sentence(unreached: &[Uuid], members: &[MemberLine]) -> Option<String> {
+    let pronoun = match unreached.len() {
+        0 => return None,
+        1 => "it",
+        _ => "they",
+    };
+    let named: Vec<String> = unreached
+        .iter()
+        .map(|id| chart_label(*id, members))
+        .collect();
+    Some(format!(
+        "No standing link read here joins {} to the chart you opened: {pronoun} may no longer \
+         belong to this record, or may be joined only through a chart not shown here — \
+         press \"Read this chart again\"; if this persists, the node needs its operator.",
+        named.join(", ")
+    ))
+}
+
 /// Read the record's standing links, db/054's doubts about them, and the links it cannot verify.
 /// All three are empty for a single chart (nothing joins it); an error, never an empty list, when
 /// a linked set cannot be read — see [`links_section`]. Only the notes may fail alone: their
@@ -272,17 +340,21 @@ pub async fn read_record_links(state: &AppState, charts: &ChartSet) -> Result<Re
 /// unverified note when it cannot verify it (a clash line already says "in doubt"); then one per
 /// bridged separation. A link nothing doubts or notes reads exactly as it did before R6.
 ///
-/// `linked` is whether the record's chart set has more than one chart. A linked record whose
-/// read returned NO standing links is contradictory (something joins these charts), so it is
-/// said, not shown — whatever doubts were read beside it, since a separation joins nothing; an
-/// unlinked single chart legitimately has none and stays silent.
+/// `charts` is the record's chart set. A linked record (more than one chart) whose read
+/// returned NO standing links is contradictory (something joins these charts), so it is said,
+/// not shown — whatever doubts were read beside it, since a separation joins nothing; an
+/// unlinked single chart legitimately has none and stays silent. A linked record whose links
+/// join only SOME of its members to `opened` — the chart the clinician opened — draws the lines
+/// it read and names the members they do not reach ([`unreached_members`]), beside the
+/// unread-notes sentence if that holds too.
 pub fn links_section(
     links: Result<RecordLinks, String>,
     members: &[MemberLine],
-    linked: bool,
+    charts: &ChartSet,
+    opened: Uuid,
 ) -> (Vec<RecordLinkView>, Option<String>) {
     match links {
-        Ok(links) if links.edges.is_empty() && linked => (
+        Ok(links) if links.edges.is_empty() && charts.is_linked() => (
             vec![],
             Some(
                 "No standing link joining these charts could be read here — press \"Read this chart again\" \
@@ -329,7 +401,10 @@ pub fn links_section(
                      node needs its operator: {e}"
                 )
             });
-            (lines, notes_unread)
+            let unreached =
+                unreached_sentence(&unreached_members(charts, &links.edges, opened), members);
+            let said: Vec<String> = unreached.into_iter().chain(notes_unread).collect();
+            (lines, (!said.is_empty()).then(|| said.join(" ")))
         }
         Err(e) => (
             vec![],
