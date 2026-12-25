@@ -389,17 +389,20 @@ pub(crate) fn floor_refusal_message(e: &anyhow::Error) -> Option<&str> {
 ///   operator's own disk fault as the floor refusing their medium (#480, #489).
 /// - `cairn-gui-live` shows a clerk the floor's sentence for a refusal and a retry button for an
 ///   outage. Backwards, the clerk gets a retry for a registration that can never succeed (#648).
+/// - `cairn-gui-tauri`'s superuser and supervision panels choose the sentence for a failed write.
 ///
 /// **There is ONE mirror: `cairn-sync`'s own `refusal_is_deliberate`.** Its pull loop pens a
 /// refused event and freezes on a fault (backwards, the pen fills with events nobody refused,
 /// or one bad event wedges the peer link, #270). `cairn-sync` is a binary-only crate whose
 /// `cairn-node` dependency is a dev-dependency on purpose (the crates stay separable, #878), so
 /// its production code cannot import this. Its test
-/// `refusal_is_deliberate_agrees_with_cairn_nodes` holds the two equal: **change this rule and
-/// that test fails until `cairn-sync`'s copy matches.**
+/// `refusal_is_deliberate_agrees_with_cairn_nodes` compares the two over a table of codes.
+/// **Change this rule and you must change that copy too; if the code you changed is not in
+/// that table, add it, or the test cannot see the two disagree.**
 ///
 /// The rule used to be written out once per caller. `tests/floor_refusals_carry_no_errcode.rs`
-/// now fails if a definition appears anywhere but here and in that mirror.
+/// now fails if a function of this name is defined in any other shipped source file. Its doc
+/// lists what it cannot see: a copy under another name, and helpers in `tests/` directories.
 ///
 /// # What `false` does NOT mean
 ///

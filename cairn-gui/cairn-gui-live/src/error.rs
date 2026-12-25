@@ -34,16 +34,17 @@
 //! # The rule itself lives in `cairn-node` (#652)
 //!
 //! This module used to carry its own copy of the `P0001` test, the third in the tree. It now
-//! imports `cairn_node::db_diagnosis::refusal_is_deliberate`, the one home the restore path
-//! and the node pull loop share, and `cairn_node::db_diagnosis::sqlstate_of`, which moved
-//! there with it. What stays here is [`data_error_from`]: how this crate's ports turn the
-//! answer into a `DataError`.
+//! imports `cairn_node::db_diagnosis::refusal_is_deliberate`, the one home the restore path,
+//! the node pull loop and `cairn-gui-tauri`'s panels share, and
+//! `cairn_node::db_diagnosis::sqlstate_of`, which moved there with it. What stays here is
+//! [`data_error_from`]: how this crate's ports turn the answer into a `DataError`.
 //!
-//! `sqlstate_of` is the half that matters most to this crate. The other callers hold a
-//! `tokio_postgres::Error` directly and read its SQLSTATE in one step. This crate's callers
-//! hold an `anyhow::Error` from a `cairn-node` orchestrator, so the SQLSTATE must be dug out of
-//! a context chain first, and that walk is the part that can silently stop working (see its
-//! doc). `tests/refusal_is_not_an_outage.rs` pins it against a real floor.
+//! `sqlstate_of` is the half that matters most to the GUI tree. The pull loops and the restore
+//! hold a `tokio_postgres::Error` directly and read its SQLSTATE in one step. This crate's
+//! callers (and `cairn-gui-tauri`'s two panels) hold an `anyhow::Error` from a `cairn-node`
+//! orchestrator, so the SQLSTATE must be dug out of a context chain first, and that walk is the
+//! part that can silently stop working (see its doc). `tests/refusal_is_not_an_outage.rs` pins
+//! it against a real floor.
 //!
 //! The `false` half above (#655) is still unanswered, in the one home as it was in three.
 //!

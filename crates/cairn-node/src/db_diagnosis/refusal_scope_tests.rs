@@ -60,14 +60,22 @@ fn an_unmarked_failure_has_no_scope() {
 #[test]
 fn only_a_bare_raise_is_the_floors_verdict() {
     assert!(refusal_is_deliberate(Some("P0001")));
-    for code in [
-        // What an operator actually meets: serialization failure, deadlock, statement timeout,
-        // disk full, lock not available, a dropped connection, a pgrx panic.
+    // What an operator actually meets: serialization failure, deadlock, statement timeout,
+    // disk full, lock not available, a dropped connection, a pgrx panic.
+    let this_nodes_machine = [
         "40001", "40P01", "57014", "53100", "55P03", "08006", "XX000",
-        // Deterministic but carrying their own SQLSTATE: still `false` today (#655).
-        "22P02", "23514", "42501", // Near misses: the match is exact.
-        "P0002", "p0001", "P000", "",
-    ] {
+    ];
+    // Deterministic but carrying their own SQLSTATE: still `false` today (#655).
+    let deterministic = [
+        "22P02", "23502", "23503", "23505", "23514", "42501", "42P01",
+    ];
+    // The match is exact: the rest of class P0, the wrong case, a truncated code, an empty one.
+    let near_misses = ["P0000", "P0002", "P0003", "P0004", "p0001", "P000", ""];
+    for code in this_nodes_machine
+        .into_iter()
+        .chain(deterministic)
+        .chain(near_misses)
+    {
         assert!(
             !refusal_is_deliberate(Some(code)),
             "{code:?} is not the floor's verdict"

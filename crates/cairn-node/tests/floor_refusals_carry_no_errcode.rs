@@ -2,18 +2,19 @@
 //!
 //! # What rests on this
 //!
-//! Four call sites classify a failed database call as *a deliberate refusal* versus *an accident
-//! that befell the call*, and all four decide it by asking whether the SQLSTATE is `P0001`.
-//! Three share one rule, `cairn_node::db_diagnosis::refusal_is_deliberate` (#652):
+//! Callers in four crates classify a failed database call as *a deliberate refusal* versus *an
+//! accident that befell the call*, and every one decides it by asking whether the SQLSTATE is
+//! `P0001`. Three crates share one rule, `cairn_node::db_diagnosis::refusal_is_deliberate`
+//! (#652):
 //!
-//! - the restore path (`cairn_node::restore::clinical`);
-//! - the node pull loop (`cairn_node::sync`);
-//! - `cairn-gui-live`'s ports, where the answer decides whether a clerk is offered a RETRY
-//!   BUTTON (#648).
+//! - `cairn-node`: the restore path (`restore::clinical`) and the node pull loop (`sync`);
+//! - `cairn-gui-live`: its ports, where the answer decides whether a clerk is offered a RETRY
+//!   BUTTON (#648);
+//! - `cairn-gui-tauri`: the superuser and supervision panels' write-failure sentences.
 //!
-//! The fourth is `cairn-sync`'s pull loop, which quarantines a refused event and does not retry
-//! it forever. It keeps a mirror of the rule, held equal by a test, because its `cairn-node`
-//! dependency is test-only (see `RULE_HOMES` below).
+//! The fourth crate is `cairn-sync`, whose pull loop quarantines a refused event and does not
+//! retry it forever. It keeps a mirror of the rule, held equal by a test, because its
+//! `cairn-node` dependency is test-only (see `RULE_HOMES` below).
 //!
 //! That works only because every refusal in `db/*.sql` is raised bare. PL/pgSQL assigns
 //! `P0001` to a bare `RAISE EXCEPTION`; adding `USING ERRCODE = …` replaces it with something
@@ -131,10 +132,11 @@ fn no_migration_overrides_the_refusal_sqlstate() {
     assert!(
         offenders.is_empty(),
         "these db/*.sql files set an explicit SQLSTATE on a raise: {offenders:?}\n\n\
-         Every refusal in the floor must be a BARE `RAISE EXCEPTION` (P0001). Four \
-         classifiers route on that — both pull loops, cairn-node's restore path, and \
-         cairn-gui-live's funnel ports, where it decides whether a clerk is shown a retry \
-         button for a verdict they can never retry past (#648). An explicit errcode here makes \
+         Every refusal in the floor must be a BARE `RAISE EXCEPTION` (P0001). Every \
+         classifier routes on that — both pull loops, cairn-node's restore path, two window \
+         panels, and cairn-gui-live's funnel ports, where it decides whether a clerk is shown a \
+         retry button for a verdict they can never retry past (#648). An explicit errcode here \
+         makes \
          that refusal read as an OUTAGE everywhere, silently, with its message unchanged.\n\n\
          If the override is intended, teach every classifier about the new code first (#655), \
          then add the file to `ALLOWED` with the reason."
@@ -208,24 +210,25 @@ fn the_scan_actually_reads_the_migrations_and_can_detect_a_violation() {
 /// wrong verdict: a frozen peer link, a pen full of events nobody refused, or a retry button on
 /// a registration that can never succeed (#648).
 ///
-/// This fails when a definition of either function appears in a shipped `src/` file that
-/// [`RULE_HOMES`] does not list. Import
+/// This fails when a definition of either function appears in a file [`rule_search_files`]
+/// walks and [`RULE_HOMES`] does not list. Import
 /// `cairn_node::db_diagnosis::{refusal_is_deliberate, sqlstate_of}` instead.
 ///
-/// It matches the two NAMES. A copy under another name, or an inline `== Some("P0001")`, is not
-/// caught here; `the_guard_can_see_a_second_home` pins that the match itself still fires.
+/// **What it does not catch**, so nobody reads more into a green run than it proves:
+/// - a copy under another name, or an inline `== Some("P0001")` (it matches the two NAMES);
+/// - a definition with something between the name and the parenthesis (`fn sqlstate_of<'a>(`);
+/// - a helper in a `tests/` or `benches/` directory, which the walk skips. A test-local copy
+///   cannot change a shipped verdict, but it can drift from the rule it imitates
+///   (`tests/db_diagnosis.rs` carried one until #652).
 #[test]
 fn the_refusal_rule_is_defined_only_where_listed() {
     let root = sources::repo_root();
+    let files = rule_search_files();
     for (definition, allowed) in RULE_HOMES {
-        let homes: Vec<String> = sources::production_rust_files(&root)
+        let homes: Vec<String> = files
+            .iter()
             .filter(|path| sources::read_source(path).contains(definition))
-            .map(|path| {
-                path.strip_prefix(&root)
-                    .expect("the walk starts at the repo root")
-                    .display()
-                    .to_string()
-            })
+            .map(|path| relative_to(&root, path))
             .collect();
         assert_eq!(
             homes, *allowed,
@@ -236,16 +239,38 @@ fn the_refusal_rule_is_defined_only_where_listed() {
     }
 }
 
-/// Each definition the guard counts (up to the opening parenthesis, so a signature change does
-/// not blind it) with the files that may hold it, relative to the repo root and SORTED, because
-/// the walk returns sorted paths.
+/// Every `.rs` file under the three trees that ship (`crates/`, `cairn-gui/`, `extensions/`),
+/// at ANY depth, outside `target/`, `tests/` and `benches/` directories.
+///
+/// The recursive `source_files` walk and not `production_rust_files`, on purpose: that one looks
+/// only one level down for `<crate>/src`, so it misses the nested `cairn-gui/cairn-gui-tabs/*`
+/// crates. A copy of the rule is as wrong there as anywhere.
+fn rule_search_files() -> Vec<PathBuf> {
+    let root = sources::repo_root();
+    let trees: Vec<PathBuf> = ["crates", "cairn-gui", "extensions"]
+        .iter()
+        .map(|tree| root.join(tree))
+        .collect();
+    sources::source_files(&trees, &["target", "tests", "benches"], &["rs"])
+}
+
+/// `path` as the guard reports and compares it: relative to the repo root.
+fn relative_to(root: &std::path::Path, path: &std::path::Path) -> String {
+    path.strip_prefix(root)
+        .expect("the walk starts at the repo root")
+        .display()
+        .to_string()
+}
+
+/// Each definition the guard counts, up to the opening parenthesis, with the files that may
+/// hold it, relative to the repo root and SORTED, because the walk returns sorted paths.
 ///
 /// `crates/cairn-node/src/db_diagnosis/refusal.rs` is the home. `cairn-sync` is the one mirror:
 /// it is a binary-only crate whose `cairn-node` dependency is a DEV-dependency on purpose (the
 /// crates stay separable, #878; the same wall `EXIT_INCOMPLETE` meets, #594), so its production
-/// code cannot import the home. Its test `refusal_is_deliberate_agrees_with_cairn_nodes` holds
-/// the two equal instead. `sqlstate_of` has no mirror: `cairn-sync` never holds an
-/// `anyhow::Error`.
+/// code cannot import the home. Its test `refusal_is_deliberate_agrees_with_cairn_nodes`
+/// compares the two over a table of codes instead. `sqlstate_of` has no mirror: `cairn-sync`
+/// never holds an `anyhow::Error`.
 const RULE_HOMES: [(&str, &[&str]); 2] = [
     (
         "fn refusal_is_deliberate(",
@@ -260,9 +285,10 @@ const RULE_HOMES: [(&str, &[&str]); 2] = [
     ),
 ];
 
-/// The guard above passes vacuously if its patterns stop matching what a definition looks like
-/// (a rename, a generic parameter before the parenthesis). So: each pattern must match the
-/// shape a copy would be written in, and must not match a mere call or a mention in a doc.
+/// The guard above passes vacuously if its patterns stop matching what a definition looks
+/// like, or if its walk stops reaching the places a copy has lived. So: each pattern must match
+/// the shape the copies were written in and must not match a mere call or a mention in a doc,
+/// and the walk must reach the file the third copy lived in and the nested tab crates.
 #[test]
 fn the_guard_can_see_a_second_home() {
     let a_copy = "fn refusal_is_deliberate(sqlstate: Option<&str>) -> bool {\n\
@@ -275,11 +301,30 @@ fn the_guard_can_see_a_second_home() {
         );
         assert!(!a_use.contains(definition), "{definition} matched a call");
     }
+
+    let root = sources::repo_root();
+    let walked: Vec<String> = rule_search_files()
+        .iter()
+        .map(|path| relative_to(&root, path))
+        .collect();
+    for must_reach in [
+        // Where the third copy lived until #652.
+        "cairn-gui/cairn-gui-live/src/error.rs",
+        // A nested crate, two levels under its tree: the depth a one-level scan misses.
+        "cairn-gui/cairn-gui-tabs/cairn-gui-tab-note/src/lib.rs",
+    ] {
+        assert!(
+            walked.iter().any(|path| path == must_reach),
+            "the guard's walk no longer reaches {must_reach}, so a copy of the rule there \
+             would pass unseen"
+        );
+    }
 }
 
 /// The mirror's equality test must still exist. `the_refusal_rule_is_defined_only_where_listed`
 /// allows `cairn-sync` a second definition only because that test holds it equal; deleting the
-/// test would leave an unpinned copy that this file still lists as allowed.
+/// test would leave an unpinned copy that this file still lists as allowed. (It checks that the
+/// test is there by name, not what its body asserts.)
 #[test]
 fn the_cairn_sync_mirror_is_still_held_equal_by_its_test() {
     let sync_main =
@@ -303,8 +348,8 @@ fn the_per_door_prose_that_states_the_contract_is_still_present() {
     let envelope = fs::read_to_string(db_dir().join("001_envelope.sql")).expect("db/001");
     assert!(
         envelope.contains("USING ERRCODE"),
-        "db/001_envelope.sql no longer discusses the USING ERRCODE contract — three crates \
-         (cairn-node, cairn-sync, cairn-gui-live) route on it (see this file's module doc), so the rule needs to stay stated where the \
+        "db/001_envelope.sql no longer discusses the USING ERRCODE contract — four crates \
+         route on it (see this file's module doc), so the rule needs to stay stated where the \
          floor's own readers will find it"
     );
 }
