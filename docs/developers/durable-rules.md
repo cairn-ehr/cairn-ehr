@@ -1189,7 +1189,7 @@ Every slice 1a, 2a, 2b and 3 rule below still holds; a stat order is a charted l
   `check.marks.is_empty()` or read `check.against` at a new site "because only allergies matter here" — a lowered
   site's adverse-effect warnings then slip through that one site (memory: warnings are general, not allergy-only).
 - **The threshold is stamped on the DRAFT path only** (`allergy_check::check_lines`), never by `check_medications`
-  and never on `check_list`; and the charted list's renderer (`chart_set/mod.rs`) copies the RAW `marks`/`notes`.
+  and never on `check_list`; and the charted list's renderer (`chart_set/pane.rs`) copies the RAW `marks`/`notes`.
   Both keep ruling Q2. **Tempting wrong fixes:** stamp it in `check_lines_unsure` "so every check agrees", or make
   `chart_set` read `warning_notes()` "for consistency" — either one is a step toward charted lines drawing adverse
   effects as warnings, against Q2.

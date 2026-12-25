@@ -1,9 +1,11 @@
-//! Tests for `chart_set/mod.rs` (moved out of line, #712 item 3): the set check, the member
-//! lines and their absence words, a pane that keeps its list when an identity or link read
-//! fails, and which threads a cease from this chart may touch.
+//! Tests for `chart_set/mod.rs` and `chart_set/pane.rs` (moved out of line, #712 item 3): the
+//! set check, the member lines and their absence words, a pane that keeps its list when an
+//! identity or link read fails, and which threads a cease from this chart may touch.
+use super::pane::{HOLD_NOT_ON_OPENED_CHART, NOT_ON_OPENED_CHART};
 use super::*;
 use crate::duplicates::view::DuplicateSection;
 use crate::link::record_links::RecordLinks;
+use cairn_gui_tab_medications::view::build_view;
 use cairn_medication_view::ChartSet;
 use uuid::Uuid;
 
