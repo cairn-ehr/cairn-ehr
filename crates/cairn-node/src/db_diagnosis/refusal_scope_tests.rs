@@ -53,6 +53,52 @@ fn an_unmarked_failure_has_no_scope() {
     assert_eq!(refusal_scope(&e), None);
 }
 
+/// #652: the floor's rule in its one home. Only a bare `RAISE EXCEPTION` (P0001) is the floor's
+/// verdict. Every other code, a code that merely resembles it, and no code at all decided
+/// nothing: calling one of those a refusal pens an event nobody refused, or tells a clerk to
+/// change a form that was never the problem.
+#[test]
+fn only_a_bare_raise_is_the_floors_verdict() {
+    assert!(refusal_is_deliberate(Some("P0001")));
+    for code in [
+        // What an operator actually meets: serialization failure, deadlock, statement timeout,
+        // disk full, lock not available, a dropped connection, a pgrx panic.
+        "40001", "40P01", "57014", "53100", "55P03", "08006", "XX000",
+        // Deterministic but carrying their own SQLSTATE: still `false` today (#655).
+        "22P02", "23514", "42501", // Near misses: the match is exact.
+        "P0002", "p0001", "P000", "",
+    ] {
+        assert!(
+            !refusal_is_deliberate(Some(code)),
+            "{code:?} is not the floor's verdict"
+        );
+    }
+    assert!(
+        !refusal_is_deliberate(None),
+        "no SQLSTATE at all (a dropped connection) is never a verdict"
+    );
+}
+
+/// #652: a chain with no database error on it has no SQLSTATE. That includes a refusal this
+/// crate raised in Rust: it is a verdict, but the MARKER says so, not the SQLSTATE. The two
+/// questions are complementary, and a surface asks both.
+///
+/// The `Some` side needs a real server error, which cannot be built by hand: it is pinned in
+/// `tests/db_diagnosis.rs` (under one layer) and in `cairn-gui-live`'s
+/// `tests/refusal_is_not_an_outage.rs` (under two `.context(…)` layers).
+#[test]
+fn a_chain_with_no_database_error_has_no_sqlstate() {
+    let plain = anyhow::anyhow!("the node key could not be read").context("signing");
+    assert_eq!(sqlstate_of(&plain), None);
+
+    let marked = crate::patient::register::dob_precision("3/2/1980")
+        .expect_err("a malformed birth date refuses")
+        .context("registering the patient");
+    assert_eq!(sqlstate_of(&marked), None);
+    assert!(!refusal_is_deliberate(sqlstate_of(&marked)));
+    assert!(carries_refusal_marker(&marked));
+}
+
 /// Both scopes are refusals. Nothing may read "not `Input`" as "not a verdict".
 ///
 /// Pins the property that makes the split safe to add: widening the enum must never turn a

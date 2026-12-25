@@ -31,25 +31,21 @@
 //! tells a clerk to change a form that was never the problem; calling a refusal an outage
 //! hands them a retry button for a verdict, and they press it.
 //!
-//! # ⚠️ A THIRD HOME FOR A RULE THAT SHOULD HAVE ONE
+//! # The rule itself lives in `cairn-node` (#652)
 //!
-//! `cairn-sync`'s `refusal_is_deliberate` and `cairn-node`'s
-//! `restore::clinical::refusal_is_deliberate` are the other two, and the second one's own doc
-//! already calls itself *"A SECOND HOME … Keep the two identical"*. This is the third, and it
-//! is here rather than shared because consolidating them means changing `crates/`, which is a
-//! different slice's blast radius. **Filed as
-//! [#652](https://github.com/cairn-ehr/cairn-ehr/issues/652)**. Until it is done: if you change
-//! the rule, change all three. The drift costs a wrong verdict, not merely an inaccurate
-//! sentence.
+//! This module used to carry its own copy of the `P0001` test, the third in the tree. It now
+//! imports `cairn_node::db_diagnosis::refusal_is_deliberate`, the one home the restore path
+//! and the node pull loop share, and `cairn_node::db_diagnosis::sqlstate_of`, which moved
+//! there with it. What stays here is [`data_error_from`]: how this crate's ports turn the
+//! answer into a `DataError`.
 //!
-//! What #652 should ALSO absorb is #655 — the `false` half above. Three copies of a rule that is
-//! only half right is the worse of the two problems.
+//! `sqlstate_of` is the half that matters most to this crate. The other callers hold a
+//! `tokio_postgres::Error` directly and read its SQLSTATE in one step. This crate's callers
+//! hold an `anyhow::Error` from a `cairn-node` orchestrator, so the SQLSTATE must be dug out of
+//! a context chain first, and that walk is the part that can silently stop working (see its
+//! doc). `tests/refusal_is_not_an_outage.rs` pins it against a real floor.
 //!
-//! The three are not *quite* redundant, and the difference is worth knowing: the other two
-//! take an already-extracted `Option<&str>`, because their callers hold a
-//! `tokio_postgres::Error` directly. This crate's callers hold an `anyhow::Error` from a
-//! `cairn-node` orchestrator, so it must dig the SQLSTATE out of a context chain first —
-//! which is [`sqlstate_of`], and is the part that can silently stop working.
+//! The `false` half above (#655) is still unanswered, in the one home as it was in three.
 //!
 //! # THE RULE HAS TWO DISCRIMINATORS, NOT ONE (#651, 2026-09-23)
 //!
@@ -82,46 +78,8 @@
 //! here"* for the same reason. The pre-existing test below does exercise `42P01`, but only as one
 //! of a list of codes that are not `P0001`.)
 use cairn_gui_data::port::DataError;
-
-/// The SQLSTATE PostgreSQL assigns to a bare `RAISE EXCEPTION` in PL/pgSQL.
-const SQLSTATE_RAISE_EXCEPTION: &str = "P0001";
-
-/// Did the floor DELIBERATELY refuse this call? **Pure.**
-///
-/// `None` — no SQLSTATE reached us at all — is never a verdict. See the module doc.
-pub fn refusal_is_deliberate(sqlstate: Option<&str>) -> bool {
-    sqlstate == Some(SQLSTATE_RAISE_EXCEPTION)
-}
-
-/// Dig the SQLSTATE out of a `cairn-node` orchestrator's error.
-///
-/// Walks the whole `anyhow` chain rather than reading only the outermost error, because every
-/// orchestrator adds `.context("…")` layers naming the operation. The same walk
-/// `cairn_node::db_diagnosis::operator_chain` performs, for the same reason.
-///
-/// **This returns `None` when a call site rendered its database error into a string** — e.g.
-/// `anyhow!("submit: {}", legible_db_error(&e))` — because that destroys the source and the
-/// `tokio_postgres::Error` is no longer in the chain to be found. The failure is silent and
-/// one-directional: every refusal becomes an outage. Only a test against a real floor can
-/// catch it, which is why `tests/refusal_is_not_an_outage.rs` exists and why it must never be
-/// relaxed into asserting merely that the call failed.
-///
-/// The `and_then` is INSIDE the `find_map` on purpose. A `tokio_postgres::Error` that carries
-/// no `DbError` (a client-side decode failure, say) must not end the walk: the layer that
-/// matters may be deeper. Hoisting it out — `find_map(downcast).and_then(as_db_error)` — reads
-/// the same and silently answers `None` for a chain whose verdict is one link further down.
-///
-/// Borrows rather than allocating: `SqlState::code` returns a `&str` tied to the `DbError`,
-/// which lives as long as `e` does.
-pub fn sqlstate_of(e: &anyhow::Error) -> Option<&str> {
-    e.chain()
-        .find_map(|cause| {
-            cause
-                .downcast_ref::<tokio_postgres::Error>()
-                .and_then(|pg| pg.as_db_error())
-        })
-        .map(|db| db.code().code())
-}
+// The floor's P0001 rule and the chain walk that feeds it: one home, in `cairn-node` (#652).
+use cairn_node::db_diagnosis::{refusal_is_deliberate, sqlstate_of};
 
 /// Map a `cairn-node` orchestrator's failure onto the port's error type.
 ///

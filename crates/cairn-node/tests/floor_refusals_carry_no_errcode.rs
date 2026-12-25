@@ -2,15 +2,18 @@
 //!
 //! # What rests on this
 //!
-//! Three separate call sites classify a failed database call as *a deliberate refusal* versus
-//! *an accident that befell the call*, and all three decide it by asking whether the SQLSTATE
-//! is `P0001`:
+//! Four call sites classify a failed database call as *a deliberate refusal* versus *an accident
+//! that befell the call*, and all four decide it by asking whether the SQLSTATE is `P0001`.
+//! Three share one rule, `cairn_node::db_diagnosis::refusal_is_deliberate` (#652):
 //!
-//! - `cairn_sync`'s `refusal_is_deliberate` — the sync pull loop, which quarantines a refused
-//!   event rather than retrying it forever.
-//! - `cairn_node::restore::clinical::refusal_is_deliberate` — the restore path.
-//! - `cairn_gui_live::error::refusal_is_deliberate` — the funnel's ports, where the answer
-//!   decides whether a clerk is offered a RETRY BUTTON (#648).
+//! - the restore path (`cairn_node::restore::clinical`);
+//! - the node pull loop (`cairn_node::sync`);
+//! - `cairn-gui-live`'s ports, where the answer decides whether a clerk is offered a RETRY
+//!   BUTTON (#648).
+//!
+//! The fourth is `cairn-sync`'s pull loop, which quarantines a refused event and does not retry
+//! it forever. It keeps a mirror of the rule, held equal by a test, because its `cairn-node`
+//! dependency is test-only (see `RULE_HOMES` below).
 //!
 //! That works only because every refusal in `db/*.sql` is raised bare. PL/pgSQL assigns
 //! `P0001` to a bare `RAISE EXCEPTION`; adding `USING ERRCODE = …` replaces it with something
@@ -32,7 +35,7 @@
 //! # If this test fails
 //!
 //! Do not add an allow-list entry reflexively. The question to answer first is *which of the
-//! three classifiers should now treat this new code as a verdict* — and that is
+//! classifiers should now treat this new code as a verdict* — and that is
 //! [#655](https://github.com/cairn-ehr/cairn-ehr/issues/655)'s subject (the `false` half of
 //! `refusal_is_deliberate` is not one thing). A deliberate exception belongs in `ALLOWED`
 //! below **with its reason**, next to the classifier change that understands it.
@@ -58,7 +61,7 @@ const ALLOWED: &[(&str, &str)] = &[(
     "093_reattribution_countersign.sql",
     "40001 (serialization_failure) from the withdraw's applier when a move naming the same \
      events arrived while it ran (#1219, review finding I1). It is NOT a verdict: the apply \
-     must be retried. Every classifier already reads it so: all three answer `false` for any \
+     must be retried. Every classifier already reads it so: the rule answers `false` for any \
      non-P0001 code, and cairn-sync's apply_failure_is_local claims class 40 (freeze, retry \
      next pass), as cairn-node's restore test does for 40001. A withdraw promoted by db/043's \
      gate 4 has the 40001 recorded in event_deferred.adjudication_error and is retried on the \
@@ -128,8 +131,8 @@ fn no_migration_overrides_the_refusal_sqlstate() {
     assert!(
         offenders.is_empty(),
         "these db/*.sql files set an explicit SQLSTATE on a raise: {offenders:?}\n\n\
-         Every refusal in the floor must be a BARE `RAISE EXCEPTION` (P0001). Three \
-         classifiers route on that — cairn-sync's pull loop, cairn-node's restore path, and \
+         Every refusal in the floor must be a BARE `RAISE EXCEPTION` (P0001). Four \
+         classifiers route on that — both pull loops, cairn-node's restore path, and \
          cairn-gui-live's funnel ports, where it decides whether a clerk is shown a retry \
          button for a verdict they can never retry past (#648). An explicit errcode here makes \
          that refusal read as an OUTAGE everywhere, silently, with its message unchanged.\n\n\
@@ -197,6 +200,98 @@ fn the_scan_actually_reads_the_migrations_and_can_detect_a_violation() {
     );
 }
 
+/// The rule that reads this contract has ONE home, plus one mirror a test holds equal (#652).
+///
+/// It used to be written out three times (`cairn-sync`, the restore path, `cairn-gui-live`) and
+/// compared inline a fourth time in the node pull loop, each copy asking the others to "keep
+/// the two identical". The rule drives a decision, so a copy that drifted would have cost a
+/// wrong verdict: a frozen peer link, a pen full of events nobody refused, or a retry button on
+/// a registration that can never succeed (#648).
+///
+/// This fails when a definition of either function appears in a shipped `src/` file that
+/// [`RULE_HOMES`] does not list. Import
+/// `cairn_node::db_diagnosis::{refusal_is_deliberate, sqlstate_of}` instead.
+///
+/// It matches the two NAMES. A copy under another name, or an inline `== Some("P0001")`, is not
+/// caught here; `the_guard_can_see_a_second_home` pins that the match itself still fires.
+#[test]
+fn the_refusal_rule_is_defined_only_where_listed() {
+    let root = sources::repo_root();
+    for (definition, allowed) in RULE_HOMES {
+        let homes: Vec<String> = sources::production_rust_files(&root)
+            .filter(|path| sources::read_source(path).contains(definition))
+            .map(|path| {
+                path.strip_prefix(&root)
+                    .expect("the walk starts at the repo root")
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(
+            homes, *allowed,
+            "`{definition}…` is defined somewhere this guard does not list (#652). Import \
+             cairn_node::db_diagnosis's instead: a second copy can drift, and this rule decides \
+             whether a failure is a verdict or an accident."
+        );
+    }
+}
+
+/// Each definition the guard counts (up to the opening parenthesis, so a signature change does
+/// not blind it) with the files that may hold it, relative to the repo root and SORTED, because
+/// the walk returns sorted paths.
+///
+/// `crates/cairn-node/src/db_diagnosis/refusal.rs` is the home. `cairn-sync` is the one mirror:
+/// it is a binary-only crate whose `cairn-node` dependency is a DEV-dependency on purpose (the
+/// crates stay separable, #878; the same wall `EXIT_INCOMPLETE` meets, #594), so its production
+/// code cannot import the home. Its test `refusal_is_deliberate_agrees_with_cairn_nodes` holds
+/// the two equal instead. `sqlstate_of` has no mirror: `cairn-sync` never holds an
+/// `anyhow::Error`.
+const RULE_HOMES: [(&str, &[&str]); 2] = [
+    (
+        "fn refusal_is_deliberate(",
+        &[
+            "crates/cairn-node/src/db_diagnosis/refusal.rs",
+            "crates/cairn-sync/src/main.rs",
+        ],
+    ),
+    (
+        "fn sqlstate_of(",
+        &["crates/cairn-node/src/db_diagnosis/refusal.rs"],
+    ),
+];
+
+/// The guard above passes vacuously if its patterns stop matching what a definition looks like
+/// (a rename, a generic parameter before the parenthesis). So: each pattern must match the
+/// shape a copy would be written in, and must not match a mere call or a mention in a doc.
+#[test]
+fn the_guard_can_see_a_second_home() {
+    let a_copy = "fn refusal_is_deliberate(sqlstate: Option<&str>) -> bool {\n\
+                  pub fn sqlstate_of(e: &anyhow::Error) -> Option<&str> {";
+    let a_use = "if refusal_is_deliberate(sqlstate_of(&e)) { /* see `sqlstate_of` */ }";
+    for (definition, _) in RULE_HOMES {
+        assert!(
+            a_copy.contains(definition),
+            "{definition} must match a copy"
+        );
+        assert!(!a_use.contains(definition), "{definition} matched a call");
+    }
+}
+
+/// The mirror's equality test must still exist. `the_refusal_rule_is_defined_only_where_listed`
+/// allows `cairn-sync` a second definition only because that test holds it equal; deleting the
+/// test would leave an unpinned copy that this file still lists as allowed.
+#[test]
+fn the_cairn_sync_mirror_is_still_held_equal_by_its_test() {
+    let sync_main =
+        sources::read_source(&sources::repo_root().join("crates/cairn-sync/src/main.rs"));
+    assert!(
+        sync_main.contains("fn refusal_is_deliberate_agrees_with_cairn_nodes()"),
+        "cairn-sync's copy of the P0001 rule is allowed only while a test compares it with \
+         cairn_node::db_diagnosis::refusal_is_deliberate (#652). Restore that test, or retire \
+         the copy and remove it from RULE_HOMES."
+    );
+}
+
 /// The prose this test generalises must still be there.
 ///
 /// If somebody deletes db/001's statement of the contract, the reason for this test disappears
@@ -209,7 +304,7 @@ fn the_per_door_prose_that_states_the_contract_is_still_present() {
     assert!(
         envelope.contains("USING ERRCODE"),
         "db/001_envelope.sql no longer discusses the USING ERRCODE contract — three crates \
-         route on it (see this file's module doc), so the rule needs to stay stated where the \
+         (cairn-node, cairn-sync, cairn-gui-live) route on it (see this file's module doc), so the rule needs to stay stated where the \
          floor's own readers will find it"
     );
 }

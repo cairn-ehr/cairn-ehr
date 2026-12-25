@@ -57,6 +57,10 @@ use cairn_event::seal::Secret32;
 use cairn_medium::MediumRecord;
 use tokio_postgres::Client;
 
+// The floor's P0001 rule has one home (#652). Here it decides PEN (the door refused this record;
+// `cairn-sync requeue` releases it once the cause is fixed) against STOP (this node's machine).
+use crate::db_diagnosis::refusal_is_deliberate;
+
 /// The `peer` value a restore-penned row carries.
 ///
 /// An explicit sentinel, not an empty string: `sync_quarantine.peer` is `NOT NULL` and the
@@ -217,32 +221,6 @@ pub fn refusal_label(cause: &RefusalCause) -> &'static str {
         RefusalCause::Door(_) => "refused by the apply door",
         RefusalCause::CustodyDidNotLand => "admitted by the door, but its custody did not land",
     }
-}
-
-/// The SQLSTATE Postgres assigns to a bare `RAISE EXCEPTION` in PL/pgSQL.
-const SQLSTATE_RAISE_EXCEPTION: &str = "P0001";
-
-/// Did the apply door DELIBERATELY refuse these bytes, or did something on this node break?
-/// **Pure.**
-///
-/// Every refusal in `apply_remote_event` (db/020) is a bare `RAISE EXCEPTION`, which db/048 — in
-/// the comment above `cairn_check_sensitivity_withdrawal` — states is a CONTRACT rather than an
-/// accident. So `P0001` means the floor decided against this record and will decide the same way
-/// on every retry: pen it, and let `cairn-sync requeue` release it once the cause is fixed.
-/// Anything else — a lock timeout, a serialization failure, a full disk, a dropped connection —
-/// is a verdict about NOTHING, and the very same bytes may well apply on a re-run.
-///
-/// Getting it backwards is the #480/#489 defect: the restore reports that the safety floor
-/// refused the clinic's records, and the operator audits their medium over a fault on their
-/// own disk. `None` (no SQLSTATE reached us at all) is never a door verdict.
-///
-/// ⚠️ A SECOND HOME for a rule whose first home is `cairn-sync`'s `refusal_is_deliberate`,
-/// behind the same binary-only-crate wall that put the pen in the database (db/052) and
-/// copies [`ORDINARY_QUOTA_ROWS`] here. Unlike those constants this one drives a DECISION, so
-/// a drift costs a wrong verdict rather than an inaccurate sentence. Keep the two identical;
-/// if `cairn-sync` ever gains a `lib.rs`, delete this and import that one.
-fn refusal_is_deliberate(sqlstate: Option<&str>) -> bool {
-    sqlstate == Some(SQLSTATE_RAISE_EXCEPTION)
 }
 
 /// Apply a medium's clinical records, in the order [`crate::backup::clinical_plane_records`]
@@ -875,7 +853,7 @@ mod tests {
     #[test]
     fn only_a_deliberate_raise_is_a_door_verdict() {
         assert!(
-            refusal_is_deliberate(Some(SQLSTATE_RAISE_EXCEPTION)),
+            refusal_is_deliberate(Some("P0001")),
             "a bare RAISE EXCEPTION is how every db/020 refusal reaches us"
         );
         for local in [

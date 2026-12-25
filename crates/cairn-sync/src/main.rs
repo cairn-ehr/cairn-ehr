@@ -748,6 +748,14 @@ const SQLSTATE_RAISE_EXCEPTION: &str = "P0001";
 ///
 /// `None` means the error carried no SQLSTATE at all (a dropped connection,
 /// a client-side decode failure) — never a door verdict, so never deliberate.
+///
+/// **A MIRROR, held equal by a test (#652).** The rule's one home is
+/// `cairn_node::db_diagnosis::refusal_is_deliberate`, which the restore path, the node
+/// pull loop and `cairn-gui-live` import. This crate cannot: it is binary-only and its
+/// `cairn-node` dependency is a dev-dependency on purpose (the crates stay separable,
+/// #878; `requeue::EXIT_INCOMPLETE` meets the same wall). So this is a second definition,
+/// and `refusal_is_deliberate_agrees_with_cairn_nodes` below fails if the two ever
+/// answer differently. Change both, or neither.
 fn refusal_is_deliberate(sqlstate: Option<&str>) -> bool {
     sqlstate == Some(SQLSTATE_RAISE_EXCEPTION)
 }
@@ -7480,6 +7488,45 @@ mod tests {
         assert!(!refusal_is_deliberate(Some("23514")), "check violation");
         // No SQLSTATE at all (dropped connection, client-side failure).
         assert!(!refusal_is_deliberate(None));
+    }
+
+    /// #652: this crate's `refusal_is_deliberate` is a MIRROR of
+    /// `cairn_node::db_diagnosis::refusal_is_deliberate`, the rule's one home. The restore path,
+    /// the node pull loop and the GUI import that one; this crate's production code cannot
+    /// (`cairn-node` is a dev-dependency here, see the function's doc), so this test is the
+    /// earliest point in the build where both are visible at once.
+    ///
+    /// The two must answer the same for every code, or the two pull loops and the restore
+    /// disagree about what a refusal is: one pens an event the other freezes on. The table
+    /// covers the verdict, each class the callers route on, the codes #655 is about, a code
+    /// that only LOOKS like P0001, and no code at all.
+    #[test]
+    fn refusal_is_deliberate_agrees_with_cairn_nodes() {
+        for sqlstate in [
+            Some("P0001"),
+            Some("P0002"),
+            Some("p0001"),
+            Some("P000"),
+            Some(""),
+            Some("40001"),
+            Some("40P01"),
+            Some("57014"),
+            Some("53100"),
+            Some("55P03"),
+            Some("08006"),
+            Some("22P02"),
+            Some("23514"),
+            Some("42501"),
+            Some("XX000"),
+            None,
+        ] {
+            assert_eq!(
+                refusal_is_deliberate(sqlstate),
+                cairn_node::db_diagnosis::refusal_is_deliberate(sqlstate),
+                "cairn-sync's copy of the floor-refusal rule and cairn-node's disagree about \
+                 {sqlstate:?}. They are one rule in two places: change both, or neither."
+            );
+        }
     }
 
     /// **PR #493 review.** `refusal_is_deliberate` answers *was this a verdict*. It does
