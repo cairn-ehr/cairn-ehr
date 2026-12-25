@@ -19,8 +19,8 @@ async fn a_departed_chart_is_named_by_the_identity_the_node_holds() {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
     };
-    // The chart still on screen. `set_change` never reads it (its line would come from the
-    // pane's `members`), so any id that is not the departed chart's will do.
+    // The chart still on screen. It is in both sets, so `set_change` neither reads it nor
+    // names it: any id that is not the departed chart's will do.
     let opened = Uuid::now_v7();
     let seen = [opened.to_string(), departed.to_string()];
     let now = ChartSet::single(opened);
