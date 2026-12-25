@@ -1,7 +1,8 @@
 //! Fixtures for the ADR-0076 decision-5 suites (an ATTESTED link assertion outranks an
 //! UN-ATTESTED one): `link_precedence.rs` (the order itself) and `link_precedence_upgrade.rs`
 //! (a node that meets the order late — an upgrade, or an event type it had no code for).
-//! Moved verbatim out of `link_precedence.rs` (#706) so the two suites share one copy.
+//! Moved out of `link_precedence.rs` (#706) so the two suites share one copy.
+//! [`forget_link_type`] came from `link_veto_floor.rs`, which includes this kit for it.
 //!
 //! Include it with `#[path = "common/link_precedence_kit.rs"] mod link_precedence_kit;`; the
 //! including binary must ALSO declare `mod common;`. Kept out of `common/mod.rs` so its
@@ -56,7 +57,7 @@ pub async fn setup(c: &Client) -> (SigningKey, String, SigningKey, String) {
 /// Between arrival orders: empty the log and the projections (event_log is append-only —
 /// a DELETE is refused, so TRUNCATE as `overlay_tiebreaker.rs::reset_between_orders` does),
 /// keep the enrolled actors (`actor_event` is not truncated), and re-register the pair so
-/// the second order starts from the same charts as the first.
+/// the next order starts from the same charts as the first.
 pub async fn reset_links(c: &Client, sk_a: &SigningKey, kid_a: &str, a: Uuid, b: Uuid) {
     c.batch_execute(
         "TRUNCATE event_log, patient_chart, patient_link, person_member, link_veto_flag, \

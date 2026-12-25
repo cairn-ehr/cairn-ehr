@@ -91,8 +91,9 @@ async fn forge_old_order(c: &Client, a: Uuid, b: Uuid, old_winner: LinkVerb, upg
     assert_eq!(state, old_winner.state(), "precondition: the forged winner");
 }
 
-/// The upgrade: reconnect. Every migration replays (the forged stamp sees to that on both
-/// routes), then the generation heal runs on the `NodeFirst` route.
+/// The upgrade: reconnect. Every migration replays — because of the stamp `forge_old_order`
+/// wrote, or the caller's own `db::force_schema_replay` — and after a `NodeFirst` forgery
+/// the generation heal runs too.
 async fn reconnect(c: Client, base: &str) -> Client {
     drop(c);
     db::connect_and_load_schema(base).await.unwrap()
@@ -177,11 +178,13 @@ async fn a_flagged_vetoed_machine_link_is_displaced_and_unflagged(upgrade: Upgra
         "precondition: the forged old state is merged"
     );
     assert_eq!(flag_count(&c).await, 1, "precondition: and flagged");
-    assert_eq!(
-        trust_of(&c, a).await.as_deref(),
-        Some("under-review"),
-        "precondition: so the chart reads under-review"
-    );
+    for chart in [a, b] {
+        assert_eq!(
+            trust_of(&c, chart).await.as_deref(),
+            Some("under-review"),
+            "precondition: so both charts read under-review"
+        );
+    }
 
     let c = reconnect(c, &base).await;
     assert_eq!(
@@ -283,8 +286,8 @@ async fn the_backfill_never_marks_an_unvouched_token_attested() {
     let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
     register_pair(&c, &sk_a, &kid_a, a, b).await;
     // The positive control (#706): a second pair whose human link stays vouched. Without it
-    // this test cannot tell "the backfill left the unvouched row alone" from "the backfill
-    // never ran" — and since #726 a reconnect over an unchanged schema replays nothing.
+    // this test cannot tell "db/055 left the unvouched row alone" from "db/055 never ran" —
+    // and since #726 a reconnect over an unchanged schema replays nothing.
     let (p, q) = (Uuid::now_v7(), Uuid::now_v7());
     register_pair(&c, &sk_a, &kid_a, p, q).await;
 
@@ -313,7 +316,8 @@ async fn the_backfill_never_marks_an_unvouched_token_attested() {
     assert_eq!(
         standing(&c, p, q).await,
         ("link".to_string(), true),
-        "positive control: the backfill ran, and restored the vouched winner's column"
+        "positive control: db/055 ran (its backfill or its re-fold restored the vouched \
+         winner's column)"
     );
     assert_eq!(
         standing(&c, a, b).await,
@@ -334,8 +338,9 @@ async fn the_backfill_never_marks_an_unvouched_token_attested() {
 /// deferred event that first projection is db/043's gate 4, and the argument that the stored
 /// value is right is an ORDERING one: gate 1 verifies the carried token and clears the
 /// unvouched marker BEFORE gate 4 projects. Were the two the other way round, a genuine human
-/// link would be stored un-attested for good — outranked by any machine assertion, and, on
-/// the hard-vetoed pair used here, flagged for a review the human has already done.
+/// link would be stored un-attested until some later replay of db/055 or a heal corrected it
+/// — outranked meanwhile by any machine assertion, and, on the hard-vetoed pair used here,
+/// flagged for a review the human has already done.
 #[tokio::test]
 async fn a_deferred_then_promoted_vouched_link_projects_attested() {
     let Some(base) = cs() else {
@@ -374,7 +379,7 @@ async fn a_deferred_then_promoted_vouched_link_projects_attested() {
     assert_eq!(
         count(&c, "event_deferred").await,
         0,
-        "precondition: the link was promoted"
+        "the reconnect promoted the link"
     );
     assert_eq!(
         standing(&c, a, b).await,

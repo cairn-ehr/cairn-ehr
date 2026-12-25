@@ -5,7 +5,8 @@
 //! ADR-0030 agent writer can author one — unlinks are never veto-gated) could split a
 //! reviewer's `link`. The winner order is now: attested first, then `(hlc_wall,
 //! hlc_counter, origin)`, then `content_address`. Still a TOTAL order, so every node
-//! converges — which is why every test here applies its events in EVERY arrival order.
+//! converges — which is why the convergence tests here apply their events in EVERY arrival
+//! order (`every_order_remote`).
 //!
 //! "Attested" is the one definition db/018 already used for the #190 veto check: an
 //! attester key is present and `cairn_attestation_vouched` holds.

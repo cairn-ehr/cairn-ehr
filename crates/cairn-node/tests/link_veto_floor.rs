@@ -567,10 +567,9 @@ async fn an_unvouched_token_is_not_a_link_attestation() {
     .await
     .expect("an unclassifiable type is admitted uninterpreted");
 
-    // A fresh connect replays the migrations (restoring all three rows), re-adjudicates, and
-    // projects what it promoted.
-    // The node gains the code (an upgrade, i.e. a different schema hash): the reconnect
-    // replays only because the schema changed (#726, ADR-0080).
+    // The node gains the code (an upgrade, i.e. a different schema hash). The reconnect
+    // replays the migrations only because the schema changed (#726, ADR-0080); that restores
+    // all three rows, and the connect then re-adjudicates and projects what it promoted.
     db::force_schema_replay(&c).await.unwrap();
     drop(c);
     let c2 = db::connect_and_load_schema(&base).await.unwrap();
