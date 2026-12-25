@@ -126,9 +126,10 @@ def test_a_model_fitted_before_near_existed_is_rejected(version):
         model_from_json(_model_json(matcher_version=version))
 
 
-@pytest.mark.parametrize("version", ["", "latest", "0.2", 2, None])
+@pytest.mark.parametrize("version", ["", "latest", "0.2", "0.2.0rc1", "1.2.3.4", 2, None])
 def test_a_version_stamp_that_is_not_a_version_is_rejected(version):
-    # None is the JSON `null`: present but empty, refused like an absent stamp.
+    # None is the JSON `null`: present but empty, refused like an absent stamp. A pre-release
+    # ("0.2.0rc1") is refused rather than read as 0.2.0, which it comes before.
     with pytest.raises(ModelIOError, match="matcher_version"):
         model_from_json(_model_json(matcher_version=version))
 

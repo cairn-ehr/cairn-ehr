@@ -60,19 +60,42 @@ def test_a_failed_chart_check_is_logged_with_its_traceback(monkeypatch, caplog):
     assert record.exc_info and record.exc_info[0] is RuntimeError, "logged WITH its traceback"
 
 
+def test_charts_failing_the_same_way_share_one_traceback_and_a_new_cause_gets_its_own(
+        monkeypatch, caplog):
+    # After a failed sweep the drain goes chart by chart over the whole backlog. A missing grant
+    # then fails every chart with the same message: each still gets its own WARNING line, but a
+    # traceback per chart would be thousands of copies of one stack.
+    _queue(monkeypatch, ["chart-a", "chart-b", "chart-c"], waiting=3)
+
+    def check(conn, patient, settings):
+        if patient == "chart-c":
+            raise KeyError("a different failure")
+        raise RuntimeError("permission denied for table match_proposal")
+
+    monkeypatch.setattr(worker, "check_chart", check)
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        report = _drain()
+    assert report.failed == 3
+    records = [r for r in caplog.records if "duplicate check failed" in r.getMessage()]
+    assert [r.getMessage().split()[4] for r in records] == ["chart-a", "chart-b", "chart-c"]
+    assert [bool(r.exc_info) for r in records] == [True, False, True]
+
+
 def test_a_sweep_that_lost_pairs_says_so_at_warning_not_only_as_a_count_at_info(monkeypatch,
                                                                                 caplog):
     _queue(monkeypatch, [], waiting=10)
     errors = [SweepError(("chart-a", "chart-b"), "RuntimeError: permission denied"),
               SweepError(("chart-a", "chart-c"), "RuntimeError: permission denied")]
+    # generated=0 on purpose: a pair that fails in the sweep's reconciliation pass is in `errors`
+    # but not in `generated`, so the line must not read "2 of 0".
     monkeypatch.setattr(worker, "run_bulk", lambda conn, settings, clock: SweepResult(
-        generated=3, auto_candidate=0, review=1, below_threshold=0, errors=errors))
+        generated=0, auto_candidate=0, review=0, below_threshold=0, errors=errors))
     with caplog.at_level(logging.INFO, logger=LOGGER):
         report = _drain(Settings(bulk_threshold=3))
     assert report.swept
     [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
     text = warning.getMessage()
-    assert "2 of 3" in text, text                                   # how many, out of how many
+    assert text.startswith("2 pairs failed in the sweep"), text     # how many, with no false total
     assert "chart-a" in text and "chart-b" in text, text            # the first failing pair ...
     assert "RuntimeError: permission denied" in text, text          # ... and why
 
@@ -86,16 +109,30 @@ def test_a_clean_sweep_logs_no_warning(monkeypatch, caplog):
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
 
 
-def test_a_sweep_logs_its_first_failed_pair_with_a_traceback_and_only_counts_the_rest(caplog):
-    # One traceback per sweep, not one per pair: a missing grant fails every pair the same way,
-    # and thousands of identical tracebacks would bury the line that says so.
-    errors = []
+def test_a_sweep_logs_each_distinct_failure_once_with_a_traceback_and_records_every_pair(caplog):
+    # One traceback per distinct failure, not one per pair: a missing grant fails every pair the
+    # same way, and thousands of identical tracebacks would bury the line that says so. A
+    # DIFFERENT failure in the same sweep is logged too — it is not hidden behind the first.
+    errors, seen = [], set()
     with caplog.at_level(logging.WARNING, logger=LOGGER):
-        sweep.record_failure(errors, ("chart-a", "chart-b"), _raised("boom"))
-        sweep.record_failure(errors, ("chart-a", "chart-c"), _raised("boom again"))
+        sweep.record_failure(errors, seen, ("chart-a", "chart-b"), _raised("boom"))
+        sweep.record_failure(errors, seen, ("chart-a", "chart-c"), _raised("boom"))
+        sweep.record_failure(errors, seen, ("chart-a", "chart-d"), _raised("something else"))
     assert errors == [SweepError(("chart-a", "chart-b"), "RuntimeError: boom"),
-                      SweepError(("chart-a", "chart-c"), "RuntimeError: boom again")]
-    [record] = caplog.records
-    assert "chart-a" in record.getMessage() and "chart-b" in record.getMessage()
-    assert record.exc_info and record.exc_info[0] is RuntimeError
-    assert record.exc_info[2] is not None, "the traceback itself, not just the exception"
+                      SweepError(("chart-a", "chart-c"), "RuntimeError: boom"),
+                      SweepError(("chart-a", "chart-d"), "RuntimeError: something else")]
+    first, other = caplog.records                                   # two lines, not three
+    assert "chart-a" in first.getMessage() and "chart-b" in first.getMessage()
+    assert "RuntimeError: boom" in first.getMessage()
+    assert "chart-d" in other.getMessage() and "something else" in other.getMessage()
+    for record in (first, other):
+        assert record.exc_info and record.exc_info[0] is RuntimeError
+        assert record.exc_info[2] is not None, "the traceback itself, not just the exception"
+
+
+def test_describe_failure_names_the_error_and_says_whether_it_is_new():
+    seen = set()
+    assert sweep.describe_failure(_raised("boom"), seen) == ("RuntimeError: boom", True)
+    assert sweep.describe_failure(_raised("boom"), seen) == ("RuntimeError: boom", False)
+    # Same words from a different exception type are a different failure.
+    assert sweep.describe_failure(ValueError("boom"), seen) == ("ValueError: boom", True)

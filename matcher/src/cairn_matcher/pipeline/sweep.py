@@ -80,18 +80,39 @@ class SweepResult:
                 - self.synthetic_auto_candidate - self.synthetic_review)
 
 
-def record_failure(errors: list[SweepError], pair: tuple[str, str], exc: Exception) -> None:
-    """Record a pair whose propose() raised, and log the sweep's FIRST one with its traceback.
+def describe_failure(exc: BaseException, seen: set[str]) -> tuple[str, bool]:
+    """("ErrorType: message", is it new?) for an exception, remembering it in `seen`.
+
+    The rule the worker logs tracebacks by (#765): one per DISTINCT failure, not one per failed
+    pair or chart. A systematic failure — a missing grant, a schema mismatch — fails thousands
+    of them with the same text, and a traceback each would bury every other line; a failure
+    with different text has a different cause and is worth its own. `seen` is the caller's set
+    (one per sweep, one per drain round) and is added to in place.
+
+    The limit: text that names the pair or chart is different every time, so such a failure
+    still gets a traceback each.
+    """
+    message = f"{type(exc).__name__}: {exc}"
+    new = message not in seen
+    seen.add(message)
+    return message, new
+
+
+def record_failure(
+    errors: list[SweepError], seen: set[str], pair: tuple[str, str], exc: Exception
+) -> None:
+    """Record a pair whose propose() raised; log it with its traceback if the failure is new.
 
     Every failed pair goes into `errors` (the caller's list, appended in place), so none is
-    dropped silently. Only the first is logged, because the failures of one sweep usually share
-    one cause — a missing grant, a schema mismatch — and a traceback per pair, over thousands of
-    pairs, would bury the line that explains them. The worker reports the count (worker.drain).
+    dropped silently. Only the first pair to fail in each distinct way is logged (see
+    describe_failure); the worker reports how many failed in all (worker.drain).
     """
-    if not errors:
-        log.warning("propose() failed for the pair %s / %s; later failures in this sweep are "
-                    "counted, not logged", *pair, exc_info=exc)
-    errors.append(SweepError(pair, f"{type(exc).__name__}: {exc}"))
+    message, new = describe_failure(exc, seen)
+    if new:
+        log.warning("propose() failed for the pair %s / %s: %s (later pairs failing with the "
+                    "same error in this sweep are counted, not logged)", *pair, message,
+                    exc_info=exc)
+    errors.append(SweepError(pair, message))
 
 
 def sweep(
@@ -166,6 +187,7 @@ def sweep(
     auto = review = below = 0
     synthetic_auto = synthetic_review = 0
     errors: list[SweepError] = []
+    seen_failures: set[str] = set()      # one traceback per distinct failure: record_failure
 
     def progressed() -> None:
         if on_progress is not None:
@@ -180,7 +202,7 @@ def sweep(
         except Exception as exc:  # noqa: BLE001 — batch must survive one bad pair (house rule #5)
             # Clear the aborted transaction so the connection is usable for the next pair.
             conn.rollback()
-            record_failure(errors, (low, high), exc)
+            record_failure(errors, seen_failures, (low, high), exc)
             continue
         progressed()
         training_pair = both_synthetic(low, high, kinds)
@@ -219,7 +241,7 @@ def sweep(
             )
         except Exception as exc:  # noqa: BLE001 — one bad pair must not abort reconciliation
             conn.rollback()
-            record_failure(errors, (low, high), exc)
+            record_failure(errors, seen_failures, (low, high), exc)
             continue
         progressed()
         reconciled += 1

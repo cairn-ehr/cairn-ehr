@@ -27,7 +27,8 @@ _NEAR_SINCE = (0, 2, 0)
 
 
 class ModelIOError(ValueError):
-    """The model JSON is structurally invalid (bad shape, unknown level, missing key)."""
+    """The model JSON cannot be loaded: it is structurally invalid (bad shape, unknown level,
+    missing key), was fitted by a matcher too old, or prices a DOB near miss below zero."""
 
 
 def _weights_to_json(weights: Weights) -> dict:
@@ -78,8 +79,9 @@ def _require_fitted_since_near(meta: object) -> None:
     the two cases apart: a current learner trained on data with no near miss leaves it out too,
     and that table is honest ("no learned evidence", priced 0.0 — ADR-0079 decision 3 allows
     it). A file with no stamp is refused as well. That also turns away a model fitted by
-    0.2.0-0.2.2, which wrote no stamp yet; it is the safe side, and cheap: no pipeline code
-    loads these files yet, and re-running `learn` writes a stamped one.
+    0.2.0-0.2.2 before the stamp existed (it arrived with #765, without a version bump); it is
+    the safe side, and cheap: no pipeline code loads these files yet, and re-running `learn`
+    writes a stamped one.
 
     A `meta` that is not a mapping is left for model_from_json's own shape check to report.
     """
@@ -91,7 +93,8 @@ def _require_fitted_since_near(meta: object) -> None:
             "model JSON has no metadata.matcher_version: it cannot be shown to have been fitted "
             "by matcher 0.2.0 or later (the first to grade a DOB NEAR, ADR-0079); re-learn it"
         )
-    parts = re.match(r"(\d+)\.(\d+)\.(\d+)", version) if isinstance(version, str) else None
+    # fullmatch: a pre-release such as "0.2.0rc1" comes BEFORE 0.2.0 and must not read as it.
+    parts = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version) if isinstance(version, str) else None
     if parts is None:
         raise ModelIOError(
             f"metadata.matcher_version {version!r} is not a MAJOR.MINOR.PATCH version"
