@@ -1,6 +1,6 @@
 //! Node-plane fixtures shared by the #619 suites and `node_quarantine.rs`.
 //!
-//! Two kinds of thing live here:
+//! Three kinds of thing live here (the third, injected door faults, is at the bottom):
 //!
 //! * **Signed node events under a CALLER-CHOSEN `event_id`.** Production mints a fresh UUIDv7 for
 //!   every node event (`identity::node_event_body`), so the only way to build a SUBSTITUTION — a
@@ -379,4 +379,103 @@ pub async fn serve_raw(a: &Client, signed: &[u8]) -> i64 {
     .await
     .expect("owner may seed a served row")
     .get(0)
+}
+
+// ---------------------------------------------------------------------------
+// Injected door faults (moved from node_pull_deterministic_refusal.rs when
+// node_pull_pen_lifecycle.rs needed them too, #634).
+// ---------------------------------------------------------------------------
+
+/// The marker that tells the injected trigger which event to fail. It rides `scope_hint`, a free
+/// text column no door interprets, so the event is otherwise entirely ordinary.
+pub const POISON: &str = "cairn-test-621-poison";
+
+/// The message the injected DOOR failure raises. It reaches the pen row's `reason` (the puller
+/// records the database's own words), which is what lets a pen-failure trigger scope itself to
+/// the injecting test's event instead of failing every pen in the database.
+pub const INJECTED_DOOR_MESSAGE: &str = "injected fault for the #621 pull test";
+
+/// One full-sweep self-pull, with a trust store read fresh from the database.
+pub async fn full_pull(base: &str, n: &SelfNode) -> sync::PullStats {
+    let cfg = sync::client_config(base, &n.sk, sync::trust_store_from_db(&n.a).await.unwrap())
+        .await
+        .unwrap();
+    sync::pull_once(n.addr, cfg, true).await.unwrap()
+}
+
+/// This node's committed cursor for the self-pull peer.
+pub async fn cursor(n: &SelfNode) -> Option<i64> {
+    n.a.query_opt(
+        "SELECT last_seq FROM sync_cursor WHERE peer_addr = $1",
+        &[&n.addr.to_string()],
+    )
+    .await
+    .unwrap()
+    .map(|r| r.get(0))
+}
+
+/// Make `apply_remote_node_event` fail with `sqlstate` for the marked event only, by a trigger
+/// named `cairn_test_*` and dropped again at the end of the test. Dropped FIRST as well as last:
+/// a previous killed run must not be able to leave one behind and turn this run's result into a
+/// lie (#583's lesson — `cairn_test` is never recreated between sweeps).
+pub async fn inject_failure(n: &SelfNode, sqlstate: &str) {
+    n.a.batch_execute(
+        "DROP TRIGGER IF EXISTS cairn_test_621_poison ON node_event;
+         DROP FUNCTION IF EXISTS cairn_test_621_poison();",
+    )
+    .await
+    .unwrap();
+    n.a.batch_execute(&format!(
+        "CREATE FUNCTION cairn_test_621_poison() RETURNS trigger
+         LANGUAGE plpgsql SET search_path = public, pg_temp AS $fn$
+         BEGIN
+             RAISE EXCEPTION '{INJECTED_DOOR_MESSAGE}'
+                 USING ERRCODE = '{sqlstate}';
+         END;
+         $fn$;
+         CREATE TRIGGER cairn_test_621_poison BEFORE INSERT ON node_event
+             FOR EACH ROW WHEN (NEW.scope_hint = '{POISON}')
+             EXECUTE FUNCTION cairn_test_621_poison();"
+    ))
+    .await
+    .unwrap();
+}
+
+pub async fn remove_injected_failure(n: &SelfNode) {
+    n.a.batch_execute(
+        "DROP TRIGGER IF EXISTS cairn_test_621_poison ON node_event;
+         DROP FUNCTION IF EXISTS cairn_test_621_poison();",
+    )
+    .await
+    .unwrap();
+}
+
+/// Drop BOTH injected objects, whether or not this run created them. Called at the start of every
+/// test that injects: a previous run killed between its assertion and its cleanup must not be able
+/// to change what this one measures (#583's lesson — the test database is never recreated).
+pub async fn clear_injected_faults(n: &SelfNode) {
+    n.a.batch_execute(
+        "DROP TRIGGER IF EXISTS cairn_test_621_poison ON node_event;
+         DROP FUNCTION IF EXISTS cairn_test_621_poison();
+         DROP TRIGGER IF EXISTS cairn_test_621_pen_fails ON node_event_quarantine;
+         DROP FUNCTION IF EXISTS cairn_test_621_pen_fails();",
+    )
+    .await
+    .unwrap();
+}
+
+/// A `peer.added` signed by A itself — so the admission gate's trust checks pass and the event
+/// reaches the INSERT, where the injected trigger is waiting for its marker.
+pub fn poisoned_event(n: &SelfNode, lineage: u8) -> Vec<u8> {
+    node_event_spelled(
+        &n.sk,
+        "peer.added",
+        &Uuid::now_v7().to_string(),
+        2,
+        serde_json::json!({
+            "peer_node_id_hex": node_id_hex(lineage),
+            "role": "peer",
+            "scope_hint": POISON,
+        }),
+    )
 }

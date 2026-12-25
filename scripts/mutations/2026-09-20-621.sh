@@ -43,7 +43,7 @@ require_clean() {
 
 # KNOWN_IDS — every mutation id this harness defines. Validated against the CLI arguments
 # immediately below, before require_clean or any mutation runs.
-KNOWN_IDS=(M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M12 M13 M14 M15)
+KNOWN_IDS=(M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M12 M13 M14 M15 M16)
 
 # want <id> — true when no ids were given on the command line (run everything) or when <id> is
 # one of the requested ids (per-id selection: `2026-09-20-621.sh M3 M7` runs only those). Wraps
@@ -309,6 +309,16 @@ run_mutation M15 KILLED db/007_node_federation.sql \
     "    CHECK (role IS NULL OR role = ANY (cairn_node_roles())) NOT VALID;" \
     "    CHECK (role IS NULL OR role = ANY (cairn_node_roles())); -- (mutation M15)" \
     "${NODE_TEST[@]}" node_door_input_guards
+fi
+
+# M16 — a class is REMOVED from the local list (#634). M12 only ever ADDED one, so nothing here
+# showed that a local fault reclassified as the event's fault is caught: with class 58 gone, an
+# I/O error underneath the database pens the peer's bytes under a reason that blames them.
+if want M16; then
+run_mutation M16 KILLED crates/cairn-node/src/sync.rs \
+    '                    | "58" // system_error — an I/O error underneath the database' \
+    '                    // (mutation M16: class 58 is no longer local)' \
+    "${NODE_TEST[@]}" node_pull_refusal_class
 fi
 
 echo "=== run complete: $RAN mutation(s) ran ==="
