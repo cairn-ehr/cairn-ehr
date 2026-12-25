@@ -25,8 +25,13 @@ fn unverified(system: &str) -> UnverifiedLink {
     }
 }
 
+/// The record `edge` joins: charts 1 and 2, each reached by that link.
+fn record() -> ChartSet {
+    ChartSet::new([Uuid::from_u128(1), Uuid::from_u128(2)]).unwrap()
+}
+
 fn lines(links: RecordLinks) -> Vec<RecordLinkView> {
-    let (lines, error) = links_section(Ok(links), &[], true);
+    let (lines, error) = links_section(Ok(links), &[], &record());
     assert!(error.is_none(), "{error:?}");
     lines
 }
@@ -131,7 +136,7 @@ fn a_failed_note_read_still_draws_every_line_and_says_so() {
             ..RecordLinks::default()
         }),
         &[],
-        true,
+        &record(),
     );
     assert_eq!(l.len(), 1, "the line and its door survive");
     assert_eq!(l[0].button, REVIEW_LINK);

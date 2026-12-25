@@ -201,6 +201,49 @@ fn has_orphan_clash(links: &RecordLinks) -> bool {
         })
 }
 
+/// The record's member charts that no standing link names, in the set's own order (#712).
+///
+/// A record is a link component, so in one consistent read every member of a linked record is
+/// an end of some standing link. A member that is not means the set and the links disagree:
+/// the two were read at different moments and a link changed between them, or db/018 left the
+/// membership stale-but-honest after skipping an oversized component's recompute. A single
+/// chart has nothing to be joined to, so it is never unreached. Pure.
+pub(super) fn unreached_members(charts: &ChartSet, edges: &[RecordEdge]) -> Vec<Uuid> {
+    if !charts.is_linked() {
+        return vec![];
+    }
+    charts
+        .members()
+        .iter()
+        .filter(|id| !edges.iter().any(|e| e.low == **id || e.high == **id))
+        .copied()
+        .collect()
+}
+
+/// The sentence for [`unreached_members`], or `None` when every member is reached.
+///
+/// It says what is known (no link read here joins the chart to the others) and what is not
+/// (whether the chart still belongs to the record) — principle 4. Both ways out are named,
+/// because the two causes differ: a re-read mends a race, and only the operator mends a stale
+/// membership (db/018's `identity_projection_flag` is their worklist).
+fn unreached_sentence(unreached: &[Uuid], members: &[MemberLine]) -> Option<String> {
+    let pronoun = match unreached.len() {
+        0 => return None,
+        1 => "it",
+        _ => "them",
+    };
+    let named: Vec<String> = unreached
+        .iter()
+        .map(|id| chart_label(*id, members))
+        .collect();
+    Some(format!(
+        "{}: no standing link read here joins {pronoun} to the rest of this record, which may no \
+         longer include {pronoun} — press \"Read this chart again\"; if this persists, the node \
+         needs its operator.",
+        named.join(", ")
+    ))
+}
+
 /// Read the record's standing links, db/054's doubts about them, and the links it cannot verify.
 /// All three are empty for a single chart (nothing joins it); an error, never an empty list, when
 /// a linked set cannot be read — see [`links_section`]. Only the notes may fail alone: their
@@ -272,17 +315,19 @@ pub async fn read_record_links(state: &AppState, charts: &ChartSet) -> Result<Re
 /// unverified note when it cannot verify it (a clash line already says "in doubt"); then one per
 /// bridged separation. A link nothing doubts or notes reads exactly as it did before R6.
 ///
-/// `linked` is whether the record's chart set has more than one chart. A linked record whose
-/// read returned NO standing links is contradictory (something joins these charts), so it is
-/// said, not shown — whatever doubts were read beside it, since a separation joins nothing; an
-/// unlinked single chart legitimately has none and stays silent.
+/// `charts` is the record's chart set. A linked record (more than one chart) whose read
+/// returned NO standing links is contradictory (something joins these charts), so it is said,
+/// not shown — whatever doubts were read beside it, since a separation joins nothing; an
+/// unlinked single chart legitimately has none and stays silent. A linked record whose links
+/// reach only SOME of its members draws the lines it read and names the members they do not
+/// reach ([`unreached_members`]), beside the unread-notes sentence if that holds too.
 pub fn links_section(
     links: Result<RecordLinks, String>,
     members: &[MemberLine],
-    linked: bool,
+    charts: &ChartSet,
 ) -> (Vec<RecordLinkView>, Option<String>) {
     match links {
-        Ok(links) if links.edges.is_empty() && linked => (
+        Ok(links) if links.edges.is_empty() && charts.is_linked() => (
             vec![],
             Some(
                 "No standing link joining these charts could be read here — press \"Read this chart again\" \
@@ -329,7 +374,10 @@ pub fn links_section(
                      node needs its operator: {e}"
                 )
             });
-            (lines, notes_unread)
+            let unreached =
+                unreached_sentence(&unreached_members(charts, &links.edges), members);
+            let said: Vec<String> = unreached.into_iter().chain(notes_unread).collect();
+            (lines, (!said.is_empty()).then(|| said.join(" ")))
         }
         Err(e) => (
             vec![],

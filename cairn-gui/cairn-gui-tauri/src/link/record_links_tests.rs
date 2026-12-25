@@ -20,6 +20,11 @@ fn doubt(kind: DoubtKind) -> LinkDoubt {
         recorded_on: "2026-10-01".into(),
     }
 }
+/// The record's chart set, as `links_section` takes it. `edge` joins charts 1 and 2, so
+/// `set(&[1, 2])` is the record every member of which a link reaches.
+fn set(v: &[u128]) -> ChartSet {
+    ChartSet::new(v.iter().map(|n| Uuid::from_u128(*n))).unwrap()
+}
 fn member(n: u128, name: &str) -> MemberLine {
     MemberLine {
         patient_id: Uuid::from_u128(n).to_string(),
@@ -57,7 +62,7 @@ fn a_chart_missing_from_the_members_is_named_by_its_id_alone() {
 /// Review Focus 5.
 #[test]
 fn an_unread_link_list_says_so_and_offers_no_unlink() {
-    let (links, error) = links_section(Err("connection reset".into()), &[], true);
+    let (links, error) = links_section(Err("connection reset".into()), &[], &set(&[1, 2]));
     assert!(links.is_empty());
     let error = error.expect("an unread list is said, never shown empty");
     assert!(error.contains("could not be read"));
@@ -73,7 +78,7 @@ fn a_read_list_carries_no_error() {
             doubts: vec![],
         }),
         &[],
-        true,
+        &set(&[1, 2]),
     );
     assert_eq!(links.len(), 1);
     assert!(error.is_none());
@@ -81,7 +86,7 @@ fn a_read_list_carries_no_error() {
 
 #[test]
 fn a_linked_record_with_no_edges_read_says_so() {
-    let (links, error) = links_section(Ok(RecordLinks::default()), &[], true);
+    let (links, error) = links_section(Ok(RecordLinks::default()), &[], &set(&[1, 2]));
     assert!(links.is_empty());
     assert!(error
         .expect("never blank")
@@ -90,7 +95,7 @@ fn a_linked_record_with_no_edges_read_says_so() {
 
 #[test]
 fn a_single_chart_with_no_edges_is_silent() {
-    let (links, error) = links_section(Ok(RecordLinks::default()), &[], false);
+    let (links, error) = links_section(Ok(RecordLinks::default()), &[], &set(&[1]));
     assert!(links.is_empty() && error.is_none());
 }
 
@@ -101,7 +106,7 @@ fn a_clash_line_says_it_is_in_doubt_and_why() {
         edges: vec![edge(false)],
         doubts: vec![doubt(DoubtKind::Clash)],
     };
-    let (lines, err) = links_section(Ok(links), &[], true);
+    let (lines, err) = links_section(Ok(links), &[], &set(&[1, 2]));
     assert!(err.is_none());
     assert_eq!(lines.len(), 1);
     assert!(lines[0]
@@ -133,7 +138,7 @@ fn an_undoubted_link_line_is_byte_identical_to_before() {
         edges: vec![edge(true)],
         doubts: vec![],
     };
-    let (lines, _) = links_section(Ok(links), &[], true);
+    let (lines, _) = links_section(Ok(links), &[], &set(&[1, 2]));
     assert_eq!(lines[0].text, record_link_line(&edge(true), &[]).text);
     assert_eq!(lines[0].button, REVIEW_LINK);
 }
@@ -151,7 +156,7 @@ fn a_separated_pair_gets_its_own_line_after_the_links() {
         edges: vec![edge(false)],
         doubts: vec![sep],
     };
-    let (lines, _) = links_section(Ok(links), &[], true);
+    let (lines, _) = links_section(Ok(links), &[], &set(&[1, 2]));
     assert_eq!(lines.len(), 2);
     let l = &lines[1];
     assert_eq!(l.kind, PairKind::Separated);
@@ -176,7 +181,7 @@ fn a_clash_on_a_pair_with_no_line_is_said_never_dropped() {
             ..doubt(DoubtKind::Clash)
         }],
     };
-    let (lines, error) = links_section(Ok(links), &[], true);
+    let (lines, error) = links_section(Ok(links), &[], &set(&[1, 2]));
     assert!(lines.is_empty(), "no line drawn without its mark");
     let error = error.expect("never silent");
     assert!(error.contains("press \"Read this chart again\""));
@@ -203,7 +208,7 @@ fn a_pair_reported_as_both_kinds_renders_both_lines() {
         edges: vec![edge(false)],
         doubts: vec![doubt(DoubtKind::Clash), doubt(DoubtKind::Separated)],
     };
-    let (lines, _) = links_section(Ok(links), &[], true);
+    let (lines, _) = links_section(Ok(links), &[], &set(&[1, 2]));
     assert_eq!(lines.len(), 2);
     assert_eq!(
         (lines[0].kind, lines[1].kind),
@@ -223,6 +228,85 @@ fn a_pair_kind_parses_only_its_own_spellings() {
     assert_eq!(PairKind::parse(""), None);
 }
 
+/// The pure check behind the sentence below (#712 item 4): the members no standing link names,
+/// in the set's own order. A record every member of which a link reaches has none.
+#[test]
+fn the_unreached_members_are_the_charts_no_link_names() {
+    assert!(unreached_members(&set(&[1, 2]), &[edge(true)]).is_empty());
+    assert!(
+        unreached_members(&set(&[1]), &[]).is_empty(),
+        "a single chart is joined to nothing, and that is not a fault"
+    );
+    assert_eq!(
+        unreached_members(&set(&[1, 2, 3, 4]), &[edge(true)]),
+        vec![Uuid::from_u128(3), Uuid::from_u128(4)]
+    );
+}
+
+/// A member the standing links do not reach (a race between the two reads, or db/018's
+/// stale-but-honest oversized component) used to show with no link line and no explanation
+/// (#712 item 4). The lines that were read still draw — they carry the repair doors — and the
+/// section says which chart nothing joins, by the name its member line shows.
+#[test]
+fn a_member_no_standing_link_reaches_is_said_and_the_lines_still_draw() {
+    let links = RecordLinks {
+        edges: vec![edge(true)],
+        ..RecordLinks::default()
+    };
+    let (lines, said) = links_section(Ok(links), &[member(3, "DOE Jane")], &set(&[1, 2, 3]));
+    assert_eq!(lines.len(), 1, "the link that was read keeps its line");
+    assert_eq!(
+        said.expect("an unreached member is never left unexplained"),
+        format!(
+            "DOE Jane (chart {}): no standing link read here joins it to the rest of this \
+             record, which may no longer include it — press \"Read this chart again\"; if this \
+             persists, the node needs its operator.",
+            Uuid::from_u128(3)
+        )
+    );
+}
+
+/// Several unreached members are named in one sentence, each by id alone when the member lines
+/// were not read; and the sentence agrees in number.
+#[test]
+fn several_unreached_members_are_named_together() {
+    let links = RecordLinks {
+        edges: vec![edge(true)],
+        ..RecordLinks::default()
+    };
+    let (_, said) = links_section(Ok(links), &[], &set(&[1, 2, 3, 4]));
+    let said = said.expect("said");
+    assert!(
+        said.starts_with(&format!(
+            "chart {}, chart {}: no standing link read here joins them to the rest of this \
+             record, which may no longer include them",
+            Uuid::from_u128(3),
+            Uuid::from_u128(4)
+        )),
+        "{said}"
+    );
+}
+
+/// The two partial cases can hold at once: an unreached member AND unread notes. Neither
+/// sentence may swallow the other.
+#[test]
+fn an_unreached_member_and_unread_notes_are_both_said() {
+    let links = RecordLinks {
+        edges: vec![edge(true)],
+        unverified: Err("statement timeout".into()),
+        ..RecordLinks::default()
+    };
+    let (lines, said) = links_section(Ok(links), &[], &set(&[1, 2, 3]));
+    assert_eq!(lines.len(), 1);
+    let said = said.expect("said");
+    assert!(
+        said.contains("no standing link read here joins it"),
+        "{said}"
+    );
+    assert!(said.contains("\"unverified here\" note"), "{said}");
+    assert!(said.contains("statement timeout"), "{said}");
+}
+
 /// A separation alone is not a standing link: a linked record whose edge read came back
 /// empty is still contradictory, whatever doubts were read beside it.
 #[test]
@@ -232,7 +316,7 @@ fn a_linked_record_with_only_doubts_still_says_read_it_again() {
         edges: vec![],
         doubts: vec![doubt(DoubtKind::Separated)],
     };
-    let (lines, error) = links_section(Ok(links), &[], true);
+    let (lines, error) = links_section(Ok(links), &[], &set(&[1, 2]));
     assert!(lines.is_empty());
     assert!(error
         .expect("never blank")

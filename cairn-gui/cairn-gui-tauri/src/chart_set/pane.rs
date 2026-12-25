@@ -115,7 +115,7 @@ pub fn chart_pane(
         ),
     };
     let (links, links_error) =
-        crate::link::record_links::links_section(links, &members, list.charts.is_linked());
+        crate::link::record_links::links_section(links, &members, &list.charts);
     // #691: each header line leads with its chart's tag, the one the rows name it by ("recorded
     // on chart B"). Only here, after the link lines took their names: the tag belongs to the
     // header the rows point at, not to the sentences elsewhere that quote a member's line.

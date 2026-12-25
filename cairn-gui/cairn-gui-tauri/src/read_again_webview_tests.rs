@@ -171,7 +171,7 @@ fn every_sentence_that_names_the_control_quotes_its_label() {
     let escaped = format!("press \\\"{READ_AGAIN_LABEL}\\\"");
     assert_eq!(
         RECORD_LINKS_RS.matches(&escaped).count(),
-        4,
+        5,
         "record_links.rs's read-failure sentences that send the clinician to the button. A new \
          one that does so legitimately: raise this count AND add its own test of the wording; a \
          lower count means a sentence lost its way out"

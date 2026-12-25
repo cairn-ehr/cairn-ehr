@@ -14,6 +14,7 @@ use super::judgement_view::{refused, LinkReportView};
 use super::record_links::PairKind;
 use super::unlink::ShownPair;
 use super::view::{fact_rows, finding_line, heading, ColumnView, FactRowView};
+use crate::chart_set::MemberLine;
 use crate::funnel::view::ErrorView;
 use cairn_medication_view::ChartSet;
 use cairn_node::chart_link::{LinkEffect, StandingLink};
@@ -197,16 +198,21 @@ pub fn link_review_view(
 /// What the unlink did, as the outcome line says it. `before` is the record compared from,
 /// `after` the record now (read in the judgement's own transaction). Never "Unlinked" for an
 /// unlink that did not split the record (R2a: recorded is not took effect).
+///
+/// `departed` is the member lines of the charts that left, as far as they were read
+/// (`unlink.rs` reads them by id after the unlink): a chart that left is named by them
+/// ([`left_named`]), because the clinician reads the list by name (#712).
 pub fn unlink_report(
     effect: LinkEffect,
     low: Uuid,
     high: Uuid,
     before: &ChartSet,
     after: &ChartSet,
+    departed: &[MemberLine],
 ) -> LinkReportView {
-    let mut view = effect_report(effect, low, high, before, after);
+    let mut view = effect_report(effect, low, high, before, after, departed);
     let joined = ids_not_in(after, before);
-    let left = ids_not_in(before, after);
+    let left = left_named(before, after, departed);
     if effect == LinkEffect::StillJoined && !(joined.is_empty() && left.is_empty()) {
         // The record changed while the clinician judged (a peer's concurrent link/unlink). The
         // generic StillJoined sentence says "this record did not change", which would now
@@ -255,6 +261,19 @@ fn ids_not_in(from: &ChartSet, other: &ChartSet) -> Vec<String> {
         .collect()
 }
 
+/// The charts in `before` that `after` does not have, each as the outcome line names it:
+/// `NAME (id)` when its member line is among `departed`, the id alone when it is not. An
+/// unread name is never guessed (principle 4), and the id still ties the chart to the list.
+fn left_named(before: &ChartSet, after: &ChartSet, departed: &[MemberLine]) -> Vec<String> {
+    ids_not_in(before, after)
+        .into_iter()
+        .map(|id| match departed.iter().find(|m| m.patient_id == id) {
+            Some(m) => format!("{} ({id})", m.name),
+            None => id,
+        })
+        .collect()
+}
+
 /// The sentence for each [`LinkEffect`], before [`unlink_report`] adds anything about charts
 /// the comparison did not show.
 fn effect_report(
@@ -263,10 +282,11 @@ fn effect_report(
     high: Uuid,
     before: &ChartSet,
     after: &ChartSet,
+    departed: &[MemberLine],
 ) -> LinkReportView {
     match effect {
         LinkEffect::TookEffect => {
-            let left = ids_not_in(before, after);
+            let left = left_named(before, after, departed);
             let sentence = if left.is_empty() {
                 // An unlink that took effect but split nothing contradicts itself; say so
                 // rather than claim a split (mirrors `judgement_view.rs`'s `effect_report`, its

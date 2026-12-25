@@ -120,10 +120,66 @@ fn a_split_names_the_charts_that_left_and_reloads() {
         id(3),
         &set(&[1, 2, 3]),
         &set(&[1, 2]),
+        &[],
     );
     assert!(r.sentence.starts_with("Unlinked"));
     assert!(r.sentence.contains(&id(3).to_string()));
     assert!(r.reload);
+}
+
+/// A departed chart's member line, as `chart_set::chart_identities` reads it after the unlink.
+fn departed(n: u128, name: &str) -> MemberLine {
+    MemberLine {
+        patient_id: id(n).to_string(),
+        name: name.into(),
+        born: String::new(),
+        held: true,
+        text: String::new(),
+    }
+}
+
+/// #712 item 5: the clinician reads the list by name, so the outcome line names a chart that
+/// left by the name its member line shows, with the id beside it. A chart whose line was not
+/// read keeps its id alone (the tests above, which pass no lines).
+#[test]
+fn a_split_names_the_departed_chart_by_name_and_id() {
+    let r = unlink_report(
+        LinkEffect::TookEffect,
+        id(2),
+        id(3),
+        &set(&[1, 2, 3, 4]),
+        &set(&[1, 2]),
+        &[departed(3, "DOE Jane")],
+    );
+    assert_eq!(
+        r.sentence,
+        format!(
+            "Unlinked — chart(s) DOE Jane ({}), {} are no longer part of this record.",
+            id(3),
+            id(4)
+        )
+    );
+}
+
+/// The same naming where a peer's unlink took a chart away while this one split nothing.
+#[test]
+fn still_joined_names_a_chart_that_left_concurrently_by_name_and_id() {
+    let r = unlink_report(
+        LinkEffect::StillJoined,
+        id(2),
+        id(3),
+        &set(&[1, 2, 3, 4]),
+        &set(&[1, 2, 3]),
+        &[departed(4, "ROE Richard")],
+    );
+    assert!(
+        r.sentence.contains(&format!(
+            "Meanwhile chart(s) ROE Richard ({}) left this record",
+            id(4)
+        )),
+        "{}",
+        r.sentence
+    );
 }
 
 /// Review Focus 2.
@@ -135,6 +191,7 @@ fn still_joined_never_reads_as_done_and_points_at_the_links_list() {
         id(3),
         &set(&[1, 2, 3]),
         &set(&[1, 2, 3]),
+        &[],
     );
     assert!(!r.sentence.starts_with("Unlinked"));
     assert!(r.sentence.contains("still"));
@@ -153,6 +210,7 @@ fn outranked_is_a_disagreement_to_settle_not_retry() {
         id(3),
         &set(&[1, 2, 3]),
         &set(&[1, 2, 3]),
+        &[],
     );
     assert!(r.sentence.contains("NOT in effect"));
     assert!(r.sentence.contains("the same person"));
@@ -164,7 +222,8 @@ fn outranked_is_a_disagreement_to_settle_not_retry() {
 #[test]
 fn an_outranked_unlink_reports_no_set() {
     let after = set(&[1, 2, 3]);
-    let r = unlink_report(LinkEffect::Outranked, id(2), id(3), &after, &after).left(&after, id(1));
+    let r =
+        unlink_report(LinkEffect::Outranked, id(2), id(3), &after, &after, &[]).left(&after, id(1));
     assert!(!r.reload);
     assert_eq!(r.charts_after, None);
 }
@@ -186,6 +245,7 @@ fn outranked_does_not_call_a_retry_a_no_op() {
         id(3),
         &set(&[1, 2, 3]),
         &set(&[1, 2, 3]),
+        &[],
     );
     assert!(!r.sentence.contains("changes nothing"));
     assert!(r
@@ -201,6 +261,7 @@ fn a_took_effect_that_split_nothing_is_not_called_unlinked() {
         id(3),
         &set(&[1, 2, 3]),
         &set(&[1, 2, 3]),
+        &[],
     );
     assert!(!r.sentence.starts_with("Unlinked"));
     assert!(r.sentence.contains("did not change"));
@@ -215,6 +276,7 @@ fn a_split_uses_plural_agreement() {
         id(3),
         &set(&[1, 2, 3]),
         &set(&[1, 2]),
+        &[],
     );
     assert!(r.sentence.contains("are no longer part of this record"));
 }
@@ -227,6 +289,7 @@ fn charts_that_joined_concurrently_are_named() {
         id(3),
         &set(&[1, 2, 3]),
         &set(&[1, 2, 4]),
+        &[],
     );
     assert!(r.sentence.contains("also includes chart(s)"));
     assert!(r.sentence.contains(&id(4).to_string()));
@@ -240,6 +303,7 @@ fn still_joined_says_other_links() {
         id(3),
         &set(&[1, 2, 3]),
         &set(&[1, 2, 3]),
+        &[],
     );
     assert!(r.sentence.contains("through other links"));
 }
@@ -253,6 +317,7 @@ fn still_joined_names_charts_that_left_concurrently_without_claiming_no_change()
         id(3),
         &set(&[1, 2, 3, 4]),
         &set(&[1, 2, 3]),
+        &[],
     );
     assert!(
         !r.sentence.contains("did not change"),
@@ -268,6 +333,7 @@ fn still_joined_names_charts_that_left_concurrently_without_claiming_no_change()
         id(3),
         &set(&[1, 2, 3]),
         &set(&[1, 2, 3]),
+        &[],
     );
     assert!(same.sentence.contains("did not change"));
     assert!(!same.sentence.contains("Meanwhile"));
@@ -282,6 +348,7 @@ fn still_joined_names_charts_that_joined_concurrently_without_claiming_no_change
         id(3),
         &set(&[1, 2, 3]),
         &set(&[1, 2, 3, 4]),
+        &[],
     );
     assert!(
         !r.sentence.contains("did not change"),

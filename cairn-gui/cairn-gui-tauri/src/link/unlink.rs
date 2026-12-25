@@ -316,6 +316,16 @@ pub async fn unlink_impl(
     )
     .await
     .map_err(|e| unlink_error_view(&db.explain(e)))?;
+    // Released before the next read, which takes this lock itself.
+    drop(db);
+    // The charts that left, read by id so the outcome line can name them (#712): no longer part
+    // of any set this chart reads as, hence the re-read's own reader (#797). Read AFTER the
+    // signature, so it can neither delay nor fail the unlink; if it fails, the line names the
+    // charts by id alone, exactly as it did before — the unlink is recorded either way.
+    let gone = crate::chart_set::change::departed_ids(&edge.set, &outcome.charts);
+    let departed = crate::chart_set::chart_identities(state, &gone)
+        .await
+        .unwrap_or_default();
     // `left`: the set this unlink left the record on screen as — read by the node inside the
     // act's own transaction — so the window's re-read compares against it and never announces
     // the clinician's own unlink back to them (#797). Attached only if the unlink changed the
@@ -326,6 +336,7 @@ pub async fn unlink_impl(
         edge.high,
         &edge.set,
         &outcome.charts,
+        &departed,
     )
     .left(&outcome.charts, edge.opened))
 }
@@ -373,3 +384,7 @@ pub async fn unlink_records(
 #[cfg(test)]
 #[path = "unlink_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "unlink_db_tests.rs"]
+mod db_tests;
