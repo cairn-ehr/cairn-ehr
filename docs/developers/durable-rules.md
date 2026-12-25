@@ -2874,6 +2874,15 @@ which reader asks which question: `docs/superpowers/plans/2026-11-01-slice-2-act
   (each SQL predicate mutation-checked, the three CLI calls source-guarded, a linked set from each side), the
   semantic tree's `the_chart_warnings_are_announced_not_merely_displayed`, the webview's
   `a_drug_elsewhere_alone_shows_the_warnings_section`.
+- **A coded display can be whitespace: name a coded drug through `coded_name` (#852)** — db/041's
+  `cairn_check_coding_object` refuses an empty or space-only `display`, but `btrim` strips spaces only, so a tab, a
+  newline or a no-break space is admitted at both doors. `cairn_medication_view::coded_name` says whether a display
+  names anything. `MedicationRow::display_name`, the shared `shown_name` (medication list and allergy list) and
+  `medication/elsewhere.rs` go through it and fall back to the asserted term. **Tempting wrong fixes:** tightening
+  the floor (at the sync door that refuses an event a peer already admitted, which forks the event set);
+  `COALESCE(coding_display, term)` in SQL (a second rule, and a tab is not NULL); reading `coding_display` raw in a
+  new renderer. Not covered yet: the window's restore line (#1463). Pins: `a_blank_coded_display_is_no_name`,
+  `a_blank_coded_display_falls_back_to_the_term`, `a_blank_coded_display_never_names_a_line`.
 - **A release of a hold that has ENDED is a stale refusal at the local door (#843, maintainer 2026-10-23)** — a
   colleague already released it, or it ran out, by the release's `t_effective`. ONE predicate,
   `cairn_medication_hold_ended` (db/059 section 7b), with three callers: the read-time fold (section 10 — so a hold
