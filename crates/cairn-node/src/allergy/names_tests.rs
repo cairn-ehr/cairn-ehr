@@ -50,6 +50,10 @@ fn only_a_drug_code_with_another_name_is_bracketed() {
     let mut same = lignocaine(3, "drugref-moiety");
     same.term = "Lidocaine".into();
     assert_eq!(allergen_name(&same), "lidocaine");
+    // #852: a blank drug-list name is no name; the clinician's word stands alone.
+    let mut blank = lignocaine(4, "drugref-moiety");
+    blank.coding.as_mut().unwrap().display = "\t".into();
+    assert_eq!(allergen_name(&blank), "lignocaine");
 }
 
 #[test]

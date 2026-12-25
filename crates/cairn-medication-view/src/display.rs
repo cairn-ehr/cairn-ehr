@@ -66,8 +66,12 @@ mod tests {
 /// brackets when that is another word — "epinephrine (Adrenaline)", "amoxicillin + clavulanic
 /// acid (Augmentin)" (charting design §3.3, #1073, ADR-0106). The same word in another case is
 /// no other word: "amoxicillin", never "amoxicillin (Amoxicillin)". Shared by the medication list
-/// and the allergy list, so both bracket alike. Pure.
+/// and the allergy list, so both bracket alike. A blank display ([`coded_name`]) is no name: the
+/// term stands alone, as on an uncoded line. Pure.
 pub fn shown_name(display: &str, term: &str) -> String {
+    if coded_name(Some(display)).is_none() {
+        return term.to_string();
+    }
     let term = term.trim();
     if term.is_empty() || term.to_lowercase() == display.to_lowercase() {
         display.to_string()
@@ -80,18 +84,20 @@ pub fn shown_name(display: &str, term: &str) -> String {
 /// falls back to the asserted term. The floor refuses an empty or space-only display (db/041's
 /// `cairn_check_coding_object`), but a tab or a no-break space passes it, and a peer's event
 /// already admitted elsewhere cannot be refused here without forking the event set. So the rule
-/// sits on the read side, in this one function, for every surface that names a coded drug. Pure.
+/// sits on the read side, in this one function. Its readers: `MedicationRow::display_name`,
+/// [`shown_name`] (the medication list and the allergy list) and the node's lines-elsewhere
+/// read. Pure.
 pub fn coded_name(coding_display: Option<&str>) -> Option<&str> {
     coding_display.filter(|display| !display.trim().is_empty())
 }
 
 impl crate::row::MedicationRow {
     /// The name a reader sees in the list's name cell: [`shown_name`] of the coded display and
-    /// the term when the row is coded ([`coded_name`]), else the term as asserted. Sorting stays
-    /// on [`display_name`](crate::row::MedicationRow::display_name): the bracket only ever
-    /// FOLLOWS that name, so it never moves a row.
+    /// the term when the row is coded, else the term as asserted. Sorting stays on
+    /// [`display_name`](crate::row::MedicationRow::display_name): the bracket only ever FOLLOWS
+    /// that name, so it never moves a row.
     pub fn shown_name(&self) -> String {
-        match coded_name(self.coding_display.as_deref()) {
+        match self.coding_display.as_deref() {
             Some(display) => shown_name(display, &self.term),
             None => self.display_name().to_string(),
         }
@@ -111,6 +117,8 @@ mod shown_name_tests {
         }
         assert_eq!(coded_name(None), None);
         assert_eq!(coded_name(Some(" Lipitor ")), Some(" Lipitor "));
+        // Both lists bracket through `shown_name`: a blank display leaves the term alone.
+        assert_eq!(shown_name("\t", "penicillin"), "penicillin");
     }
 
     #[test]
