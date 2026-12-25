@@ -143,7 +143,37 @@ function sayAfterDraw(lead, revision, marked, pane) {
   const owed = unknownLeads; // read first: `drewRead` forgets them when this list ends the state
   const ended = drewRead(revision);
   if (marked && !ended) markListStale();
-  else sayAfterReread(ended ? withOwed(lead, owed) : lead, ended, pane);
+  else sayAfterReread(leadAtDraw(lead, revision, ended, owed), ended, pane);
+}
+
+/**
+ * The lead a DRAWN read speaks after. `lead` was captured when the read STARTED; `ended`: its list
+ * ended a stale state, so the interrupted acts' sentences (`owed`) are said too (`withOwed`).
+ *
+ * #808: if a newer read was sent while this one was in flight, an act may have spoken since.
+ * "Read this chart again" is pressed, and before its read lands a sign-off says its report and
+ * sends its own re-read. Speaking after the old lead would replace that report, and a partial
+ * sign-off must never be replaced (ADR-0060). So an OVERTAKEN read does not speak after its own
+ * lead. It speaks after the line as it stands, as "Read this chart again" does (`rereadLead`: where
+ * the line says the newer read failed, that is the newer read's lead, and the failure goes).
+ *
+ * Its own lead is still said where it ends a stale state, if the line lacks it. That lead is then
+ * the refusal the state began with, and a refusal can be said ONLY as its re-read's lead
+ * (allergies.js, med_list_sign.js): dropped, it would go unsaid. Any other lead was said where its
+ * act was made before the read was sent, and the line has moved on from it.
+ *
+ * "A newer read was sent" is `revision !== chartReadRevision` only because every other bump of the
+ * counter (`clearChart`, `holdOwnAct`, a Sign's own table) raises the draw floor with it, and a
+ * read under the floor never gets here (`mayDraw`).
+ *
+ * shortcut: two overtaken reads that both name one change say it twice, until the newest read
+ * lands and speaks after its own lead. If that is ever seen, have an overtaken read (only) drop a
+ * change the line already ends with.
+ */
+function leadAtDraw(lead, revision, ended, owed) {
+  if (revision === chartReadRevision) return ended ? withOwed(lead, owed) : lead;
+  const line = rereadLead();
+  return ended ? withOwed(line, lead ? [lead, ...owed] : owed) : line;
 }
 
 /**

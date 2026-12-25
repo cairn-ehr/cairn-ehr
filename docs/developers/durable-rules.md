@@ -3195,6 +3195,26 @@ change myself)."*
   argument — the re-read it rides is overtaken by "Read this chart again" or an own act's draw floor, its failure is
   never said, and the overtaking read fails unmarked; or a plain boolean cleared by ANY draw — `mayDraw` lets an older
   read, sent before the refusal, draw after it.
+- **An OVERTAKEN read speaks after the outcome line as it stands, not after its own lead (#808, `leadAtDraw`).** A
+  read's lead is captured when the read starts. A newer read sent since means an act may have spoken since: "Read this
+  chart again" is pressed, and before its read lands a sign-off says its partial report (ADR-0060) and sends its own
+  re-read. The older read, drawing late, adds to the line as "Read this chart again" does (`rereadLead`; where the
+  line says the newer read failed, that is the NEWER read's lead). **One case keeps its own lead:** an overtaken read
+  that ENDS a stale state says it after the line, if the line lacks it — it is the refusal the state began with, and a
+  refusal behind the record from the allergy strip or the list's Sign is said ONLY as its re-read's lead
+  (`refresh(text, behind)`). "Overtaken" is `revision !== chartReadRevision`, which means "a newer read was sent" only
+  because **every bump of `chartReadRevision` that is not a read being sent raises the draw floor in the same step**
+  (`clearChart`, `holdOwnAct`, the table a Sign draws from its own answer). Which reads can overlap an act at all:
+  since #1002 a `chartAct` holds the strip until its own re-read settles, so the overlapping reads are "Read this
+  chart again", the hold timer, a judgement's re-read and the two sent without waiting (`void readMedList(…)`). Pin:
+  `an_overtaken_read_adds_to_the_line_as_it_stands` (a source guard, mutation-checked; the headless walk is owed,
+  #1457). **Tempting wrong fixes:** dropping the overtaken read's own lead in every case — that refusal goes unsaid;
+  keeping it in every case — the lead of "Read this chart again" is the WHOLE old line, which then comes back after
+  the newer outcome; a new bump that leaves the floor alone — every read in flight then speaks as overtaken; speaking
+  after "the newest read's lead" instead of the line — a note Sign's lead is said on `#note-status`, so it would
+  replace a sign-off report on the outcome line; dropping a change sentence "the line already includes" on every path
+  — after an own unlink said on the panel, a colleague's re-link of the same chart would go unsaid. **Not covered
+  (#1457):** a newer outcome that sent NO re-read of its own (a recorded judgement that needs no reload).
 - **`markListStale` keeps the rows and disables sign-off** (`#chart-stale` says `LIST_OUT_OF_DATE`, or since #811
   `LIST_MAY_BE_OUT_OF_DATE`: see that block). **Tempting wrong
   fix:** hiding the rows — the clinician then has no chart at all during a partition (availability over consistency),

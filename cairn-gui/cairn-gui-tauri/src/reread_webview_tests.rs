@@ -272,7 +272,7 @@ fn an_older_read_landing_late_keeps_a_stale_mark() {
     let remark = position(draw, "if (marked && !ended) markListStale();");
     let say = position(
         draw,
-        "else sayAfterReread(ended ? withOwed(lead, owed) : lead, ended, pane);",
+        "else sayAfterReread(leadAtDraw(lead, revision, ended, owed), ended, pane);",
     );
     assert!(owed < ended && ended < remark && remark < say, "{draw}");
 }

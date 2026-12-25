@@ -112,6 +112,108 @@ fn read_again_keeps_the_outcome_line_but_not_a_failure_it_retries() {
     assert!(changed < cleared, "{after}");
 }
 
+/// A re-read's lead is captured when the read STARTS. So an OLDER read that drew late used to
+/// replace whatever a newer act had said since (#808), a partial sign-off report included
+/// (ADR-0060: partial completion is reported, never implied). It did so in each arm of
+/// `sayAfterReread`: the read ended a stale state, it names a change, or it takes a failed read's
+/// line down. Now a drawn read that was OVERTAKEN (a newer read was sent since, so its revision is
+/// no longer the newest) speaks after the line as it stands, as "Read this chart again" does
+/// (`rereadLead`: a failed read's line goes back to the NEWER read's lead), not after its own.
+///
+/// One case keeps its own lead: an overtaken read that ENDS a stale state says it after the line,
+/// if the line lacks it (`withOwed`). That lead is the refusal the state began with, and a refusal
+/// behind the record from the allergy strip or the list's Sign is said ONLY as its re-read's lead
+/// (`refresh(text, behind)`), so dropping it would leave that refusal unsaid. A read that is not
+/// overtaken speaks exactly as before.
+///
+/// "Overtaken" is read off the revision counter, so the counter has to mean it. Every bump that
+/// is NOT a read being sent (`clearChart`, `holdOwnAct`, the table a Sign draws from its own
+/// answer) raises the draw floor in the same step, and a read under the floor never draws
+/// (`mayDraw`). So a DRAWN read below the newest revision was passed by a newer READ, and by
+/// nothing else. A bump that left the floor alone would make every read in flight speak as
+/// overtaken and drop its own lead; the second half of this guard is red for one.
+#[test]
+fn an_overtaken_read_adds_to_the_line_as_it_stands() {
+    let draw = js_fn(CHART_STALE_JS, "sayAfterDraw");
+    assert!(
+        draw.contains("else sayAfterReread(leadAtDraw(lead, revision, ended, owed), ended, pane);"),
+        "{draw}"
+    );
+    assert_eq!(
+        draw.matches("lead").count() - draw.matches("leadAtDraw").count(),
+        2,
+        "the read's own lead is its parameter and `leadAtDraw`'s argument, nothing else: {draw}"
+    );
+    // In order: the newest read speaks as it always did; an overtaken one reads the line, and
+    // says its own lead only where it ends a stale state.
+    let at_draw = js_fn(CHART_STALE_JS, "leadAtDraw");
+    let steps = [
+        "if (revision === chartReadRevision) return ended ? withOwed(lead, owed) : lead;",
+        "const line = rereadLead();",
+        "return ended ? withOwed(line, lead ? [lead, ...owed] : owed) : line;",
+    ]
+    .map(|step| position(at_draw, step));
+    assert!(steps.is_sorted(), "{at_draw}");
+
+    // Every statement that moves the counter, in every script of the window.
+    let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src-ui");
+    let mut scripts: Vec<(String, String)> = std::fs::read_dir(&ui)
+        .expect("src-ui reads")
+        .map(|entry| entry.expect("entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "js"))
+        .map(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            (name, std::fs::read_to_string(&path).expect("script reads"))
+        })
+        .collect();
+    scripts.sort();
+    let is_code = |line: &&str| !line.trim_start().starts_with(['/', '*']);
+    let bumps: Vec<(&str, &str)> = scripts
+        .iter()
+        .flat_map(|(name, js)| {
+            js.lines()
+                .filter(is_code)
+                .filter(|line| line.contains("++chartReadRevision"))
+                .map(move |line| (name.as_str(), line.trim()))
+        })
+        .collect();
+    assert_eq!(
+        bumps,
+        [
+            ("chart_stale.js", "drawnRevision = ++chartReadRevision;"),
+            ("main.js", "drawnRevision = ++chartReadRevision;"),
+            ("main.js", "const revision = ++chartReadRevision;"),
+            ("med_list_sign.js", "const revision = ++chartReadRevision;"),
+        ],
+        "a new bump of the read counter: if it is not a read being sent, it must raise the draw \
+         floor too (see this guard's doc comment)"
+    );
+    // The `const revision` bump in main.js is the read itself; the Sign's is a floor.
+    assert!(js_fn(MAIN_JS, "readMedList").contains("const revision = ++chartReadRevision;"));
+    let sign = scripts.iter().find(|(name, _)| name == "med_list_sign.js");
+    assert!(
+        sign.unwrap()
+            .1
+            .contains("const revision = ++chartReadRevision;\n  drawnRevision = revision;"),
+        "the Sign's own table raises the floor to its revision"
+    );
+    // ...and the counter moves no other way.
+    for (name, js) in &scripts {
+        for line in js.lines().filter(is_code) {
+            let other = [
+                "chartReadRevision++",
+                "chartReadRevision +=",
+                "chartReadRevision -=",
+            ]
+            .iter()
+            .any(|form| line.contains(form))
+                || (line.contains("chartReadRevision = ")
+                    && line.trim() != "let chartReadRevision = 0;");
+            assert!(!other, "{name}: {line}");
+        }
+    }
+}
+
 /// The only re-read sent with NO lead is the first read of a chart (funnel.js's `enterChart`),
 /// right after `clearChart`, which empties the held set: it sends no seen set, so Rust names no
 /// change (`seen_set` is `None`), and there is no outcome line yet to keep. Every other
