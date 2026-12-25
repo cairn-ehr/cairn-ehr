@@ -39,17 +39,18 @@
 -- MONOTONE — it only ever flips FALSE → TRUE. A spurious TRUE (tampering, or a future bug)
 -- is sticky: replaying that event (FALSE) loses to it and nothing here lowers it; only a
 -- REBUILD (cairn_reproject with p_rebuild = true) corrects one. Like every
--- migration it runs on EVERY connect (connect_and_load_schema replays all files); the cost
--- once converged is a probe of each un-attested row (an index lookup on content_address),
--- with no writes.
+-- migration it runs on every REPLAY of the files — since #726 that is a connect whose
+-- schema stamp differs (an upgrade, an in-place edit, another loader's stamp), no longer
+-- every connect; the cost once converged is a probe of each un-attested row (an index
+-- lookup on content_address), with no writes.
 --
--- The re-fold block at the end costs more per connect, and says so: once converged it still
+-- The re-fold block at the end costs more per replay, and says so: once converged it still
 -- reads every link/unlink event that carries an attester (through the event-type index),
 -- testing each for a vouch, replay eligibility and a pair whose winner is un-attested — it
 -- writes nothing, but its read grows with the number of HUMAN identity judgements, not with
--- the work left. Negligible today; on a hub where every CLI invocation reconnects it could
--- show. If it ever does, gate the block on a node-local "re-fold done at generation 55"
--- marker — the probe is only needed until it has once matched nothing.
+-- the work left. Negligible today. If it ever shows, gate the block on a node-local
+-- "re-fold done at generation 55" marker — the probe is only needed until it has once
+-- matched nothing.
 --
 -- Node loader only: cairn-sync loads no identity migration (#284).
 

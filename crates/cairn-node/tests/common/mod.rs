@@ -688,12 +688,11 @@ pub async fn register_pair(c: &Client, sk: &SigningKey, kid: &str, low: Uuid, hi
 
 /// Two registered charts whose verified DOBs clash — a hard veto by construction.
 ///
-/// Shared because `link_precedence.rs`'s veto-precedence tests and `chart_link.rs`'s "a
-/// human may still link a vetoed pair" tests both need the same fixture (registered pair +
-/// two document-verified DOB assertions that clash). `link_veto_floor.rs` still carries its
-/// own OLDER copy, built on that suite's `submit_dob` with its own walls; it is equivalent in
-/// effect, and was left in place rather than re-basing that suite's eight tests on a new
-/// fixture.
+/// Shared because `link_veto_floor.rs` (the #190 floor itself), `link_precedence.rs`'s
+/// veto-precedence tests and `chart_link.rs`'s "a human may still link a vetoed pair" tests
+/// all need the same fixture (registered pair + two document-verified DOB assertions that
+/// clash). The charts' own events sit at HLC walls 1–3, so a suite's link and unlink events
+/// belong above that.
 pub async fn vetoed_pair(c: &Client, sk: &SigningKey, kid: &str) -> (Uuid, Uuid) {
     let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
     register_pair(c, sk, kid, a, b).await;

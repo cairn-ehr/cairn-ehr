@@ -309,7 +309,7 @@ async fn a_group_across_a_link_the_veto_now_refuses_is_withheld() {
 }
 
 /// A document-verified date of birth — the trustworthy kind db/016's hard veto compares
-/// (`link_veto_floor.rs`'s `submit_dob` shape). `wall` orders it after the link.
+/// (`common::assert_clashing_dobs`'s shape). `wall` orders it after the link.
 async fn verified_dob(
     c: &Client,
     sk: &SigningKey,
