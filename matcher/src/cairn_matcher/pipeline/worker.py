@@ -264,6 +264,15 @@ def drain(conn, settings: Settings, book: RetryBook, clock=time.monotonic,
                          waiting, result.generated, result.auto_candidate + result.review,
                          result.synthetic_auto_candidate + result.synthetic_review,
                          len(result.errors), len(result.skipped_blocks))
+                if result.errors:
+                    # The count above is at INFO, among the routine lines (#765). Failed pairs
+                    # are not routine: their charts stay queued and are tried again, and after a
+                    # version bump re-queues every chart one systematic error can fail them all.
+                    # The sweep logged the first one's traceback (sweep.record_failure).
+                    first = result.errors[0]
+                    log.warning("%d of %d pairs failed in the sweep and stay queued; the first "
+                                "was %s / %s: %s", len(result.errors), result.generated,
+                                *first.pair, first.message)
         batch = queue_db.next_charts(conn, settings.batch, book.held(clock()))
         conn.rollback()
         if not batch:
@@ -282,8 +291,11 @@ def drain(conn, settings: Settings, book: RetryBook, clock=time.monotonic,
                 conn.rollback()
                 book.failed(patient, clock())
                 failed += 1
+                # With the traceback (#765): the message alone does not say which statement
+                # failed, and a chart that fails for a systematic reason fails on every retry.
                 log.warning("duplicate check failed for %s (held %.0fs): %s: %s",
-                            patient, settings.retry_after_s, type(exc).__name__, exc)
+                            patient, settings.retry_after_s, type(exc).__name__, exc,
+                            exc_info=True)
             if settings.pace_ms:
                 sleep(settings.pace_ms / 1000)
     if first_waiting == 0:

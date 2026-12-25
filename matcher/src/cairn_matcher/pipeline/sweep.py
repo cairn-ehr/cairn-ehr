@@ -15,6 +15,7 @@ the batch.
 Requires the optional `pipeline` extra (psycopg) at CALL time, because it drives db/runner.
 """
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -23,6 +24,10 @@ from cairn_matcher.pipeline.banding import DEFAULT_THRESHOLDS, Band, Thresholds
 from cairn_matcher.pipeline.runner import propose
 from cairn_matcher.pipeline.synthetic_line import both_synthetic
 from cairn_matcher.scoring import DEFAULT_WEIGHTS, Weights
+
+# The worker's logger name (worker.py, watch.py): the worker is the sweep's only caller, and
+# one name is one thing for an operator to filter on.
+log = logging.getLogger("cairn_matcher.worker")
 
 
 @dataclass(frozen=True)
@@ -73,6 +78,20 @@ class SweepResult:
         """Proposals written this sweep, leaving out those between two synthetic charts."""
         return (self.auto_candidate + self.review
                 - self.synthetic_auto_candidate - self.synthetic_review)
+
+
+def record_failure(errors: list[SweepError], pair: tuple[str, str], exc: Exception) -> None:
+    """Record a pair whose propose() raised, and log the sweep's FIRST one with its traceback.
+
+    Every failed pair goes into `errors` (the caller's list, appended in place), so none is
+    dropped silently. Only the first is logged, because the failures of one sweep usually share
+    one cause — a missing grant, a schema mismatch — and a traceback per pair, over thousands of
+    pairs, would bury the line that explains them. The worker reports the count (worker.drain).
+    """
+    if not errors:
+        log.warning("propose() failed for the pair %s / %s; later failures in this sweep are "
+                    "counted, not logged", *pair, exc_info=exc)
+    errors.append(SweepError(pair, f"{type(exc).__name__}: {exc}"))
 
 
 def sweep(
@@ -161,7 +180,7 @@ def sweep(
         except Exception as exc:  # noqa: BLE001 — batch must survive one bad pair (house rule #5)
             # Clear the aborted transaction so the connection is usable for the next pair.
             conn.rollback()
-            errors.append(SweepError((low, high), f"{type(exc).__name__}: {exc}"))
+            record_failure(errors, (low, high), exc)
             continue
         progressed()
         training_pair = both_synthetic(low, high, kinds)
@@ -200,7 +219,7 @@ def sweep(
             )
         except Exception as exc:  # noqa: BLE001 — one bad pair must not abort reconciliation
             conn.rollback()
-            errors.append(SweepError((low, high), f"{type(exc).__name__}: {exc}"))
+            record_failure(errors, (low, high), exc)
             continue
         progressed()
         reconciled += 1
