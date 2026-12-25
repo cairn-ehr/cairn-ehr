@@ -91,8 +91,15 @@ def describe_failure(exc: BaseException, seen: set[str]) -> tuple[str, bool]:
 
     The limit: text that names the pair or chart is different every time, so such a failure
     still gets a traceback each.
+
+    Never raises. It runs inside the handlers that keep one bad pair or chart from stopping the
+    batch, so an exception whose own __str__ raises must not get out through here.
     """
-    message = f"{type(exc).__name__}: {exc}"
+    try:
+        text = str(exc)
+    except Exception:  # noqa: BLE001 — describing a failure must not become a second one
+        text = "<its text could not be built>"
+    message = f"{type(exc).__name__}: {text}"
     new = message not in seen
     seen.add(message)
     return message, new

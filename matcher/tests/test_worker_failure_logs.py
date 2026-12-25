@@ -81,6 +81,34 @@ def test_charts_failing_the_same_way_share_one_traceback_and_a_new_cause_gets_it
     assert [bool(r.exc_info) for r in records] == [True, False, True]
 
 
+class _Unprintable(Exception):
+    """An exception whose own text cannot be built (a broken __str__ in some library)."""
+
+    def __str__(self):
+        raise ValueError("no text for you")
+
+
+def test_an_error_whose_text_cannot_be_built_is_still_one_held_chart_not_a_dead_drain(
+        monkeypatch, caplog):
+    # "One bad chart must not stop the drain" has to hold even when describing the failure
+    # fails: building the text raises here, and that must not escape the handler.
+    waiting = ["chart-a", "chart-b"]
+    _queue(monkeypatch, waiting, waiting=2)
+
+    def check(conn, patient, settings):
+        if patient == "chart-a":
+            raise _Unprintable()
+        waiting.remove(patient)             # a checked chart's notice is cleared: it leaves
+        return worker.ChartResult(patient, proposed=0, retracted=0)
+
+    monkeypatch.setattr(worker, "check_chart", check)
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        report = _drain()
+    assert (report.checked, report.failed) == (1, 1)                # chart-b was still checked
+    [record] = [r for r in caplog.records if "duplicate check failed" in r.getMessage()]
+    assert "chart-a" in record.getMessage() and "_Unprintable" in record.getMessage()
+
+
 def test_a_sweep_that_lost_pairs_says_so_at_warning_not_only_as_a_count_at_info(monkeypatch,
                                                                                 caplog):
     _queue(monkeypatch, [], waiting=10)
