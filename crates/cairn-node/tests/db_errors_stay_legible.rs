@@ -905,6 +905,12 @@ const UNMARKED_COMMITS: &[(&str, &str)] = &[
          module, whose DB-gated test enrols a mover no vault member holds on a scratch database",
     ),
     (
+        "cairn-gui/cairn-gui-tauri/src/link/unlink_db_tests.rs",
+        "a test fixture, not a production commit: `link/unlink.rs`'s `#[cfg(test)]` module \
+         (kept beside it by `#[path]`), whose DB-gated test enrols the peer matcher whose links \
+         it applies on a scratch database",
+    ),
+    (
         "crates/cairn-sync/src/main.rs",
         "the sync harness's `write`/`gen` load generator and its content-addressed blob store",
     ),
