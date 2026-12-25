@@ -229,9 +229,11 @@ pub(crate) fn chart_read_failed(e: anyhow::Error) -> ErrorView {
 
 /// No key signed this act (`crate::signer::KeyRefusal`): not a verdict on the gesture. The
 /// identical act succeeds once the clinician types a right staff ID and passphrase (or waits
-/// out a back-off), so it keeps the button (`Retry::Now`) - the vocabulary of
-/// `link::judgement_view::key_locked`. The text is the refusal's own sentence, which carries
-/// no database text and never the passphrase.
+/// out a back-off), so it keeps the button (`Retry::Now`). The text is the refusal's own
+/// sentence, which carries no database text and never the passphrase.
+///
+/// The ONE spelling of that rule (#809): `link::judgement_view::key_locked_for` takes this view
+/// and only names the pressed button in front, so no second copy can drift from it.
 pub(crate) fn key_locked(refusal: &crate::signer::KeyRefusal) -> ErrorView {
     ErrorView {
         text: refusal.sentence(),

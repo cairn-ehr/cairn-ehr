@@ -208,6 +208,35 @@ fn a_locked_key_names_the_button_that_was_pressed() {
     assert!(!e.text.contains("\"Link"), "never the opposite act");
 }
 
+/// #809: "a locked key is not a verdict" has ONE spelling, `write_failure::key_locked`, which
+/// every other write uses. A judgement's view is that view with the button named in front — so
+/// the retry class and the refusal's sentence can never drift apart between a judgement and a
+/// sign-off. Pinned by value (the two agree for a refusal) and by source (this module spells no
+/// retry of its own for a locked key: a copy that agrees today is still a second spelling).
+#[test]
+fn a_locked_key_is_spelt_once_for_every_write() {
+    use crate::signer::KeyRefusal;
+    let refusal = KeyRefusal::Waiting {
+        retry_after: std::time::Duration::from_secs(3),
+    };
+    let shared = crate::write_failure::key_locked(&refusal);
+    let judged = key_locked_for("Unlink — not the same person", &refusal);
+    assert_eq!(judged.retry, shared.retry);
+    assert_eq!(
+        judged.text,
+        format!(
+            "\"Unlink — not the same person\" was not signed. {}",
+            shared.text
+        )
+    );
+    let body = crate::source_guard::rust_fn(include_str!("judgement_view.rs"), "key_locked_for");
+    assert!(
+        body.contains("crate::write_failure::key_locked(refusal)"),
+        "{body}"
+    );
+    assert!(!body.contains("Retry::"), "{body}");
+}
+
 /// A refusal over a changed record: nothing was recorded, and the remedy is a re-read of the
 /// whole chart, never a live retry of the same act.
 #[test]

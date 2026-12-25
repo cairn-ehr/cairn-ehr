@@ -123,12 +123,17 @@ pub fn key_locked(refusal: &KeyRefusal) -> ErrorView {
 
 /// [`key_locked`] for any judgement button: the message must name the button the clinician
 /// actually pressed — on a safety panel, naming the opposite act ("press Link" after an
-/// Unlink click) is a wrong instruction. Still `Retry::Now`. The refusal's own sentence says
-/// what to do; it carries no database text and never the passphrase.
+/// Unlink click) is a wrong instruction.
+///
+/// Built on `write_failure::key_locked`, the ONE spelling of "a locked key is not a verdict"
+/// (#809): the retry (`Retry::Now`) and the refusal's own sentence — which says what to do,
+/// and carries no database text and never the passphrase — are that view's. Only the button's
+/// name is added here, so a judgement and a sign-off can never class a locked key differently.
 pub fn key_locked_for(button: &str, refusal: &KeyRefusal) -> ErrorView {
+    let locked = crate::write_failure::key_locked(refusal);
     ErrorView {
-        text: format!("\"{button}\" was not signed. {}", refusal.sentence()),
-        retry: Retry::Now,
+        text: format!("\"{button}\" was not signed. {}", locked.text),
+        ..locked
     }
 }
 
