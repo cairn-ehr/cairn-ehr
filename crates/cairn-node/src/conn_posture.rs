@@ -131,16 +131,22 @@ pub const DOORS_A_WINDOW_MAY_NOT_RUN: &[&str] = &[
     "cairn_supervision_console_act",
     "cairn_medication_set_warning_threshold",
     "cairn_note_set_quarantine",
-    // The terminal service's doors.
+    // The terminal service's and its gateway's doors (db/083, db/084).
+    "cairn_note_draft_commit_failed",
+    "cairn_registration_claim",
+    "cairn_registration_claim_marked",
+    "cairn_registration_purge",
+    "cairn_registration_settle",
+    "cairn_registration_take_turn",
+    "cairn_terminal_admit",
+    "cairn_terminal_attempt",
     "cairn_terminal_fingerprint",
+    "cairn_terminal_lock_one",
+    "cairn_terminal_revoke",
     // Helpers the doors above call, never granted to a window.
-    "cairn_attestation_vouched",
     "cairn_drug_moiety_matches",
     "cairn_drug_names_available",
-    "cairn_learn_attachment_refs_lenient",
-    "cairn_lock_custody",
     "cairn_med_draft_gate",
-    "cairn_patient_has_events",
 ];
 
 /// Every table or view in `public` of which `cairn_window` may read no column, by name: a login
@@ -149,10 +155,59 @@ pub const DOORS_A_WINDOW_MAY_NOT_RUN: &[&str] = &[
 /// (`node_unwrap_key`, `actor_event`, `name_repudiation`), where a grant of a further column
 /// would pass unseen.
 pub const TABLES_A_WINDOW_MAY_NOT_READ: &[&str] = &[
+    // The vault (db/061): the sealed keys and their siblings.
     "vault_member",
     "vault_attempt",
     "vault_terminal",
     "vault_policy",
+    // Everything else, alphabetical: the body keys, the node's sync and trust state, the
+    // terminal service's queues, drafts and the doors' own bookkeeping.
+    "blob_chunk",
+    "blob_store",
+    "cairn_event_twin_check",
+    "cairn_projection_apply",
+    "contributor_role",
+    "erasure_shred_log",
+    "event_attestation_unvouched",
+    "event_custody_surviving",
+    "event_deferred",
+    "event_dek",
+    "event_reattribution",
+    "event_type_class",
+    "hlc_collision_log",
+    "hlc_state",
+    "john_doe_local_ordinal",
+    "medication_draft_from",
+    "medication_draft_line",
+    "medication_draft_line_deleted",
+    "medication_restore_pending",
+    "medication_warning_policy",
+    "node_current",
+    "node_event",
+    "node_event_quarantine",
+    "node_lineage",
+    "note_draft",
+    "note_draft_commit_failure",
+    "note_draft_part",
+    "note_draft_revision",
+    "note_draft_spent",
+    "note_policy",
+    "reattribution_countersign",
+    "reattribution_withdrawal",
+    "recall_overlay",
+    "registration_request",
+    "registration_turn",
+    "release_artifact",
+    "release_bundle",
+    "release_incident",
+    "release_root",
+    "reproject_log",
+    "sync_cursor",
+    "sync_quarantine",
+    "sync_state",
+    "terminal_gateway",
+    "terminal_trust",
+    "trust_peer",
 ];
 
 /// Pure: the first reason this connection has more power than a window may have, in plain words,
@@ -223,6 +278,9 @@ pub async fn read_posture(db: &Client) -> anyhow::Result<PostureFacts> {
 /// `provision-window-role` uses it to refuse reusing an existing role that is more than a window
 /// login. [`read_posture`] calls this, so the two share one query and cannot drift.
 pub async fn read_posture_of(db: &Client, role: &str) -> anyhow::Result<PostureFacts> {
+    // The sequence test sits in a CASE because `vault_member`'s toast table depends on it too,
+    // and the planner may call `has_sequence_privilege` (which errors on a non-sequence) before
+    // it applies a plain `relkind = 'S'` filter.
     let row = db
         .query_one(
             "SELECT coalesce(bool_or(r.rolsuper OR r.rolreplication OR r.rolname IN ( \
@@ -247,8 +305,8 @@ pub async fn read_posture_of(db: &Client, role: &str) -> anyhow::Result<PostureF
                                     WHERE d.classid = 'pg_class'::regclass \
                                       AND d.refclassid = 'pg_class'::regclass \
                                       AND d.refobjid = 'public.vault_member'::regclass \
-                                      AND s.relkind = 'S' \
-                                      AND has_sequence_privilege(r.oid, s.oid, 'UPDATE'))), true) \
+                                      AND CASE WHEN s.relkind = 'S' \
+                                          THEN has_sequence_privilege(r.oid, s.oid, 'UPDATE') END)), true) \
                FROM pg_roles r WHERE pg_has_role($1::text::name, r.oid, 'MEMBER')",
             &[&role, &TABLES_A_WINDOW_MAY_NOT_READ, &DOORS_A_WINDOW_MAY_NOT_RUN],
         )
