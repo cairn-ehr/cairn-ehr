@@ -144,8 +144,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON sync_quarantine TO cairn_node;
 --
 -- THE CLASS. Neither pen stores one, so it is read from the reason each writer stamps. Most
 -- writers stamp a fixed prefix; the verifier's own text does not, so it is the fallback.
--- `crates/cairn-node/tests/status.rs` pins every keyed phrase to the writer that stamps it, so
--- rewording a reason fails a test instead of quietly moving its rows into `unverifiable`.
+-- `crates/cairn-node/tests/status_pen_pins.rs` pins every keyed phrase to the writer that
+-- stamps it, so rewording a reason fails a test instead of quietly moving its rows into
+-- `unverifiable`.
 --   restore            — penned by `cairn-node restore` (restore/clinical.rs `pen_reason`);
 --                        checked first, since its text may quote any door refusal
 --   substitution       — node plane, ADR-0073 (sync/substitution.rs)
