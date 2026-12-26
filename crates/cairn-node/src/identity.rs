@@ -284,6 +284,13 @@ pub struct Status {
     /// go check the physical clock. Never an event, never signed, never replicated —
     /// a live derived read, like `db_floor_enforced`.
     pub clock_health: String,
+    /// The node plane's oldest pen row that is neither acked nor released: its class and how
+    /// long it has been held, or "none" (issue #936, `cairn_node_pin_health()` in db/022). The
+    /// per-cycle loud line says a pin IS held; this says for how long, which is what tells a
+    /// target still in flight from a stalled holder. A fact, never an alarm (principle 9).
+    pub pin_node: String,
+    /// The same fact for the clinical plane's pen (`cairn_clinical_pin_health()`, db/021).
+    pub pin_clinical: String,
 }
 
 /// Assemble the node's current status without erroring on a missing keystore.
@@ -432,6 +439,10 @@ pub async fn status(db: &Client, key_path: &Path) -> anyhow::Result<Status> {
         format!("{default_grade} · ok (effective lower bound unix {secs})")
     };
 
+    // Issue #936: how long each plane's oldest unresolved pin has been held.
+    let pin_node = crate::pen_pin::read_pin(db, crate::pen_pin::NODE_PLANE).await?;
+    let pin_clinical = crate::pen_pin::read_pin(db, crate::pen_pin::CLINICAL_PLANE).await?;
+
     Ok(Status {
         // When un-provisioned, surface a legible sentinel rather than a blank
         // node_id, and flag `initialized=false` so callers can prompt for `init`.
@@ -452,6 +463,8 @@ pub async fn status(db: &Client, key_path: &Path) -> anyhow::Result<Status> {
         supersedes,
         local_state,
         clock_health,
+        pin_node,
+        pin_clinical,
     })
 }
 

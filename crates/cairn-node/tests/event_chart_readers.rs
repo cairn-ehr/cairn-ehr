@@ -50,6 +50,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("db/006_recall.sql", 1, "no patient_id"),
     ("db/015_globalise_twin.sql", 1, "no patient_id"),
     ("db/020_apply_remote_event.sql", 2, "no patient_id"),
+    ("db/021_sync_quarantine.sql", 1, "the oldest-pin reading's is-it-held probe (#936): no patient_id"),
     ("db/030_john_doe_local_ordinal.sql", 1, "a registration-born callsign: signed"),
     ("db/034_medication_attestation.sql", 3, "no patient_id, plus the sign-off's signed chart against the chart it reads under: a sign-off given on another chart is stale"),
     ("db/037_born_sealed.sql", 3, "no patient_id; the re-fold after a shred dispatches through the heal runner"),

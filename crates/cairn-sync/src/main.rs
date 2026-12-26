@@ -5396,6 +5396,32 @@ fn cmd_quarantine(conn: &str) -> R<()> {
     for line in held_rows_notice(&listing) {
         eprintln!("{line}");
     }
+    // Issue #936: how long the oldest unresolved pin has been held, and its class — the fact
+    // that tells a target still in flight from a stalled holder. db/021 derives it at read.
+    // This command loads no schema (above), so a database an older build last loaded lacks
+    // the function: say so, rather than failing after the listing has already printed.
+    let present: bool = client
+        .query_one(
+            "SELECT to_regprocedure('cairn_clinical_pin_health()') IS NOT NULL",
+            &[],
+        )?
+        .get(0);
+    if !present {
+        eprintln!(
+            "oldest unacked pin: unknown (this database's schema predates the reading, issue \
+             #936; the next schema load adds it)"
+        );
+    } else if let Some(r) = client.query_opt(
+        "SELECT class, held_for::text, held_since::text FROM cairn_clinical_pin_health()",
+        &[],
+    )? {
+        eprintln!(
+            "oldest unacked pin: {} · held {} (since {})",
+            r.get::<_, String>(0),
+            r.get::<_, String>(1),
+            r.get::<_, String>(2)
+        );
+    }
     Ok(())
 }
 
