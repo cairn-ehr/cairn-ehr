@@ -1,4 +1,4 @@
-//! Three small reads the window makes of its node, beside the two funnel ports.
+//! Four small reads the window makes of its node, beside the two funnel ports.
 //!
 //! None of them is clinical logic. Each delegates to `cairn-node` (or asks Postgres one
 //! question) and maps its failure through [`data_error_from`] exactly as the ports do, so a
@@ -46,6 +46,26 @@ impl LiveData {
             let db = db.lock().await?;
             device_actor_standing(&db, &kid)
                 .await
+                .map_err(|e| data_error_from(&db.explain(e)))
+        })
+        .await
+        .unwrap_or_else(|e| Err(DataError::Unavailable(format!("the check stopped: {e}"))))
+    }
+
+    /// Why this connection has more power than a window may have, or `None` (#914) — the same
+    /// question `cairn_node::vault::release_for_act` asks before every release (#898), asked
+    /// here so the front door can say "this window cannot sign" before anyone writes an act.
+    ///
+    /// Advisory only: it is asked afresh on every `funnel_status`, never kept for the release,
+    /// which still asks for itself (ADR-0084 decision 3, #807). A task of its own, as
+    /// [`standing`](Self::standing) is and for the same reason: its caller times the wait.
+    pub async fn over_powered(&self) -> Result<Option<&'static str>, DataError> {
+        let db = self.db.clone();
+        tokio::spawn(async move {
+            let db = db.lock().await?;
+            cairn_node::conn_posture::read_posture(&db)
+                .await
+                .map(|facts| cairn_node::conn_posture::over_powered(&facts))
                 .map_err(|e| data_error_from(&db.explain(e)))
         })
         .await

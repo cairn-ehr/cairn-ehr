@@ -447,6 +447,45 @@ fn the_provisioning_line_says_the_standing_or_why_it_could_not_be_checked() {
     assert!(none.contains("(no answer)"), "{none}");
 }
 
+/// #914: an over-powered connection is said at the front door, before anyone writes an act it
+/// would refuse to sign. The operator's reason is not in the sentence (it goes to stderr), and a
+/// posture nobody could read says nothing here: the provisioning probe on the same connection
+/// already says the outage, and the signing gate still asks afresh.
+#[test]
+fn the_posture_sentence_says_this_window_cannot_sign() {
+    assert_eq!(posture_sentence(Ok(None)), None);
+    let said = posture_sentence(Ok(Some("the login is a database superuser."))).unwrap();
+    assert_eq!(
+        said,
+        "This window cannot sign: it is connected to the node with more access than a window may \
+         have. Ask your IT support to run cairn-node provision-window-role and start this window \
+         with its login."
+    );
+    assert!(!said.contains("superuser"), "{said}");
+    assert_eq!(
+        posture_sentence(Err(DataError::Unavailable("reset".into()))),
+        None
+    );
+}
+
+/// #914: the chrome line carries the provisioning sentence first, then the posture sentence.
+#[test]
+fn the_front_door_line_joins_what_each_probe_said() {
+    assert_eq!(front_door_line(None, None), None);
+    assert_eq!(
+        front_door_line(Some("A.".into()), None).as_deref(),
+        Some("A.")
+    );
+    assert_eq!(
+        front_door_line(None, Some("B.".into())).as_deref(),
+        Some("B.")
+    );
+    assert_eq!(
+        front_door_line(Some("A.".into()), Some("B.".into())).as_deref(),
+        Some("A. B.")
+    );
+}
+
 /// #888: after a webview reload, a refused reopen on this line is said as certain, and without
 /// the press-worded framing ("pressing again", "this press tried nothing") — nobody pressed here.
 #[test]

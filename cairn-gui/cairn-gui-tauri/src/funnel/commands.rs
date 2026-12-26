@@ -19,7 +19,7 @@
 //! ```
 use crate::funnel::rows::{person_row_view, PersonRowView};
 use crate::funnel::view::{
-    browse_summary, header_from_candidate, header_from_registration,
+    browse_summary, front_door_line, header_from_candidate, header_from_registration,
     header_from_training_registration, prompt_summary, register_behind_open_chart_view,
     register_error_view, registered_behind_open_chart_view, search_error_view, token_error_view,
     waiting_sentence, ChartHeaderView, ErrorView, Retry,
@@ -37,8 +37,9 @@ use serde::Serialize;
 #[derive(Debug, Serialize)]
 pub struct FunnelStatus {
     pub mock: bool,
-    /// Why this node may not write, or that nobody could check; `None` when it may. Probed
-    /// afresh on every call (#654 option 2, #882).
+    /// Why this node may not write, or that nobody could check, then why this window cannot
+    /// sign (an over-powered connection, #914); `None` when neither applies. Probed afresh on
+    /// every call (#654 option 2, #882).
     pub provisioning: Option<String>,
     /// The chart already open (`--patient`), if any.
     pub chart: Option<ChartHeaderView>,
@@ -161,9 +162,14 @@ async fn open_after_registering(
 }
 
 pub async fn funnel_status_impl(state: &AppState) -> FunnelStatus {
+    // Both probes share the connection lock; asked together, a hung one costs one bounded wait.
+    let (provisioning, posture) = tokio::join!(
+        state.funnel_backend.provisioning(),
+        state.funnel_backend.posture()
+    );
     FunnelStatus {
         mock: state.is_mock(),
-        provisioning: state.funnel_backend.provisioning().await,
+        provisioning: front_door_line(provisioning, posture),
         chart: state.chart.lock().await.as_ref().map(|c| c.header.clone()),
         revision: state.funnel.lock().await.revision(),
     }

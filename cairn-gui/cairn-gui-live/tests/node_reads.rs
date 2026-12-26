@@ -1,7 +1,8 @@
-//! DB-gated: the three node reads the window makes beside the two funnel ports — where this
+//! DB-gated: the four node reads the window makes beside the two funnel ports — where this
 //! node's signing key stands (the provisioning line's probe, #654 option 2), the remedy-naming refusal a
-//! registration meets before it takes its attestation (#665), and the DATABASE's date — plus
-//! the one connection the funnel shares with the chart commands.
+//! registration meets before it takes its attestation (#665), whether the connection is
+//! over-powered (#914), and the DATABASE's date — plus the one connection the funnel shares
+//! with the chart commands.
 //!
 //! Skips (green) without `$CAIRN_TEST_PG`; `db_gate_ran.rs` is what fails closed when nobody
 //! declared that skip.
@@ -49,6 +50,31 @@ async fn an_enrolled_node_key_is_provisioned() {
     live.require_provisioned()
         .await
         .expect("an enrolled key may write");
+}
+
+/// #914: the window can ask, before any act, whether its connection is over-powered — the same
+/// question `release_for_act` asks at signing. The window's own login has none of those powers;
+/// the owner's login does, and is told so with a reason for the operator.
+#[tokio::test]
+async fn the_window_login_is_not_over_powered_and_the_owner_is() {
+    let Some(cs) = common::cs() else { return };
+    let (reader, _guard) = common::connect(&cs).await;
+    let (_sk, kid) = common::setup(&reader).await;
+    let window = LiveData::new(
+        common::connect_for_live(&cs).await,
+        &common::identity(ORIGIN, &kid),
+    );
+    assert_eq!(window.over_powered().await.unwrap(), None);
+    let owner = LiveData::new(
+        cairn_node::db::connect(&cs)
+            .await
+            .expect("an owner connection"),
+        &common::identity(ORIGIN, &kid),
+    );
+    assert!(
+        owner.over_powered().await.unwrap().is_some(),
+        "the owner's login must read as over-powered"
+    );
 }
 
 /// `today` is the DATABASE's date — the one `cairn-node`'s own CLI uses — never this machine's

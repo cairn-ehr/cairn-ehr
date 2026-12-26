@@ -4,7 +4,7 @@
 //! Future + Send`), so the window dispatches on an enum rather than a trait object. That is not
 //! a workaround: the window KNOWS its mode, and an enum built once at launch is a value that
 //! cannot later disagree with itself — the reasoning `AppState::is_mock` already carries.
-use crate::funnel::view::provisioning_sentence;
+use crate::funnel::view::{posture_sentence, provisioning_sentence};
 use cairn_gui_data::mock::MockData;
 use cairn_gui_data::port::{DataError, PatientRegistration, PatientSearch};
 use cairn_gui_funnel::{AttestedSearch, NamedAttestation};
@@ -100,6 +100,26 @@ impl FunnelBackend {
             ),
         }
     }
+
+    /// The posture line's sentence (#914), probed NOW and bounded like
+    /// [`provisioning`](Self::provisioning): "this window cannot sign" when the connection is
+    /// over-powered, said before anyone writes an act. Advisory: signing still asks afresh
+    /// (`release_for_act`, ADR-0084 decision 3), so nothing here is kept. The mock signs nothing
+    /// over a connection, so it never has one.
+    pub async fn posture(&self) -> Option<String> {
+        let FunnelBackend::Live(live) = self else {
+            return None;
+        };
+        let probe = probe_within(live.over_powered(), PROBE_WITHIN).await;
+        // Operator diagnostics, as the release path logs them: the screen says "ask IT"; IT
+        // needs the reason, or why it could not be read.
+        match &probe {
+            Ok(Some(why)) => eprintln!("the window's connection is over-powered: {why}"),
+            Ok(None) => {}
+            Err(e) => eprintln!("the window's connection posture could not be read: {e:?}"),
+        }
+        posture_sentence(probe)
+    }
 }
 
 /// How long the provisioning probe waits: a whole reopen's wait, then as long again for the
@@ -110,10 +130,10 @@ const PROBE_WITHIN: Duration = NodeConnection::REOPEN_WITHIN.saturating_mul(2);
 
 /// `probe`'s answer, or an outage naming the wait if none came `within` — which
 /// `provisioning_sentence` then says as "could not check".
-async fn probe_within(
-    probe: impl std::future::Future<Output = Result<ActorStanding, DataError>>,
+async fn probe_within<T>(
+    probe: impl std::future::Future<Output = Result<T, DataError>>,
     within: Duration,
-) -> Result<ActorStanding, DataError> {
+) -> Result<T, DataError> {
     tokio::time::timeout(within, probe)
         .await
         .unwrap_or_else(|_| {
@@ -181,13 +201,26 @@ mod tests {
     #[tokio::test]
     async fn a_probe_with_no_answer_gives_up_and_says_so() {
         let within = Duration::from_millis(20);
-        let outcome = probe_within(std::future::pending(), within).await;
+        let outcome: Result<ActorStanding, _> = probe_within(std::future::pending(), within).await;
         assert_eq!(
             outcome,
             Err(DataError::Unavailable("no answer within 20ms".into()))
         );
         let answered = probe_within(async { Ok(ActorStanding::Enrolled) }, within).await;
         assert_eq!(answered, Ok(ActorStanding::Enrolled));
+        // The posture probe shares the bound (#914).
+        let posture: Result<Option<&str>, _> = probe_within(std::future::pending(), within).await;
+        assert!(matches!(posture, Err(DataError::Unavailable(_))));
+    }
+
+    #[tokio::test]
+    async fn the_mock_backend_has_no_posture_to_say() {
+        assert_eq!(
+            FunnelBackend::Mock(MockData::with_fixtures())
+                .posture()
+                .await,
+            None
+        );
     }
 
     #[test]
