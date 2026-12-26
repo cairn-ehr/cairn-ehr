@@ -156,9 +156,9 @@ pub const DOORS_A_WINDOW_MAY_NOT_RUN: &[&str] = &[
 
 /// Every table or view in `public` of which `cairn_window` may read no column, by name: a login
 /// that may read any column of one has more power than a window. Kept complete by the same guard
-/// as [`DOORS_A_WINDOW_MAY_NOT_RUN`], and under its window-floor rule. Not judged: a table the window may read SOME columns of
-/// (`node_unwrap_key`, `actor_event`, `name_repudiation`), where a grant of a further column
-/// would pass unseen.
+/// as [`DOORS_A_WINDOW_MAY_NOT_RUN`], and under its window-floor rule. Not judged: a table the
+/// window may read SOME columns of (`node_unwrap_key`, `actor_event`, `name_repudiation`), where
+/// a grant of a further column would pass unseen.
 pub const TABLES_A_WINDOW_MAY_NOT_READ: &[&str] = &[
     // The vault (db/061): the sealed keys and their siblings.
     "vault_member",
