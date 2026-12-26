@@ -1253,8 +1253,8 @@ re-enables it at once). Never on a real node: the registry is append-only. Then:
 - [ ] Typing that member's staff ID in the strip (and leaving the field), within seven days of the stop: "Not yet
       confirmed by a superuser. {staff ID}'s passphrase is refused from {date}." Another staff ID clears it.
 - [ ] The worklist row says "Passphrase refused from {date}." (or "Passphrase refused since …" once past).
-- [ ] Past the stop, a sign: "No superuser has confirmed your signing key, and this site stops unconfirmed keys
-      signing after a set time. Nothing was signed. …" Confirm it in the panel; the next sign works.
+- [ ] Past the stop, a sign: "No superuser has confirmed your signing key, and this site refuses an unconfirmed
+      key's passphrase after a set time. Nothing was signed. …" Confirm it in the panel; the next sign works.
 - [ ] `cnode vault-set-unconfirmed-expiry --none` afterwards. Record that a restore comes back with no expiry
       (the policy is outside the backups).
 

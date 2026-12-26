@@ -509,6 +509,9 @@ fn a_vault_answer_reaches_the_person_through_from_release_noting() {
 fn an_expired_key_is_told_to_ask_a_superuser_to_confirm_it() {
     let s = KeyRefusal::Expired.sentence();
     assert!(s.contains("Nothing was signed."), "{s}");
+    // #923: expiry refuses the passphrase; a key a terminal already holds still signs.
+    assert!(s.contains("refuses an unconfirmed key's passphrase"), "{s}");
+    assert!(!s.contains("signing after"), "{s}");
     assert!(s.contains("Ask a superuser to confirm your key."), "{s}");
 }
 

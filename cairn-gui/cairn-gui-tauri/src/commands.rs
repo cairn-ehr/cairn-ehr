@@ -231,10 +231,10 @@ pub async fn vault_hint_impl(state: &AppState, staff_id: &str) -> Result<Option<
 
 /// The strip's expiry warning (design §5.5): "Not yet confirmed by a superuser. {staff ID}'s
 /// passphrase is refused from {date}." when the vault starts refusing `staff_id`'s unconfirmed
-/// key within a week under the site's optional expiry, else `None`. Asked when a staff ID is typed (before the act), or
-/// after a held-key act with none typed (`signer.js`): at most one read per sign. A failed read
-/// is only a missing warning — an expired key's refusal still says why at the press — so it is
-/// `None` on screen and the detail goes to stderr.
+/// key within a week under the site's optional expiry, else `None`. Asked when a staff ID is
+/// typed (before the act), or after a held-key act with none typed (`signer.js`): at most one
+/// read per sign. A failed read is only a missing warning — an expired key's refusal still says
+/// why at the press — so it is `None` on screen and the detail goes to stderr.
 #[tauri::command]
 pub async fn expiry_notice(
     state: tauri::State<'_, AppState>,

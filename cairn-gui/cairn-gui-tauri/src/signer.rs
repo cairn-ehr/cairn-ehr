@@ -224,8 +224,9 @@ impl KeyRefusal {
                     .into()
             }
             KeyRefusal::Expired => {
-                "No superuser has confirmed your signing key, and this site stops unconfirmed keys \
-                 signing after a set time. Nothing was signed. Ask a superuser to confirm your key."
+                "No superuser has confirmed your signing key, and this site refuses an unconfirmed \
+                 key's passphrase after a set time. Nothing was signed. Ask a superuser to confirm \
+                 your key."
                     .into()
             }
             KeyRefusal::OverPowered => format!(

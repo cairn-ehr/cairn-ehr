@@ -54,7 +54,7 @@ fn a_doubtful_row_says_why() {
 /// §5.5 I1: under a site expiry the superuser sees when the vault starts refusing each
 /// unconfirmed key's passphrase — the one person who can prevent it, warned even if its holder
 /// signs nothing in its last week. It says "passphrase refused", never "stops signing": expiry
-/// stops a release, and a key a key-hold terminal already holds still signs (ADR-0085 dec. 10, #923).
+/// stops a release, and a key a key-hold terminal already holds still signs (ADR-0085, #923).
 #[test]
 fn a_row_under_a_site_expiry_says_when_its_passphrase_is_refused() {
     let mut r = row("enrol1", false);
