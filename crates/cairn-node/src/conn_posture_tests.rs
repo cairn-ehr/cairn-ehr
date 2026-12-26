@@ -76,8 +76,9 @@ fn a_parse_refusal_names_its_kind_without_quoting_the_input() {
 }
 
 /// #916 item 6: `localhost` is local only if EVERY address it resolves to is loopback (a rewritten
-/// hosts file could point it elsewhere); nothing resolved is not local either. Only the judgement
-/// is tested: that `is_local_host` asks it would need a rewritten hosts file, which no test may do.
+/// hosts file could point it elsewhere); nothing resolved is not local either. Only this pure
+/// judgement is tested. Proving that `is_local_host` calls it would need a rewritten hosts file,
+/// which no test may do.
 #[test]
 fn a_resolved_name_is_local_only_when_every_address_is_loopback() {
     use super::all_loopback;
