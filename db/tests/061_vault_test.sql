@@ -6,7 +6,8 @@
 -- end to end with real sealed blobs and attestation tokens. What it does not pin one by one are the
 -- small pure pieces those doors stand on — the staff-ID normalisation, the enrolment address, the
 -- back-off schedule — and the table CHECKs and grants a raw-SQL client meets directly. A change to
--- any of them changes every door at once, so each is asserted here at the SQL layer.
+-- any of them changes every door at once, so each is asserted here at the SQL layer. §11 sweeps
+-- the catalog for a route to the wrapped keys that a later file might add.
 --
 -- Wrapped in a transaction that ROLLS BACK: nothing here commits.
 
@@ -17,6 +18,20 @@ DO $$
 BEGIN
     ASSERT cairn_vault_staff_id(' JSmith ') = 'jsmith', 'staff IDs must normalise to lower(btrim(x))';
     ASSERT cairn_vault_staff_id(NULL) IS NULL, 'a NULL staff ID stays NULL (never a fabricated one)';
+    -- #907: non-ASCII letters. The function pins COLLATE pg_unicode_fast (db/061, trap 17), so the
+    -- answer is the same on every node whatever the cluster's or the caller's collation.
+    -- The letters are built with chr(code point) so the assertions stay legible in any editor:
+    -- 201 = capital E acute, 233 = small e acute, 304 = capital I with dot above, 775 = combining
+    -- dot above (U+0307).
+    ASSERT cairn_vault_staff_id(' ' || chr(201) || 'MILE ') = chr(233) || 'mile',
+        'a non-ASCII capital lower-cases';
+    -- A caller's COLLATE "C" lower-cases ASCII only (it would leave the capital E acute); the
+    -- function's own collation must win, or one staff ID would normalise two ways.
+    ASSERT cairn_vault_staff_id((chr(201) || 'MILE') COLLATE "C") = chr(233) || 'mile',
+        'the function''s pg_unicode_fast must override the caller''s collation';
+    -- FULL case mapping (SpecialCasing): capital I with dot above lower-cases to TWO code points,
+    -- i + combining dot above. A simple per-letter mapping would give a bare "i".
+    ASSERT cairn_vault_staff_id(chr(304)) = 'i' || chr(775), 'full Unicode case mapping is pinned';
 END $$;
 
 -- 2. The enrolment address is deterministic, normalises the staff ID, and binds every field.
@@ -138,6 +153,30 @@ BEGIN
         'the advisory role must never release a human''s key (#1129, ADR-0108)';
 END $$;
 
+-- 5b. #907: the same rule for EVERY vault table, every runtime role the schema creates, and every
+--     table privilege. db/061 says no table has a grant to anyone but the owner; the doors are the
+--     only way in. has_any_column_privilege catches a COLUMN grant (`GRANT SELECT (sealed) …`),
+--     which has_table_privilege does not see.
+DO $$
+DECLARE
+    t text;
+    r text;
+    p text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['vault_member', 'vault_attempt', 'vault_terminal', 'vault_policy'] LOOP
+        FOREACH r IN ARRAY ARRAY['cairn_agent', 'cairn_window', 'cairn_node', 'cairn_matcher',
+                                 'cairn_terminal_service'] LOOP
+            -- MAINTAIN (PG17+) allows LOCK TABLE: on vault_attempt, a stall of every release.
+            FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+                                     'REFERENCES', 'TRIGGER', 'MAINTAIN'] LOOP
+                ASSERT NOT has_table_privilege(r, t, p), format('%s must not hold %s on %s', r, p, t);
+            END LOOP;
+            ASSERT NOT has_any_column_privilege(r, t, 'SELECT, INSERT, UPDATE, REFERENCES'),
+                format('%s must not hold a column grant on %s', r, t);
+        END LOOP;
+    END LOOP;
+END $$;
+
 -- 6. Every member, even one inserted by hand, gets its attempt row and two sequences at birth,
 --    and the runtime role can touch neither sequence (it could otherwise reset its own back-off).
 DO $$
@@ -216,6 +255,83 @@ BEGIN
             ASSERT SQLERRM LIKE 'cairn_vault_bootstrap: the pinned set must be exactly%', SQLERRM;
         END;
     END LOOP;
+END $$;
+
+-- 11. #907: the sealed column never leaves (db/061 promise 1). §5b shows no runtime role can read
+--     vault_member itself; this sweeps the catalog for a ROUTE to its `sealed` column that a
+--     future file might add — a "roster" definer returning it, a view over it. Three kinds:
+--       * a function any runtime role may execute whose source names vault_member AND the word
+--         `sealed` (`m.sealed`, not `p_sealed`), unless it is on the allow-list below with why;
+--       * a function any runtime role may execute that returns the vault_member row type
+--         (`SETOF vault_member` names no column at all);
+--       * ANY view whose rewrite rule depends on the `sealed` column, granted or not. pg_depend
+--         records the columns a view reads, so `SELECT *` is caught too. No view is allowed.
+--     A source scan is a tripwire, not a proof. Three routes pass it, and review still owns them:
+--     a door that calls an owner-only helper returning the blob; a whole-row expression
+--     (`SELECT jsonb_agg(m) FROM vault_member m`, `row_to_json(m)`, `m::text`), which names
+--     neither the column nor the row type; and a SQL-standard `BEGIN ATOMIC` body, whose
+--     `prosrc` is empty (none exists in this schema today). This catches the plain mistake.
+--     The sweep is a pg_temp function so the bait below can show it is not vacuous.
+CREATE FUNCTION pg_temp.vault_sealed_routes()
+RETURNS text LANGUAGE sql STABLE AS $$
+    WITH runtime(role) AS (
+        VALUES ('cairn_agent'), ('cairn_window'), ('cairn_node'), ('cairn_matcher'),
+               ('cairn_terminal_service')
+    ), allowed(proname) AS (
+        VALUES
+            -- Reads `sealed` to unseal it, and returns the seed for one act — never the blob.
+            ('cairn_vault_release'),
+            -- Returns a hash address over sha256(sealed), never the blob or its digest alone.
+            ('cairn_vault_reseal_address')
+    ), reachable AS (
+        SELECT DISTINCT p.oid, p.proname, p.prosrc, p.prorettype, p.proallargtypes
+          FROM pg_proc p CROSS JOIN runtime r
+         WHERE p.pronamespace NOT IN ('pg_catalog'::regnamespace,
+                                      'information_schema'::regnamespace)
+           AND p.pronamespace <> pg_my_temp_schema()
+           AND has_function_privilege(r.role, p.oid, 'EXECUTE')
+    )
+    SELECT string_agg(route, '; ' ORDER BY route) FROM (
+        SELECT 'function ' || f.oid::regprocedure::text || ' names vault_member.sealed' AS route
+          FROM reachable f
+         WHERE strpos(f.prosrc, 'vault_member') > 0 AND f.prosrc ~ '[[:<:]]sealed[[:>:]]'
+           AND f.proname NOT IN (SELECT proname FROM allowed)
+        UNION ALL
+        SELECT 'function ' || f.oid::regprocedure::text || ' returns the vault_member row'
+          FROM reachable f
+         WHERE 'vault_member'::regtype::oid = ANY (f.prorettype || coalesce(f.proallargtypes, '{}'))
+        UNION ALL
+        SELECT DISTINCT 'view ' || rw.ev_class::regclass::text || ' reads vault_member.sealed'
+          FROM pg_depend d
+          JOIN pg_rewrite rw ON rw.oid = d.objid
+          JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+         WHERE d.classid = 'pg_rewrite'::regclass
+           AND d.refclassid = 'pg_class'::regclass
+           AND d.refobjid = 'vault_member'::regclass
+           AND a.attname = 'sealed'
+    ) routes;
+$$;
+
+DO $$
+DECLARE found text := pg_temp.vault_sealed_routes();
+BEGIN
+    ASSERT found IS NULL, 'a route to the wrapped keys: ' || found;
+END $$;
+
+-- The bait: one of each kind, created in this rolled-back transaction. Functions default to
+-- PUBLIC EXECUTE, so the two functions are reachable by every runtime role with no GRANT — the
+-- exact slip the sweep exists for.
+CREATE FUNCTION public.cairn_vault_bait_907_blob() RETURNS SETOF bytea
+    LANGUAGE sql STABLE SECURITY DEFINER AS $bait$ SELECT m.sealed FROM vault_member m $bait$;
+CREATE FUNCTION public.cairn_vault_bait_907_rows() RETURNS SETOF vault_member
+    LANGUAGE sql STABLE SECURITY DEFINER AS $bait$ SELECT * FROM vault_member $bait$;
+CREATE VIEW public.cairn_vault_bait_907_view AS SELECT * FROM vault_member;
+DO $$
+DECLARE found text := coalesce(pg_temp.vault_sealed_routes(), '(nothing)');
+BEGIN
+    ASSERT found LIKE '%function cairn_vault_bait_907_blob() names vault_member.sealed%', found;
+    ASSERT found LIKE '%function cairn_vault_bait_907_rows() returns the vault_member row%', found;
+    ASSERT found LIKE '%view cairn_vault_bait_907_view reads vault_member.sealed%', found;
 END $$;
 
 ROLLBACK;

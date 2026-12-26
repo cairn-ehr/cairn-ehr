@@ -1129,3 +1129,154 @@ async fn the_schema_refuses_to_load_while_the_runtime_role_can_unseal() {
         db_message(&e)
     );
 }
+
+/// #907: db/061's FIRST gate — it refuses to load against a stale cairn_pgx with no
+/// `cairn_vault_unseal`. The release door calls the primitive late-bound, so without the gate the
+/// file would load cleanly and fail at a clinician's first sign-in as an illegible "undefined
+/// function". Simulated by renaming the primitive away inside a transaction; the file's own
+/// `BEGIN` is then a no-op warning and its refusal aborts that transaction, so the ROLLBACK
+/// brings the primitive back whatever happened. (Were the gate gone, the file would still fail
+/// before its COMMIT — its `REVOKE … ON FUNCTION cairn_vault_unseal` names the missing function —
+/// but with another message, which the assertion below would catch.)
+#[tokio::test]
+async fn the_schema_refuses_to_load_without_the_unseal_primitive() {
+    let Some(_) = cs() else {
+        eprintln!("skipped");
+        return;
+    };
+    let (_g, c) = fresh().await;
+    c.batch_execute(
+        "BEGIN; ALTER FUNCTION cairn_vault_unseal(bytea, text) RENAME TO cairn_vault_unseal_hidden_907",
+    )
+    .await
+    .unwrap();
+    let loaded = c
+        .batch_execute(include_str!("../../../db/061_vault.sql"))
+        .await;
+    // Restore before asserting, so a failure here cannot leave the primitive renamed.
+    c.batch_execute("ROLLBACK").await.unwrap();
+    let restored: bool = c
+        .query_one(
+            "SELECT to_regprocedure('cairn_vault_unseal(bytea, text)') IS NOT NULL",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(restored, "the rollback must bring the primitive back");
+    let e = loaded.expect_err("the load must refuse");
+    assert!(
+        db_message(&e).contains("requires cairn_pgx >= 0.4.0"),
+        "{}",
+        db_message(&e)
+    );
+}
+
+/// #907: a duplicate staff ID that gets past the window's "already enrolled?" pre-check — here,
+/// enrolled again under ANOTHER role, so its pinned set and therefore its actor_id differ — makes
+/// `enroll_actor` SUCCEED (and the superuser's `confirm` row with it) before the vault row's
+/// primary key refuses. The refusal must take the new actor with it: an actor with no vault member
+/// would be a registered key nobody holds. It holds because `cairn_vault_insert_member` RE-RAISES,
+/// so the whole door statement rolls back; a handler that swallowed the error would orphan it.
+#[tokio::test]
+async fn a_duplicate_staff_id_under_another_role_leaves_no_actor_behind() {
+    let Some(_) = cs() else {
+        eprintln!("skipped");
+        return;
+    };
+    let (_g, c) = fresh().await;
+    boss_and_jsmith(&c).await;
+    let seed = test_seed(3);
+    let token = enrol_token(&c, "jsmith", &kid_of(seed), "nurse", test_seed(1)).await;
+    let e = enrol(&c, "jsmith", seed, "nurse", "boss", &token)
+        .await
+        .expect_err("a second member under one staff ID must be refused");
+    assert!(
+        db_message(&e).contains("vault enrolment refused"),
+        "the primary key refuses it, by name: {}",
+        db_message(&e)
+    );
+    let rows: i64 = c
+        .query_one(
+            "SELECT count(*) FROM actor_event WHERE signing_key_id = $1",
+            &[&kid_of(seed)],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        rows, 0,
+        "the refused enrolment must leave no actor or confirm row"
+    );
+}
+
+/// #907: db/061 promise 4's last line — the success mark is the ONE transactional piece of the
+/// count, so a caller who is released the key and then ROLLS BACK leaves that attempt counted as
+/// a failure. It can only ever hurt the caller, never buy a free guess.
+#[tokio::test]
+async fn a_rolled_back_success_counts_as_a_failure() {
+    let Some(_) = cs() else {
+        eprintln!("skipped");
+        return;
+    };
+    let (_g, c) = fresh().await;
+    boss_and_jsmith(&c).await;
+    c.batch_execute("BEGIN").await.unwrap();
+    let r = release(&c, "jsmith", CLIN_PASS, "clinical").await;
+    assert_eq!(r.outcome, "released", "{r:?}");
+    c.batch_execute("ROLLBACK").await.unwrap();
+    assert_eq!(
+        failures(&c, "jsmith").await,
+        1,
+        "the rolled-back success mark leaves the attempt counted as a failure"
+    );
+}
+
+/// The server's wall clock in epoch ms, computed exactly as the release door computes its `now`.
+async fn server_now_ms(c: &Client) -> i64 {
+    c.query_one(
+        "SELECT (extract(epoch FROM clock_timestamp()) * 1000)::bigint",
+        &[],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+/// #907: the EXACT wait. `waiting` must report the milliseconds left until `last attempt + back-off`
+/// — not merely something positive. Ten failures (a 64 s back-off), the last one a second ago:
+/// the door's own `now` lies between two reads of the same server clock taken around the call, so
+/// the answer must lie between the two waits those bound.
+#[tokio::test]
+async fn waiting_reports_the_exact_time_left() {
+    let Some(_) = cs() else {
+        eprintln!("skipped");
+        return;
+    };
+    let (_g, c) = fresh().await;
+    boss_and_jsmith(&c).await;
+    set_failures(&c, "jsmith", 10).await;
+    set_last_attempt(&c, "jsmith", -1_000).await;
+    let last: i64 = c
+        .query_one(
+            "SELECT last_attempt_ms FROM cairn_vault_attempt_state('jsmith')",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let due = last + 64_000; // cairn_vault_backoff_seconds(10) = 2^6 s
+    let before = server_now_ms(&c).await;
+    let r = release(&c, "jsmith", CLIN_PASS, "clinical").await;
+    let after = server_now_ms(&c).await;
+    assert_eq!(r.outcome, "waiting", "{r:?}");
+    let left = r
+        .retry_after_ms
+        .expect("a waiting answer names the time left");
+    assert!(
+        due - after <= left && left <= due - before,
+        "the wait left must be due - now: {left} not in [{}, {}]",
+        due - after,
+        due - before
+    );
+}
