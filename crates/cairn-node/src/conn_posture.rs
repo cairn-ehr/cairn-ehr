@@ -83,15 +83,77 @@ pub struct PostureFacts {
     /// pg_temp` and calls helpers by bare name, so a planted or replaced function runs with the
     /// owner's power over `vault_member` (db/061).
     pub shapes_schema: bool,
-    /// The login can `SELECT` from `vault_member` (any column): the sealed keys themselves.
+    /// The login can `SELECT` (any column) from `vault_member`, the sealed keys themselves, or
+    /// from any other table in [`TABLES_A_WINDOW_MAY_NOT_READ`].
     pub reads_vault: bool,
     /// The login can `INSERT` into `event_log` (any column): writes around the validated doors.
     pub inserts_event_log: bool,
-    /// The login can run a peer's admission door (`apply_remote_event`, `submit_node_event`:
-    /// writes the floor admits from a peer, not from a window), or `cairn_vault_unseal` directly
-    /// (an unseal that skips the vault's count).
+    /// The login can run a door a window is not granted: any overload of a function named in
+    /// [`DOORS_A_WINDOW_MAY_NOT_RUN`] (a peer's admission door such as `apply_remote_event`, the
+    /// `cairn_vault_unseal` primitive that skips the vault's count, an owner-only vault or console
+    /// door). Or it can `UPDATE` (so `setval`) one of the sequences tied to `vault_member`, the
+    /// per-member guess counters (db/061): resetting one also skips the vault's count.
     pub runs_peer_door: bool,
 }
+
+/// Every function in `public` that is `SECURITY DEFINER` (or C, like `cairn_vault_unseal`) and
+/// that `cairn_window` may not run, by name: a login that may run any overload of one has more
+/// power than a window. Invoker-rights functions are not listed, because they give a caller no
+/// power beyond its own grants; trigger functions neither, because nobody can call them directly.
+///
+/// The routes are named, not discovered (ADR-0084): a list judged against fixed names, not
+/// against whatever `cairn_window` happens to be granted on the day, which would bless a
+/// mistaken grant to the window itself. What keeps the names from falling behind the schema is
+/// the guard `every_door_and_table_a_window_may_not_reach_is_judged` in
+/// `tests/conn_posture_db.rs`: it reads the real set from the catalogs and fails naming each
+/// one missing here. A new door that a window must not run is added here, in the same change.
+pub const DOORS_A_WINDOW_MAY_NOT_RUN: &[&str] = &[
+    // The peer's admission and restore doors (cairn_node).
+    "apply_remote_event",
+    "apply_remote_node_event",
+    "submit_node_event",
+    "restore_node_event",
+    "restore_actor_registry",
+    "checkpoint_sync_cursor",
+    "cairn_quarantine_event",
+    "cairn_register_unwrap_key",
+    "cairn_readjudicate_deferred",
+    "cairn_execute_shred",
+    // The vault: the unseal primitive and the owner-only doors.
+    "cairn_vault_unseal",
+    "cairn_vault_bootstrap",
+    "cairn_vault_bootstrap_rekey",
+    "cairn_vault_bootstrap_repudiate",
+    "cairn_vault_set_terminal_phc",
+    "cairn_vault_set_unconfirmed_expiry",
+    // The console's policy doors.
+    "cairn_countersigner_console_set",
+    "cairn_supervision_console_act",
+    "cairn_medication_set_warning_threshold",
+    "cairn_note_set_quarantine",
+    // The terminal service's doors.
+    "cairn_terminal_fingerprint",
+    // Helpers the doors above call, never granted to a window.
+    "cairn_attestation_vouched",
+    "cairn_drug_moiety_matches",
+    "cairn_drug_names_available",
+    "cairn_learn_attachment_refs_lenient",
+    "cairn_lock_custody",
+    "cairn_med_draft_gate",
+    "cairn_patient_has_events",
+];
+
+/// Every table or view in `public` of which `cairn_window` may read no column, by name: a login
+/// that may read any column of one has more power than a window. Kept complete by the same guard
+/// as [`DOORS_A_WINDOW_MAY_NOT_RUN`]. Not judged: a table the window may read SOME columns of
+/// (`node_unwrap_key`, `actor_event`, `name_repudiation`), where a grant of a further column
+/// would pass unseen.
+pub const TABLES_A_WINDOW_MAY_NOT_READ: &[&str] = &[
+    "vault_member",
+    "vault_attempt",
+    "vault_terminal",
+    "vault_policy",
+];
 
 /// Pure: the first reason this connection has more power than a window may have, in plain words,
 /// or `None` when it has none of them. The order is the order of [`PostureFacts`]' fields.
@@ -109,14 +171,18 @@ pub fn over_powered(f: &PostureFacts) -> Option<&'static str> {
             f.shapes_schema,
             "the login can create or replace objects in the node's schema.",
         ),
-        (f.reads_vault, "the login can read the vault's sealed keys."),
+        (
+            f.reads_vault,
+            "the login can read the vault's sealed keys, or another table a window may not read.",
+        ),
         (
             f.inserts_event_log,
             "the login can write the event log directly, around the floor.",
         ),
         (
             f.runs_peer_door,
-            "the login can run a peer's admission door or unseal a key directly.",
+            "the login can run a door a window is not granted (a peer's admission door, an \
+             owner-only vault door, the unseal primitive) or reset the vault's guess count.",
         ),
     ]
     .into_iter()
@@ -137,10 +203,13 @@ pub fn over_powered(f: &PostureFacts) -> Option<&'static str> {
 /// (`pg_has_role(…, 'MEMBER')`), not over the login's own privileges alone. A member can take a
 /// role's whole power with `SET ROLE` even when the grant passes nothing on (`WITH INHERIT
 /// FALSE`; PG16+ keeps the SET option by default), so a member of the owner role, of a superuser
-/// or of `cairn_node` is as over-powered as that role. The object names are given as
-/// `public.`-qualified text, so a missing one is an error (no key released), never a silent "no",
-/// and no `search_path` can point a check at a decoy. (The login is always a member of itself, so
-/// the set is never empty; were it empty, `coalesce(…, true)` would refuse rather than pass.)
+/// or of `cairn_node` is as over-powered as that role. The tables are given as `public.`-qualified
+/// text, so a missing one is an error (no key released), never a silent "no", and no
+/// `search_path` can point a check at a decoy. The doors are matched by name in `public` over
+/// `pg_proc`, so every overload counts; a listed name that matches nothing would be a silent
+/// "no", which is why the guard test also fails on a name the schema does not have. (The login is
+/// always a member of itself, so the set is never empty; were it empty, `coalesce(…, true)` would
+/// refuse rather than pass.)
 pub async fn read_posture(db: &Client) -> anyhow::Result<PostureFacts> {
     let me: String = db
         .query_one("SELECT session_user::text", &[])
@@ -167,14 +236,21 @@ pub async fn read_posture_of(db: &Client, role: &str) -> anyhow::Result<PostureF
                                     WHERE n.nspname = 'public' AND n.nspowner = r.oid) \
                         OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
                                     WHERE n.nspname = 'public' AND p.proowner = r.oid)), true), \
-                    coalesce(bool_or(has_any_column_privilege(r.oid, 'public.vault_member', 'SELECT')), true), \
+                    coalesce(bool_or(EXISTS (SELECT 1 FROM unnest($2::text[]) t \
+                        WHERE has_any_column_privilege(r.oid, 'public.' || t, 'SELECT'))), true), \
                     coalesce(bool_or(has_any_column_privilege(r.oid, 'public.event_log', 'INSERT')), true), \
                     coalesce(bool_or( \
-                        has_function_privilege(r.oid, 'public.apply_remote_event(bytea, bytea, bytea, bytea)', 'EXECUTE') \
-                        OR has_function_privilege(r.oid, 'public.submit_node_event(bytea)', 'EXECUTE') \
-                        OR has_function_privilege(r.oid, 'public.cairn_vault_unseal(bytea, text)', 'EXECUTE')), true) \
+                        EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+                                 WHERE n.nspname = 'public' AND p.proname::text = ANY($3::text[]) \
+                                   AND has_function_privilege(r.oid, p.oid, 'EXECUTE')) \
+                        OR EXISTS (SELECT 1 FROM pg_depend d JOIN pg_class s ON s.oid = d.objid \
+                                    WHERE d.classid = 'pg_class'::regclass \
+                                      AND d.refclassid = 'pg_class'::regclass \
+                                      AND d.refobjid = 'public.vault_member'::regclass \
+                                      AND s.relkind = 'S' \
+                                      AND has_sequence_privilege(r.oid, s.oid, 'UPDATE'))), true) \
                FROM pg_roles r WHERE pg_has_role($1::text::name, r.oid, 'MEMBER')",
-            &[&role],
+            &[&role, &TABLES_A_WINDOW_MAY_NOT_READ, &DOORS_A_WINDOW_MAY_NOT_RUN],
         )
         .await
         .context("reading what this role may do")?;
