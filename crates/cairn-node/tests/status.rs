@@ -275,7 +275,7 @@ async fn status_names_the_oldest_unresolved_pin_on_each_plane() {
             db.execute(
                 "INSERT INTO sync_quarantine
                      (content_digest, signed_bytes, peer, reason, first_seen, acked)
-                 VALUES ($1, $2, 'peer-a', $3, clock_timestamp() - $4::interval, $5)",
+                 VALUES ($1, $2, 'peer-a', $3, clock_timestamp() - $4::text::interval, $5)",
                 &[&vec![digest; 34], &vec![digest; 8], &reason, &age, &acked],
             )
             .await
@@ -301,7 +301,7 @@ async fn status_names_the_oldest_unresolved_pin_on_each_plane() {
             db.execute(
                 "INSERT INTO node_event_quarantine
                      (content_digest, signed_bytes, peer, refused_seq, reason, first_seen, acked)
-                 VALUES ($1, $2, 'peer-b', 7, $3, clock_timestamp() - $4::interval, $5)",
+                 VALUES ($1, $2, 'peer-b', 7, $3, clock_timestamp() - $4::text::interval, $5)",
                 &[&vec![digest; 34], &vec![digest; 8], &reason, &age, &acked],
             )
             .await
