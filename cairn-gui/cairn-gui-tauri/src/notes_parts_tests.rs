@@ -221,6 +221,10 @@ fn the_pane_words_each_note_and_any_withheld_ones() {
         drafts: vec![draft("pc-1")],
         discards: vec![],
         discards_withheld_on_linked: 0,
+        unshown: cairn_node::note::unshown::UnshownNotes {
+            newer_format: 0,
+            unreadable: 1,
+        },
     };
     let pane = note_pane(
         list,
@@ -246,6 +250,11 @@ fn the_pane_words_each_note_and_any_withheld_ones() {
     assert!(pane.drafts[0].here);
     let withheld = pane.withheld_sentence.expect("withheld notes are said");
     assert!(withheld.starts_with("2 note(s)"), "{withheld}");
+    // #959: the notes held but not shown are said after the doubted link's.
+    assert!(
+        withheld.ends_with(" 1 note cannot be read on this terminal, so it is not shown."),
+        "{withheld}"
+    );
     let none = note_pane(
         PatientNoteList {
             notes: vec![],
@@ -253,6 +262,7 @@ fn the_pane_words_each_note_and_any_withheld_ones() {
             drafts: vec![],
             discards: vec![],
             discards_withheld_on_linked: 0,
+            unshown: Default::default(),
         },
         Uuid::from_u128(7),
         Some("pc-1"),
@@ -322,6 +332,7 @@ fn without_a_terminal_id_no_draft_is_here() {
         drafts: vec![draft("pc-1")],
         discards: vec![],
         discards_withheld_on_linked: 0,
+        unshown: Default::default(),
     };
     let pane = note_pane(
         list,
@@ -350,6 +361,7 @@ fn the_pane_names_the_claim_it_chose_the_editable_part_for() {
         drafts: vec![two_writers()],
         discards: vec![],
         discards_withheld_on_linked: 0,
+        unshown: Default::default(),
     };
     let dr_b = Claim::Named {
         staff_id: "dr-b".into(),
@@ -467,6 +479,7 @@ fn the_pane_lists_discard_markers() {
         drafts: vec![],
         discards: vec![marker(Some("Nurse A"))],
         discards_withheld_on_linked: 1,
+        unshown: Default::default(),
     };
     let pane = note_pane(
         list,

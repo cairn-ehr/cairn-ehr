@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use super::draft::{open_drafts, NoteDraft};
 use super::supervision::Supervision;
+use super::unshown::{unshown_notes, UnshownNotes};
 use super::view::{note_grade, part_writer, NoteGrade, PartWriter};
 use super::vouch_read::{parse_vouches, signer_of, vouches_column, PartVouch, Signer};
 
@@ -114,6 +115,8 @@ pub struct PatientNoteList {
     pub discards: Vec<DiscardMarker>,
     /// Discard markers on other charts of a set holding a doubted link: counted, not shown.
     pub discards_withheld_on_linked: usize,
+    /// Notes the node holds on the charts read but cannot show, by why (#959).
+    pub unshown: UnshownNotes,
 }
 
 /// The notes of every chart in `charts`, with what grades their authorship.
@@ -446,12 +449,19 @@ pub async fn list_patient_notes(
     notes.sort_by_key(|n| std::cmp::Reverse((n.t_effective, n.event_id)));
     let (discards, discards_withheld_on_linked) =
         discard_markers(client, patient, &members, doubted).await?;
+    // Counted on the charts whose notes are shown: under a doubted link, the opened chart alone.
+    let shown_charts = if doubted {
+        vec![patient.to_string()]
+    } else {
+        members
+    };
     Ok(PatientNoteList {
         notes,
         withheld_on_linked,
         drafts: open_drafts(client, patient).await?,
         discards,
         discards_withheld_on_linked,
+        unshown: unshown_notes(client, &shown_charts).await?,
     })
 }
 

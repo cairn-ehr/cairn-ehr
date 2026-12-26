@@ -203,6 +203,7 @@ fn an_addendum_draft_says_what_it_adds_to() {
         ],
         discards: vec![],
         discards_withheld_on_linked: 0,
+        unshown: Default::default(),
     };
     let pane = note_pane(
         list,
@@ -360,6 +361,7 @@ fn the_pane_places_each_exception_mark() {
             drafts: vec![],
             discards: vec![],
             discards_withheld_on_linked: 0,
+            unshown: Default::default(),
         };
         note_pane(
             list,

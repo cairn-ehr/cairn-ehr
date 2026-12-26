@@ -237,6 +237,7 @@ fn the_covers_line_names_the_claims_own_unsigned_parts() {
         drafts: vec![draft(id(1))],
         discards: vec![],
         discards_withheld_on_linked: 0,
+        unshown: Default::default(),
     };
     let pane = note_pane(
         list,
@@ -301,6 +302,7 @@ fn no_covers_line_without_a_claim_or_without_parts() {
             drafts: vec![draft(id(404))],
             discards: vec![],
             discards_withheld_on_linked: 0,
+            unshown: Default::default(),
         },
         id(OPENED),
         Some("pc-1"),
