@@ -30,11 +30,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "`release_for_act`: THE caller, behind the posture check.",
     ),
     (
-        "crates/cairn-node/src/conn_posture.rs",
-        "cairn_vault_unseal(",
-        "not a call: the posture check asks whether the login may EXECUTE it.",
-    ),
-    (
         "extensions/cairn_pgx/src/lib.rs",
         "cairn_vault_unseal(",
         "not a call: the extension DEFINES it; only db/061's release door calls it.",

@@ -17,7 +17,10 @@
 //! of a crashed run is dropped before it is made again. Passphrases are built at runtime.
 mod common;
 
-use cairn_node::conn_posture::{over_powered, read_posture, PostureFacts};
+use cairn_node::conn_posture::{
+    over_powered, read_posture, read_posture_beyond, read_posture_of, PostureFacts,
+    DOORS_A_WINDOW_MAY_NOT_RUN, TABLES_A_WINDOW_MAY_NOT_READ,
+};
 use cairn_node::db;
 use cairn_node::vault::{bootstrap_superuser, release_for_act, NewMember, Purpose, Release};
 use common::{cs, window_login};
@@ -32,6 +35,11 @@ const NOINHERIT_OWNER_PROBE: &str = "cairn_window_probe_noinherit_owner";
 const NOINHERIT_NODE_PROBE: &str = "cairn_window_probe_noinherit_node";
 /// A login granted, one object at a time, each power a window must not have.
 const DIRECT_GRANTS_PROBE: &str = "cairn_window_probe_direct_grants";
+/// A login granted, one object at a time, each door and table the catalogs say a window may not
+/// reach (#915).
+const ROUTES_PROBE: &str = "cairn_window_probe_routes";
+/// A login granted the terminal service's group, judged against that group (#915).
+const SERVICE_PROBE: &str = "cairn_window_probe_service_group";
 
 /// The window's own facts: none of the powers.
 const NONE: PostureFacts = PostureFacts {
@@ -114,6 +122,25 @@ fn pass(word: &str) -> String {
     [word, "staple", "battery"].join("-")
 }
 
+/// Enrol the vault's first member, `boss`, whose passphrase is `right`. Enrolment also creates
+/// the member's two attempt sequences (db/061's trigger).
+async fn enrol_boss(owner: &Client, right: &str) {
+    bootstrap_superuser(
+        owner,
+        &NewMember {
+            staff_id: "boss",
+            display_name: "Test Person",
+            role: "superuser",
+            phone: None,
+            email: Some("t@example.org"),
+            passphrase: right,
+            hint: None,
+        },
+    )
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn the_owner_connection_is_over_powered() {
     let Some(base) = cs() else {
@@ -190,7 +217,12 @@ async fn a_membership_that_does_not_inherit_still_counts() {
 /// Every power the check judges, granted ALONE, flips exactly its own fact: so no fact is a
 /// constant `false` that a test of the owner (who has everything) could never tell apart, and no
 /// term of the query can be deleted or mistyped without a failing row here. The vault grant is
-/// column-level on purpose: one column of the sealed table is already too much.
+/// column-level on purpose: one column of the sealed table is already too much. The one grant
+/// that flips two facts is `pg_write_all_data`, which also carries `UPDATE` on every sequence, so
+/// it can reset the vault's guess counters as well as write the event log.
+///
+/// A member is enrolled first, so the guess-counter sequences exist (#915). Each door and table
+/// the check names is also seen alone, in `every_door_and_table_a_window_may_not_reach_is_judged`.
 ///
 /// Not here: ownership of the schema `public` (in PG15+ the database owner's, via
 /// `pg_database_owner`). Testing it would mean changing the shared test database's owner, and a
@@ -203,13 +235,37 @@ async fn each_power_alone_is_seen() {
         return;
     };
     let (_g, owner) = fresh(&base).await;
-    // (the grant, with `{p}` for the probe login; the one fact it must turn on)
+    enrol_boss(&owner, &pass("boss")).await;
+    // (the grant, with `{p}` for the probe login; the fact it must turn on)
     type Row = (&'static str, fn(&mut PostureFacts));
-    let rows: [Row; 14] = [
+    let rows: [Row; 18] = [
         ("GRANT SELECT (staff_id) ON vault_member TO {p}", |f| f.reads_vault = true),
         ("GRANT pg_read_all_data TO {p}", |f| f.reads_vault = true),
         ("GRANT INSERT ON event_log TO {p}", |f| f.inserts_event_log = true),
-        ("GRANT pg_write_all_data TO {p}", |f| f.inserts_event_log = true),
+        ("GRANT pg_write_all_data TO {p}", |f| {
+            f.inserts_event_log = true;
+            f.runs_peer_door = true;
+        }),
+        // A sibling of the sealed table: its name is judged too, not only `vault_member`'s.
+        ("GRANT SELECT ON vault_policy TO {p}", |f| f.reads_vault = true),
+        // A later overload of a peer door is judged by its name, not by one signature. Revoked
+        // from PUBLIC at once, so a crashed run's leftover is never a window's power.
+        (
+            "CREATE OR REPLACE FUNCTION public.apply_remote_event(int) RETURNS int \
+               LANGUAGE sql AS 'SELECT 1'; \
+             REVOKE EXECUTE ON FUNCTION public.apply_remote_event(int) FROM PUBLIC; \
+             GRANT EXECUTE ON FUNCTION public.apply_remote_event(int) TO {p}",
+            |f| f.runs_peer_door = true,
+        ),
+        // `setval` on a guess counter resets the vault's back-off: one sequence, then the
+        // convenience grant that would hand every window all of them.
+        (
+            "DO $$ BEGIN EXECUTE (SELECT format('GRANT UPDATE ON SEQUENCE public.%I TO {p}', \
+               cairn_vault_sequence_name(attempt_series_id, 'attempts')) \
+               FROM vault_member WHERE staff_id = 'boss'); END $$",
+            |f| f.runs_peer_door = true,
+        ),
+        ("GRANT UPDATE ON ALL SEQUENCES IN SCHEMA public TO {p}", |f| f.runs_peer_door = true),
         (
             "GRANT EXECUTE ON FUNCTION cairn_vault_unseal(bytea, text) TO {p}",
             |f| f.runs_peer_door = true,
@@ -250,6 +306,169 @@ async fn each_power_alone_is_seen() {
         assert_eq!(facts, expected, "{grant}");
         assert!(over_powered(&facts).is_some(), "{grant}");
     }
+    owner
+        .batch_execute("DROP FUNCTION public.apply_remote_event(int)")
+        .await
+        .unwrap();
+}
+
+/// #915 — the check's named routes cannot fall behind the schema. ADR-0084 judges fixed names
+/// ([`DOORS_A_WINDOW_MAY_NOT_RUN`], [`TABLES_A_WINDOW_MAY_NOT_READ`]); this test reads from the
+/// catalogs every route a window may not take and fails, naming each one, when the check does
+/// not see it:
+///
+/// - every `SECURITY DEFINER` or C function in `public` that `cairn_window` may not run, trigger
+///   functions aside (nobody can call one directly), and so are another extension's (a developer's
+///   cluster may carry `pg_stat_statements` in `public`; only `cairn_pgx` is the node's);
+/// - every table or view in `public` of which `cairn_window` may read no column.
+///
+/// "Sees it" is behaviour, not a name match: a probe login holding `cairn_window` plus that ONE
+/// object must be judged over-powered by exactly the matching fact. Then every listed name must
+/// exist, because a door name that matches nothing in `pg_proc` would be a silent "no".
+/// The fix for a failure is to add the name to the list in `src/conn_posture.rs`, unless the new
+/// object should in fact be granted to the window. Taking a name out of a list needs the window
+/// floor raised too (see the list's doc).
+#[tokio::test]
+async fn every_door_and_table_a_window_may_not_reach_is_judged() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let (_g, owner) = fresh(&base).await;
+    let doors = names(
+        &owner,
+        "SELECT p.oid::regprocedure::text FROM pg_proc p \
+           JOIN pg_namespace n ON n.oid = p.pronamespace \
+           JOIN pg_language l ON l.oid = p.prolang \
+          WHERE n.nspname = 'public' AND (p.prosecdef OR l.lanname = 'c') \
+            AND p.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype) \
+            AND NOT has_function_privilege('cairn_window', p.oid, 'EXECUTE') \
+            AND NOT EXISTS (SELECT 1 FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid \
+                             WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid \
+                               AND d.deptype = 'e' AND e.extname <> 'cairn_pgx') \
+          ORDER BY 1",
+    )
+    .await;
+    let tables = names(
+        &owner,
+        "SELECT c.oid::regclass::text FROM pg_class c \
+           JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f') \
+            AND NOT has_any_column_privilege('cairn_window', c.oid, 'SELECT') \
+          ORDER BY 1",
+    )
+    .await;
+    // The catalog reads are not vacuous: they find routes the check has always judged.
+    assert!(
+        doors.iter().any(|d| d.starts_with("apply_remote_event(")),
+        "{doors:?}"
+    );
+    assert!(tables.iter().any(|t| t == "vault_member"), "{tables:?}");
+
+    throwaway_login(&owner, &base, ROUTES_PROBE, "").await;
+    let mut unjudged = Vec::new();
+    // (the privilege granted and then revoked again, the fact it must turn on)
+    type Probe = (String, fn(&mut PostureFacts));
+    let probes = doors
+        .iter()
+        .map(|d| -> Probe {
+            (format!("EXECUTE ON FUNCTION {d}"), |f| {
+                f.runs_peer_door = true
+            })
+        })
+        .chain(
+            tables
+                .iter()
+                .map(|t| -> Probe { (format!("SELECT ON {t}"), |f| f.reads_vault = true) }),
+        );
+    for (what, set) in probes {
+        owner
+            .batch_execute(&format!("GRANT {what} TO {ROUTES_PROBE}"))
+            .await
+            .unwrap();
+        let facts = read_posture_of(&owner, ROUTES_PROBE).await.unwrap();
+        owner
+            .batch_execute(&format!("REVOKE {what} FROM {ROUTES_PROBE}"))
+            .await
+            .unwrap();
+        let mut expected = NONE;
+        set(&mut expected);
+        if facts != expected {
+            unjudged.push(what);
+        }
+    }
+    drop_login(&owner, ROUTES_PROBE).await;
+
+    // The other direction: every listed name is one of the routes found above. A door name that
+    // matches nothing would be judged a silent "no" for ever.
+    let stale: Vec<&str> = DOORS_A_WINDOW_MAY_NOT_RUN
+        .iter()
+        .filter(|d| !doors.iter().any(|x| x.split('(').next() == Some(**d)))
+        .chain(
+            TABLES_A_WINDOW_MAY_NOT_READ
+                .iter()
+                .filter(|t| !tables.iter().any(|x| x == **t)),
+        )
+        .copied()
+        .collect();
+    assert!(
+        unjudged.is_empty() && stale.is_empty(),
+        "the over-power check does not see these routes (add each name to \
+         DOORS_A_WINDOW_MAY_NOT_RUN or TABLES_A_WINDOW_MAY_NOT_READ in src/conn_posture.rs): \
+         {unjudged:#?}\nand it lists these, which are not such routes (absent from the schema, \
+         or not a definer/C function or table the window lacks): {stale:?}"
+    );
+}
+
+/// #915 — the terminal service is granted some listed routes on purpose (its registration queue,
+/// its gateway's doors), so re-provisioning its own login judges it with `read_posture_beyond`,
+/// which excuses what the group holds. It excuses nothing else: a grant the group lacks still
+/// counts. Judged plainly, as a window would be at launch, the service login is over-powered.
+#[tokio::test]
+async fn only_the_groups_own_routes_are_excused() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let (_g, owner) = fresh(&base).await;
+    let service = format!("GRANT cairn_terminal_service TO {SERVICE_PROBE};");
+    throwaway_login(&owner, &base, SERVICE_PROBE, &service).await;
+    let group = "cairn_terminal_service";
+
+    let plain = read_posture_of(&owner, SERVICE_PROBE).await.unwrap();
+    let beyond = read_posture_beyond(&owner, SERVICE_PROBE, group)
+        .await
+        .unwrap();
+    // A table and a door the group lacks: each still counts.
+    owner
+        .batch_execute(&format!(
+            "GRANT SELECT (staff_id) ON vault_member TO {SERVICE_PROBE}; \
+             GRANT EXECUTE ON FUNCTION cairn_vault_unseal(bytea, text) TO {SERVICE_PROBE}"
+        ))
+        .await
+        .unwrap();
+    let extra = read_posture_beyond(&owner, SERVICE_PROBE, group)
+        .await
+        .unwrap();
+    // Dropped before any assert, so a failure leaves no login in the shared cluster.
+    drop_login(&owner, SERVICE_PROBE).await;
+
+    assert!(over_powered(&plain).is_some(), "{plain:?}");
+    assert_eq!(beyond, NONE);
+    assert_eq!(
+        extra,
+        PostureFacts {
+            reads_vault: true,
+            runs_peer_door: true,
+            ..NONE
+        }
+    );
+}
+
+/// The first column of every row `sql` returns, as text.
+async fn names(owner: &Client, sql: &str) -> Vec<String> {
+    let rows = owner.query(sql, &[]).await.unwrap();
+    rows.iter().map(|r| r.get(0)).collect()
 }
 
 /// Focus 3 and focus 1 on one login. A MEMBER of the owner role is not itself a superuser and
@@ -315,20 +534,7 @@ async fn a_wrong_passphrase_over_an_over_powered_connection_is_never_counted() {
     };
     let (_g, owner) = fresh(&base).await;
     let right = pass("boss");
-    bootstrap_superuser(
-        &owner,
-        &NewMember {
-            staff_id: "boss",
-            display_name: "Test Person",
-            role: "superuser",
-            phone: None,
-            email: Some("t@example.org"),
-            passphrase: &right,
-            hint: None,
-        },
-    )
-    .await
-    .unwrap();
+    enrol_boss(&owner, &right).await;
     let before = attempts(&owner, "boss").await;
 
     let refused = release_for_act(&owner, "boss", &pass("wrong"), Purpose::Enrol)
