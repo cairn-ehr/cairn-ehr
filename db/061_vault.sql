@@ -261,8 +261,9 @@ CREATE TABLE IF NOT EXISTS vault_terminal (
 );
 
 -- The site's vault policy (sign-in slice 2, §5.5): at most one row. Today one setting — after how
--- many days an UNCONFIRMED key stops signing; NULL, or no row at all, is no expiry (the reference
--- default; mechanism, not policy — principle 9). Set only at the node's console
+-- many days the release door stops releasing an UNCONFIRMED key (a key already released still
+-- signs until dropped: submit_event never reads this); NULL, or no row at all, is no expiry (the
+-- reference default; mechanism, not policy — principle 9). Set only at the node's console
 -- (cairn_vault_set_unconfirmed_expiry, db/063). Defined here, not in db/063, because the release
 -- door below reads it (the slice-2 rules banner explains why). Like vault_terminal it is custody
 -- state, not the record, so it is outside the backups: a restore comes back with no expiry, which
@@ -436,13 +437,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
             OR cairn_key_confirmation(m.signing_key_id) IN ('unconfirmed', 'doubtful'));
 $$;
 
--- When an UNCONFIRMED key stops signing under the site's optional expiry (§5.5), or NULL when no
--- expiry applies: no limit set (the default), or the key is confirmed, 'outside' the mechanism,
--- repudiated or unknown. The age
--- runs from the row that introduced the key with an approver — the "approved at" the superuser's
--- worklist shows (cairn_vault_unconfirmed, db/063), so the two can never disagree. A 'doubtful'
--- key (its approver since repudiated) is still unconfirmed and expires like one. The release door
--- answers 'expired' once this is past; the window warns days ahead
+-- When the release door stops releasing an UNCONFIRMED key under the site's optional expiry
+-- (§5.5; a key already released still signs until dropped), or NULL when no expiry applies: no
+-- limit set (the default), or the key is confirmed, 'outside' the mechanism, repudiated or
+-- unknown. The age runs from the row that introduced the key with an approver — the "approved
+-- at" the superuser's worklist shows (cairn_vault_unconfirmed, db/063), so the two can never
+-- disagree. A 'doubtful' key (its approver since repudiated) is still unconfirmed and expires like
+-- one. The release door answers 'expired' once this is past; the window warns days ahead
 -- (cairn_vault_unconfirmed_expires_at, db/063). Invoker, owner only.
 CREATE OR REPLACE FUNCTION cairn_vault_key_expires_at(p_key text)
 RETURNS timestamptz LANGUAGE sql STABLE AS $$

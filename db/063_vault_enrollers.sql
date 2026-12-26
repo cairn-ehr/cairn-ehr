@@ -14,8 +14,8 @@
 --   * a member may RESEAL their own key under a new passphrase (§5.4);
 --   * after a restore the vault is empty but the registry is not: the re-key door re-creates the
 --     member row on the existing actor (§5.8);
---   * a site MAY make an unconfirmed key stop signing after a set number of days (§5.5, off by
---     default): the console sets it, the window reads the date to warn days ahead.
+--   * a site MAY make the vault stop releasing an unconfirmed key after a set number of days
+--     (§5.5, off by default): the console sets it, the window reads the date to warn days ahead.
 --
 -- THE TRUST BOUNDARY. Every door below is reachable by cairn_window (the window) — so by any
 -- raw-SQL client holding it. None may act without a SIGNED approval verified HERE:
@@ -460,10 +460,10 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, p
 $$;
 
 -- Owner only (the node's console, `cairn-node vault-set-unconfirmed-expiry`): after how many days
--- an unconfirmed key stops signing (§5.5), or NULL for no expiry — the reference default. Hard
--- policy, the site's to choose; Cairn ships the mechanism (principle 9). No grant: being able to
--- run this IS the authority, as for cairn_vault_set_terminal_phc. The table's CHECK bounds it
--- too; this says it in words first.
+-- the vault stops releasing an unconfirmed key (§5.5), or NULL for no expiry — the reference
+-- default. Hard policy, the site's to choose; Cairn ships the mechanism (principle 9). No grant:
+-- being able to run this IS the authority, as for cairn_vault_set_terminal_phc. The table's CHECK
+-- bounds it too; this says it in words first.
 CREATE OR REPLACE FUNCTION cairn_vault_set_unconfirmed_expiry(p_days int)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN

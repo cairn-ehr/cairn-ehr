@@ -59,10 +59,11 @@ pub async fn replaced_notice(
     }))
 }
 
-/// When `staff_id`'s signing stops because their key is still unconfirmed under the site's
-/// optional expiry (§5.5), as RFC 3339 UTC — or `None` when it never will (no limit set, the key
-/// is confirmed, or no such member). The window asks when a staff ID is typed in the signer strip
-/// (and after an act signed with a held key, none typed), to warn days ahead.
+/// When the vault stops releasing `staff_id`'s key because it is still unconfirmed under the
+/// site's optional expiry (§5.5), as RFC 3339 UTC — or `None` when it never will (no limit set,
+/// the key is confirmed, or no such member). A key already held still signs until dropped
+/// (ADR-0085 decision 10). The window asks when a staff ID is typed in the signer strip (and
+/// after an act signed with a held key, none typed), to warn days ahead.
 pub async fn unconfirmed_expires_at(db: &Client, staff_id: &str) -> anyhow::Result<Option<String>> {
     let row = db
         .query_one(
@@ -71,7 +72,7 @@ pub async fn unconfirmed_expires_at(db: &Client, staff_id: &str) -> anyhow::Resu
             &[&staff_id],
         )
         .await
-        .context("reading when an unconfirmed key stops signing")?;
+        .context("reading when the vault stops releasing an unconfirmed key")?;
     Ok(row.get(0))
 }
 
@@ -358,8 +359,8 @@ pub struct Unconfirmed {
     /// RFC 3339 (UTC).
     pub approved_at: String,
     pub doubtful: bool,
-    /// When it stops signing under the site's optional expiry (§5.5), RFC 3339 (UTC); `None`
-    /// with no limit set.
+    /// When the vault stops releasing it under the site's optional expiry (§5.5), RFC 3339
+    /// (UTC); `None` with no limit set.
     pub stops_at: Option<String>,
 }
 
