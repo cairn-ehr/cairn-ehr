@@ -3,10 +3,11 @@
 //! The vault (db/061) is key CUSTODY, not the record: each member's seed sits in
 //! `vault_member.sealed`, wrapped under their passphrase. db/061 promise 1 is that the wrapped
 //! key never leaves the database, because a blob that leaves is an OFFLINE brute-force target,
-//! where no back-off can reach the guesser. The SQL mirror (db/tests/061 §5b and §11) pins that
-//! no runtime role can read the column, by grant or by any door or view. The other way out is the
-//! node's own code: a sync or backup path that learned to copy a `vault_*` table would carry
-//! every wrapped key to a peer or onto a removable medium.
+//! where no back-off can reach the guesser. The SQL mirror pins that no runtime role can read the
+//! column by grant (db/tests/061 §5b), through any view, or through any door its source scan can
+//! see (§11 — a tripwire, not a proof). The other way out is the node's own code: a sync or
+//! backup path that learned to copy a `vault_*` table would carry every wrapped key to a peer or
+//! onto a removable medium.
 //!
 //! So this guard keeps the text `vault_` out of every source file on those two planes. Today none
 //! mentions it. A path that genuinely needed the vault would have to be argued for in review,
@@ -20,12 +21,14 @@ use std::path::PathBuf;
 
 /// The sync and backup planes, as repository paths: the clinical sync crate, the backup-medium
 /// crate, and cairn-node's federation-sync, backup and restore modules (each a `.rs` file plus,
-/// where it has one, a directory of submodules).
+/// where it has one, a directory of submodules). `capture` is on the list because `backup.rs`
+/// only orchestrates: the queries that choose which rows reach the medium live there.
 const PLANE_DIRS: &[&str] = &[
     "crates/cairn-sync/src",
     "crates/cairn-medium/src",
     "crates/cairn-node/src/sync",
     "crates/cairn-node/src/backup",
+    "crates/cairn-node/src/capture",
     "crates/cairn-node/src/restore",
 ];
 const PLANE_FILES: &[&str] = &[

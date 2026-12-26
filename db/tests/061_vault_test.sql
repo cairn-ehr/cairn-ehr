@@ -166,8 +166,9 @@ BEGIN
     FOREACH t IN ARRAY ARRAY['vault_member', 'vault_attempt', 'vault_terminal', 'vault_policy'] LOOP
         FOREACH r IN ARRAY ARRAY['cairn_agent', 'cairn_window', 'cairn_node', 'cairn_matcher',
                                  'cairn_terminal_service'] LOOP
+            -- MAINTAIN (PG17+) allows LOCK TABLE: on vault_attempt, a stall of every release.
             FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
-                                     'REFERENCES', 'TRIGGER'] LOOP
+                                     'REFERENCES', 'TRIGGER', 'MAINTAIN'] LOOP
                 ASSERT NOT has_table_privilege(r, t, p), format('%s must not hold %s on %s', r, p, t);
             END LOOP;
             ASSERT NOT has_any_column_privilege(r, t, 'SELECT, INSERT, UPDATE, REFERENCES'),
@@ -265,8 +266,11 @@ END $$;
 --         (`SETOF vault_member` names no column at all);
 --       * ANY view whose rewrite rule depends on the `sealed` column, granted or not. pg_depend
 --         records the columns a view reads, so `SELECT *` is caught too. No view is allowed.
---     A source scan is a tripwire, not a proof: a door that calls an owner-only helper returning the
---     blob would pass it. Review still owns that; this catches the plain mistake.
+--     A source scan is a tripwire, not a proof. Three routes pass it, and review still owns them:
+--     a door that calls an owner-only helper returning the blob; a whole-row expression
+--     (`SELECT jsonb_agg(m) FROM vault_member m`, `row_to_json(m)`, `m::text`), which names
+--     neither the column nor the row type; and a SQL-standard `BEGIN ATOMIC` body, whose
+--     `prosrc` is empty (none exists in this schema today). This catches the plain mistake.
 --     The sweep is a pg_temp function so the bait below can show it is not vacuous.
 CREATE FUNCTION pg_temp.vault_sealed_routes()
 RETURNS text LANGUAGE sql STABLE AS $$
