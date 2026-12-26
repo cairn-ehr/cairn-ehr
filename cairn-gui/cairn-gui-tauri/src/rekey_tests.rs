@@ -14,7 +14,8 @@ fn pass(word: &str) -> String {
 fn form(first: &str, again: &str) -> RekeyForm {
     RekeyForm {
         staff_id: "nurse1".into(),
-        role: "clinician".into(),
+        // Blank, as the form sends it by default: the vault already knows the role (#925).
+        role: String::new(),
         display_name: String::new(),
         phone: String::new(),
         email: String::new(),
@@ -52,11 +53,41 @@ fn differing_or_empty_passphrases_are_refused() {
     );
 }
 
+/// A staff ID is always needed; a role is not, since a member with a vault row keeps the one on
+/// record (#925). After a restore the role is asked by `missing_member_details`.
 #[test]
-fn a_rekey_needs_an_id_and_a_role() {
+fn a_rekey_needs_an_id_but_not_a_role() {
     let mut f = form(&pass("a"), &pass("a"));
-    f.role = "  ".into();
+    assert_eq!(check_rekey_form(&f), Ok(()), "a blank role is fine");
+    f.staff_id = "  ".into();
     assert_eq!(check_rekey_form(&f), Err(RekeyRefusal::MissingDetail));
+}
+
+/// #925: the role is the vault's whenever it has one. A blank Role takes it; a different pick and a
+/// superuser target are refused by their own sentence before any key is released (the floor would
+/// refuse both only after the release, generically, and the enroller precheck would wrongly send
+/// the approver to a superuser). With no row the typed role is used.
+#[test]
+fn the_rekey_role_is_the_one_on_record() {
+    assert_eq!(rekey_role("", Some("nurse")), Ok("nurse"));
+    assert_eq!(rekey_role(" nurse ", Some("nurse")), Ok("nurse"));
+    assert_eq!(
+        rekey_role("clinician", Some("nurse")),
+        Err(RekeyRefusal::RoleDiffers)
+    );
+    assert_eq!(
+        rekey_role("", Some("superuser")),
+        Err(RekeyRefusal::SuperuserAtConsole)
+    );
+    assert_eq!(rekey_role("student", None), Ok("student"));
+    assert_eq!(
+        rekey_role("superuser", None),
+        Err(RekeyRefusal::SuperuserAtConsole)
+    );
+    assert_eq!(
+        rekey_role("  ", None),
+        Err(RekeyRefusal::NeedNameAndContact)
+    );
 }
 
 /// A mismatch is refused before any database call: a fixture state (no database) would otherwise
@@ -92,6 +123,8 @@ fn every_sentence_is_plain_and_names_no_value() {
         RekeyRefusal::NeedNameAndContact,
         RekeyRefusal::NeedSuperuserAfterRestore,
         RekeyRefusal::NeedApprover,
+        RekeyRefusal::RoleDiffers,
+        RekeyRefusal::SuperuserAtConsole,
         RekeyRefusal::NotRecorded,
         RekeyRefusal::OutcomeUnknown,
         RekeyRefusal::Fixture,
@@ -103,13 +136,13 @@ fn every_sentence_is_plain_and_names_no_value() {
 
 const SU: crate::enrol::Standing = crate::enrol::Standing::NotListed;
 
-/// After a restore the vault has no row for the person, and the door then needs a display name
-/// and a phone or an email to re-create it (design §5.8). The window asks whether the staff ID
+/// After a restore the vault has no row for the person, and the door then needs a role, a display
+/// name and a phone or an email to re-create it (design §5.8). The window asks whether the staff ID
 /// has a row BEFORE any key is released, so a missing detail is told plainly and costs the
 /// approver no release (never by parsing the floor's refusal). With a row, blanks keep the
-/// stored values and nothing more is needed.
+/// stored values, the role included (#925), and nothing more is needed.
 #[test]
-fn a_rekey_with_no_member_row_needs_a_name_and_a_contact() {
+fn a_rekey_with_no_member_row_needs_a_role_a_name_and_a_contact() {
     let mut f = form(&pass("a"), &pass("a"));
     assert_eq!(
         missing_member_details(true, SU, &f),
@@ -121,6 +154,14 @@ fn a_rekey_with_no_member_row_needs_a_name_and_a_contact() {
         Some(RekeyRefusal::NeedNameAndContact)
     );
     f.display_name = "Nurse One".into();
+    f.email = "n1@example.org".into();
+    assert_eq!(
+        missing_member_details(false, SU, &f),
+        Some(RekeyRefusal::NeedNameAndContact),
+        "no row: nothing on record says which actor, so the role is needed"
+    );
+    f.role = "nurse".into();
+    f.email = String::new();
     assert_eq!(
         missing_member_details(false, SU, &f),
         Some(RekeyRefusal::NeedNameAndContact),
@@ -172,9 +213,10 @@ fn the_rekey_runs_its_steps_in_order() {
         "check_rekey_form(&member)",
         "credential.has_passphrase()",
         "state.forget_held_key().await;",
-        "cairn_node::vault::staff_id_taken(",
+        "cairn_node::vault_admin::member_role(",
         "cairn_node::vault_admin::enrollers(",
         "missing_member_details(",
+        "rekey_role(",
         "release_enrol_key(",
         "cairn_node::vault_admin::rekey_member(",
         "rekey_success(",
@@ -209,7 +251,9 @@ async fn window_login(owner: &tokio_postgres::Client, cs: &str) -> tokio_postgre
         .unwrap()
 }
 
-/// DB-gated setup shared by the two tests below: an enroller re-keys `nurse1` from the window.
+/// DB-gated setup shared by the two tests below: an enroller re-keys `nurse1`, a NURSE, from the
+/// window with the form's Role left blank, as it opens (#925: the vault's role is used, so a
+/// default of `clinician` can no longer get a non-clinician refused).
 /// `None` (self-skip) without `CAIRN_TEST_PG`. Returns the serial guard, the window state, the
 /// nurse's OLD passphrase, and the re-key's success sentence.
 async fn rekeyed_world() -> Option<(impl Sized, AppState, String, String)> {
@@ -253,10 +297,7 @@ async fn rekeyed_world() -> Option<(impl Sized, AppState, String, String)> {
         Release::Released { key, .. } => key,
         other => panic!("{other:?}"),
     };
-    for (id, role, p) in [
-        ("enrol1", "clinician", &en_p),
-        ("nurse1", "clinician", &old_p),
-    ] {
+    for (id, role, p) in [("enrol1", "clinician", &en_p), ("nurse1", "nurse", &old_p)] {
         cairn_node::vault::enrol_member(&owner, &member(id, role, p), "boss", &su_key)
             .await
             .unwrap();
@@ -279,7 +320,7 @@ async fn rekeyed_world() -> Option<(impl Sized, AppState, String, String)> {
     )));
     let said = rekey_member_impl(&state, credential("enrol1", &en_p), form(&new_p, &new_p))
         .await
-        .expect("an enroller re-keys a clinician");
+        .expect("an enroller re-keys a nurse, the role left blank");
     assert!(!said.contains(&new_p) && !said.contains(&en_p));
     Some((guard, state, old_p, said))
 }
@@ -335,102 +376,9 @@ async fn a_replaced_sign_names_the_approver() {
     );
 }
 
-/// DB-gated (CI's `test` job runs it, #905): the restore path, design §5.8. The vault is emptied
-/// and the registry kept, the console re-keys the superuser, and the superuser then re-keys a
-/// clinician from the window. Without a name and a contact the window refuses before any key is
-/// released; with them the member row is re-created on the SAME actor, the line is the
-/// superuser-approved wording (confirmed at once), and the new passphrase releases the key.
-/// Self-skips without `CAIRN_TEST_PG`.
-#[tokio::test]
-async fn a_superuser_rekeys_a_restored_member_from_the_window() {
-    use cairn_node::vault::{bootstrap_superuser, NewMember, Purpose, Release};
-    let Ok(cs) = std::env::var("CAIRN_TEST_PG") else {
-        eprintln!("skipped: set CAIRN_TEST_PG");
-        return;
-    };
-    let _guard = cairn_node::db::test_serial_guard(&cs).await.unwrap();
-    let owner = cairn_node::db::connect_and_load_schema(&cs).await.unwrap();
-    owner
-        .batch_execute(
-            "TRUNCATE vault_attempt, vault_member, vault_terminal, vault_policy, event_log, actor_event, \
-             patient_chart, node_unwrap_key, event_dek, event_clear, erasure_shred_log CASCADE",
-        )
-        .await
-        .unwrap();
-    let (su_p, su_p2, old_p, new_p) = (pass("su"), pass("su2"), pass("old"), pass("new"));
-    let member = |staff_id, role, passphrase| NewMember {
-        staff_id,
-        display_name: "Test Person",
-        role,
-        phone: None,
-        email: Some("t@example.org"),
-        passphrase,
-        hint: None,
-    };
-    bootstrap_superuser(&owner, &member("boss", "superuser", &su_p))
-        .await
-        .unwrap();
-    let window = window_login(&owner, &cs).await;
-    let su_key = match cairn_node::vault::release_for_act(&window, "boss", &su_p, Purpose::Enrol)
-        .await
-        .unwrap()
-    {
-        Release::Released { key, .. } => key,
-        other => panic!("{other:?}"),
-    };
-    cairn_node::vault::enrol_member(
-        &owner,
-        &member("nurse1", "clinician", &old_p),
-        "boss",
-        &su_key,
-    )
-    .await
-    .unwrap();
-    // A restore: the registry comes back, the vault (outside every backup) does not.
-    owner
-        .batch_execute("TRUNCATE vault_attempt, vault_member CASCADE")
-        .await
-        .unwrap();
-    cairn_node::vault_admin::rekey_superuser_from_console(
-        &owner,
-        &cairn_node::vault_admin::Rekey {
-            staff_id: "boss",
-            role: "superuser",
-            display_name: Some("Site Admin"),
-            phone: None,
-            email: Some("it@example.org"),
-            passphrase: &su_p2,
-            hint: None,
-        },
-    )
-    .await
-    .unwrap();
-    let mut state = AppState::mock(None);
-    state.db = Some(std::sync::Arc::new(cairn_gui_live::NodeConnection::fixed(
-        window,
-    )));
-
-    let blank = rekey_member_impl(&state, credential("boss", &su_p2), form(&new_p, &new_p))
-        .await
-        .expect_err("no row: a name and a contact are needed first");
-    assert_eq!(blank, RekeyRefusal::NeedNameAndContact.sentence());
-
-    let mut filled = form(&new_p, &new_p);
-    filled.display_name = "Nurse One".into();
-    filled.email = "n1@example.org".into();
-    let said = rekey_member_impl(&state, credential("boss", &su_p2), filled)
-        .await
-        .expect("a superuser re-keys a restored member");
-    assert_eq!(
-        said,
-        "nurse1 has a new key. Their old passphrase no longer works."
-    );
-    let db = state.db.as_ref().unwrap().lock().await.unwrap();
-    let released = cairn_node::vault::release_for_act(&db, "nurse1", &new_p, Purpose::Clinical)
-        .await
-        .unwrap();
-    assert!(matches!(released, Release::Released { .. }), "{released:?}");
-}
+/// The restore path (design §5.8), DB-gated, lives in its own file for this one's 500-line cap.
+#[path = "rekey_restore_tests.rs"]
+mod restore;
 
 /// With no member row only a superuser may re-create it (db/063 `cairn_vault_install_key`). An
 /// enroller is told so BEFORE their key is released, never after filling in a name and contact
@@ -450,6 +398,7 @@ fn an_enroller_cannot_rekey_a_member_with_no_row() {
             "a row: the floor's case"
         );
     }
+    f.role = "clinician".into();
     f.display_name = "Nurse One".into();
     f.email = "n1@example.org".into();
     assert_eq!(
