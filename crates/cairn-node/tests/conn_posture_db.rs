@@ -333,7 +333,7 @@ async fn owning_the_schema_alone_is_seen() {
         eprintln!("skipped: CAIRN_TEST_PG is not in keyword form");
         return;
     }
-    // Held for the roles (cluster-wide) the other tests here make and drop.
+    // Serialised (per database) with this file's other tests, which make and drop roles too.
     let admin = db::test_serial_guard(&base).await.unwrap();
     let scratch: String = base
         .split_whitespace()
