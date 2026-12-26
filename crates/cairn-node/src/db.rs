@@ -1673,7 +1673,7 @@ mod tests {
         ));
         // Stamped before db/058 recorded it.
         assert!(!pgx_unchanged_since_stamp(None, Some("16412 0.4.0")));
-        // Not installed at all: neither side known, and the replay then names what is missing.
+        // Not installed now (dropped, or never): the replay then names what is missing.
         assert!(!pgx_unchanged_since_stamp(None, None));
         assert!(!pgx_unchanged_since_stamp(Some("16412 0.4.0"), None));
     }
