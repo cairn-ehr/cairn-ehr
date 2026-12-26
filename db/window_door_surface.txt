@@ -457,6 +457,7 @@ col name_repudiation.value
 col node_schema.id
 col node_schema.loaded_at
 col node_schema.loader_build
+col node_schema.pgx_extension
 col node_schema.schema_hash
 col node_schema.version
 col node_schema.window_floor

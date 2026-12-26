@@ -26,8 +26,17 @@
 -- (This ALTER itself takes ACCESS EXCLUSIVE on node_schema — a one-row table only loaders
 -- read — and from now on runs only when the schema actually changed.)
 
+-- pgx_extension (#908): WHICH installed cairn_pgx the replay ran against, as
+-- `<pg_extension oid> <extversion>`. The files are not the whole schema: reinstalling the
+-- extension (`DROP EXTENSION cairn_pgx CASCADE; CREATE EXTENSION cairn_pgx;`, its only upgrade
+-- path) recreates its functions with PostgreSQL's default PUBLIC EXECUTE — undoing db/061's
+-- REVOKE on the unthrottled cairn_vault_unseal — and drops whatever depended on them, while the
+-- files and so the hash stay the same. A reinstall mints a new OID even at the same version, so a
+-- different value here forces the replay that puts all of it back. NULL means "replay".
+
 BEGIN;
 
 ALTER TABLE node_schema ADD COLUMN IF NOT EXISTS schema_hash bytea;
+ALTER TABLE node_schema ADD COLUMN IF NOT EXISTS pgx_extension text;
 
 COMMIT;

@@ -763,8 +763,9 @@ REVOKE EXECUTE ON FUNCTION cairn_vault_unseal(bytea, text) FROM PUBLIC;
 -- functions (cairn_pgx is not superuser-only, so whoever ran CREATE EXTENSION owns them). Then the
 -- runtime role could call the unthrottled primitive directly. It would still need a sealed blob,
 -- which it cannot read, so this is defence in depth, not the only wall. Refuse the load instead.
--- It runs only when the schema is replayed: a cairn_pgx reinstall, which re-grants PUBLIC, skips
--- it (#908).
+-- It runs only when the schema is replayed. A cairn_pgx reinstall re-grants PUBLIC without
+-- changing a file, so the stamp records which installed extension it replayed against (db/058's
+-- pgx_extension) and a reinstalled one forces the replay (#908).
 DO $$
 BEGIN
     IF has_function_privilege('cairn_agent', 'cairn_vault_unseal(bytea, text)', 'EXECUTE') THEN

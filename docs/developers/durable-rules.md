@@ -2572,7 +2572,7 @@ which reader asks which question: `docs/superpowers/plans/2026-11-01-slice-2-act
   or door that returns `sealed`. A blob that leaves the database is an OFFLINE guessing target no back-off reaches.
   (No grant binds the owner or a PostgreSQL superuser. The window connected as the owner when this slice shipped; since ADR-0084 it runs on its own login — see that block above.)
   `cairn_vault_unseal` stays revoked from PUBLIC: for every role but the owner, `cairn_vault_release` is its only
-  door, and db/061 refuses to load if that REVOKE did not take (a non-owner loader's REVOKE is a no-op; pin `the_schema_refuses_to_load_while_the_runtime_role_can_unseal`). Defence in depth (the runtime role cannot read a blob to feed it), and only on a replay: a `cairn_pgx` reinstall re-grants PUBLIC unseen (#908). Pin:
+  door, and db/061 refuses to load if that REVOKE did not take (a non-owner loader's REVOKE is a no-op; pin `the_schema_refuses_to_load_while_the_runtime_role_can_unseal`). Defence in depth (the runtime role cannot read a blob to feed it), and only on a replay: a `cairn_pgx` reinstall re-grants PUBLIC without changing a file, so the stamp records the installed extension (db/058 `pgx_extension`, OID + version) and a reinstalled one forces the replay (#908; pin `a_reinstalled_cairn_pgx_forces_a_replay`). Pin:
   `the_runtime_role_cannot_read_the_vault`. **Tempting wrong fix:** a "roster" view for an admin screen that
   selects `*` — select the named non-secret columns through a definer, or nothing.
 - **Never make `cairn_vault_release` raise on a passphrase.** Wrong passphrase, unknown staff ID, wrong purpose and

@@ -18,7 +18,8 @@
 //!     under a short `lock_timeout` — before the gate it timed out on its first DDL;
 //!   * the skip is real (a dropped index stays dropped across a matching connect) — the
 //!     control that makes the lock test meaningful;
-//!   * a changed hash, or another loader's stamp, forces a full replay that repairs it;
+//!   * a changed hash, another loader's stamp, or a reinstalled cairn_pgx (#908) forces a full
+//!     replay that repairs it;
 //!   * the stamp records this build's hash.
 //!
 //! Every DB test still starts from a full replay: `db::test_serial_guard` clears the stamp's
@@ -191,6 +192,67 @@ async fn the_stamp_records_this_builds_hash_and_force_replay_clears_it() {
     assert!(
         index_exists(&c, PROBE_INDEX).await,
         "force_schema_replay must make the next connect replay in full"
+    );
+}
+
+/// Can the runtime role call the unthrottled unwrapping primitive? db/061 revokes it from PUBLIC.
+async fn agent_can_unseal(c: &Client) -> bool {
+    c.query_one(
+        "SELECT has_function_privilege('cairn_agent', 'cairn_vault_unseal(bytea, text)', 'EXECUTE')",
+        &[],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+/// #908: reinstalling cairn_pgx (`DROP EXTENSION … CASCADE; CREATE EXTENSION …`, the only
+/// upgrade path) recreates `cairn_vault_unseal` with PostgreSQL's default PUBLIC EXECUTE, and
+/// leaves the schema files and so the stamp's hash unchanged. The stamp therefore also records
+/// WHICH installed extension the replay ran against, and a different one forces the replay that
+/// puts db/061's REVOKE (and anything the CASCADE took) back.
+#[tokio::test]
+async fn a_reinstalled_cairn_pgx_forces_a_replay() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let _g = db::test_serial_guard(&base).await.unwrap();
+    let c = db::connect_and_load_schema(&base).await.unwrap();
+    assert!(
+        !agent_can_unseal(&c).await,
+        "precondition: db/061 revoked it"
+    );
+
+    c.batch_execute("DROP EXTENSION cairn_pgx CASCADE; CREATE EXTENSION cairn_pgx;")
+        .await
+        .unwrap();
+    assert!(
+        agent_can_unseal(&c).await,
+        "anti-vacuity: the reinstall re-granted PUBLIC EXECUTE"
+    );
+
+    drop(db::connect_and_load_schema(&base).await.unwrap());
+    assert!(
+        !agent_can_unseal(&c).await,
+        "a reinstalled cairn_pgx must force the replay that revokes the unseal primitive again"
+    );
+    let (stamped, installed): (Option<String>, Option<String>) = {
+        let row = c
+            .query_one(
+                "SELECT (SELECT pgx_extension FROM node_schema), \
+                        (SELECT oid::text || ' ' || extversion FROM pg_extension \
+                          WHERE extname = 'cairn_pgx')",
+                &[],
+            )
+            .await
+            .unwrap();
+        (row.get(0), row.get(1))
+    };
+    assert!(installed.is_some());
+    assert_eq!(
+        stamped, installed,
+        "the stamp names the extension it replayed against"
     );
 }
 
