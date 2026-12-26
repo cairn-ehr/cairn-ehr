@@ -9,7 +9,6 @@ use cairn_gui_data::mock::MockData;
 use cairn_gui_data::port::{DataError, PatientRegistration, PatientSearch};
 use cairn_gui_funnel::{AttestedSearch, NamedAttestation};
 use cairn_gui_live::{LiveData, NodeConnection};
-use cairn_node::actor_enrolment::ActorStanding;
 use cairn_patient_search::{CandidateList, SearchQuery};
 use std::time::{Duration, SystemTime};
 use uuid::Uuid;
@@ -174,6 +173,7 @@ pub fn utc_today(now: SystemTime) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cairn_node::actor_enrolment::ActorStanding;
     use std::time::UNIX_EPOCH;
 
     #[test]
