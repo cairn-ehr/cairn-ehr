@@ -25,6 +25,7 @@ pub mod node_key;
 pub mod note;
 pub mod pairing;
 pub mod patient;
+pub mod pen_pin;
 pub mod photo_evidence;
 pub mod reattribution;
 pub mod reattribution_exception_marks;

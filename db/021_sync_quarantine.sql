@@ -167,11 +167,23 @@ RETURNS text LANGUAGE sql IMMUTABLE AS $$
         ELSE 'unverifiable'
     END;
 $$;
+-- Revoked from PUBLIC: a pen-internal helper, never part of the window's door surface
+-- (db/window_door_surface.txt). The pin readers below run as their caller, so the caller needs
+-- EXECUTE on this too.
+REVOKE EXECUTE ON FUNCTION cairn_pen_reason_class(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_pen_reason_class(text) TO cairn_node;
 
--- The clinical plane's oldest pin: zero rows when nothing is held. An acked row is a recorded
--- human exclusion and pins nothing; a released row is gone. `held_for` is truncated to whole
--- seconds so it renders as an operator would say it ("3 days 02:04:05").
--- VOLATILE because it reads clock_timestamp(), like cairn_clock_health().
+-- The clinical plane's oldest pin: zero rows when nothing is held. Three kinds of row pin
+-- nothing and are left out:
+--   * an acked row — a recorded human exclusion;
+--   * a released row — it is gone;
+--   * a row whose event `event_log` already holds — resolved, its release pending. The
+--     clinical floor lives in sync_state, not in this pen (cairn-sync `new_floor`), so such a
+--     row holds no slot; counting it would show a pin that ages for ever and hides a real,
+--     younger one. It is the same test `cairn-sync quarantine` marks `in_event_log: true`
+--     with. (The node plane needs none: a node-plane row is deleted when its event applies.)
+-- `held_for` is truncated to whole seconds so it renders as an operator would say it
+-- ("3 days 02:04:05"). VOLATILE because it reads clock_timestamp(), like cairn_clock_health().
 CREATE OR REPLACE FUNCTION cairn_clinical_pin_health()
 RETURNS TABLE(class text, held_since timestamptz, held_for interval)
 LANGUAGE sql VOLATILE AS $$
@@ -179,6 +191,9 @@ LANGUAGE sql VOLATILE AS $$
            date_trunc('second', clock_timestamp() - q.first_seen)
     FROM sync_quarantine q
     WHERE NOT q.acked
+      AND NOT EXISTS (SELECT 1 FROM event_log e
+                       WHERE e.content_address =
+                             '\x1220'::bytea || digest(q.signed_bytes, 'sha256'))
     ORDER BY q.first_seen
     LIMIT 1;
 $$;

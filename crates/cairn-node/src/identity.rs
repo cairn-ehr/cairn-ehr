@@ -293,29 +293,6 @@ pub struct Status {
     pub pin_clinical: String,
 }
 
-/// Render one plane's oldest-pin fact as a single `status` line. **Pure.**
-///
-/// `pin` is `(class, held_for, held_since)` as the db/021–022 functions return them (as text),
-/// or `None` when the pen holds no unacked row.
-pub fn describe_pin(pin: Option<(String, String, String)>) -> String {
-    match pin {
-        None => "none (no unacked pen row)".to_string(),
-        Some((class, held_for, since)) => format!("{class} · held {held_for} (since {since})"),
-    }
-}
-
-/// Read one plane's oldest-pin function (`function` is a fixed name from this file, never
-/// caller input) and render it with [`describe_pin`].
-async fn read_pin(db: &Client, function: &str) -> anyhow::Result<String> {
-    let row = db
-        .query_opt(
-            &format!("SELECT class, held_for::text, held_since::text FROM {function}()"),
-            &[],
-        )
-        .await?;
-    Ok(describe_pin(row.map(|r| (r.get(0), r.get(1), r.get(2)))))
-}
-
 /// Assemble the node's current status without erroring on a missing keystore.
 ///
 /// `key_path` is the path to the node's signing-key file.  If the file is
@@ -463,8 +440,8 @@ pub async fn status(db: &Client, key_path: &Path) -> anyhow::Result<Status> {
     };
 
     // Issue #936: how long each plane's oldest unresolved pin has been held.
-    let pin_node = read_pin(db, "cairn_node_pin_health").await?;
-    let pin_clinical = read_pin(db, "cairn_clinical_pin_health").await?;
+    let pin_node = crate::pen_pin::read_pin(db, crate::pen_pin::NODE_PLANE).await?;
+    let pin_clinical = crate::pen_pin::read_pin(db, crate::pen_pin::CLINICAL_PLANE).await?;
 
     Ok(Status {
         // When un-provisioned, surface a legible sentinel rather than a blank
