@@ -107,6 +107,11 @@ pub struct PostureFacts {
 /// the guard `every_door_and_table_a_window_may_not_reach_is_judged` in
 /// `tests/conn_posture_db.rs`: it reads the real set from the catalogs and fails naming each
 /// one missing here. A new door that a window must not run is added here, in the same change.
+///
+/// Taking a name OUT of either list (because a later migration grants it to the window), or
+/// giving a listed door a new overload the window may run, also needs the window floor raised
+/// (db/085) in the same change. An older window build still allowed in has the old list compiled
+/// in, so it would judge its own login over-powered and refuse every signature.
 pub const DOORS_A_WINDOW_MAY_NOT_RUN: &[&str] = &[
     // The peer's admission and restore doors (cairn_node).
     "apply_remote_event",
@@ -151,7 +156,7 @@ pub const DOORS_A_WINDOW_MAY_NOT_RUN: &[&str] = &[
 
 /// Every table or view in `public` of which `cairn_window` may read no column, by name: a login
 /// that may read any column of one has more power than a window. Kept complete by the same guard
-/// as [`DOORS_A_WINDOW_MAY_NOT_RUN`]. Not judged: a table the window may read SOME columns of
+/// as [`DOORS_A_WINDOW_MAY_NOT_RUN`], and under its window-floor rule. Not judged: a table the window may read SOME columns of
 /// (`node_unwrap_key`, `actor_event`, `name_repudiation`), where a grant of a further column
 /// would pass unseen.
 pub const TABLES_A_WINDOW_MAY_NOT_READ: &[&str] = &[

@@ -318,14 +318,16 @@ async fn each_power_alone_is_seen() {
 /// not see it:
 ///
 /// - every `SECURITY DEFINER` or C function in `public` that `cairn_window` may not run, trigger
-///   functions aside (nobody can call one directly);
+///   functions aside (nobody can call one directly), and so are another extension's (a developer's
+///   cluster may carry `pg_stat_statements` in `public`; only `cairn_pgx` is the node's);
 /// - every table or view in `public` of which `cairn_window` may read no column.
 ///
 /// "Sees it" is behaviour, not a name match: a probe login holding `cairn_window` plus that ONE
 /// object must be judged over-powered by exactly the matching fact. Then every listed name must
 /// exist, because a door name that matches nothing in `pg_proc` would be a silent "no".
 /// The fix for a failure is to add the name to the list in `src/conn_posture.rs`, unless the new
-/// object should in fact be granted to the window.
+/// object should in fact be granted to the window. Taking a name out of a list needs the window
+/// floor raised too (see the list's doc).
 #[tokio::test]
 async fn every_door_and_table_a_window_may_not_reach_is_judged() {
     let Some(base) = cs() else {
@@ -341,6 +343,9 @@ async fn every_door_and_table_a_window_may_not_reach_is_judged() {
           WHERE n.nspname = 'public' AND (p.prosecdef OR l.lanname = 'c') \
             AND p.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype) \
             AND NOT has_function_privilege('cairn_window', p.oid, 'EXECUTE') \
+            AND NOT EXISTS (SELECT 1 FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid \
+                             WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid \
+                               AND d.deptype = 'e' AND e.extname <> 'cairn_pgx') \
           ORDER BY 1",
     )
     .await;
@@ -431,26 +436,30 @@ async fn only_the_groups_own_routes_are_excused() {
     let group = "cairn_terminal_service";
 
     let plain = read_posture_of(&owner, SERVICE_PROBE).await.unwrap();
-    assert!(over_powered(&plain).is_some(), "{plain:?}");
     let beyond = read_posture_beyond(&owner, SERVICE_PROBE, group)
         .await
         .unwrap();
-    assert_eq!(beyond, NONE);
-
+    // A table and a door the group lacks: each still counts.
     owner
         .batch_execute(&format!(
-            "GRANT SELECT (staff_id) ON vault_member TO {SERVICE_PROBE}"
+            "GRANT SELECT (staff_id) ON vault_member TO {SERVICE_PROBE}; \
+             GRANT EXECUTE ON FUNCTION cairn_vault_unseal(bytea, text) TO {SERVICE_PROBE}"
         ))
         .await
         .unwrap();
-    let beyond = read_posture_beyond(&owner, SERVICE_PROBE, group)
+    let extra = read_posture_beyond(&owner, SERVICE_PROBE, group)
         .await
         .unwrap();
+    // Dropped before any assert, so a failure leaves no login in the shared cluster.
     drop_login(&owner, SERVICE_PROBE).await;
+
+    assert!(over_powered(&plain).is_some(), "{plain:?}");
+    assert_eq!(beyond, NONE);
     assert_eq!(
-        beyond,
+        extra,
         PostureFacts {
             reads_vault: true,
+            runs_peer_door: true,
             ..NONE
         }
     );
