@@ -369,8 +369,9 @@ async function onRegister(event) {
     registerRevision += 1;
     // A registration succeeded, so this node may write: an operator warning from launch (or
     // from an earlier refusal) is no longer true, and a stale warning teaches clerks to
-    // ignore the line.
-    setMessage(el("provisioning"), mockNote);
+    // ignore the line. Asked again, never just cleared (#914): the same line also says this
+    // window cannot sign, and registering (the node's key) proves nothing about that.
+    void recheckProvisioning();
     const lostEdit = editedDuringSave;
     // The training form never outlives its registration: the next one is a real patient's
     // unless the clerk asks again. AFTER `lostEdit` is read: `setTraining` resets the form

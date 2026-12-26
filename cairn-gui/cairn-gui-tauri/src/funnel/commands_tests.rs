@@ -166,6 +166,23 @@ fn a_search_clears_the_provisioning_line_only_by_asking_the_node_again() {
     }
 }
 
+/// #914 (PR #1468 review): a registration that succeeded re-asks the line, never clears it. The
+/// line also carries "this window cannot sign", which registering (signed with the node's key)
+/// says nothing about; a clear would wipe that warning just before the clinician writes an act.
+#[test]
+fn a_registration_re_asks_the_provisioning_line_rather_than_clearing_it() {
+    use crate::source_guard::js_fn;
+    let register = js_fn(include_str!("../../src-ui/funnel.js"), "onRegister");
+    assert!(
+        register.contains("void recheckProvisioning();"),
+        "{register}"
+    );
+    assert!(
+        !register.contains("setMessage(el(\"provisioning\"), mockNote)"),
+        "{register}"
+    );
+}
+
 /// #882: `funnel_status` asks the node afresh, bounded — never a copy kept from launch. Every
 /// `funnel_status_impl` test runs the mock, whose answer is always `None` (#738), so the live
 /// path is pinned by its source.
