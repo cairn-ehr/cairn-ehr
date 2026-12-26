@@ -225,9 +225,8 @@ async fn a_membership_that_does_not_inherit_still_counts() {
 /// the check names is also seen alone, in `every_door_and_table_a_window_may_not_reach_is_judged`.
 ///
 /// Not here: ownership of the schema `public` (in PG15+ the database owner's, via
-/// `pg_database_owner`). Testing it would mean changing the shared test database's owner, and a
-/// crashed run's cleanup (`DROP OWNED`) would then drop `public` itself. That owner holds `CREATE`
-/// on `public` by the schema's default ACL, which the `CREATE` row below covers.
+/// `pg_database_owner`). On the shared test database a crashed run's cleanup (`DROP OWNED`) would
+/// drop `public` itself, so `owning_the_schema_alone_is_seen` tests it on a scratch database.
 #[tokio::test]
 async fn each_power_alone_is_seen() {
     let Some(base) = cs() else {
@@ -310,6 +309,98 @@ async fn each_power_alone_is_seen() {
         .batch_execute("DROP FUNCTION public.apply_remote_event(int)")
         .await
         .unwrap();
+}
+
+/// A login granted the ownership of `public` on a scratch database (#916 item 8).
+const SCHEMA_OWNER_PROBE: &str = "cairn_window_probe_schema_owner";
+/// That scratch database. A fixed name, so a crashed run's leftover is dropped before reuse.
+const SCHEMA_OWNER_DB: &str = "cairn_posture_schema_owner";
+
+/// #916 item 8: owning the schema `public` ALONE is the `shapes_schema` fact. Owning it lets a
+/// login plant or replace what the vault's definers resolve by bare name, whatever was granted.
+///
+/// Its own database, because the schema's owner is a property of the database: changing it on the
+/// shared one is what a crashed run must never leave behind. The schema is loaded there (the check
+/// names the node's tables, so it errors on a bare database), and the database is dropped BEFORE
+/// asserting, so a failed assertion leaves nothing behind either.
+#[tokio::test]
+async fn owning_the_schema_alone_is_seen() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    if !base.contains("dbname=") {
+        eprintln!("skipped: CAIRN_TEST_PG is not in keyword form");
+        return;
+    }
+    // Serialised (per database) with this file's other tests, which make and drop roles too.
+    let admin = db::test_serial_guard(&base).await.unwrap();
+    let scratch: String = base
+        .split_whitespace()
+        .map(|kv| {
+            if kv.starts_with("dbname=") {
+                format!("dbname={SCHEMA_OWNER_DB}")
+            } else {
+                kv.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    // One statement per call: a multi-statement batch is one transaction, which `CREATE` and
+    // `DROP DATABASE` refuse. A leftover database goes first, because the probe owns its
+    // `public`, so the role cannot be dropped before it.
+    for sql in [
+        format!("DROP DATABASE IF EXISTS {SCHEMA_OWNER_DB} WITH (FORCE)"),
+        format!("DROP ROLE IF EXISTS {SCHEMA_OWNER_PROBE}"),
+        format!("CREATE DATABASE {SCHEMA_OWNER_DB}"),
+        format!("CREATE ROLE {SCHEMA_OWNER_PROBE} LOGIN"),
+    ] {
+        admin.batch_execute(&sql).await.unwrap();
+    }
+    let judged = async {
+        // The loader expects the extension already made (scripts/run-db-sql-tests.sh does the same).
+        db::connect(&scratch)
+            .await?
+            .batch_execute("CREATE EXTENSION cairn_pgx")
+            .await?;
+        let owner = db::connect_and_load_schema(&scratch).await?;
+        let before = read_posture_of(&owner, SCHEMA_OWNER_PROBE).await?;
+        // The new owner is also given CREATE by the schema's ACL, which is a fact of its own:
+        // revoked, so only the ownership can turn the fact on.
+        owner
+            .batch_execute(&format!(
+                "ALTER SCHEMA public OWNER TO {SCHEMA_OWNER_PROBE}; \
+                 REVOKE CREATE ON SCHEMA public FROM {SCHEMA_OWNER_PROBE}"
+            ))
+            .await?;
+        let can_create: bool = owner
+            .query_one(
+                "SELECT has_schema_privilege($1::text::name, 'public', 'CREATE')",
+                &[&SCHEMA_OWNER_PROBE],
+            )
+            .await?
+            .get(0);
+        anyhow::ensure!(!can_create, "the owner kept CREATE on public");
+        let after = read_posture_of(&owner, SCHEMA_OWNER_PROBE).await?;
+        anyhow::Ok((before, after))
+    }
+    .await;
+    for sql in [
+        format!("DROP DATABASE {SCHEMA_OWNER_DB} WITH (FORCE)"),
+        format!("DROP ROLE {SCHEMA_OWNER_PROBE}"),
+    ] {
+        admin.batch_execute(&sql).await.unwrap();
+    }
+    let (before, after) = judged.unwrap();
+    assert_eq!(before, NONE, "a bare login has none of the powers");
+    assert_eq!(
+        after,
+        PostureFacts {
+            shapes_schema: true,
+            ..NONE
+        }
+    );
+    assert!(over_powered(&after).is_some());
 }
 
 /// #915 — the check's named routes cannot fall behind the schema. ADR-0084 judges fixed names

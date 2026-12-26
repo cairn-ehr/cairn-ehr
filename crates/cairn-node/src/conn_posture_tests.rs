@@ -44,6 +44,50 @@ fn unparsable_is_refused() {
     assert!(require_local("port=notanumber").is_err());
 }
 
+/// #916 item 1: the parse refusal says what kind of failure it was, but only in words that quote
+/// none of the input. tokio-postgres's own messages for an unknown option and for an unexpected
+/// character DO quote it, and in a mistyped string that quote can be a piece of the password.
+#[test]
+fn a_parse_refusal_names_its_kind_without_quoting_the_input() {
+    for (conn, kind) in [
+        ("port=notanumber", "invalid value for option `port`"),
+        ("host=/tmp password", "unexpected EOF"),
+        (
+            "password='s3cret",
+            "unterminated quoted connection parameter value",
+        ),
+    ] {
+        let e = require_local(conn).unwrap_err().to_string();
+        assert!(
+            e.contains("could not be parsed") && e.contains(kind),
+            "{conn}: {e}"
+        );
+    }
+    // A missing `=` makes the parser quote the character it met, the first of the password; a
+    // stray space makes it quote what follows as an option name.
+    for (conn, secret, kind) in [
+        ("password Zecret", "`Z`", "an unexpected character"),
+        ("password=ab Qd3fg=1", "Qd3fg", "an unknown option"),
+    ] {
+        let e = require_local(conn).unwrap_err().to_string();
+        assert!(e.contains(kind), "{conn}: {e}");
+        assert!(!e.contains(secret), "{conn} quoted its input: {e}");
+    }
+}
+
+/// #916 item 6: `localhost` is local only if EVERY address it resolves to is loopback (a rewritten
+/// hosts file could point it elsewhere); nothing resolved is not local either. Only this pure
+/// judgement is tested. Proving that `is_local_host` calls it would need a rewritten hosts file,
+/// which no test may do.
+#[test]
+fn a_resolved_name_is_local_only_when_every_address_is_loopback() {
+    use super::all_loopback;
+    let ip = |s: &str| s.parse::<std::net::IpAddr>().unwrap();
+    assert!(all_loopback([ip("127.0.0.1"), ip("::1")]));
+    assert!(!all_loopback([ip("127.0.0.1"), ip("10.0.0.3")]));
+    assert!(!all_loopback([]));
+}
+
 /// The window's own login: none of the six powers.
 fn window() -> PostureFacts {
     PostureFacts {

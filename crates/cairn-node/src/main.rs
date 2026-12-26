@@ -111,9 +111,11 @@ async fn provision_login_verb(
     group: cairn_node::window_access::LoginGroup,
 ) -> anyhow::Result<()> {
     use cairn_node::window_access as wa;
-    // Order matters: refuse the cluster BEFORE anything is mutated (the schema load is a
-    // mutation). The role name and an existing role are judged after the load, inside
-    // provision_login, still before any of ITS DDL.
+    // Order matters: the role name first, so an unsafe one is refused before any password is
+    // asked for (#916); then the cluster, BEFORE anything is mutated (the schema load is a
+    // mutation). An existing role is judged after the load, inside provision_login, still
+    // before any of ITS DDL.
+    wa::check_role_name(role, group)?;
     let (env, label) = (group.password_env(), group.label());
     let unchanged = format!("the {label} login was not created or changed");
     let given = match std::env::var(env) {
