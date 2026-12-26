@@ -212,6 +212,23 @@ async fn an_overdue_draft_waits_for_the_service() {
         "{}",
         pane.drafts[0].words
     );
+    assert_eq!(pane.terminal_notice, None, "a kept id says nothing");
+}
+
+/// #961: a terminal id kept for this session only is said in the pane, from every read.
+#[tokio::test]
+async fn a_session_only_terminal_id_is_said_in_the_pane() {
+    let Some((_guard, _owner, mut state, chart)) = an_overdue_draft().await else {
+        return;
+    };
+    state.terminal_notice = "drafts will not reopen".to_string().into();
+    let pane = note_list_impl(&state, &chart.to_string())
+        .await
+        .expect("the chart reads");
+    assert_eq!(
+        pane.terminal_notice.as_deref(),
+        Some("drafts will not reopen")
+    );
 }
 
 /// A draft the service's last try failed on (db/083's fact) says so, and asks for a Sign.

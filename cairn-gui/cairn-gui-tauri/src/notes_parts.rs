@@ -48,6 +48,10 @@ pub struct NotePane {
     /// Said when notes are not shown: on a linked chart, because a link is in doubt; or held by the
     /// node but not readable or in a format it cannot check (`UnshownNotes::sentence`, #959).
     pub withheld_sentence: Option<String>,
+    /// Said while this terminal's id is kept for this session only: the drafts started now will
+    /// not reopen here on their own after a restart (`AppState::terminal_notice`, #961). Set by
+    /// `note_list`, from the window's state; `note_pane` never knows it.
+    pub terminal_notice: Option<String>,
     pub drafts: Vec<DraftView>,
     /// Discarded drafts, newest first: a marker BESIDE the notes, never among them (slice 3b-2b).
     pub discards: Vec<DiscardView>,
@@ -122,6 +126,7 @@ where
     NotePane {
         notes,
         withheld_sentence,
+        terminal_notice: None,
         drafts,
         discards: list
             .discards

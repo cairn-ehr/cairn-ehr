@@ -170,6 +170,8 @@ pub async fn note_list_impl(state: &AppState, patient_id: &str) -> Result<NotePa
         return Ok(NotePane {
             notes: vec![],
             withheld_sentence: None,
+            // Fixture mode: its fixed id is never session-only.
+            terminal_notice: None,
             drafts: vec![],
             discards: vec![],
             claim: crate::whos_here::claim_view(&claim),
@@ -213,19 +215,23 @@ pub async fn note_list_impl(state: &AppState, patient_id: &str) -> Result<NotePa
         })
         .await
         .map_err(|e| chart_read_failed(db.explain(e)))?;
-    // The window supplies the zone (ruling R10): the node never knows the terminal's.
-    Ok(note_pane(
-        list,
-        patient,
-        terminal,
-        &claim,
-        claim_actor.as_deref(),
-        &failed,
-        &marks,
-        &exceptions,
-        now,
-        &chrono::Local,
-    ))
+    // The window supplies the zone (ruling R10): the node never knows the terminal's. And whether
+    // its id outlives a restart (#961): said on every read, so it stands while drafts are written.
+    Ok(NotePane {
+        terminal_notice: state.terminal_notice.get().cloned(),
+        ..note_pane(
+            list,
+            patient,
+            terminal,
+            &claim,
+            claim_actor.as_deref(),
+            &failed,
+            &marks,
+            &exceptions,
+            now,
+            &chrono::Local,
+        )
+    })
 }
 
 /// Save the text on screen as `writer`'s part of draft `draft_id` of the chart on screen, held by

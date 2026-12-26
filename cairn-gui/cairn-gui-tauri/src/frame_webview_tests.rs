@@ -88,6 +88,7 @@ const REGIONS: [(&str, &[&str]); 15] = [
         &[
             "notes-heading",
             "notes-error",
+            "notes-terminal",
             "note-drafts",
             "new-note",
             "note-editor",
