@@ -64,7 +64,7 @@
 --      attempt counter up by one and stamps the attempt clock (the epoch in ms), both with
 --      `setval`, BEFORE it unseals, so the guess is on record whatever the caller does next.
 --      (`setval`, not `nextval`, so that a crash replays the exact count — see
---      cairn_vault_attempt_state.)
+--      cairn_vault_attempt_state, which also states the one guess a crash can lose.)
 --      The only transactional piece is `vault_attempt.success_mark` — the attempt number of the
 --      last success — and failures = attempts − success_mark. Rolling back a SUCCESS therefore
 --      just leaves that attempt counted as a failure: it can only ever hurt the caller.
@@ -221,6 +221,14 @@ CREATE TRIGGER vault_member_created AFTER INSERT ON vault_member
 -- all but name, at exactly the moment (a remote clinic coming back from a power cut) it hurts
 -- most. `setval(seq, value, true)` WAL-logs the exact value (`log_cnt` = 0), so recovery replays
 -- precisely the attempts that were counted. The clock is set with setval for the same reason.
+--
+-- THE RESIDUAL, stated rather than measured (#907). "WAL-logs" is not "flushes". setval takes a
+-- transaction id, so a guess whose caller COMMITS is flushed to disk with that commit. A guess
+-- whose caller ROLLS BACK (or commits with synchronous_commit off) has nothing waiting on its
+-- record: the WAL writer flushes it in the background, within three times wal_writer_delay
+-- (200 ms by default). A server crash inside that window loses that one count: on recovery the guess was
+-- never made. It is not a bypass. Each guess the guesser wants back costs a server crash, and the
+-- guess still ran under the back-off in force when it was made.
 CREATE OR REPLACE FUNCTION cairn_vault_attempt_state(p_staff_id text)
 RETURNS TABLE(failures bigint, last_attempt_ms bigint) LANGUAGE plpgsql STABLE AS $$
 DECLARE
