@@ -358,6 +358,11 @@ async fn owning_the_schema_alone_is_seen() {
         admin.batch_execute(&sql).await.unwrap();
     }
     let judged = async {
+        // The loader expects the extension already made (scripts/run-db-sql-tests.sh does the same).
+        db::connect(&scratch)
+            .await?
+            .batch_execute("CREATE EXTENSION cairn_pgx")
+            .await?;
         let owner = db::connect_and_load_schema(&scratch).await?;
         let before = read_posture_of(&owner, SCHEMA_OWNER_PROBE).await?;
         owner
