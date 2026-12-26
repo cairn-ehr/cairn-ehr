@@ -222,7 +222,7 @@ fn the_pane_words_each_note_and_any_withheld_ones() {
         discards: vec![],
         discards_withheld_on_linked: 0,
         unshown: cairn_node::note::unshown::UnshownNotes {
-            newer_format: 0,
+            unknown_format: 0,
             unreadable: 1,
         },
     };

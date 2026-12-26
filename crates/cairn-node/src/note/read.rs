@@ -449,19 +449,15 @@ pub async fn list_patient_notes(
     notes.sort_by_key(|n| std::cmp::Reverse((n.t_effective, n.event_id)));
     let (discards, discards_withheld_on_linked) =
         discard_markers(client, patient, &members, doubted).await?;
-    // Counted on the charts whose notes are shown: under a doubted link, the opened chart alone.
-    let shown_charts = if doubted {
-        vec![patient.to_string()]
-    } else {
-        members
-    };
     Ok(PatientNoteList {
         notes,
         withheld_on_linked,
         drafts: open_drafts(client, patient).await?,
         discards,
         discards_withheld_on_linked,
-        unshown: unshown_notes(client, &shown_charts).await?,
+        // Over every member, doubted or not (the allergy list's rule): `withheld_on_linked` counts
+        // only projected notes, so a doubted linked chart's unreadable note is said only here.
+        unshown: unshown_notes(client, &members).await?,
     })
 }
 

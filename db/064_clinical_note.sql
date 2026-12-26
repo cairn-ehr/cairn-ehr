@@ -364,8 +364,9 @@ WHERE (r.projection_tables, r.run_order, r.heal_safe)
 --    The window lists notes from the projection only (ruling R8), so without this count a chart
 --    whose notes this node holds but cannot show would look complete. Section 7 projects every
 --    /1 body it can read, so a held note without a row is either
---      - `newer_format`: a schema_version other than clinical.note/1, never projected here (R8;
---        the envelope's schema_version is in the clear, so this is known even for a sealed note);
+--      - `unknown_format`: a schema_version other than clinical.note/1, never projected here (R8):
+--        a newer profile, or a malformed tag the remote door admits unchecked. The envelope's
+--        schema_version is in the clear, so this is known even for a sealed note;
 --      - `unreadable`: a /1 note whose body this node cannot read: no custody yet, or shredded
 --        (the shred scrubs the row, db/037).
 --    The shape is db/095's cairn_allergy_unreadable_count (read its comment): candidates signed
@@ -374,8 +375,20 @@ WHERE (r.projection_tables, r.run_order, r.heal_safe)
 --
 --    SECURITY DEFINER: the window (cairn_window) has no grant on the overlay event_reattribution.
 --    It returns two numbers, never a row.
+--
+--    CREATE OR REPLACE cannot rename an OUT column, and `unknown_format` was first loaded as
+--    `newer_format` by the branch's own test databases (#959's review renamed it). db/056's heal:
+--    drop the function only when it lacks the NEWEST column (a no-op on any other database); the
+--    GRANT below restores EXECUTE after a DROP.
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc
+               WHERE oid = to_regprocedure('cairn_note_unshown_counts(uuid[])')
+                 AND NOT ('unknown_format' = ANY (proargnames))) THEN
+        DROP FUNCTION cairn_note_unshown_counts(uuid[]);
+    END IF;
+END $$;
 CREATE OR REPLACE FUNCTION cairn_note_unshown_counts(
-    p_charts uuid[], OUT newer_format bigint, OUT unreadable bigint)
+    p_charts uuid[], OUT unknown_format bigint, OUT unreadable bigint)
 LANGUAGE sql STABLE
 SECURITY DEFINER SET search_path = public, pg_temp
 AS $$
