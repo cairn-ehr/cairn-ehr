@@ -13,7 +13,7 @@
       "Bash(scripts/techdebt-loop.sh:*)",
       "Bash(bash scripts/run-db-sql-tests.sh:*)",
       "Bash(bash scripts/run-db-gated-tests.sh:*)",
-      "Bash(bash scripts/tests/techdebt-loop-test.sh:*)",
+      "Bash(bash scripts/tests/*)",
       "Bash(scripts/codeql-alerts.sh)",
       "Bash(python3 scripts/check_closing_keywords.py:*)",
       "Bash(sleep:*)",
