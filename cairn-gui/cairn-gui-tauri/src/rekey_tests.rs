@@ -348,8 +348,8 @@ async fn a_replaced_sign_names_the_approver() {
 
 /// DB-gated (CI's `test` job runs it, #905): the restore path, design §5.8. The vault is emptied
 /// and the registry kept, the console re-keys the superuser, and the superuser then re-keys a
-/// clinician from the window. Without a name and a contact the window refuses before any key is
-/// released; with them the member row is re-created on the SAME actor, the line is the
+/// clinician from the window. Without a role, a name and a contact the window refuses before any
+/// key is released; with them the member row is re-created on the SAME actor, the line is the
 /// superuser-approved wording (confirmed at once), and the new passphrase releases the key.
 /// Self-skips without `CAIRN_TEST_PG`.
 #[tokio::test]
@@ -423,7 +423,7 @@ async fn a_superuser_rekeys_a_restored_member_from_the_window() {
 
     let blank = rekey_member_impl(&state, credential("boss", &su_p2), form(&new_p, &new_p))
         .await
-        .expect_err("no row: a name and a contact are needed first");
+        .expect_err("no row: a role, a name and a contact are needed first");
     assert_eq!(blank, RekeyRefusal::NeedNameAndContact.sentence());
 
     let mut filled = form(&new_p, &new_p);

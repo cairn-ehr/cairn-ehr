@@ -9,11 +9,10 @@
 //!    staff ID's enrolled role (`vault_admin::member_role`), which a blank Role then takes (#925:
 //!    a re-key never changes the role, so the approver need not pick it). With no row — after a
 //!    restore, design §5.8 — only a SUPERUSER may re-create it, and the door needs a role, a
-//!    display name and a contact, so
-//!    [`missing_member_details`] refuses an enroller, or a form without them, BEFORE any key is
-//!    released. Then the approver's key is released with `Purpose::Enrol`, used ONCE for the
-//!    re-key, and dropped. Never `signer_for_act`: a held approver key would let the next person
-//!    at the terminal re-key a colleague.
+//!    display name and a contact, so [`missing_member_details`] refuses an enroller, or a form
+//!    without them, BEFORE any key is released. Then the approver's key is released with
+//!    `Purpose::Enrol`, used ONCE for the re-key, and dropped. Never `signer_for_act`: a held
+//!    approver key would let the next person at the terminal re-key a colleague.
 //! 3. `cairn_node::vault_admin::rekey_member` mints the new key, seals it under the new
 //!    passphrase, and files it with the approver's attestation. The old passphrase then answers
 //!    `Replaced` (for 14 days, or while the new key is unconfirmed or doubtful); the new key is unconfirmed until a superuser confirms it, unless a superuser
