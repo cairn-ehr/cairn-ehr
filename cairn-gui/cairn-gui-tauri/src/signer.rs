@@ -228,12 +228,10 @@ impl KeyRefusal {
                  signing after a set time. Nothing was signed. Ask a superuser to confirm your key."
                     .into()
             }
-            KeyRefusal::OverPowered => {
+            KeyRefusal::OverPowered => format!(
                 "This workstation is connected to the node with more access than a window may \
-                 have, so it cannot sign. Nothing was signed. Ask your IT support to run \
-                 cairn-node provision-window-role and start this window with its login."
-                    .into()
-            }
+                 have, so it cannot sign. Nothing was signed. {OVER_POWERED_REMEDY}"
+            ),
             KeyRefusal::Fault => {
                 "Your passphrase could not be checked. Nothing was signed. Try again, and if it \
                  fails again, ask your IT support."
@@ -242,6 +240,13 @@ impl KeyRefusal {
         }
     }
 }
+
+/// What IT must do about an over-powered connection: said at the act ([`KeyRefusal::OverPowered`])
+/// and at the front door before any act (`funnel::view::posture_sentence`, #914), from one text
+/// so the two read as the same fault.
+pub(crate) const OVER_POWERED_REMEDY: &str =
+    "Ask your IT support to run cairn-node provision-window-role and start this window with its \
+     login.";
 
 /// Whole seconds, rounded UP: a wait of 1.2 s said as "1 s" invites a press that is refused again.
 fn seconds(d: Duration) -> u64 {

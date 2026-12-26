@@ -457,9 +457,9 @@ fn the_posture_sentence_says_this_window_cannot_sign() {
     let said = posture_sentence(Ok(Some("the login is a database superuser."))).unwrap();
     assert_eq!(
         said,
-        "This window cannot sign: it is connected to the node with more access than a window may \
-         have. Ask your IT support to run cairn-node provision-window-role and start this window \
-         with its login."
+        "Nobody can sign with their passphrase at this window: this workstation is connected to \
+         the node with more access than a window may have. Ask your IT support to run cairn-node \
+         provision-window-role and start this window with its login."
     );
     assert!(!said.contains("superuser"), "{said}");
     assert_eq!(

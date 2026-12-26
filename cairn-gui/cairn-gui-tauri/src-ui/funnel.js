@@ -188,7 +188,8 @@ function provisioningLine(status) {
  * that succeeded proves nothing about writing. A probe the node could not answer comes back as a
  * "Could not check…" sentence and is shown; only a call that never reached the backend leaves the
  * line as it was. So does a different line said while this one was on its way (a Register
- * refusal: it is newer).
+ * refusal: it is newer). The same answer also says whether this window may sign (#914), so a
+ * login IT narrowed after launch clears that sentence here too.
  */
 async function recheckProvisioning() {
   const line = el("provisioning");

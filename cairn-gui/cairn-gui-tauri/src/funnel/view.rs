@@ -153,16 +153,18 @@ pub fn provisioning_sentence(probe: Result<ActorStanding, DataError>, kid: &str)
 /// `LiveData::over_powered`'s answer — `None` when it has nothing to say.
 ///
 /// Said at launch so a clinician learns the window cannot sign BEFORE writing an act, not after
-/// (the act-time refusal is `KeyRefusal::OverPowered`, same remedy). The reason (`why`) is for the
-/// operator, who reads it on stderr; the clinician gets the remedy. A posture nobody could read
-/// says nothing: the provisioning probe on the same connection already says an outage, and
-/// signing asks afresh and refuses on its own (`release_for_act`).
+/// (the act-time refusal is `KeyRefusal::OverPowered`, same remedy). It names PASSPHRASE signing:
+/// registering signs with the node's own key, which this does not block. The reason (`why`) is
+/// for the operator, who reads it on stderr; the clinician gets the remedy. A posture nobody
+/// could read says nothing: the provisioning probe on the same connection already says an
+/// outage, and signing asks afresh and refuses on its own (`release_for_act`).
 pub fn posture_sentence(probe: Result<Option<&str>, DataError>) -> Option<String> {
     probe.ok().flatten().map(|_why| {
-        "This window cannot sign: it is connected to the node with more access than a window may \
-         have. Ask your IT support to run cairn-node provision-window-role and start this window \
-         with its login."
-            .to_string()
+        format!(
+            "Nobody can sign with their passphrase at this window: this workstation is connected \
+             to the node with more access than a window may have. {}",
+            crate::signer::OVER_POWERED_REMEDY
+        )
     })
 }
 
