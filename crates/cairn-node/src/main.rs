@@ -5756,9 +5756,9 @@ async fn run() -> anyhow::Result<()> {
             db.execute("SELECT cairn_vault_set_unconfirmed_expiry($1)", &[&days])
                 .await?;
             match days {
-                Some(n) => println!(
-                    "the vault stops releasing unconfirmed keys {n} days after approval"
-                ),
+                Some(n) => {
+                    println!("the vault stops releasing unconfirmed keys {n} days after approval")
+                }
                 None => println!("unconfirmed keys never expire"),
             }
         }

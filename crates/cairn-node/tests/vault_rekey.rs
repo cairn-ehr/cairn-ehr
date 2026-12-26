@@ -287,8 +287,7 @@ async fn rekey_without_a_member_row_needs_a_superuser_and_a_person() {
     .expect_err("an enroller may not re-create a member row");
     // Pinned to its cause (#923): "superuser" alone also matches other refusals.
     assert!(
-        msg(&e).contains("has no member row")
-            && msg(&e).contains("only a superuser may re-create"),
+        msg(&e).contains("has no member row") && msg(&e).contains("only a superuser may re-create"),
         "{}",
         msg(&e)
     );
