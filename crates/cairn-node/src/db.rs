@@ -1061,6 +1061,58 @@ pub fn replay_can_be_skipped(
     }
 }
 
+/// Is the installed cairn_pgx the one the last replay ran against? (#908) **Pure.**
+///
+/// The files are not the whole schema. Reinstalling the extension — `DROP EXTENSION cairn_pgx
+/// CASCADE; CREATE EXTENSION cairn_pgx;`, its only upgrade path — recreates its functions with
+/// PostgreSQL's default PUBLIC EXECUTE (undoing db/061's REVOKE on the unthrottled
+/// `cairn_vault_unseal`) and drops whatever depended on them, yet leaves every file, and so the
+/// hash [`replay_can_be_skipped`] checks, unchanged. Each value is `<pg_extension oid>
+/// <extversion>` (db/058's `pgx_extension`): a reinstall mints a new OID even at the same version.
+///
+/// True only when both are known and equal. A NULL record (stamped before the column existed) or
+/// no extension at all resolves toward replaying, like every other doubt the gate meets.
+pub fn pgx_unchanged_since_stamp(recorded: Option<&str>, installed: Option<&str>) -> bool {
+    recorded.is_some() && recorded == installed
+}
+
+/// The installed cairn_pgx's identity, and the one the stamp recorded (`None` when `stamped` is
+/// false: a database with no stamp row replays anyway, and may not even have the table). Read
+/// through `to_jsonb` for the same reason [`read_schema_stamp`] reads the hash that way: a
+/// database stamped before the column existed must read NULL, not fail at plan time.
+async fn read_pgx_identity(
+    client: &Client,
+    stamped: bool,
+) -> anyhow::Result<(Option<String>, Option<String>)> {
+    let installed: Option<String> = client
+        .query_one(
+            "SELECT (SELECT oid::text || ' ' || extversion FROM pg_extension \
+                      WHERE extname = 'cairn_pgx')",
+            &[],
+        )
+        .await
+        .map_err(|e| anyhow::anyhow!("reading the installed cairn_pgx: {}", legible_db_error(&e)))?
+        .get(0);
+    let recorded: Option<String> = if stamped {
+        client
+            .query_one(
+                "SELECT (SELECT to_jsonb(n) ->> 'pgx_extension' FROM node_schema n)",
+                &[],
+            )
+            .await
+            .map_err(|e| {
+                anyhow::anyhow!(
+                    "reading the cairn_pgx the schema was replayed against: {}",
+                    legible_db_error(&e)
+                )
+            })?
+            .get(0)
+    } else {
+        None
+    };
+    Ok((installed, recorded))
+}
+
 /// Test-support (and an operator's lever): make the NEXT `connect_and_load_schema` on this
 /// database replay every migration, by clearing the recorded hash (#726). A no-op on a
 /// database without `node_schema` or without the db/058 column, which replay anyway.
@@ -1267,9 +1319,12 @@ pub async fn connect_and_load_schema(conn: &str) -> anyhow::Result<Client> {
     // the whole loop is skipped and the connect takes no DDL lock at all.
     //
     // A REAL change (an upgrade, an in-place fix, another loader's stamp) still replays in
-    // full, under the same load lock and downgrade guard as before.
+    // full, under the same load lock and downgrade guard as before. So does a reinstalled
+    // cairn_pgx (#908), which changes the schema without changing a file.
     let schema_hash = embedded_schema_hash();
-    let replay = !replay_can_be_skipped(stamp.as_ref(), embedded, LOADER_BUILD, &schema_hash);
+    let (installed_pgx, recorded_pgx) = read_pgx_identity(&client, stamp.is_some()).await?;
+    let replay = !replay_can_be_skipped(stamp.as_ref(), embedded, LOADER_BUILD, &schema_hash)
+        || !pgx_unchanged_since_stamp(recorded_pgx.as_deref(), installed_pgx.as_deref());
     if replay {
         for (name, sql) in SCHEMA.iter() {
             crate::replay_wait::run_waiting(&client, name, sql).await?;
@@ -1361,18 +1416,20 @@ pub async fn connect_and_load_schema(conn: &str) -> anyhow::Result<Client> {
             schema_hash.as_slice(),
             cairn_event::schema_generation::latest_floor_reason(),
         );
-        let params: [&(dyn tokio_postgres::types::ToSql + Sync); 5] = [
+        let params: [&(dyn tokio_postgres::types::ToSql + Sync); 6] = [
             &embedded,
             &LOADER_BUILD,
             &hash,
             &cairn_event::schema_generation::WINDOW_FLOOR_GENERATION,
             &floor_reason,
+            &installed_pgx,
         ];
         crate::replay_wait::retry_on_lock_timeout(&client, "the schema stamp", || {
             client.execute(
                 "INSERT INTO node_schema (version, loader_build, schema_hash,
-                                          window_floor, window_floor_reason, window_floor_for)
-                 VALUES ($1, $2, $3, $4, $5, $1)
+                                          window_floor, window_floor_reason, window_floor_for,
+                                          pgx_extension)
+                 VALUES ($1, $2, $3, $4, $5, $1, $6)
                  ON CONFLICT (id) DO UPDATE
                    SET version = EXCLUDED.version,
                        loaded_at = now(),
@@ -1380,7 +1437,8 @@ pub async fn connect_and_load_schema(conn: &str) -> anyhow::Result<Client> {
                        schema_hash = EXCLUDED.schema_hash,
                        window_floor = EXCLUDED.window_floor,
                        window_floor_reason = EXCLUDED.window_floor_reason,
-                       window_floor_for = EXCLUDED.window_floor_for",
+                       window_floor_for = EXCLUDED.window_floor_for,
+                       pgx_extension = EXCLUDED.pgx_extension",
                 &params,
             )
         })
@@ -1587,6 +1645,35 @@ mod tests {
             LOADER_BUILD,
             &h
         ));
+    }
+
+    // ----- pgx_unchanged_since_stamp (#908) -----
+
+    #[test]
+    fn the_same_installed_cairn_pgx_lets_the_skip_stand() {
+        assert!(pgx_unchanged_since_stamp(
+            Some("16412 0.4.0"),
+            Some("16412 0.4.0")
+        ));
+    }
+
+    #[test]
+    fn a_reinstalled_or_unknown_cairn_pgx_forces_a_replay() {
+        // Reinstalled at the same version: a new OID.
+        assert!(!pgx_unchanged_since_stamp(
+            Some("16412 0.4.0"),
+            Some("17001 0.4.0")
+        ));
+        // Same OID, another version (an ALTER EXTENSION UPDATE, should one ever exist).
+        assert!(!pgx_unchanged_since_stamp(
+            Some("16412 0.4.0"),
+            Some("16412 0.5.0")
+        ));
+        // Stamped before db/058 recorded it.
+        assert!(!pgx_unchanged_since_stamp(None, Some("16412 0.4.0")));
+        // Not installed at all: neither side known, and the replay then names what is missing.
+        assert!(!pgx_unchanged_since_stamp(None, None));
+        assert!(!pgx_unchanged_since_stamp(Some("16412 0.4.0"), None));
     }
 
     #[test]
