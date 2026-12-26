@@ -2,9 +2,10 @@
 // `signerCredential`, `clearSigner`, and main.js's `el`, `setMessage`, `invoke`, `failureText`).
 //
 // The approver (superuser or enroller) authenticates through the signer strip; the member types
-// a NEW passphrase twice. The Rust side checks the two match BEFORE asking the vault. Display
-// name, phone and email are sent as typed: a blank keeps what the vault holds, and after a restore
-// (no vault row, design §5.8) the Rust side asks for a name and a contact before any key is released.
+// a NEW passphrase twice. The Rust side checks the two match BEFORE asking the vault. Role,
+// display name, phone and email are sent as typed: a blank keeps what the vault holds (the role
+// "as enrolled", #925), and after a restore (no vault row, design §5.8) the Rust side asks for a
+// role, a name and a contact before any key is released.
 
 async function rekeyStaff(event) {
   event.preventDefault();
@@ -34,7 +35,9 @@ async function rekeyStaff(event) {
   el("rekey-passphrase-again").value = "";
   clearSigner(false);
   if (rekeyed) {
-    for (const id of ["rekey-staff-id", "rekey-name", "rekey-phone", "rekey-email", "rekey-hint"]) {
+    // The role goes back to "as enrolled" too, or a pick made after a restore would be sent for
+    // the next member, whose own role the vault already knows (#925).
+    for (const id of ["rekey-staff-id", "rekey-role", "rekey-name", "rekey-phone", "rekey-email", "rekey-hint"]) {
       el(id).value = "";
     }
   }

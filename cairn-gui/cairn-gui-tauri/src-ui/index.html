@@ -716,8 +716,9 @@
                 <p>A superuser or an enroller enters their own staff ID and passphrase in the signer strip above. The member types a new passphrase below. Their old passphrase stops working. Name and contact may stay blank to keep what is on record. After a restore, only a superuser can re-key a member, and the name and a contact are needed.</p>
                 <label for="rekey-staff-id">Staff ID</label>
                 <input id="rekey-staff-id" type="text" autocomplete="off" />
-                <label for="rekey-role">Role</label>
+                <label for="rekey-role">Role (needed only if the vault has no entry for them, as after a restore)</label>
                 <select id="rekey-role">
+                  <option value="" selected>as enrolled</option>
                   <option value="clinician">clinician</option>
                   <option value="nurse">nurse</option>
                   <option value="student">student</option>

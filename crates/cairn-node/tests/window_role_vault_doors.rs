@@ -204,6 +204,22 @@ async fn the_windows_slice_2_vault_doors_run_under_its_own_login() {
             .as_deref(),
         Some(j_kid.as_str())
     );
+    // The re-key form's role comes from the vault (#925): any member's, a superuser's included
+    // (unlike the grant panel's read); none for a staff ID with no row. Normalised like every door.
+    for (staff_id, role) in [
+        (" JSmith ", Some("clinician")),
+        ("boss", Some("superuser")),
+        ("nobody", None),
+    ] {
+        assert_eq!(
+            cairn_node::vault_admin::member_role(&window, staff_id)
+                .await
+                .unwrap()
+                .as_deref(),
+            role,
+            "{staff_id}"
+        );
+    }
 
     // The enroller enrols; the worklist shows it; the superuser confirms it.
     let jk = released(&window, "jsmith", &j_pass, Purpose::Enrol).await;

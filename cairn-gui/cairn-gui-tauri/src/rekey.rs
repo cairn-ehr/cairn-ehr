@@ -5,9 +5,11 @@
 //!
 //! 1. [`check_rekey_form`] (pure, no database): the two new passphrases match and are usable.
 //!    A credential with no passphrase is refused next (it would count as a wrong guess).
-//! 2. Any held key is wiped (someone new is at the keyboard). The window asks whether the staff
-//!    ID has a vault row (`vault::staff_id_taken`); with none — after a restore, design §5.8 —
-//!    only a SUPERUSER may re-create it, and the door needs a display name and a contact, so
+//! 2. Any held key is wiped (someone new is at the keyboard). The window asks the vault for the
+//!    staff ID's enrolled role (`vault_admin::member_role`), which a blank Role then takes (#925:
+//!    a re-key never changes the role, so the approver need not pick it). With no row — after a
+//!    restore, design §5.8 — only a SUPERUSER may re-create it, and the door needs a role, a
+//!    display name and a contact, so
 //!    [`missing_member_details`] refuses an enroller, or a form without them, BEFORE any key is
 //!    released. Then the approver's key is released with `Purpose::Enrol`, used ONCE for the
 //!    re-key, and dropped. Never `signer_for_act`: a held approver key would let the next person
@@ -35,8 +37,8 @@ use serde::Deserialize;
 use zeroize::Zeroizing;
 
 /// What the re-key form sends (camelCase). Optional fields arrive as empty strings: with a vault
-/// row they keep the stored value; with none (after a restore) the name and a contact are
-/// required. Both passphrases are wiped on drop.
+/// row they keep the stored value (a blank `role` keeps the enrolled role); with none (after a
+/// restore) the role, the name and a contact are required. Both passphrases are wiped on drop.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RekeyForm {
@@ -69,7 +71,7 @@ pub enum RekeyRefusal {
     PassphraseEmpty,
     MissingDetail,
     /// The staff ID has no vault row (as after a restore), so the door re-creates it and needs a
-    /// display name and a phone or an email. Decided before any key is released.
+    /// role, a display name and a phone or an email. Decided before any key is released.
     NeedNameAndContact,
     /// The staff ID has no vault row and the approver is not a superuser: only a superuser may
     /// re-create one (db/063). Decided before any key is released.
@@ -94,11 +96,11 @@ impl RekeyRefusal {
                 "The member needs a new passphrase. Nobody was re-keyed.".into()
             }
             RekeyRefusal::MissingDetail => {
-                "Enter the member's staff ID and role. Nobody was re-keyed.".into()
+                "Enter the member's staff ID. Nobody was re-keyed.".into()
             }
             RekeyRefusal::NeedNameAndContact => "This staff ID has no vault entry here, as after \
-                 a restore. Enter the member's display name and a phone or an email, then try \
-                 again. Nobody was re-keyed."
+                 a restore. Choose the member's role and enter their display name and a phone or \
+                 an email, then try again. Nobody was re-keyed."
                 .into(),
             RekeyRefusal::NeedSuperuserAfterRestore => "This staff ID has no vault entry here, as \
                  after a restore. Only a superuser can re-key them. Ask a superuser. Nobody was \
@@ -133,7 +135,9 @@ pub fn check_rekey_form(form: &RekeyForm) -> Result<(), RekeyRefusal> {
     if *form.passphrase != *form.passphrase_again {
         return Err(RekeyRefusal::PassphrasesDiffer);
     }
-    if form.staff_id.trim().is_empty() || form.role.trim().is_empty() {
+    // No role check: a member with a vault row keeps theirs (#925), and with none
+    // `missing_member_details` asks for it.
+    if form.staff_id.trim().is_empty() {
         return Err(RekeyRefusal::MissingDetail);
     }
     Ok(())
@@ -141,10 +145,11 @@ pub fn check_rekey_form(form: &RekeyForm) -> Result<(), RekeyRefusal> {
 
 /// Pure: with no vault row for the staff ID (`has_member_row` false, as after a restore), the
 /// door re-creates the row: only for a superuser (`approver` not listed in the grant panel's
-/// read, which lists non-superusers only), and only with a display name and a phone or an email
-/// (db/063 `cairn_vault_install_key`, the table's contact CHECK). The superuser rule is said
-/// first: an enroller filling in the details would still be refused. With a row, blank fields
-/// keep the stored values and nothing more is needed.
+/// read, which lists non-superusers only), and only with a role (nothing on record says which
+/// `{role, handle}` actor is meant), a display name and a phone or an email (db/063
+/// `cairn_vault_install_key`, the table's contact CHECK). The superuser rule is said first: an
+/// enroller filling in the details would still be refused. With a row, blank fields keep the
+/// stored values, the role included (#925), and nothing more is needed.
 pub fn missing_member_details(
     has_member_row: bool,
     approver: Standing,
@@ -157,7 +162,9 @@ pub fn missing_member_details(
         return Some(RekeyRefusal::NeedSuperuserAfterRestore);
     }
     let blank = |s: &str| s.trim().is_empty();
-    let incomplete = blank(&form.display_name) || (blank(&form.phone) && blank(&form.email));
+    let incomplete = blank(&form.role)
+        || blank(&form.display_name)
+        || (blank(&form.phone) && blank(&form.email));
     incomplete.then_some(RekeyRefusal::NeedNameAndContact)
 }
 
@@ -210,27 +217,33 @@ pub async fn rekey_member_impl(
     // missing what a re-created row needs, is told plainly and costs the approver no release.
     // The floor stays the judge: a row deleted between this read and the write falls to the
     // generic `NotRecorded` sentence.
-    let has_row = cairn_node::vault::staff_id_taken(&db, member.staff_id.trim())
+    // The role on record, if there is a row (#925): a re-key never changes it, so a blank Role
+    // means "as enrolled". A role picked on purpose is still sent, and the floor judges it.
+    let enrolled = cairn_node::vault_admin::member_role(&db, member.staff_id.trim())
         .await
         .map_err(|e| fault(db.explain(e)))?;
     let rows = cairn_node::vault_admin::enrollers(&db)
         .await
         .map_err(|e| fault(db.explain(e)))?;
     let approver = standing(&rows, &credential.staff_id);
-    if let Some(r) = missing_member_details(has_row, approver, &member) {
+    if let Some(r) = missing_member_details(enrolled.is_some(), approver, &member) {
         return Err(r.sentence());
     }
+    // Always Some here: with no row, missing_member_details refused a blank role above.
+    let Some(role) = optional(&member.role).or(enrolled.as_deref()) else {
+        return Err(RekeyRefusal::NeedNameAndContact.sentence());
+    };
     // Released, used once below, dropped at the end of this function. Never stored.
     let key = release_enrol_key(
         &db,
         &credential,
-        Some(&member.role),
+        Some(role),
         &RekeyRefusal::NotRecorded.sentence(),
     )
     .await?;
     let r = Rekey {
         staff_id: member.staff_id.trim(),
-        role: member.role.trim(),
+        role,
         display_name: optional(&member.display_name),
         phone: optional(&member.phone),
         email: optional(&member.email),

@@ -14,7 +14,8 @@ fn pass(word: &str) -> String {
 fn form(first: &str, again: &str) -> RekeyForm {
     RekeyForm {
         staff_id: "nurse1".into(),
-        role: "clinician".into(),
+        // Blank, as the form sends it by default: the vault already knows the role (#925).
+        role: String::new(),
         display_name: String::new(),
         phone: String::new(),
         email: String::new(),
@@ -52,10 +53,13 @@ fn differing_or_empty_passphrases_are_refused() {
     );
 }
 
+/// A staff ID is always needed; a role is not, since a member with a vault row keeps the one on
+/// record (#925). After a restore the role is asked by `missing_member_details`.
 #[test]
-fn a_rekey_needs_an_id_and_a_role() {
+fn a_rekey_needs_an_id_but_not_a_role() {
     let mut f = form(&pass("a"), &pass("a"));
-    f.role = "  ".into();
+    assert_eq!(check_rekey_form(&f), Ok(()), "a blank role is fine");
+    f.staff_id = "  ".into();
     assert_eq!(check_rekey_form(&f), Err(RekeyRefusal::MissingDetail));
 }
 
@@ -103,13 +107,13 @@ fn every_sentence_is_plain_and_names_no_value() {
 
 const SU: crate::enrol::Standing = crate::enrol::Standing::NotListed;
 
-/// After a restore the vault has no row for the person, and the door then needs a display name
-/// and a phone or an email to re-create it (design §5.8). The window asks whether the staff ID
+/// After a restore the vault has no row for the person, and the door then needs a role, a display
+/// name and a phone or an email to re-create it (design §5.8). The window asks whether the staff ID
 /// has a row BEFORE any key is released, so a missing detail is told plainly and costs the
 /// approver no release (never by parsing the floor's refusal). With a row, blanks keep the
-/// stored values and nothing more is needed.
+/// stored values, the role included (#925), and nothing more is needed.
 #[test]
-fn a_rekey_with_no_member_row_needs_a_name_and_a_contact() {
+fn a_rekey_with_no_member_row_needs_a_role_a_name_and_a_contact() {
     let mut f = form(&pass("a"), &pass("a"));
     assert_eq!(
         missing_member_details(true, SU, &f),
@@ -121,6 +125,14 @@ fn a_rekey_with_no_member_row_needs_a_name_and_a_contact() {
         Some(RekeyRefusal::NeedNameAndContact)
     );
     f.display_name = "Nurse One".into();
+    f.email = "n1@example.org".into();
+    assert_eq!(
+        missing_member_details(false, SU, &f),
+        Some(RekeyRefusal::NeedNameAndContact),
+        "no row: nothing on record says which actor, so the role is needed"
+    );
+    f.role = "nurse".into();
+    f.email = String::new();
     assert_eq!(
         missing_member_details(false, SU, &f),
         Some(RekeyRefusal::NeedNameAndContact),
@@ -172,7 +184,7 @@ fn the_rekey_runs_its_steps_in_order() {
         "check_rekey_form(&member)",
         "credential.has_passphrase()",
         "state.forget_held_key().await;",
-        "cairn_node::vault::staff_id_taken(",
+        "cairn_node::vault_admin::member_role(",
         "cairn_node::vault_admin::enrollers(",
         "missing_member_details(",
         "release_enrol_key(",
@@ -209,7 +221,9 @@ async fn window_login(owner: &tokio_postgres::Client, cs: &str) -> tokio_postgre
         .unwrap()
 }
 
-/// DB-gated setup shared by the two tests below: an enroller re-keys `nurse1` from the window.
+/// DB-gated setup shared by the two tests below: an enroller re-keys `nurse1`, a NURSE, from the
+/// window with the form's Role left blank, as it opens (#925: the vault's role is used, so a
+/// default of `clinician` can no longer get a non-clinician refused).
 /// `None` (self-skip) without `CAIRN_TEST_PG`. Returns the serial guard, the window state, the
 /// nurse's OLD passphrase, and the re-key's success sentence.
 async fn rekeyed_world() -> Option<(impl Sized, AppState, String, String)> {
@@ -253,10 +267,7 @@ async fn rekeyed_world() -> Option<(impl Sized, AppState, String, String)> {
         Release::Released { key, .. } => key,
         other => panic!("{other:?}"),
     };
-    for (id, role, p) in [
-        ("enrol1", "clinician", &en_p),
-        ("nurse1", "clinician", &old_p),
-    ] {
+    for (id, role, p) in [("enrol1", "clinician", &en_p), ("nurse1", "nurse", &old_p)] {
         cairn_node::vault::enrol_member(&owner, &member(id, role, p), "boss", &su_key)
             .await
             .unwrap();
@@ -279,7 +290,7 @@ async fn rekeyed_world() -> Option<(impl Sized, AppState, String, String)> {
     )));
     let said = rekey_member_impl(&state, credential("enrol1", &en_p), form(&new_p, &new_p))
         .await
-        .expect("an enroller re-keys a clinician");
+        .expect("an enroller re-keys a nurse, the role left blank");
     assert!(!said.contains(&new_p) && !said.contains(&en_p));
     Some((guard, state, old_p, said))
 }
@@ -416,6 +427,8 @@ async fn a_superuser_rekeys_a_restored_member_from_the_window() {
     assert_eq!(blank, RekeyRefusal::NeedNameAndContact.sentence());
 
     let mut filled = form(&new_p, &new_p);
+    // No row says which actor: the role is the approver's to name after a restore (#925).
+    filled.role = "clinician".into();
     filled.display_name = "Nurse One".into();
     filled.email = "n1@example.org".into();
     let said = rekey_member_impl(&state, credential("boss", &su_p2), filled)
@@ -450,6 +463,7 @@ fn an_enroller_cannot_rekey_a_member_with_no_row() {
             "a row: the floor's case"
         );
     }
+    f.role = "clinician".into();
     f.display_name = "Nurse One".into();
     f.email = "n1@example.org".into();
     assert_eq!(
