@@ -18,8 +18,8 @@
 mod common;
 
 use cairn_node::conn_posture::{
-    over_powered, read_posture, read_posture_of, PostureFacts, DOORS_A_WINDOW_MAY_NOT_RUN,
-    TABLES_A_WINDOW_MAY_NOT_READ,
+    over_powered, read_posture, read_posture_beyond, read_posture_of, PostureFacts,
+    DOORS_A_WINDOW_MAY_NOT_RUN, TABLES_A_WINDOW_MAY_NOT_READ,
 };
 use cairn_node::db;
 use cairn_node::vault::{bootstrap_superuser, release_for_act, NewMember, Purpose, Release};
@@ -38,6 +38,8 @@ const DIRECT_GRANTS_PROBE: &str = "cairn_window_probe_direct_grants";
 /// A login granted, one object at a time, each door and table the catalogs say a window may not
 /// reach (#915).
 const ROUTES_PROBE: &str = "cairn_window_probe_routes";
+/// A login granted the terminal service's group, judged against that group (#915).
+const SERVICE_PROBE: &str = "cairn_window_probe_service_group";
 
 /// The window's own facts: none of the powers.
 const NONE: PostureFacts = PostureFacts {
@@ -410,6 +412,47 @@ async fn every_door_and_table_a_window_may_not_reach_is_judged() {
          DOORS_A_WINDOW_MAY_NOT_RUN or TABLES_A_WINDOW_MAY_NOT_READ in src/conn_posture.rs): \
          {unjudged:#?}\nand it lists these, which are not such routes (absent from the schema, \
          or not a definer/C function or table the window lacks): {stale:?}"
+    );
+}
+
+/// #915 — the terminal service is granted some listed routes on purpose (its registration queue,
+/// its gateway's doors), so re-provisioning its own login judges it with `read_posture_beyond`,
+/// which excuses what the group holds. It excuses nothing else: a grant the group lacks still
+/// counts. Judged plainly, as a window would be at launch, the service login is over-powered.
+#[tokio::test]
+async fn only_the_groups_own_routes_are_excused() {
+    let Some(base) = cs() else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let (_g, owner) = fresh(&base).await;
+    let service = format!("GRANT cairn_terminal_service TO {SERVICE_PROBE};");
+    throwaway_login(&owner, &base, SERVICE_PROBE, &service).await;
+    let group = "cairn_terminal_service";
+
+    let plain = read_posture_of(&owner, SERVICE_PROBE).await.unwrap();
+    assert!(over_powered(&plain).is_some(), "{plain:?}");
+    let beyond = read_posture_beyond(&owner, SERVICE_PROBE, group)
+        .await
+        .unwrap();
+    assert_eq!(beyond, NONE);
+
+    owner
+        .batch_execute(&format!(
+            "GRANT SELECT (staff_id) ON vault_member TO {SERVICE_PROBE}"
+        ))
+        .await
+        .unwrap();
+    let beyond = read_posture_beyond(&owner, SERVICE_PROBE, group)
+        .await
+        .unwrap();
+    drop_login(&owner, SERVICE_PROBE).await;
+    assert_eq!(
+        beyond,
+        PostureFacts {
+            reads_vault: true,
+            ..NONE
+        }
     );
 }
 

@@ -7,7 +7,7 @@
 //! freshness, and on whether an existing role may be taken over; plus the DB reads and the one
 //! write the `provision-window-role` verb orchestrates. `main.rs` only sequences them.
 
-use crate::conn_posture::{over_powered, read_posture_of};
+use crate::conn_posture::{over_powered, read_posture_beyond};
 use crate::db::is_safe_role_ident;
 use crate::db_diagnosis::legible_db_error;
 use tokio_postgres::Client;
@@ -275,7 +275,8 @@ pub async fn provision_login(
         // Refuse BEFORE any DDL: re-passwording or re-granting an arbitrary existing login would
         // lock out whoever uses it, or hand cairn_window to a whole group.
         let facts = read_role_facts(db, role, group).await?;
-        let posture = read_posture_of(db, role).await?;
+        // Beyond the group: the terminal service's own login holds some listed routes by design.
+        let posture = read_posture_beyond(db, role, group.role()).await?;
         if let Some(why) = existing_role_refusal(&facts, over_powered(&posture), group) {
             anyhow::bail!(why);
         }

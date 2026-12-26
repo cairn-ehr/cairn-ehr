@@ -275,9 +275,33 @@ pub async fn read_posture(db: &Client) -> anyhow::Result<PostureFacts> {
 }
 
 /// The same [`PostureFacts`] for a NAMED role, read from any connection that can see the catalogs.
-/// `provision-window-role` uses it to refuse reusing an existing role that is more than a window
-/// login. [`read_posture`] calls this, so the two share one query and cannot drift.
+/// The terminal gateway judges a window's login with it. [`read_posture`] calls this, so the two
+/// share one query and cannot drift.
 pub async fn read_posture_of(db: &Client, role: &str) -> anyhow::Result<PostureFacts> {
+    read_facts(db, role, None).await
+}
+
+/// [`read_posture_of`], except that a listed door or table the group role `group` itself may use
+/// is not held against `role`. `provision-window-role` and its terminal-service twin use it to
+/// refuse reusing an existing role that has more than a login of `group`: the terminal service is
+/// granted some of the listed routes on purpose (its registration queue, its gateway's doors), so
+/// its own login must not be refused for holding them. Never used to judge a window at launch:
+/// there the routes are judged whatever the window's group was granted.
+pub async fn read_posture_beyond(
+    db: &Client,
+    role: &str,
+    group: &str,
+) -> anyhow::Result<PostureFacts> {
+    read_facts(db, role, Some(group)).await
+}
+
+/// The one query behind [`read_posture_of`] and [`read_posture_beyond`]. `excused_by`, when set,
+/// names a role whose own grants on the listed doors and tables are not counted.
+async fn read_facts(
+    db: &Client,
+    role: &str,
+    excused_by: Option<&str>,
+) -> anyhow::Result<PostureFacts> {
     // The sequence test sits in a CASE because `vault_member`'s toast table depends on it too,
     // and the planner may call `has_sequence_privilege` (which errors on a non-sequence) before
     // it applies a plain `relkind = 'S'` filter.
@@ -295,12 +319,16 @@ pub async fn read_posture_of(db: &Client, role: &str) -> anyhow::Result<PostureF
                         OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
                                     WHERE n.nspname = 'public' AND p.proowner = r.oid)), true), \
                     coalesce(bool_or(EXISTS (SELECT 1 FROM unnest($2::text[]) t \
-                        WHERE has_any_column_privilege(r.oid, 'public.' || t, 'SELECT'))), true), \
+                        WHERE has_any_column_privilege(r.oid, 'public.' || t, 'SELECT') \
+                          AND ($4::text IS NULL \
+                               OR NOT has_any_column_privilege($4::text::name, 'public.' || t, 'SELECT')))), true), \
                     coalesce(bool_or(has_any_column_privilege(r.oid, 'public.event_log', 'INSERT')), true), \
                     coalesce(bool_or( \
                         EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
                                  WHERE n.nspname = 'public' AND p.proname::text = ANY($3::text[]) \
-                                   AND has_function_privilege(r.oid, p.oid, 'EXECUTE')) \
+                                   AND has_function_privilege(r.oid, p.oid, 'EXECUTE') \
+                                   AND ($4::text IS NULL \
+                                        OR NOT has_function_privilege($4::text::name, p.oid, 'EXECUTE'))) \
                         OR EXISTS (SELECT 1 FROM pg_depend d JOIN pg_class s ON s.oid = d.objid \
                                     WHERE d.classid = 'pg_class'::regclass \
                                       AND d.refclassid = 'pg_class'::regclass \
@@ -308,7 +336,12 @@ pub async fn read_posture_of(db: &Client, role: &str) -> anyhow::Result<PostureF
                                       AND CASE WHEN s.relkind = 'S' \
                                           THEN has_sequence_privilege(r.oid, s.oid, 'UPDATE') END)), true) \
                FROM pg_roles r WHERE pg_has_role($1::text::name, r.oid, 'MEMBER')",
-            &[&role, &TABLES_A_WINDOW_MAY_NOT_READ, &DOORS_A_WINDOW_MAY_NOT_RUN],
+            &[
+                &role,
+                &TABLES_A_WINDOW_MAY_NOT_READ,
+                &DOORS_A_WINDOW_MAY_NOT_RUN,
+                &excused_by,
+            ],
         )
         .await
         .context("reading what this role may do")?;
