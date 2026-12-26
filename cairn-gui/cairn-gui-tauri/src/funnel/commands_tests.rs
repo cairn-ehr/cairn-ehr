@@ -166,6 +166,23 @@ fn a_search_clears_the_provisioning_line_only_by_asking_the_node_again() {
     }
 }
 
+/// #914 (PR #1468 review): a registration that succeeded re-asks the line, never clears it. The
+/// line also carries "this window cannot sign", which registering (signed with the node's key)
+/// says nothing about; a clear would wipe that warning just before the clinician writes an act.
+#[test]
+fn a_registration_re_asks_the_provisioning_line_rather_than_clearing_it() {
+    use crate::source_guard::js_fn;
+    let register = js_fn(include_str!("../../src-ui/funnel.js"), "onRegister");
+    assert!(
+        register.contains("void recheckProvisioning();"),
+        "{register}"
+    );
+    assert!(
+        !register.contains("setMessage(el(\"provisioning\"), mockNote)"),
+        "{register}"
+    );
+}
+
 /// #882: `funnel_status` asks the node afresh, bounded — never a copy kept from launch. Every
 /// `funnel_status_impl` test runs the mock, whose answer is always `None` (#738), so the live
 /// path is pinned by its source.
@@ -173,22 +190,30 @@ fn a_search_clears_the_provisioning_line_only_by_asking_the_node_again() {
 fn funnel_status_probes_the_live_node_afresh_and_bounded() {
     use crate::source_guard::rust_fn;
     let status = rust_fn(include_str!("commands.rs"), "funnel_status_impl");
-    assert!(
-        status.contains("provisioning: state.funnel_backend.provisioning().await"),
-        "{status}"
-    );
-    let probe = rust_fn(include_str!("backend.rs"), "provisioning");
-    assert!(
-        probe.contains("probe_within(live.standing(), PROBE_WITHIN)"),
-        "{probe}"
-    );
-    // PR #892 review: the timed wait must never drop the connection guard mid-query, so the
+    // #914: the posture probe is asked beside the provisioning probe, and both reach the line.
+    for asked in [
+        "state.funnel_backend.provisioning()",
+        "state.funnel_backend.posture()",
+        "provisioning: front_door_line(provisioning, posture)",
+    ] {
+        assert!(status.contains(asked), "{asked}:\n{status}");
+    }
+    for (f, probed) in [
+        (
+            "provisioning",
+            "probe_within(live.standing(), PROBE_WITHIN)",
+        ),
+        ("posture", "probe_within(live.over_powered(), PROBE_WITHIN)"),
+    ] {
+        let probe = rust_fn(include_str!("backend.rs"), f);
+        assert!(probe.contains(probed), "{probe}");
+    }
+    // PR #892 review: the timed wait must never drop the connection guard mid-query, so each
     // check it waits on runs as a task of its own.
-    let standing = rust_fn(
-        include_str!("../../../cairn-gui-live/src/node.rs"),
-        "standing",
-    );
-    assert!(standing.contains("tokio::spawn(async move"), "{standing}");
+    for f in ["standing", "over_powered"] {
+        let check = rust_fn(include_str!("../../../cairn-gui-live/src/node.rs"), f);
+        assert!(check.contains("tokio::spawn(async move"), "{check}");
+    }
 }
 
 /// A form snapshot at revision `rev` (shared with `register_tests`).

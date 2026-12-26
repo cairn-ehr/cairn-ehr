@@ -188,7 +188,8 @@ function provisioningLine(status) {
  * that succeeded proves nothing about writing. A probe the node could not answer comes back as a
  * "Could not check…" sentence and is shown; only a call that never reached the backend leaves the
  * line as it was. So does a different line said while this one was on its way (a Register
- * refusal: it is newer).
+ * refusal: it is newer). The same answer also says whether this window may sign (#914), so a
+ * login IT narrowed after launch clears that sentence here too.
  */
 async function recheckProvisioning() {
   const line = el("provisioning");
@@ -368,8 +369,9 @@ async function onRegister(event) {
     registerRevision += 1;
     // A registration succeeded, so this node may write: an operator warning from launch (or
     // from an earlier refusal) is no longer true, and a stale warning teaches clerks to
-    // ignore the line.
-    setMessage(el("provisioning"), mockNote);
+    // ignore the line. Asked again, never just cleared (#914): the same line also says this
+    // window cannot sign, and registering (the node's key) proves nothing about that.
+    void recheckProvisioning();
     const lostEdit = editedDuringSave;
     // The training form never outlives its registration: the next one is a real patient's
     // unless the clerk asks again. AFTER `lostEdit` is read: `setTraining` resets the form

@@ -382,7 +382,9 @@ fn terminal_id_or_ephemeral(dir: tauri::Result<std::path::PathBuf>) -> String {
 ///
 /// Whether the node may AUTHOR is NOT asked here, and a "no" never fails the launch: reading a
 /// chart needs no actor. The front door asks on every `funnel_status` and says, in the chrome,
-/// what an operator must do (`FunnelBackend::provisioning`, #654 option 2, #882).
+/// what an operator must do (`FunnelBackend::provisioning`, #654 option 2, #882). Nor is whether
+/// this connection is over-powered: the same chrome line says "this window cannot sign" before
+/// anyone writes an act (`FunnelBackend::posture`, #914), and signing asks again for itself.
 async fn build_live_state(cli: &Cli) -> anyhow::Result<AppState> {
     // Choose the link BEFORE any connect: this window sends passphrases and signing keys over
     // the connection (#899), so a remote database is reached only through the node's gateway
