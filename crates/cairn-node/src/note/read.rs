@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use super::draft::{open_drafts, NoteDraft};
 use super::supervision::Supervision;
+use super::unshown::{unshown_notes, UnshownNotes};
 use super::view::{note_grade, part_writer, NoteGrade, PartWriter};
 use super::vouch_read::{parse_vouches, signer_of, vouches_column, PartVouch, Signer};
 
@@ -114,6 +115,8 @@ pub struct PatientNoteList {
     pub discards: Vec<DiscardMarker>,
     /// Discard markers on other charts of a set holding a doubted link: counted, not shown.
     pub discards_withheld_on_linked: usize,
+    /// Notes the node holds on the charts read but cannot show, by why (#959).
+    pub unshown: UnshownNotes,
 }
 
 /// The notes of every chart in `charts`, with what grades their authorship.
@@ -452,6 +455,9 @@ pub async fn list_patient_notes(
         drafts: open_drafts(client, patient).await?,
         discards,
         discards_withheld_on_linked,
+        // Over every member, doubted or not (the allergy list's rule): `withheld_on_linked` counts
+        // only projected notes, so a doubted linked chart's unreadable note is said only here.
+        unshown: unshown_notes(client, &members).await?,
     })
 }
 

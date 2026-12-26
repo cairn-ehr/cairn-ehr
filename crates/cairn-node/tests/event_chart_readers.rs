@@ -62,7 +62,7 @@ const READERS: &[(&str, usize, &str)] = &[
     ("db/051_clinical_capture_source.sql", 1, "wire paging: signed bytes"),
     ("db/052_restore_doors.sql", 1, "no patient_id"),
     ("db/055_link_precedence_refold.sql", 2, "link events never move"),
-    ("db/064_clinical_note.sql", 2, "rule 6a: an addendum's note on this chart, effective"),
+    ("db/064_clinical_note.sql", 4, "rule 6a: an addendum's note on this chart, effective; cairn_note_unshown_counts gathers its candidates (signed under the charts by patient_id, moved to them by id) and counts those whose chart NOW (cairn_chart_of) is one of them: effective (#959)"),
     ("db/065_note_draft.sql", 3, "a draft's spent event, same transaction: signed"),
     ("db/066_note_draft_parts.sql", 1, "does the chart exist: signed (registration never moves)"),
     ("db/071_clinical_note_attestation.sql", 1, "a vouch filed under its part's chart: effective"),

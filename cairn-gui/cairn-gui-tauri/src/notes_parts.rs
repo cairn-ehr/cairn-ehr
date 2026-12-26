@@ -45,7 +45,8 @@ pub struct NoteRowView {
 pub struct NotePane {
     /// The notes, each with all its later parts as ONE note (`notes_compound.rs`), newest first.
     pub notes: Vec<CompoundView>,
-    /// Said when notes on a linked chart are held back because a link is in doubt.
+    /// Said when notes are not shown: on a linked chart, because a link is in doubt; or held by the
+    /// node but not readable or in a format it cannot check (`UnshownNotes::sentence`, #959).
     pub withheld_sentence: Option<String>,
     pub drafts: Vec<DraftView>,
     /// Discarded drafts, newest first: a marker BESIDE the notes, never among them (slice 3b-2b).
@@ -83,8 +84,14 @@ where
     Tz::Offset: std::fmt::Display,
 {
     let today = now.with_timezone(tz).date_naive();
-    let withheld_sentence =
-        withheld_words(list.withheld_on_linked, list.discards_withheld_on_linked);
+    let said: Vec<String> = [
+        withheld_words(list.withheld_on_linked, list.discards_withheld_on_linked),
+        list.unshown.sentence(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let withheld_sentence = (!said.is_empty()).then(|| said.join(" "));
     let grouped = compounds(list.notes);
     let notes: Vec<CompoundView> = grouped
         .iter()

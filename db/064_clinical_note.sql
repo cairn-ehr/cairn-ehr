@@ -360,4 +360,59 @@ ON CONFLICT (event_type, apply_fn) DO UPDATE SET
 WHERE (r.projection_tables, r.run_order, r.heal_safe)
       IS DISTINCT FROM (EXCLUDED.projection_tables, EXCLUDED.run_order, EXCLUDED.heal_safe);
 
+-- 9. How many notes read under one of `p_charts` NOW yet have no clinical_note row, by why (#959).
+--    The window lists notes from the projection only (ruling R8), so without this count a chart
+--    whose notes this node holds but cannot show would look complete. Section 7 projects every
+--    /1 body it can read, so a held note without a row is either
+--      - `unknown_format`: a schema_version other than clinical.note/1, never projected here (R8):
+--        a newer profile, or a malformed tag the remote door admits unchecked. The envelope's
+--        schema_version is in the clear, so this is known even for a sealed note;
+--      - `unreadable`: a /1 note whose body this node cannot read: no custody yet, or shredded
+--        (the shred scrubs the row, db/037).
+--    The shape is db/095's cairn_allergy_unreadable_count (read its comment): candidates signed
+--    under the charts UNION moved to them, in a MATERIALIZED CTE, then cairn_chart_of decides the
+--    chart each reads under now, so a moved note is counted where it was moved to.
+--
+--    SECURITY DEFINER: the window (cairn_window) has no grant on the overlay event_reattribution.
+--    It returns two numbers, never a row.
+--
+--    CREATE OR REPLACE cannot rename an OUT column, and `unknown_format` was first loaded as
+--    `newer_format` by the branch's own test databases (#959's review renamed it). db/056's heal:
+--    drop the function only when it lacks the NEWEST column (a no-op on any other database); the
+--    GRANT below restores EXECUTE after a DROP.
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc
+               WHERE oid = to_regprocedure('cairn_note_unshown_counts(uuid[])')
+                 AND NOT ('unknown_format' = ANY (proargnames))) THEN
+        DROP FUNCTION cairn_note_unshown_counts(uuid[]);
+    END IF;
+END $$;
+CREATE OR REPLACE FUNCTION cairn_note_unshown_counts(
+    p_charts uuid[], OUT unknown_format bigint, OUT unreadable bigint)
+LANGUAGE sql STABLE
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+    WITH e AS MATERIALIZED (
+        SELECT x.event_id, x.patient_id, x.schema_version FROM (
+            SELECT s.event_id, s.patient_id, s.schema_version, s.event_type
+              FROM event_log s WHERE s.patient_id = ANY (p_charts)
+            UNION
+            -- shortcut: no index on event_reattribution.to_patient (db/095's same scan); add one
+            -- when moves are common.
+            SELECT m.event_id, m.patient_id, m.schema_version, m.event_type
+              FROM event_reattribution r JOIN event_log m ON m.event_id = r.event_id
+             WHERE r.to_patient = ANY (p_charts)
+        ) x
+        WHERE x.event_type = 'clinical.note.asserted'
+    )
+    SELECT count(*) FILTER (WHERE e.schema_version IS DISTINCT FROM 'clinical.note/1'),
+           count(*) FILTER (WHERE e.schema_version = 'clinical.note/1')
+      FROM e
+     WHERE cairn_chart_of(e.event_id, e.patient_id) = ANY (p_charts)
+       AND NOT EXISTS (SELECT 1 FROM clinical_note n WHERE n.event_id = e.event_id)
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_note_unshown_counts(uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_note_unshown_counts(uuid[]) TO cairn_window;
+REVOKE EXECUTE ON FUNCTION cairn_note_unshown_counts(uuid[]) FROM cairn_agent; -- #1129
+
 COMMIT;

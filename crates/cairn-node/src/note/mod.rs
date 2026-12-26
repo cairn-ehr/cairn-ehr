@@ -15,6 +15,8 @@
 //!   `clinical.note-discard.asserted` recording what it said (slice 3b-2b); never a note.
 //! * `read` — a chart's notes (over every linked chart, as the medication list reads, ADR-0076)
 //!   with each one's authorship grade, plus the chart's open drafts.
+//! * `unshown` — how many notes the node holds but cannot show (a newer format, or no key to read
+//!   them), so the pane never looks complete when it is not (#959).
 //! * `compound` — groups a chart's notes into compound notes, each note with all its later parts
 //!   (addenda, and the later writers' parts of one signed draft), so any UI can show one note
 //!   where paper has one entry (slice 3c-1). Pure.
@@ -44,6 +46,7 @@ pub mod review;
 pub mod sign;
 mod sign_vouch;
 pub mod supervision;
+pub mod unshown;
 pub mod view;
 pub mod vouch;
 pub mod vouch_read;
