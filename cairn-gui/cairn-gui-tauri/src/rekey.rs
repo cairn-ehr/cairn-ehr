@@ -22,7 +22,8 @@
 //! A superuser is never re-keyed from the window (console only), a re-key never changes a member's
 //! role, and an enroller may not re-key a member whose key a superuser repudiated (#926,
 //! ADR-0086): the floor refuses all three, and the sentence is the generic
-//! [`RekeyRefusal::NotRecorded`], which names each. Approver refusals reuse
+//! [`RekeyRefusal::NotRecorded`], which names each. With a vault row the first two are also told
+//! by their own sentence before any key is released ([`rekey_role`], #925). Approver refusals reuse
 //! [`EnrolRefusal`](crate::enrol::EnrolRefusal), decided by the grant-panel read the window can make
 //! (`enrol::release_enrol_key`), never by parsing a floor message.
 //!
@@ -77,6 +78,10 @@ pub enum RekeyRefusal {
     NeedSuperuserAfterRestore,
     /// No approver passphrase was typed. Decided before the vault is asked.
     NeedApprover,
+    /// A role was picked that is not the one on record (#925). Decided before any key is released.
+    RoleDiffers,
+    /// The member is a superuser, re-keyed only at the console. Decided before any key is released.
+    SuperuserAtConsole,
     /// The floor or node refused with an answer: nothing was recorded.
     NotRecorded,
     /// No ordinary answer arrived: the key may have been replaced.
@@ -107,6 +112,13 @@ impl RekeyRefusal {
                 .into(),
             RekeyRefusal::NeedApprover => "Enter your own staff ID and passphrase above, as a \
                  superuser or an enroller, to re-key a member. Nobody was re-keyed."
+                .into(),
+            RekeyRefusal::RoleDiffers => "This member is enrolled with a different role, and a \
+                 re-key never changes a role. Set Role back to \"as enrolled\" and try again. \
+                 Nobody was re-keyed."
+                .into(),
+            RekeyRefusal::SuperuserAtConsole => "This member is a superuser. A superuser's key \
+                 can only be replaced at the node's console. Nobody was re-keyed."
                 .into(),
             RekeyRefusal::NotRecorded => "The member could not be re-keyed. Nothing was recorded. \
                  Check that the role is the one they are enrolled with: a re-key never changes a \
@@ -167,6 +179,26 @@ pub fn missing_member_details(
     incomplete.then_some(RekeyRefusal::NeedNameAndContact)
 }
 
+/// Pure: the role the re-key is filed under (#925), decided BEFORE any key is released. With a
+/// vault row (`enrolled` is `Some`) it is the role on record: a blank Role takes it, and a
+/// different pick is refused here, since the floor would refuse it anyway, only after the release
+/// and in the generic sentence. With no row the typed role is used (`missing_member_details` has
+/// already refused a blank one). A superuser is re-keyed only at the console (db/063
+/// `cairn_vault_rekey`), so that target is refused here too, by its own sentence: the enroller
+/// precheck would otherwise send the approver to a superuser, who cannot do it either.
+pub fn rekey_role<'a>(typed: &'a str, enrolled: Option<&'a str>) -> Result<&'a str, RekeyRefusal> {
+    let role = match (optional(typed), enrolled) {
+        (Some(t), Some(e)) if t != e => return Err(RekeyRefusal::RoleDiffers),
+        (_, Some(e)) => e,
+        (Some(t), None) => t,
+        (None, None) => return Err(RekeyRefusal::NeedNameAndContact),
+    };
+    if role == "superuser" {
+        return Err(RekeyRefusal::SuperuserAtConsole);
+    }
+    Ok(role)
+}
+
 /// Pure: the success line, by who approved. `approver` is the approver's standing in the grant
 /// panel's read (`None` when that read failed after the re-key had already landed): listed means
 /// an enroller, so the key is unconfirmed until a superuser confirms it; not listed means a
@@ -217,7 +249,7 @@ pub async fn rekey_member_impl(
     // The floor stays the judge: a row deleted between this read and the write falls to the
     // generic `NotRecorded` sentence.
     // The role on record, if there is a row (#925): a re-key never changes it, so a blank Role
-    // means "as enrolled". A role picked on purpose is still sent, and the floor judges it.
+    // means "as enrolled", and `rekey_role` refuses a different pick before any key is released.
     let enrolled = cairn_node::vault_admin::member_role(&db, member.staff_id.trim())
         .await
         .map_err(|e| fault(db.explain(e)))?;
@@ -228,10 +260,7 @@ pub async fn rekey_member_impl(
     if let Some(r) = missing_member_details(enrolled.is_some(), approver, &member) {
         return Err(r.sentence());
     }
-    // Always Some here: with no row, missing_member_details refused a blank role above.
-    let Some(role) = optional(&member.role).or(enrolled.as_deref()) else {
-        return Err(RekeyRefusal::NeedNameAndContact.sentence());
-    };
+    let role = rekey_role(&member.role, enrolled.as_deref()).map_err(|r| r.sentence())?;
     // Released, used once below, dropped at the end of this function. Never stored.
     let key = release_enrol_key(
         &db,
