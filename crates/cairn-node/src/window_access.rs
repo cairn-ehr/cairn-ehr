@@ -265,7 +265,7 @@ async fn read_role_facts(db: &Client, role: &str, group: LoginGroup) -> anyhow::
 
 /// Refuse a role name that is not a plain identifier. It is the injection floor: the name is
 /// interpolated into DDL (identifiers take no bind parameter). [`provision_login`] calls it, and
-/// so does the verb, before it asks for a password, so an unsafe name is never asked one twice.
+/// so does the verb, first: an unsafe name is refused before any password is asked for.
 pub fn check_role_name(role: &str, group: LoginGroup) -> anyhow::Result<()> {
     if !is_safe_role_ident(role) {
         anyhow::bail!(

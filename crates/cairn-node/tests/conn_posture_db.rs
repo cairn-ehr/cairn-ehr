@@ -365,11 +365,22 @@ async fn owning_the_schema_alone_is_seen() {
             .await?;
         let owner = db::connect_and_load_schema(&scratch).await?;
         let before = read_posture_of(&owner, SCHEMA_OWNER_PROBE).await?;
+        // The new owner is also given CREATE by the schema's ACL, which is a fact of its own:
+        // revoked, so only the ownership can turn the fact on.
         owner
             .batch_execute(&format!(
-                "ALTER SCHEMA public OWNER TO {SCHEMA_OWNER_PROBE}"
+                "ALTER SCHEMA public OWNER TO {SCHEMA_OWNER_PROBE}; \
+                 REVOKE CREATE ON SCHEMA public FROM {SCHEMA_OWNER_PROBE}"
             ))
             .await?;
+        let can_create: bool = owner
+            .query_one(
+                "SELECT has_schema_privilege($1::text::name, 'public', 'CREATE')",
+                &[&SCHEMA_OWNER_PROBE],
+            )
+            .await?
+            .get(0);
+        anyhow::ensure!(!can_create, "the owner kept CREATE on public");
         let after = read_posture_of(&owner, SCHEMA_OWNER_PROBE).await?;
         anyhow::Ok((before, after))
     }
