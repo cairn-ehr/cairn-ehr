@@ -896,6 +896,7 @@ fn cairn_vault_judge_address(text,boolean) -> bytea
 fn cairn_vault_judge_key(text,boolean,text,bytea) -> void
 fn cairn_vault_key_may_sign(text) -> boolean
 fn cairn_vault_member_key(text) -> text
+fn cairn_vault_member_role(text) -> text
 fn cairn_vault_purpose_allowed(text,boolean,text) -> boolean
 fn cairn_vault_rekey(text,text,text,text,text,text,bytea,text,text,bytea) -> bytea
 fn cairn_vault_rekey_address(text,text,text) -> bytea

@@ -88,6 +88,7 @@ BEGIN
         'cairn_vault_unconfirmed()',
         'cairn_vault_enrollers()',
         'cairn_vault_member_key(text)',
+        'cairn_vault_member_role(text)',
         'cairn_vault_replaced_notice(text)',
         'cairn_vault_unconfirmed_expires_at(text)'
     ] LOOP

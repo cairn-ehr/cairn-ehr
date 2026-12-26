@@ -284,6 +284,12 @@ fn the_rekey_panel_is_labelled_and_clears_both_ways() {
     let select = &select[..position(select, "</select>")];
     assert!(select.contains("<option value=\"clinician\">"), "{select}");
     assert!(!select.contains("value=\"superuser\""), "{select}");
+    // #925: the vault knows a member's role, so the select opens blank ("as enrolled") rather
+    // than on `clinician`, which got every non-clinician refused. Only after a restore is it read.
+    assert!(
+        select.contains("<option value=\"\" selected>as enrolled</option>"),
+        "{select}"
+    );
     let body = js_fn(REKEY_JS, "rekeyStaff");
     assert!(body.contains("credential: signerCredential()"), "{body}");
     let after = &body[position(body, "catch (failure) {")..];

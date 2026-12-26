@@ -446,6 +446,15 @@ RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_t
     SELECT m.signing_key_id FROM vault_member m WHERE m.staff_id = cairn_vault_staff_id(p_staff_id);
 $$;
 
+-- A member's role, for the re-key form (#925): a re-key never changes the role (see
+-- cairn_vault_install_key), so the window files it under the role on record rather than asking
+-- the approver to pick one the vault already knows. Any member's, a superuser's included, unlike
+-- cairn_vault_enrollers. NULL for no such member (after a restore): only then is the role asked.
+CREATE OR REPLACE FUNCTION cairn_vault_member_role(p_staff_id text)
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    SELECT m.role FROM vault_member m WHERE m.staff_id = cairn_vault_staff_id(p_staff_id);
+$$;
+
 -- Whether a key the window already HOLDS may still sign (#1138 item 1): the release door's two
 -- admission checks (db/061: current in actor_current; not past the site's expiry for an unconfirmed
 -- key), asked with no passphrase, plus `kind = 'human'` of its own (every vault member is one, so
@@ -505,6 +514,7 @@ REVOKE EXECUTE ON FUNCTION cairn_vault_reseal(text, bytea, text, bytea) FROM PUB
 REVOKE EXECUTE ON FUNCTION cairn_vault_unconfirmed() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION cairn_vault_enrollers() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION cairn_vault_member_key(text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION cairn_vault_member_role(text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION cairn_vault_key_may_sign(text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION cairn_vault_set_unconfirmed_expiry(int) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION cairn_vault_unconfirmed_expires_at(text) FROM PUBLIC;
@@ -527,6 +537,8 @@ GRANT EXECUTE ON FUNCTION cairn_vault_enrollers() TO cairn_window;
 REVOKE EXECUTE ON FUNCTION cairn_vault_enrollers() FROM cairn_agent; -- #1129
 GRANT EXECUTE ON FUNCTION cairn_vault_member_key(text) TO cairn_window;
 REVOKE EXECUTE ON FUNCTION cairn_vault_member_key(text) FROM cairn_agent; -- #1129
+GRANT EXECUTE ON FUNCTION cairn_vault_member_role(text) TO cairn_window;
+REVOKE EXECUTE ON FUNCTION cairn_vault_member_role(text) FROM cairn_agent; -- #1129
 GRANT EXECUTE ON FUNCTION cairn_vault_key_may_sign(text) TO cairn_window;
 GRANT EXECUTE ON FUNCTION cairn_vault_unconfirmed_expires_at(text) TO cairn_window;
 REVOKE EXECUTE ON FUNCTION cairn_vault_unconfirmed_expires_at(text) FROM cairn_agent; -- #1129

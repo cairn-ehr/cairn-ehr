@@ -76,6 +76,17 @@ pub async fn unconfirmed_expires_at(db: &Client, staff_id: &str) -> anyhow::Resu
     Ok(row.get(0))
 }
 
+/// The role `staff_id` is enrolled with, or `None` when the vault has no row for them (as after a
+/// restore). The re-key form files under this role (#925): a re-key never changes the role, so the
+/// approver is asked for one only when the vault cannot say. Any member's, a superuser's included.
+pub async fn member_role(db: &Client, staff_id: &str) -> anyhow::Result<Option<String>> {
+    let row = db
+        .query_one("SELECT cairn_vault_member_role($1)", &[&staff_id])
+        .await
+        .context("reading the member's enrolled role")?;
+    Ok(row.get(0))
+}
+
 /// Sign `addr` as `signer`: the approval token every approver-gated door takes.
 pub(crate) fn approve(addr: &[u8], signer: &dyn EventSigner) -> anyhow::Result<Vec<u8>> {
     let kid = hex::encode(signer.verifying_key().to_bytes());
