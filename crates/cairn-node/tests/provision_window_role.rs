@@ -77,6 +77,39 @@ async fn creates_scram_login_in_cairn_window_and_rerun_keeps_it() {
     drop_role(&db).await;
 }
 
+/// #916 item 4: a window login made by hand with no password is not "refreshed" with none. A
+/// refresh without a password keeps the stored one, and here there is none to keep, so the login
+/// would be reported provisioned and still have no password.
+#[tokio::test]
+async fn an_existing_login_with_no_password_needs_one() {
+    let Some(cs) = common::cs() else {
+        eprintln!("skipped: no CAIRN_TEST_PG");
+        return;
+    };
+    let _guard = cairn_node::db::test_serial_guard(&cs).await.unwrap();
+    let db = cairn_node::db::connect_and_load_schema(&cs).await.unwrap();
+    drop_role(&db).await;
+    db.batch_execute(&format!(
+        "CREATE ROLE {ROLE} LOGIN; GRANT cairn_window TO {ROLE}"
+    ))
+    .await
+    .unwrap();
+    let why = provision_window_login(&db, ROLE, None)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        why.contains("has no password") && why.contains("CAIRN_WINDOW_DB_PASSWORD"),
+        "{why}"
+    );
+    assert_eq!(verifier(&db).await, None, "the refused login was changed");
+    // Given one, the same login is provisioned.
+    let pw = format!("{}-{}", "a long enough", "test phrase");
+    provision_window_login(&db, ROLE, Some(&pw)).await.unwrap();
+    assert!(verifier(&db).await.is_some());
+    drop_role(&db).await;
+}
+
 #[tokio::test]
 async fn the_verb_refuses_a_trusting_cluster_and_changes_nothing() {
     let Some(cs) = common::cs() else {
@@ -368,6 +401,9 @@ fn the_verb_refuses_before_it_mutates_in_source_order() {
     let arm = &arm[..arm.find("\n}\n").unwrap()];
     let mut at = 0;
     for needle in [
+        // The name first: an unsafe one is refused before any password is asked for (#916).
+        "check_role_name(",
+        "std::env::var(",
         "require_local",
         "db::connect(",
         "read_hba_rules",

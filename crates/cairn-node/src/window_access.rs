@@ -26,22 +26,49 @@ pub struct HbaRule {
     pub error: Option<String>,
 }
 
+/// Every `auth_method` PostgreSQL 18 writes in `pg_hba_file_rules` (`oauth` is new in 18). A
+/// method outside this list is one this build cannot judge, so [`hba_verdict`] refuses it.
+pub const KNOWN_AUTH_METHODS: &[&str] = &[
+    "trust",
+    "reject",
+    "scram-sha-256",
+    "md5",
+    "password",
+    "gss",
+    "sspi",
+    "ident",
+    "peer",
+    "ldap",
+    "radius",
+    "cert",
+    "pam",
+    "bsd",
+    "oauth",
+];
+
 /// Judge the rules. `Err` names every line to fix (refuse BEFORE mutating anything); `Ok` carries
 /// warnings to print. `trust` lets anyone in with no credential, so it is refused; `peer` without
 /// a `map=` is only a warning (it trusts the OS account, which is legitimate but worth saying).
+/// An empty method (a NULL in the view; in practice only beside an `error`, which is refused
+/// first) or one this build does not know is refused too: fail closed, never pass a rule unjudged.
 pub fn hba_verdict(rules: &[HbaRule]) -> Result<Vec<String>, String> {
     let mut refusals = Vec::new();
     let mut warnings = Vec::new();
     for r in rules {
-        if let Some(e) = &r.error {
+        if let Some(unreadable) = &r.error {
             refusals.push(format!(
-                "{}, line {}: the server could not read this access rule ({e}); fix it, reload the server, and run this again.",
+                "{}, line {}: the server could not read this access rule ({unreadable}); fix it, reload the server, and run this again.",
                 r.file_name, r.line_number
             ));
         } else if r.auth_method == "trust" {
             refusals.push(format!(
                 "{}, line {}: '{}' connections are let in with no password (trust). First give every login that connects through this line a password (the schema owner, and the node daemon's login), then change it to scram-sha-256, reload the server, and run this again.",
                 r.file_name, r.line_number, r.kind
+            ));
+        } else if !KNOWN_AUTH_METHODS.contains(&r.auth_method.as_str()) {
+            refusals.push(format!(
+                "{}, line {}: this build does not know the authentication method '{}', so it cannot tell whether the line asks for a password. Change it to one it knows, such as scram-sha-256, reload the server, and run this again.",
+                r.file_name, r.line_number, r.auth_method
             ));
         } else if r.auth_method == "peer"
             && !r.options.iter().flatten().any(|o| o.starts_with("map="))
@@ -236,6 +263,38 @@ async fn read_role_facts(db: &Client, role: &str, group: LoginGroup) -> anyhow::
     })
 }
 
+/// Refuse a role name that is not a plain identifier. It is the injection floor: the name is
+/// interpolated into DDL (identifiers take no bind parameter). [`provision_login`] calls it, and
+/// so does the verb, before it asks for a password, so an unsafe name is never asked one twice.
+pub fn check_role_name(role: &str, group: LoginGroup) -> anyhow::Result<()> {
+    if !is_safe_role_ident(role) {
+        anyhow::bail!(
+            "invalid {} role name {role:?}: use lowercase letters, digits, and underscores \
+             (starting with a letter or underscore), max 63 chars",
+            group.label()
+        );
+    }
+    Ok(())
+}
+
+/// Does an existing role have no stored password? `pg_authid` is read only by a superuser, which
+/// the schema owner is for this step (`read_hba_rules` needs the same).
+async fn has_no_password(db: &Client, role: &str) -> anyhow::Result<bool> {
+    Ok(db
+        .query_one(
+            "SELECT rolpassword IS NULL FROM pg_authid WHERE rolname = $1",
+            &[&role],
+        )
+        .await
+        .map_err(|e| {
+            anyhow::anyhow!(
+                "reading whether role {role} has a password: {}",
+                legible_db_error(&e)
+            )
+        })?
+        .get(0))
+}
+
 /// Create (or refresh) the window's LOGIN role, member of `cairn_window`.
 pub async fn provision_window_login(
     db: &Client,
@@ -263,13 +322,7 @@ pub async fn provision_login(
     group: LoginGroup,
 ) -> anyhow::Result<()> {
     let label = group.label();
-    // Injection floor: the role name is interpolated into DDL (identifiers take no bind parameter).
-    if !is_safe_role_ident(role) {
-        anyhow::bail!(
-            "invalid {label} role name {role:?}: use lowercase letters, digits, and underscores \
-             (starting with a letter or underscore), max 63 chars"
-        );
-    }
+    check_role_name(role, group)?;
     let exists = role_exists(db, role).await?;
     if exists {
         // Refuse BEFORE any DDL: re-passwording or re-granting an arbitrary existing login would
@@ -279,6 +332,15 @@ pub async fn provision_login(
         let posture = read_posture_beyond(db, role, group.role()).await?;
         if let Some(why) = existing_role_refusal(&facts, over_powered(&posture), group) {
             anyhow::bail!(why);
+        }
+        // A refresh with no password keeps the stored one; a login made by hand may have none,
+        // and would then be reported provisioned with no password at all (#916).
+        if password.is_none() && has_no_password(db, role).await? {
+            anyhow::bail!(
+                "role {role} exists but has no password, so it needs one; give it in {}. \
+                 The {label} login was not changed.",
+                group.password_env()
+            );
         }
     }
     if !exists && password.is_none() {

@@ -131,3 +131,34 @@ fn a_refusal_names_the_included_file_it_is_in() {
     let e = hba_verdict(&[r]).unwrap_err();
     assert!(e.contains("/etc/postgresql/extra.conf") && e.contains("line 2"));
 }
+
+/// #916 item 3: every method this build knows passes (bar `trust`), and an empty or unknown one
+/// is refused by line: a rule this build cannot judge is not let through.
+#[test]
+fn an_empty_or_unknown_method_is_refused_and_every_known_one_judged() {
+    for m in super::KNOWN_AUTH_METHODS.iter().filter(|m| **m != "trust") {
+        assert!(
+            hba_verdict(&[rule(1, "host", m, Some(&["map=x"]))]).is_ok(),
+            "{m}"
+        );
+    }
+    for m in ["", "kerberos5"] {
+        let e = hba_verdict(&[rule(6, "host", m, None)]).unwrap_err();
+        assert!(
+            e.contains("line 6") && e.contains("does not know"),
+            "{m:?}: {e}"
+        );
+    }
+}
+
+/// #916 item 7: the role name is judged on its own, so the verb can refuse it before it asks for
+/// a password.
+#[test]
+fn an_unsafe_role_name_is_refused_by_itself() {
+    use super::{check_role_name, LoginGroup};
+    let e = check_role_name("bad;role", LoginGroup::Window)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("invalid window role name"), "{e}");
+    assert!(check_role_name("cairn_window_login", LoginGroup::TerminalService).is_ok());
+}

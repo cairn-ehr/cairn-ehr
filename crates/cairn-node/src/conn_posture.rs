@@ -16,16 +16,58 @@
 use crate::db::{
     embedded_schema_hash, embedded_schema_version, replay_can_be_skipped, SchemaStamp, LOADER_BUILD,
 };
-use anyhow::{anyhow, bail, Context};
+use crate::db_diagnosis::LocalDbFault;
+use anyhow::{anyhow, bail};
+use std::net::{IpAddr, ToSocketAddrs};
 use tokio_postgres::config::Host;
 use tokio_postgres::{Client, Config};
 
-/// True when `host` names this machine: `localhost` (any case) or a loopback IP literal.
+/// Pure: there is at least one address, and every one is loopback.
+pub(crate) fn all_loopback(addrs: impl IntoIterator<Item = IpAddr>) -> bool {
+    let mut any = false;
+    for ip in addrs {
+        if !ip.is_loopback() {
+            return false;
+        }
+        any = true;
+    }
+    any
+}
+
+/// True when `host` names this machine: a loopback IP literal, or `localhost` (any case) when
+/// every address it resolves to is loopback. tokio-postgres resolves `localhost` like any other
+/// name (through the hosts file), so the name alone is not proof; whoever can rewrite that file
+/// is root already, but the check costs one lookup. The port is irrelevant to the lookup.
 fn is_local_host(host: &str) -> bool {
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return ip.is_loopback();
+    }
     host.eq_ignore_ascii_case("localhost")
-        || host
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback())
+        && (host, 0)
+            .to_socket_addrs()
+            .is_ok_and(|addrs| all_loopback(addrs.map(|a| a.ip())))
+}
+
+/// Pure: what kind of failure tokio-postgres's connection-string parser reported, in words that
+/// quote none of the input. Two of its messages quote it: an unknown option's name, and the
+/// character met where `=` was expected. In a mistyped string (`password secret`, a stray space
+/// inside a password) either can be a piece of the password, so those two lose their quote. The
+/// rest name only fixed text (`InvalidValue` takes a `&'static str` option name).
+fn parse_failure_kind(msg: &str) -> &str {
+    const SAFE: [&str; 3] = [
+        "unexpected EOF",
+        "unterminated quoted connection parameter value",
+        "unterminated parameter",
+    ];
+    if SAFE.contains(&msg) || msg.starts_with("invalid value for option `") {
+        msg
+    } else if msg.starts_with("unknown option") {
+        "an unknown option"
+    } else if msg.starts_with("unexpected character") {
+        "an unexpected character"
+    } else {
+        "the reason is not shown, as it could quote the string"
+    }
 }
 
 /// Refuse a connection string that reaches a database on another machine.
@@ -35,10 +77,14 @@ fn is_local_host(host: &str) -> bool {
 /// so it is not refused here. The error names the offending host but
 /// never the connection string, which can carry a password.
 pub fn require_local(conn: &str) -> anyhow::Result<()> {
-    // Parse errors can quote the input; say only that it failed.
-    let cfg: Config = conn
-        .parse()
-        .map_err(|_| anyhow!("the connection string could not be parsed"))?;
+    // The parser's message (its error's source) can quote the input: keep only its kind.
+    let cfg: Config = conn.parse().map_err(|e: tokio_postgres::Error| {
+        let msg = std::error::Error::source(&e).map(|s| s.to_string());
+        anyhow!(
+            "the connection string could not be parsed ({})",
+            parse_failure_kind(msg.as_deref().unwrap_or(""))
+        )
+    })?;
     let addrs: Vec<String> = cfg.get_hostaddrs().iter().map(|a| a.to_string()).collect();
     let hosts: Vec<String> = if addrs.is_empty() {
         cfg.get_hosts()
@@ -54,6 +100,11 @@ pub fn require_local(conn: &str) -> anyhow::Result<()> {
         addrs
     };
     if let Some(remote) = hosts.iter().find(|h| !is_local_host(h)) {
+        let remote = if remote.eq_ignore_ascii_case("localhost") {
+            format!("{remote}, which this machine does not resolve to loopback addresses only")
+        } else {
+            remote.clone()
+        };
         bail!(
             "the node's database is on another machine ({remote}), and this connection would carry \
              passphrases and signing keys in clear text. Run this on the node's own machine (a Unix \
@@ -274,7 +325,7 @@ pub async fn read_posture(db: &Client) -> anyhow::Result<PostureFacts> {
     let me: String = db
         .query_one("SELECT session_user::text", &[])
         .await
-        .context("reading this connection's login")?
+        .map_err(|e| LocalDbFault::new("reading this connection's login", e))?
         .get(0);
     read_posture_of(db, &me).await
 }
@@ -349,7 +400,9 @@ async fn read_facts(
             ],
         )
         .await
-        .context("reading what this role may do")?;
+        // A `LocalDbFault`, not `anyhow!`: the window classifies a failed release by the
+        // SQLSTATE in the chain (`cairn_gui_live::data_error_from`), which `anyhow!` would empty.
+        .map_err(|e| LocalDbFault::new("reading what this role may do", e))?;
     Ok(PostureFacts {
         superuser: row.get(0),
         owns_cairn_table: row.get(1),

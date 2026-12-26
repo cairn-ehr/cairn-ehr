@@ -45,7 +45,9 @@
 //! `chart_link.rs` (R2a — a human's link/unlink judgement, whose floor refusal is the
 //! message the operator most needs; it was written after the #485 measurement below and
 //! joined the guard from its first review rather than adding to that backlog), and
-//! `patient/compare.rs` (R2b-1 — the comparison a human links on).
+//! `patient/compare.rs` (R2b-1 — the comparison a human links on). `conn_posture.rs` and
+//! `window_access.rs` (#916) joined later: the window's connection-posture check and the
+//! provisioning of its login, whose refusals an operator acts on.
 //! `auto_apply.rs` and `matcher_actor.rs` are one subsystem and were converted together:
 //! `auto_apply.rs` alone would have left `resolve_failure_line` — the line that fires when an
 //! epoch's actor cannot be resolved at all — rendering `resolve_matcher_actor`'s three
@@ -119,6 +121,7 @@ const GUARDED: &[&str] = &[
     "crates/cairn-node/src/chart_link.rs",
     "crates/cairn-node/src/chart_link/judge.rs",
     "crates/cairn-node/src/chart_link/standing.rs",
+    "crates/cairn-node/src/conn_posture.rs",
     "crates/cairn-node/src/db.rs",
     "crates/cairn-node/src/matcher_actor.rs",
     "crates/cairn-node/src/patient/compare.rs",
@@ -126,7 +129,38 @@ const GUARDED: &[&str] = &[
     "crates/cairn-node/src/replay_wait.rs",
     "crates/cairn-node/src/safety.rs",
     "crates/cairn-node/src/sync.rs",
+    "crates/cairn-node/src/window_access.rs",
 ];
+
+/// How many wrapped postgres calls `conn_posture.rs` carries (#916 item 2): the login read and
+/// the one facts query. Both are `LocalDbFault`s, not `.context(…)`: `.context` drops the
+/// SQLSTATE from the operator's line, and `anyhow!` would empty the chain the window classifies
+/// a failed signing by (`cairn_gui_live::data_error_from` reads the SQLSTATE there).
+const CONN_POSTURE_LOCAL_DB_FAULT_SITES: usize = 2;
+
+/// The posture reads keep their SQLSTATE and their chain (#916 item 2), pinned by count for the
+/// reason [`AUTO_APPLY_LOCAL_DB_FAULT_SITES`] gives: a revert to `.context(…)` compiles and
+/// leaves every other test green.
+#[test]
+fn every_postgres_call_in_the_posture_check_is_a_local_db_fault() {
+    let text = flattened_code(
+        &std::fs::read_to_string(
+            sources::repo_root().join("crates/cairn-node/src/conn_posture.rs"),
+        )
+        .expect("conn_posture.rs is in the tree"),
+    );
+    let found = text.matches(AUTO_APPLY_WRAPPED_CALL).count();
+    assert_eq!(
+        found, CONN_POSTURE_LOCAL_DB_FAULT_SITES,
+        "conn_posture.rs has {found} `{AUTO_APPLY_WRAPPED_CALL}` sites, expected \
+         {CONN_POSTURE_LOCAL_DB_FAULT_SITES}. If you ADDED a postgres call, wrap it and bump the \
+         constant; if this DROPPED, a call lost its SQLSTATE (#916)."
+    );
+    assert!(
+        !text.contains(".context("),
+        "conn_posture.rs went back to `.context(…)`"
+    );
+}
 
 /// How many wrapped postgres calls `auto_apply.rs` carries (#477).
 ///
