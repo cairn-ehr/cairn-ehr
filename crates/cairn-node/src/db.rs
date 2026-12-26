@@ -1063,12 +1063,12 @@ pub fn replay_can_be_skipped(
 
 /// Is the installed cairn_pgx the one the last replay ran against? (#908) **Pure.**
 ///
-/// The files are not the whole schema. Reinstalling the extension — `DROP EXTENSION cairn_pgx
-/// CASCADE; CREATE EXTENSION cairn_pgx;`, its only upgrade path — recreates its functions with
-/// PostgreSQL's default PUBLIC EXECUTE (undoing db/061's REVOKE on the unthrottled
+/// The files are not the whole schema. Reinstalling the extension, its only upgrade path —
+/// `DROP EXTENSION cairn_pgx CASCADE; CREATE EXTENSION cairn_pgx;` — recreates its functions
+/// with PostgreSQL's default PUBLIC EXECUTE (undoing db/061's REVOKE on the unthrottled
 /// `cairn_vault_unseal`) and drops whatever depended on them, yet leaves every file, and so the
-/// hash [`replay_can_be_skipped`] checks, unchanged. Each value is `<pg_extension oid>
-/// <extversion>` (db/058's `pgx_extension`): a reinstall mints a new OID even at the same version.
+/// hash [`replay_can_be_skipped`] checks, unchanged. Each value (db/058's `pgx_extension`) is
+/// `<pg_extension oid> <extversion>`: a reinstall mints a new OID even at the same version.
 ///
 /// True only when both are known and equal. A NULL record (stamped before the column existed) or
 /// no extension at all resolves toward replaying, like every other doubt the gate meets.
@@ -1320,7 +1320,9 @@ pub async fn connect_and_load_schema(conn: &str) -> anyhow::Result<Client> {
     //
     // A REAL change (an upgrade, an in-place fix, another loader's stamp) still replays in
     // full, under the same load lock and downgrade guard as before. So does a reinstalled
-    // cairn_pgx (#908), which changes the schema without changing a file.
+    // cairn_pgx (#908), which changes the schema without changing a file. Read BEFORE the
+    // replay, and stamped after it: a reinstall racing the replay then leaves the stamp naming
+    // the OLD extension, so the next connect replays instead of vouching for the new one.
     let schema_hash = embedded_schema_hash();
     let (installed_pgx, recorded_pgx) = read_pgx_identity(&client, stamp.is_some()).await?;
     let replay = !replay_can_be_skipped(stamp.as_ref(), embedded, LOADER_BUILD, &schema_hash)

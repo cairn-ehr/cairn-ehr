@@ -120,7 +120,7 @@
 > > (a superuser key could sign a clinical event) · **#901** (bound stored Argon2 parameters) · **#902** (handle case) ·
 > > **#903** (another's guesses can hold a member at the 300 s cap — a decision) · **#904** (an unreadable blob counts
 > > as a wrong guess; `cairn_pgx` 0.5.0) · #905 fixed (CI's `test` job now runs `cairn-gui-tauri`'s DB-gated tests,
-> > fail-closed `db_gate_ran`) · **#906** · **#907** · **#908** (a `cairn_pgx` reinstall re-grants `cairn_vault_unseal` to PUBLIC unseen).
+> > fail-closed `db_gate_ran`) · **#906** · **#907** · #908 fixed (a `cairn_pgx` reinstall now forces the replay: db/058 `pgx_extension`).
 > > Human-key `&SigningKey` parameters slice 5 must move onto the seam: `identify.rs:83`, `apply_proposal.rs:94`.
 > > **Local `cairn_pgx` reinstall on this Mac:** patch the dylib with `scripts/macos-patch-pgx-dylib.py` (CI unaffected).
 > > **Key-hold terminals:** a released key is held only under the claim of nobody or of its own person (#1128 — before
