@@ -92,6 +92,13 @@ use std::path::Path;
 /// kept in the same alphabetical order the scan produces.
 const ALLOWED: &[(&str, &str)] = &[
     (
+        "crates/cairn-node/src/conn_posture.rs",
+        "the over-power check (#915): `erasure_shred_log` is one name in \
+         TABLES_A_WINDOW_MAY_NOT_READ, the tables a window login may not read, so a login \
+         that can read it is refused a signing key. It decides a privilege, never whether a \
+         key travels, and selects no row of it",
+    ),
+    (
         "crates/cairn-node/tests/dr_clinical_guarantee_gap.rs",
         "the ADR-0066/#500 guarantee-gap suite: stages a real `event_dek d JOIN \
          erasure_shred_log s` to verify the export's behaviour, and its assertion \
