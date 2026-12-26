@@ -121,4 +121,19 @@ DO $$ BEGIN
 END $$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON node_event_quarantine TO cairn_node;
 
+-- The node plane's oldest pin (issue #936): the sibling of db/021's cairn_clinical_pin_health,
+-- which states the why and classifies the reason with the same cairn_pen_reason_class.
+CREATE OR REPLACE FUNCTION cairn_node_pin_health()
+RETURNS TABLE(class text, held_since timestamptz, held_for interval)
+LANGUAGE sql VOLATILE AS $$
+    SELECT cairn_pen_reason_class(q.reason), q.first_seen,
+           date_trunc('second', clock_timestamp() - q.first_seen)
+    FROM node_event_quarantine q
+    WHERE NOT q.acked
+    ORDER BY q.first_seen
+    LIMIT 1;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_node_pin_health() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_node_pin_health() TO cairn_node;
+
 COMMIT;

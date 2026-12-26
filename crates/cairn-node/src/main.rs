@@ -3737,6 +3737,8 @@ async fn run() -> anyhow::Result<()> {
             println!("last_backup   {}", st.last_backup);
             println!("local_state   {}", st.local_state);
             println!("clock         {}", st.clock_health);
+            println!("pin_node      {}", st.pin_node);
+            println!("pin_clinical  {}", st.pin_clinical);
             if let Some(old) = &st.supersedes {
                 println!("supersedes    {old}");
             }

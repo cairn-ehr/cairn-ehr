@@ -284,6 +284,36 @@ pub struct Status {
     /// go check the physical clock. Never an event, never signed, never replicated —
     /// a live derived read, like `db_floor_enforced`.
     pub clock_health: String,
+    /// The node plane's oldest pen row that is neither acked nor released: its class and how
+    /// long it has been held, or "none" (issue #936, `cairn_node_pin_health()` in db/022). The
+    /// per-cycle loud line says a pin IS held; this says for how long, which is what tells a
+    /// target still in flight from a stalled holder. A fact, never an alarm (principle 9).
+    pub pin_node: String,
+    /// The same fact for the clinical plane's pen (`cairn_clinical_pin_health()`, db/021).
+    pub pin_clinical: String,
+}
+
+/// Render one plane's oldest-pin fact as a single `status` line. **Pure.**
+///
+/// `pin` is `(class, held_for, held_since)` as the db/021–022 functions return them (as text),
+/// or `None` when the pen holds no unacked row.
+pub fn describe_pin(pin: Option<(String, String, String)>) -> String {
+    match pin {
+        None => "none (no unacked pen row)".to_string(),
+        Some((class, held_for, since)) => format!("{class} · held {held_for} (since {since})"),
+    }
+}
+
+/// Read one plane's oldest-pin function (`function` is a fixed name from this file, never
+/// caller input) and render it with [`describe_pin`].
+async fn read_pin(db: &Client, function: &str) -> anyhow::Result<String> {
+    let row = db
+        .query_opt(
+            &format!("SELECT class, held_for::text, held_since::text FROM {function}()"),
+            &[],
+        )
+        .await?;
+    Ok(describe_pin(row.map(|r| (r.get(0), r.get(1), r.get(2)))))
 }
 
 /// Assemble the node's current status without erroring on a missing keystore.
@@ -432,6 +462,10 @@ pub async fn status(db: &Client, key_path: &Path) -> anyhow::Result<Status> {
         format!("{default_grade} · ok (effective lower bound unix {secs})")
     };
 
+    // Issue #936: how long each plane's oldest unresolved pin has been held.
+    let pin_node = read_pin(db, "cairn_node_pin_health").await?;
+    let pin_clinical = read_pin(db, "cairn_clinical_pin_health").await?;
+
     Ok(Status {
         // When un-provisioned, surface a legible sentinel rather than a blank
         // node_id, and flag `initialized=false` so callers can prompt for `init`.
@@ -452,6 +486,8 @@ pub async fn status(db: &Client, key_path: &Path) -> anyhow::Result<Status> {
         supersedes,
         local_state,
         clock_health,
+        pin_node,
+        pin_clinical,
     })
 }
 

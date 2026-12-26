@@ -99,6 +99,11 @@ psql "$DST_CONN" -tAc "SELECT left(twin,60) FROM event_clear LIMIT 2"
 The third command must print readable medication text. A double-wrapped DEK would leave the first two
 counts agreeing and the plaintext unreadable.
 
+Anything the restore could not apply is held in the pen. `cairn-node status` prints `pin_node` and
+`pin_clinical`: the class and age of each plane's oldest unacked pen row, or `none`
+([#936](https://github.com/cairn-ehr/cairn-ehr/issues/936)). After a clean restore both read `none`. A
+`restore · held …` row is one this run penned, and its reason is in `cairn-sync quarantine`.
+
 ## 4. Clean up
 
 The rig leaves the media and both databases in place, deliberately — a failed run is worth

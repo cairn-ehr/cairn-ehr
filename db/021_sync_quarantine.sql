@@ -134,4 +134,55 @@ DO $$ BEGIN
 END $$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON sync_quarantine TO cairn_node;
 
+-- THE OLDEST PIN, as an honest-assembly fact (issue #936). "Loud" is a per-cycle signal: it
+-- says a pin is held, not for how long. A pin waiting on a target still in flight from
+-- another link is fine at three minutes and a stalled holder at three weeks, and an operator
+-- could not tell the two apart without reading the pen. So `status` reports the class and age
+-- of the oldest row that is neither acked nor released. Derived when read, never stored or
+-- synced (the `cairn_clock_health()` pattern, db/040); a fact like "last synced N h ago", NOT
+-- an alarm — any threshold belongs to a deployment's policy (principle 9).
+--
+-- THE CLASS. Neither pen stores one, so it is read from the reason each writer stamps. Most
+-- writers stamp a fixed prefix; the verifier's own text does not, so it is the fallback.
+-- `crates/cairn-node/tests/status.rs` pins every keyed phrase to the writer that stamps it, so
+-- rewording a reason fails a test instead of quietly moving its rows into `unverifiable`.
+--   restore            — penned by `cairn-node restore` (restore/clinical.rs `pen_reason`);
+--                        checked first, since its text may quote any door refusal
+--   substitution       — node plane, ADR-0073 (sync/substitution.rs)
+--   no-verdict         — the door failed without a verdict, ADR-0074 (both pullers)
+--   ordering-transient — a P0001 refusal of an overlay whose target is not held yet: db/020
+--                        step 5. It applies and releases itself once the target lands — or
+--                        never, if the target never existed; its AGE is what tells those apart
+--   refused            — any other deliberate (P0001) floor refusal (cairn-sync `do_pull`)
+--   unverifiable       — everything else: the bytes did not verify (db/021's first class)
+CREATE OR REPLACE FUNCTION cairn_pen_reason_class(p_reason text)
+RETURNS text LANGUAGE sql IMMUTABLE AS $$
+    SELECT CASE
+        WHEN p_reason LIKE 'restore:%' THEN 'restore'
+        WHEN p_reason LIKE 'substitution:%' THEN 'substitution'
+        WHEN p_reason LIKE 'the door did not reach a verdict%' THEN 'no-verdict'
+        WHEN p_reason LIKE 'refused by this node''s floor:%'
+             AND p_reason LIKE '%overlay targets unknown event%' THEN 'ordering-transient'
+        WHEN p_reason LIKE 'refused by this node''s floor:%' THEN 'refused'
+        ELSE 'unverifiable'
+    END;
+$$;
+
+-- The clinical plane's oldest pin: zero rows when nothing is held. An acked row is a recorded
+-- human exclusion and pins nothing; a released row is gone. `held_for` is truncated to whole
+-- seconds so it renders as an operator would say it ("3 days 02:04:05").
+-- VOLATILE because it reads clock_timestamp(), like cairn_clock_health().
+CREATE OR REPLACE FUNCTION cairn_clinical_pin_health()
+RETURNS TABLE(class text, held_since timestamptz, held_for interval)
+LANGUAGE sql VOLATILE AS $$
+    SELECT cairn_pen_reason_class(q.reason), q.first_seen,
+           date_trunc('second', clock_timestamp() - q.first_seen)
+    FROM sync_quarantine q
+    WHERE NOT q.acked
+    ORDER BY q.first_seen
+    LIMIT 1;
+$$;
+REVOKE EXECUTE ON FUNCTION cairn_clinical_pin_health() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cairn_clinical_pin_health() TO cairn_node;
+
 COMMIT;
