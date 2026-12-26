@@ -346,20 +346,17 @@ async fn owning_the_schema_alone_is_seen() {
         })
         .collect::<Vec<_>>()
         .join(" ");
-    // A leftover database first: the probe owns its `public`, so the role cannot go before it.
-    admin
-        .batch_execute(&format!(
-            "DROP DATABASE IF EXISTS {SCHEMA_OWNER_DB} WITH (FORCE); \
-             DROP ROLE IF EXISTS {SCHEMA_OWNER_PROBE}"
-        ))
-        .await
-        .unwrap();
-    admin
-        .batch_execute(&format!(
-            "CREATE DATABASE {SCHEMA_OWNER_DB}; CREATE ROLE {SCHEMA_OWNER_PROBE} LOGIN"
-        ))
-        .await
-        .unwrap();
+    // One statement per call: a multi-statement batch is one transaction, which `CREATE` and
+    // `DROP DATABASE` refuse. A leftover database goes first, because the probe owns its
+    // `public`, so the role cannot be dropped before it.
+    for sql in [
+        format!("DROP DATABASE IF EXISTS {SCHEMA_OWNER_DB} WITH (FORCE)"),
+        format!("DROP ROLE IF EXISTS {SCHEMA_OWNER_PROBE}"),
+        format!("CREATE DATABASE {SCHEMA_OWNER_DB}"),
+        format!("CREATE ROLE {SCHEMA_OWNER_PROBE} LOGIN"),
+    ] {
+        admin.batch_execute(&sql).await.unwrap();
+    }
     let judged = async {
         let owner = db::connect_and_load_schema(&scratch).await?;
         let before = read_posture_of(&owner, SCHEMA_OWNER_PROBE).await?;
@@ -372,12 +369,12 @@ async fn owning_the_schema_alone_is_seen() {
         anyhow::Ok((before, after))
     }
     .await;
-    admin
-        .batch_execute(&format!(
-            "DROP DATABASE {SCHEMA_OWNER_DB} WITH (FORCE); DROP ROLE {SCHEMA_OWNER_PROBE}"
-        ))
-        .await
-        .unwrap();
+    for sql in [
+        format!("DROP DATABASE {SCHEMA_OWNER_DB} WITH (FORCE)"),
+        format!("DROP ROLE {SCHEMA_OWNER_PROBE}"),
+    ] {
+        admin.batch_execute(&sql).await.unwrap();
+    }
     let (before, after) = judged.unwrap();
     assert_eq!(before, NONE, "a bare login has none of the powers");
     assert_eq!(
