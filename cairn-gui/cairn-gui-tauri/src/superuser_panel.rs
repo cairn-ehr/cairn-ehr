@@ -91,8 +91,9 @@ pub struct EnrollerView {
 /// Pure: the sentence for one worklist row. `now` supplies the local time zone. The approver is
 /// named by their vault staff ID, or by their registry handle when their member row is gone (as
 /// after a restore, `cairn_vault_key_holder`); only when no registry row carries the approving
-/// key is it "someone no longer in the vault", never left blank (principle 4). Under a site expiry the
-/// row also says when the key stops (or stopped) signing.
+/// key is it "someone no longer in the vault", never left blank (principle 4). Under a site
+/// expiry the row also says from when the vault refuses (or has refused) the key's passphrase:
+/// not "stops signing", since a key a key-hold terminal already holds still signs (#923).
 pub fn unconfirmed_text<Tz: chrono::TimeZone>(u: &Unconfirmed, now: &chrono::DateTime<Tz>) -> String
 where
     Tz::Offset: std::fmt::Display,
@@ -119,11 +120,11 @@ where
         let past = chrono::DateTime::parse_from_rfc3339(at).is_ok_and(|t| t <= *now);
         text.push_str(&if past {
             format!(
-                " Stopped signing on {}. Confirm it to let it sign again.",
+                " Passphrase refused since {}. Confirm the key to let it be used again.",
                 local_at(at, now)
             )
         } else {
-            format!(" Stops signing on {}.", local_at(at, now))
+            format!(" Passphrase refused from {}.", local_at(at, now))
         });
     }
     text

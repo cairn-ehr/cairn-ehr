@@ -2560,8 +2560,9 @@ enum Cmd {
         passphrase: Option<String>,
     },
 
-    /// Console-only: after how many days a key no superuser has confirmed stops signing
-    /// (`--days N`), or never (`--none`, the default). The window warns its holder a week ahead.
+    /// Console-only: after how many days the vault stops releasing a key no superuser has
+    /// confirmed (`--days N`), or never (`--none`, the default); a key a terminal already holds
+    /// still signs until dropped. The window warns its holder a week ahead.
     VaultSetUnconfirmedExpiry {
         /// Whole days from the key's approval, 1 to 36500.
         #[arg(
@@ -5755,7 +5756,9 @@ async fn run() -> anyhow::Result<()> {
             db.execute("SELECT cairn_vault_set_unconfirmed_expiry($1)", &[&days])
                 .await?;
             match days {
-                Some(n) => println!("unconfirmed keys stop signing {n} days after approval"),
+                Some(n) => println!(
+                    "the vault stops releasing unconfirmed keys {n} days after approval"
+                ),
                 None => println!("unconfirmed keys never expire"),
             }
         }

@@ -462,7 +462,8 @@ $$;
 --     each row's original recorded_at — so on a replacement machine whose clock is behind the
 --     backup, a new row would sort BEFORE the restored ones: a rotate-key would leave the old key
 --     current, a withdrawal would change nothing, each while "succeeding". Refused, naming the
---     clock. An EQUAL timestamp is fine: the seq tiebreak puts the new row last (issue #99).
+--     clock and both remedies: set a wrong clock, or wait out a row from a clock that ran ahead
+--     (#923). An EQUAL timestamp is fine: the seq tiebreak puts the new row last (issue #99).
 -- The 5-argument form is dropped first so a 5-argument call resolves to the DEFAULT NULL below
 -- (two overloads would make db/061 and db/063's calls ambiguous).
 DROP FUNCTION IF EXISTS cairn_actor_append(bytea, text, text, text, bytea);
@@ -509,8 +510,10 @@ BEGIN
     SELECT max(recorded_at) INTO v_latest FROM actor_event WHERE actor_id = p_actor_id;
     v_now := clock_timestamp();
     IF v_now < v_latest THEN
-        RAISE EXCEPTION 'cairn_actor_append: this machine''s clock reads %, earlier than the actor''s latest registry row (%) — a row written now would sort before it and be overruled; set the clock, then retry',
-            v_now, v_latest;
+        -- #923: either clock can be the wrong one. If the restored row's source ran ahead, this
+        -- clock is right and the only honest remedy is to wait until the row's time has passed.
+        RAISE EXCEPTION 'cairn_actor_append: this machine''s clock reads %, earlier than the actor''s latest registry row (%) — a row written now would sort before it and be overruled; if this clock is wrong, set it, then retry; if it is right, that row came from a clock running ahead: wait until % here, then retry',
+            v_now, v_latest, v_latest;
     END IF;
     IF p_op = 'rotate-key' THEN
         IF EXISTS (SELECT 1 FROM actor_event WHERE actor_id = p_actor_id

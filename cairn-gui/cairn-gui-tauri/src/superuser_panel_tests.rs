@@ -51,23 +51,25 @@ fn a_doubtful_row_says_why() {
     );
 }
 
-/// §5.5 I1: under a site expiry the superuser sees when each unconfirmed key stops signing —
-/// the one person who can prevent it, warned even if its holder signs nothing in its last week.
+/// §5.5 I1: under a site expiry the superuser sees when the vault starts refusing each
+/// unconfirmed key's passphrase — the one person who can prevent it, warned even if its holder
+/// signs nothing in its last week. It says "passphrase refused", never "stops signing": expiry
+/// stops a release, and a key a key-hold terminal already holds still signs (ADR-0085 dec. 10, #923).
 #[test]
-fn a_row_under_a_site_expiry_says_when_it_stops_signing() {
+fn a_row_under_a_site_expiry_says_when_its_passphrase_is_refused() {
     let mut r = row("enrol1", false);
-    assert!(!unconfirmed_text(&r, &utc()).contains("signing"));
+    assert!(!unconfirmed_text(&r, &utc()).contains("refused"));
     r.stops_at = Some("2026-11-20T04:05:00Z".into());
     let said = unconfirmed_text(&r, &utc());
     assert!(
-        said.ends_with(" Stops signing on Fri 20 Nov 2026 04:05."),
+        said.ends_with(" Passphrase refused from Fri 20 Nov 2026 04:05."),
         "{said}"
     );
     r.stops_at = Some("2026-11-01T09:00:00Z".into());
     let said = unconfirmed_text(&r, &utc());
     assert!(
         said.ends_with(
-            " Stopped signing on Sun 1 Nov 2026 09:00. Confirm it to let it sign again."
+            " Passphrase refused since Sun 1 Nov 2026 09:00. Confirm the key to let it be used again."
         ),
         "{said}"
     );

@@ -338,16 +338,18 @@ where
     }
 }
 
-/// How far ahead the strip warns that an unconfirmed key will stop signing (§5.5: "days ahead,
-/// never a surprise at the moment of signing"). A week covers a roster's days off.
+/// How far ahead the strip warns that an unconfirmed key's passphrase will be refused (§5.5:
+/// "days ahead, never a surprise at the moment of signing"). A week covers a roster's days off.
 const EXPIRY_WARNING: chrono::TimeDelta = chrono::TimeDelta::days(7);
 
-/// Pure: the strip's warning for `staff_id`, given when their unconfirmed key stops signing
-/// (`cairn_node::vault_admin::unconfirmed_expires_at`, RFC 3339 UTC): a sentence when that is
-/// within [`EXPIRY_WARNING`] of `now`, else `None` (no limit, a confirmed key, or later). It
-/// names the staff ID, so on a shared screen it is never read as the next person's. Full stops,
-/// not dashes, for the screen reader. An instant that does not parse is still warned about,
-/// quoted as recorded (principle 4).
+/// Pure: the strip's warning for `staff_id`, given when the vault starts refusing their
+/// unconfirmed key's passphrase (`cairn_node::vault_admin::unconfirmed_expires_at`, RFC 3339
+/// UTC). It says "passphrase is refused", not "stops signing": expiry stops the vault releasing
+/// the key, and a key a key-hold terminal already holds still signs until dropped (ADR-0085
+/// decision 10, #923). A sentence when that is within [`EXPIRY_WARNING`] of `now`, else `None`
+/// (no limit, a confirmed key, or later). It names the staff ID, so on a shared screen it is
+/// never read as the next person's. Full stops, not dashes, for the screen reader. An instant
+/// that does not parse is still warned about, quoted as recorded (principle 4).
 pub(crate) fn expiry_notice<Tz: chrono::TimeZone>(
     staff_id: &str,
     expires_at: Option<&str>,
@@ -362,7 +364,7 @@ where
         .unwrap_or(true);
     near.then(|| {
         format!(
-            "Not yet confirmed by a superuser. {}'s key stops signing on {}.",
+            "Not yet confirmed by a superuser. {}'s passphrase is refused from {}.",
             staff_id.trim(),
             local_at(at, now)
         )

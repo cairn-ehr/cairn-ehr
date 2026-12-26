@@ -217,7 +217,8 @@ async fn the_windows_slice_2_vault_doors_run_under_its_own_login() {
         1
     );
     // The expiry warning's date (§5.5): under a site limit (the owner's, at the console) the
-    // window reads when anurse's unconfirmed key stops signing; then the limit is lifted again.
+    // window reads when the vault stops releasing anurse's unconfirmed key; then the limit is
+    // lifted again.
     owner
         .execute("SELECT cairn_vault_set_unconfirmed_expiry(30)", &[])
         .await

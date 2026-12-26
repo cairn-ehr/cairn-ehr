@@ -430,7 +430,11 @@ async fn a_clock_behind_the_registry_is_refused() {
         ("grant-enroller", None),
     ] {
         let e = append(&c, &a, op, kid, Some(&console)).await.expect_err(op);
-        assert!(db_msg(&e).contains("clock"), "{op}: {}", db_msg(&e));
+        let m = db_msg(&e);
+        assert!(m.contains("clock"), "{op}: {m}");
+        // #923: the wrong clock may be the one that wrote the restored row (it ran ahead), and
+        // then setting this machine's clock is no remedy. The refusal names the honest one too.
+        assert!(m.contains("wait until"), "{op}: {m}");
     }
     assert_eq!(current_keys(&c, &a).await, vec![k1.clone()]);
 

@@ -512,16 +512,18 @@ fn an_expired_key_is_told_to_ask_a_superuser_to_confirm_it() {
     assert!(s.contains("Ask a superuser to confirm your key."), "{s}");
 }
 
-/// The warning days ahead (§5.5: never a surprise at the moment of signing): shown when signing
-/// stops within 7 days, in the clinician's local time, naming the staff ID; silent with no limit
-/// or a later one. An instant that does not parse is still warned about, as recorded (principle 4).
+/// The warning days ahead (§5.5: never a surprise at the moment of signing): shown when the vault
+/// starts refusing the passphrase within 7 days, in the clinician's local time, naming the staff
+/// ID; silent with no limit or a later one. An instant that does not parse is still warned about,
+/// as recorded (principle 4). It says the passphrase is refused, not that the key stops signing:
+/// a key a key-hold terminal already holds still signs until it is dropped (#923).
 #[test]
 fn an_unconfirmed_key_is_warned_within_seven_days_of_its_expiry() {
     let now = utc_now(); // Sun 1 Nov 2026 09:00 UTC
     assert_eq!(
         expiry_notice(" anurse ", Some("2026-11-05T04:05:00Z"), &now).as_deref(),
         Some(
-            "Not yet confirmed by a superuser. anurse's key stops signing on Thu 5 Nov 2026 04:05."
+            "Not yet confirmed by a superuser. anurse's passphrase is refused from Thu 5 Nov 2026 04:05."
         )
     );
     assert!(expiry_notice("anurse", Some("2026-11-08T08:59:00Z"), &now).is_some());
@@ -532,7 +534,7 @@ fn an_unconfirmed_key_is_warned_within_seven_days_of_its_expiry() {
     assert_eq!(expiry_notice("anurse", None, &now), None);
     assert_eq!(
         expiry_notice("anurse", Some("soon"), &now).as_deref(),
-        Some("Not yet confirmed by a superuser. anurse's key stops signing on soon.")
+        Some("Not yet confirmed by a superuser. anurse's passphrase is refused from soon.")
     );
 }
 

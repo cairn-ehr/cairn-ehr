@@ -1244,14 +1244,15 @@ Time *Confirm* on `locum-b`'s row (five rows: enrol more newcomers first).
       superuser's re-key is confirmed at once, and the grant is kept), so Measurement 6 can enrol through `dr-a`.
 
 **Measurement 6 — the optional expiry.** `cnode vault-set-unconfirmed-expiry --days 5`, then enrol a newcomer
-through `dr-a` (unconfirmed): it stops signing in five days, inside the strip's seven-day warning. To see the stop itself on
-this **throwaway** database only, back-date that key's registry rows past the limit as the tests do
+through `dr-a` (unconfirmed): the vault stops releasing its key in five days, inside the strip's seven-day
+warning (a key a key-hold terminal already holds still signs until dropped). To see the stop itself on this
+**throwaway** database only, back-date that key's registry rows past the limit as the tests do
 (`vault_enrollers.rs`'s `age_key`: the owner disables `actor_event_no_update`, moves `recorded_at` back, and
 re-enables it at once). Never on a real node: the registry is append-only. Then:
 
 - [ ] Typing that member's staff ID in the strip (and leaving the field), within seven days of the stop: "Not yet
-      confirmed by a superuser. {staff ID}'s key stops signing on {date}." Another staff ID clears it.
-- [ ] The worklist row says "Stops signing on {date}." (or "Stopped signing on …" once past).
+      confirmed by a superuser. {staff ID}'s passphrase is refused from {date}." Another staff ID clears it.
+- [ ] The worklist row says "Passphrase refused from {date}." (or "Passphrase refused since …" once past).
 - [ ] Past the stop, a sign: "No superuser has confirmed your signing key, and this site stops unconfirmed keys
       signing after a set time. Nothing was signed. …" Confirm it in the panel; the next sign works.
 - [ ] `cnode vault-set-unconfirmed-expiry --none` afterwards. Record that a restore comes back with no expiry

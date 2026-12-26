@@ -285,9 +285,17 @@ async fn rekey_without_a_member_row_needs_a_superuser_and_a_person() {
     )
     .await
     .expect_err("an enroller may not re-create a member row");
-    assert!(msg(&e).contains("superuser"), "{}", msg(&e));
+    // Pinned to its cause (#923): "superuser" alone also matches other refusals.
+    assert!(
+        msg(&e).contains("has no member row")
+            && msg(&e).contains("only a superuser may re-create"),
+        "{}",
+        msg(&e)
+    );
 
     // A device carrying the pinned shape of a person is no person: refused even for a superuser.
+    // db/063's `kind = 'human'` check is the only refusal on this path (read, not mutation-run):
+    // without it the re-key succeeds and `expect_err` fails; "is not a person" pins the cause.
     c.execute(
         "SELECT enroll_actor('device', $1::text::jsonb, $2)",
         &[&pinned("clinician", "dev1"), &kid_of(ANURSE)],
@@ -306,7 +314,7 @@ async fn rekey_without_a_member_row_needs_a_superuser_and_a_person() {
     )
     .await
     .expect_err("a non-human actor is never re-keyed into the vault");
-    assert!(msg(&e).contains("person"), "{}", msg(&e));
+    assert!(msg(&e).contains("is not a person"), "{}", msg(&e));
 }
 
 #[tokio::test]
