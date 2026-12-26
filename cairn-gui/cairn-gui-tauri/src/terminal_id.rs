@@ -66,7 +66,8 @@ pub fn terminal_id_or_session_only(dir: tauri::Result<PathBuf>) -> (String, Opti
             );
             let line = format!(
                 "This terminal's id could not be kept ({e}): after this window restarts, drafts \
-                 started now will read as another terminal's, and open only with Continue here."
+                 written here now will read as another terminal's, and open only with Continue \
+                 here."
             );
             (uuid::Uuid::now_v7().to_string(), Some(line))
         }
@@ -138,7 +139,7 @@ mod tests {
             notice,
             format!(
                 "This terminal's id could not be kept ({cause}): after this window restarts, \
-                 drafts started now will read as another terminal's, and open only with \
+                 drafts written here now will read as another terminal's, and open only with \
                  Continue here."
             )
         );
