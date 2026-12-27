@@ -261,9 +261,16 @@ fn main() -> anyhow::Result<()> {
         // Only the terminal id waits for setup, which alone can name the config directory. A
         // note write served before it is filled refuses (`notes::terminal_of`).
         .setup(|app| {
-            let id = terminal_id_or_ephemeral(app.path().app_config_dir());
-            // `set` fails only if already set, and nothing else sets it.
-            let _ = app.state::<AppState>().terminal_id.set(id);
+            let (id, notice) =
+                terminal_id::terminal_id_or_session_only(app.path().app_config_dir());
+            let state = app.state::<AppState>();
+            // `set` fails only if already set: fixture mode's fixed id, which writes no draft, so
+            // its window says nothing of an id it does not use.
+            if state.terminal_id.set(id).is_ok() {
+                if let Some(notice) = notice {
+                    let _ = state.terminal_notice.set(notice);
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -354,25 +361,6 @@ fn main() -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("the window could not start: {e}"))
 }
 
-/// This terminal's id from the config directory, or — when that cannot be read or written — a
-/// fresh one for this session only, said on stderr.
-///
-/// Never a failed launch: reading a chart needs no terminal id (availability over consistency),
-/// and a window that cannot open is worse than one whose drafts, after a restart, read as another
-/// terminal's. Those drafts stay visible and readable, just not editable here.
-fn terminal_id_or_ephemeral(dir: tauri::Result<std::path::PathBuf>) -> String {
-    let kept = dir
-        .map_err(|e| std::io::Error::other(e.to_string()))
-        .and_then(|dir| terminal_id::load_or_mint_terminal_id(&dir));
-    kept.unwrap_or_else(|e| {
-        eprintln!(
-            "this terminal's id could not be kept ({e}); using one for this session only — \
-             drafts started now will read as another terminal's after a restart"
-        );
-        uuid::Uuid::now_v7().to_string()
-    })
-}
-
 /// Choose the link (local, or pinned to a remote node's gateway), check (never load) the schema
 /// stamp, and read this node's identity — everything a writing window needs before it shows
 /// anything.
@@ -430,6 +418,7 @@ async fn build_live_state(cli: &Cli) -> anyhow::Result<AppState> {
         session: tokio::sync::Mutex::new(Default::default()),
         // Filled in `main`'s setup hook, which alone can name the config directory.
         terminal_id: std::sync::OnceLock::new(),
+        terminal_notice: std::sync::OnceLock::new(),
         whos_here: tokio::sync::Mutex::new(whos_here::Here::new(cli.idle_lock_minutes)),
         verdict: verdict.into(),
         last_stamp: stamp.into(),

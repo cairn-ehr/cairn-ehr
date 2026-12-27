@@ -89,6 +89,7 @@ async function readNotes(patient) {
  */
 function renderNotes(pane) {
   setMessage(el("notes-error"), "");
+  setMessage(el("notes-terminal"), pane.terminal_notice); // #961: this terminal's id is session-only
   // The claim Rust chose `editable` for: the editor writes as THAT claim (final review item 7).
   const claim = pane.claim;
   for (const draft of pane.drafts) {
@@ -446,6 +447,7 @@ function clearNotes() {
   clearMoveMarks(); // notes_move.js: another chart's slips must never stand under this one
   setMessage(el("notes-withheld"), "");
   setMessage(el("notes-error"), "");
+  setMessage(el("notes-terminal"), "");
   noteStatus("");
 }
 
