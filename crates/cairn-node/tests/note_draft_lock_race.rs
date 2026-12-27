@@ -4,9 +4,9 @@
 //! spend — each take ONE lock first, `'note_draft:' || draft_id`, and only then the draft's
 //! header row; `sign_note` holds that lock for its whole transaction. Every other test of those
 //! three doors runs on a single connection, where a lock that was dropped or taken too late
-//! changes nothing. These tests are the ones that notice. (The later draft doors — db/067's
-//! timer commit, db/069's discard, db/070's addendum save — take the same lock; they are not
-//! this file's subject.)
+//! changes nothing. These tests are the ones that notice. (The later draft doors use the same
+//! key — db/069's discard and db/070's addendum save wait on it, db/067's timer commit only
+//! tries it — and are not this file's subject.)
 //!
 //! What the lock prevents. A save that reaches the database while a Sign of the same draft is
 //! still uncommitted must WAIT for the Sign and then answer `spent`. Without the lock it reads
@@ -173,7 +173,7 @@ async fn a_save_and_a_take_racing_a_sign_wait_and_answer_spent() {
 /// it), so the test above cannot see it. Here a holder stands where a real door stands — the
 /// draft's lock, then the header row — and a RAW spend on another connection must wait for it,
 /// on the LOCK. Holding both is what tells the faults apart: a spend with no lock, or one that
-/// reads the header before it takes the lock, would wait on the row instead.
+/// locks the header row before it takes the lock, would wait on the row instead.
 #[tokio::test]
 async fn a_raw_spend_waits_for_the_drafts_lock() {
     let Some(base) = common::cs() else {
