@@ -267,10 +267,10 @@ pub(crate) fn sign_refusal_view(refusal: SignRefusal) -> ErrorView {
 
 /// Why a Sign failed. It is the window's usual failure (`text`, `retry`, flattened, so notes.js
 /// reads it like any other) plus whether the draft had ALREADY been signed
-/// (`SignRefusal::Spent`: a colleague signed it first). That refusal carries the same `retry` as
-/// an unsigned commit's or a discard's, so only this typed flag lets the who's-here picker say
-/// "already signed" rather than "sign it again" (#970). Matching the words would be the trap
-/// #1170 names.
+/// (`SignRefusal::Spent`: signed elsewhere, or by an earlier press whose outcome was not known).
+/// That refusal carries the same `retry` as an unsigned commit's or a discard's, so only this
+/// typed flag lets the who's-here picker say "already signed" rather than "sign it again"
+/// (#970). Matching the words would be the trap #1170 names.
 #[derive(Debug, serde::Serialize)]
 pub struct SignFailure {
     #[serde(flatten)]

@@ -46,14 +46,16 @@ fn only_an_already_signed_refusal_is_marked() {
 
 /// Item 1, the webview half: `signNote` answers a fourth outcome for it, and the picker words it
 /// without the impossible advice to sign again (the note IS on the chart). An interrupted commit
-/// is still "unknown" first.
+/// is still "unknown" first. Text typed since the other signature was forked into a new draft by
+/// the refusal's save (pre-PR review), so the line sends the clinician to look for it — "is kept"
+/// would be false when nothing was typed or that save failed.
 #[test]
 fn an_already_signed_sign_is_said_as_such() {
     let sign = js_fn(NOTES_JS, "signNote");
     let caught = &sign[position(sign, "catch (failure) {")..];
     assert!(
         caught.contains(
-            "if (behindTheRecord(failure) === \"unknown\") return \"unknown\";\n    return failure.already_signed ? \"already-signed\" : \"not-signed\";"
+            "if (behindTheRecord(failure) === \"unknown\") return \"unknown\";\n    return failure && failure.already_signed ? \"already-signed\" : \"not-signed\";"
         ),
         "{sign}"
     );
@@ -62,7 +64,8 @@ fn an_already_signed_sign_is_said_as_such() {
     let line = js_const(WHOS_HERE_JS, "ALREADY_SIGNED_LINE");
     assert_eq!(
         line,
-        "This note had already been signed \u{2014} open the chart to see it."
+        "This note had already been signed \u{2014} open the chart to see whether anything you \
+         added since is waiting there as a new draft."
     );
     assert!(!line.contains("again"), "{line}");
 }

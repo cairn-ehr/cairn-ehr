@@ -27,9 +27,12 @@ const SIGNED_LINE = "Your note was signed.";
 // only what reopening the chart gives: the chance to sign again.
 const NOT_SIGNED_LINE = "Your note was NOT signed. Open the chart and sign it again.";
 const SIGN_UNKNOWN_LINE = "Whether your note was signed is not known — check the chart.";
-// A Sign refused because the draft had already been signed (a colleague signed it first): the
-// note IS on the chart, so NOT_SIGNED_LINE's "sign it again" would be impossible advice (#970).
-const ALREADY_SIGNED_LINE = "This note had already been signed — open the chart to see it.";
+// A Sign refused because the draft had already been signed (elsewhere, or by an earlier press
+// whose outcome was not known): the note IS on the chart, so NOT_SIGNED_LINE's "sign it again"
+// would be impossible advice (#970). Text typed since is kept as a new draft (notes_save.js's
+// fork), unless there was none or its save failed, so the line only says to look for it.
+const ALREADY_SIGNED_LINE =
+  "This note had already been signed — open the chart to see whether anything you added since is waiting there as a new draft.";
 /** … and for a Discard (slice 3b-2b), in its own words: a discard is never a signature. A refused
  * discard's reason was in the cleared pane too, and its text was saved again, so the line sends
  * the clinician to the chart, where the draft stands. */
