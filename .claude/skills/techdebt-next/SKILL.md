@@ -229,6 +229,13 @@ Failing test first, then the minimal fix (use superpowers:test-driven-developmen
 Follow CLAUDE.md house rules: junior-legible comments, pure functions over
 cleverness, no hard-coded crypto material in tests.
 
+For a quick RED or GREEN run of tests that need no database, use
+`scripts/cargo-test-no-db.sh <cargo test arguments>` from the worktree root
+(the window's crates: add `--manifest-path cairn-gui/Cargo.toml`). It sets
+`CAIRN_ALLOW_DB_SKIP=1` for you; writing that as a prefix is denied (it
+stopped a cycle on #961). DB-gated tests skip there and still print `ok`, so
+it never replaces Step 5's gate.
+
 ## Step 5 — local gate (all must pass before a PR)
 
 - `cargo test` — FULL workspace from the worktree root. Never `-p`, never
