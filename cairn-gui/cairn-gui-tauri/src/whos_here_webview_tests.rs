@@ -362,7 +362,7 @@ fn parts_drawn_through_cell() {
 /// claim (G2, design §3.6). The passphrase is never SET by who's here, and is always CLEARED when
 /// the picker opens and on the re-lock (fix round 1, I1): Nurse A's typed-but-unused secret must
 /// not sit beside Dr B's ID. Both clears go through `clearPassphrases`, pinned with every other
-/// passphrase field in signer_webview_tests.rs (#969).
+/// passphrase field in passphrase_clear_webview_tests.rs (#969).
 #[test]
 fn staff_id_prefilled_passphrase_never() {
     let cleared = js_fn(SIGNER_JS, "clearSigner");
