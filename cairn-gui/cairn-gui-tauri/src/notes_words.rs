@@ -265,6 +265,45 @@ pub(crate) fn sign_refusal_view(refusal: SignRefusal) -> ErrorView {
     }
 }
 
+/// Why a Sign failed. It is the window's usual failure (`text`, `retry`, flattened, so notes.js
+/// reads it like any other) plus whether the draft had ALREADY been signed
+/// (`SignRefusal::Spent`: a colleague signed it first). That refusal carries the same `retry` as
+/// an unsigned commit's or a discard's, so only this typed flag lets the who's-here picker say
+/// "already signed" rather than "sign it again" (#970). Matching the words would be the trap
+/// #1170 names.
+#[derive(Debug, serde::Serialize)]
+pub struct SignFailure {
+    #[serde(flatten)]
+    pub view: ErrorView,
+    pub already_signed: bool,
+}
+
+/// Every failure but the node's typed refusal arrives through `?` as a plain [`ErrorView`].
+impl From<ErrorView> for SignFailure {
+    fn from(view: ErrorView) -> Self {
+        Self {
+            view,
+            already_signed: false,
+        }
+    }
+}
+
+/// A lost database connection mid-Sign, worded as every other write's.
+impl From<cairn_gui_live::ConnectionLost> for SignFailure {
+    fn from(lost: cairn_gui_live::ConnectionLost) -> Self {
+        ErrorView::from(lost).into()
+    }
+}
+
+/// A Sign's typed refusal as the webview reads it: [`sign_refusal_view`]'s words, flagged when
+/// the draft was already signed. Pure.
+pub(crate) fn sign_failure(refusal: SignRefusal) -> SignFailure {
+    SignFailure {
+        view: sign_refusal_view(refusal),
+        already_signed: refusal == SignRefusal::Spent,
+    }
+}
+
 /// What a Sign that went through says: the note is on the chart, then — when the strip's "also
 /// covers" line listed `listed` of the signer's earlier unsigned parts — how many of them now read
 /// as signed (`vouched`, what the node vouched), and how many it did not cover: the key that

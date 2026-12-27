@@ -126,6 +126,8 @@ mod release_fetch;
 #[cfg(test)]
 mod reread_webview_tests;
 mod reseal;
+#[cfg(test)]
+mod sign_outcome_webview_tests;
 mod signer;
 #[cfg(test)]
 mod signer_webview_tests;

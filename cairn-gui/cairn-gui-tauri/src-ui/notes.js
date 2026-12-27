@@ -54,7 +54,7 @@ let noteDraft = null;
 let notesRevision = 0;
 /**
  * The last Sign, Discard or sign-off, as a promise of its outcome — a Sign's "signed",
- * "not-signed" or "unknown"; a Discard's "discarded", "not-discarded" or "discard-unknown"; a
+ * "not-signed", "already-signed" or "unknown"; a Discard's "discarded", "not-discarded" or "discard-unknown"; a
  * sign-off's "signed-off", "not-signed-off" or "sign-off-unknown" (notes_compound.js); or null
  * when nothing was pressed. It never rejects. The idle re-lock and a switch of who's here wait for it.
  */
@@ -346,8 +346,11 @@ async function signNote() {
     // have signed writes nothing.
     void saveNoteNow();
     await refresh(el("note-status").textContent, behindTheRecord(failure));
-    // An interrupted commit MAY have signed (#713); every other refusal recorded nothing.
-    return behindTheRecord(failure) === "unknown" ? "unknown" : "not-signed";
+    // An interrupted commit MAY have signed (#713); every other refusal recorded nothing — and
+    // one finding the draft already signed (Rust's typed `already_signed`) left the note on the
+    // chart, so the picker never says to sign it again (#970).
+    if (behindTheRecord(failure) === "unknown") return "unknown";
+    return failure.already_signed ? "already-signed" : "not-signed";
   }
   // Not known whether it was signed (#814): save the text first, so if it was NOT, the draft the
   // re-read reopens holds all of it; if it was, the save answers `spent` and writes nothing. A

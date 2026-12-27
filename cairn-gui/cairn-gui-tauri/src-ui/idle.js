@@ -38,6 +38,10 @@ function noteActivity() {
  * its outcome unsaid. Someone who touched the terminal meanwhile is there, so nothing locks.
  * Then the chart closes (its queued saves awaited), the window's Rust side forgets the key and
  * the claim, and the terminal lock shows again. Then a waiting update may restart the window.
+ * The lock never SAYS the Sign's outcome, by a build ruling (#970 item 3): the lock screen
+ * would show the next person what the last one did. A refused or unknown Sign leaves its text
+ * as a draft on the chart. The cost is an unconfirmed Sign for someone who pressed Sign and
+ * walked away within the idle interval; revisit that if it bites.
  */
 async function idleRelock() {
   idleTimer = null;
