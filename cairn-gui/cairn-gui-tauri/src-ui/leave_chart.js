@@ -69,6 +69,8 @@ function chartAct(run, saidIn) {
  * backend (#1137). `menuReadFollows`: the caller re-reads the person menu itself straight after
  * (the menu's "Open note", #1021), so the close skips its own read. A caller joining a close
  * already in progress gets that close's choice; the menu's open re-reads on either outcome.
+ * Resolves true once the front door is back, false when `close_chart` failed — said on screen
+ * already, so a who's-here switch opens no picker over it (#975).
  */
 function closeChart({ menuReadFollows = false } = {}) {
   closing ??= leaveChart(menuReadFollows).finally(() => {
@@ -100,7 +102,7 @@ async function leaveChart(menuReadFollows) {
     // Stay on the (now empty) chart view and SAY so, rather than leaving a blank view with a
     // "Loading…" button and no word. Every chart command is already refused: nothing is displayed.
     say("Could not return to the front door: " + failureText(failure));
-    return;
+    return false;
   }
   el("chart-view").hidden = true;
   el("front-door").hidden = false;
@@ -113,6 +115,7 @@ async function leaveChart(menuReadFollows) {
   // person_menu.js: a saved draft may have moved the count
   if (!menuReadFollows) void refreshMenuCount();
   updateAfterClose(); // update.js: below the floor, the chart being finished has closed
+  return true;
 }
 
 /**

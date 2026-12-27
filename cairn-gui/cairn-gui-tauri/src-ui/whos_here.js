@@ -15,7 +15,7 @@
 //
 // Recent people and bookmarks live in the window's Rust memory only, never browser storage.
 // Classic script, loaded after notes.js, sharing main.js's globals (`el`, `cell`, `setMessage`,
-// `invoke`, `pollLock`), signer.js's `onStaffIdChange`, leave_chart.js's `closeChart`, funnel.js's
+// `invoke`, `pollLock`, `say`), signer.js's `onStaffIdChange`, leave_chart.js's `closeChart`, funnel.js's
 // `openChart` and `failureText`, person_menu.js's `hideMenu`/`refreshMenuCount`, and frame.js's
 // `revealInTab` — all read only at a press, long after every script has loaded.
 "use strict";
@@ -116,8 +116,8 @@ function takeClaim(claim) {
 /**
  * "Who's here?" and the hot key. An act in flight (a note's Sign, Discard or sign-off, or any
  * `chartAct`) settles first, so its outcome is said on the chart it acted on (the pick also forgets the held key). Then the chart leaves the screen, its
- * queued saves awaited (`closeChart`), so nothing typed is saved under the next person; then
- * the picker opens. A second press while the first still waits does nothing (#970): it would
+ * queued saves awaited (`closeChart`), so nothing typed is saved under the next person; then,
+ * if the chart did close, the picker opens. A second press while the first still waits does nothing (#970): it would
  * find no act in flight any more and open the picker over the first press's outcome line.
  */
 async function switchWhosHere() {
@@ -127,7 +127,14 @@ async function switchWhosHere() {
     // Captured BEFORE closeChart, which clears the note pane where the Sign said how it went.
     const signing = signInFlight();
     const signed = await signsSettled();
-    await closeChart();
+    // A close that failed said so ("Could not return to the front door: …"); a picker over it
+    // would hide that and a chart the node still holds. The next press tries again (#975). The
+    // outcome this switch waited for goes beside it: the note pane that said it is cleared.
+    if (!(await closeChart())) {
+      const line = signOutcomeLine(signing ? signed : null);
+      if (line) say(el("outcome").textContent + " " + line);
+      return;
+    }
     openPicker(null, signing ? signed : null); // shows the picker before its first await
   } finally {
     switching = false;

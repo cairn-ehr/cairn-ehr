@@ -337,8 +337,12 @@ fn sign_words_each_refusal() {
     // Task 5 review M1: a move is not "another chart" — the sign says where the note went.
     assert_eq!(
         sign_refusal_view(SignRefusal::Moved).text,
-        "This note is now being continued at another terminal — nothing was signed; your text \
-         is still here."
+        "this note is now being continued at another terminal — nothing was signed; your text \
+         is still here"
+    );
+    assert_eq!(
+        sign_refusal_view(SignRefusal::Discarded).text,
+        "this draft was discarded — nothing was signed"
     );
     let gone = sign_refusal_view(SignRefusal::NoSuchWriter).text;
     assert!(gone.contains("not enrolled"), "{gone}");
@@ -346,6 +350,37 @@ fn sign_words_each_refusal() {
         gone.contains("nothing was signed; your text is still here"),
         "a sign's refusal says nothing was SIGNED: {gone}"
     );
+}
+
+/// #975: notes.js says every sign refusal after "Could not sign this note: ", so each is a
+/// lower-case clause with no closing period. A capitalised sentence read "…note: This note is…."
+#[test]
+fn every_sign_refusal_reads_as_a_clause_after_its_prefix() {
+    use SignRefusal::*;
+    let all = [
+        Empty,
+        Spent,
+        Elsewhere,
+        Moved,
+        NoChart,
+        NoSuchWriter,
+        Committed,
+        Discarded,
+        NoSuchNote,
+    ];
+    for refusal in all {
+        // No wildcard: a new refusal stops this compiling until it is added to `all` above.
+        match refusal {
+            Empty | Spent | Elsewhere | Moved | NoChart | NoSuchWriter | Committed | Discarded
+            | NoSuchNote => {}
+        }
+        let text = sign_refusal_view(refusal).text;
+        assert!(
+            text.starts_with(|c: char| c.is_lowercase()),
+            "{refusal:?}: {text}"
+        );
+        assert!(!text.ends_with('.'), "{refusal:?}: {text}");
+    }
 }
 
 /// Slice 3c-1: an addendum whose note is not on this chart is refused, in the same words, by a

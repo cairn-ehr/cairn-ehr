@@ -26,14 +26,18 @@ const INDEX_HTML: &str = include_str!("../src-ui/index.html");
 #[test]
 fn switch_awaits_the_save_queue_before_picking() {
     let switch = js_fn(WHOS_HERE_JS, "switchWhosHere");
+    // #975: only a close that went through opens the picker. A failed `close_chart` has said
+    // "Could not return to the front door: …", and a picker over it would hide that sentence and
+    // a chart the node still holds.
+    let closed = "if (!(await closeChart())) {";
     assert!(
-        position(switch, "await closeChart();") < position(switch, "openPicker("),
+        position(switch, closed) < position(switch, "openPicker("),
         "{switch}"
     );
     // Fix round 1, I4: a Sign in flight settles first, so its outcome is said on the chart it
     // signed, and the pick's key-forgetting never lands mid-sign.
     assert!(
-        position(switch, "await signsSettled();") < position(switch, "await closeChart();"),
+        position(switch, "await signsSettled();") < position(switch, closed),
         "{switch}"
     );
     let close = js_fn(LEAVE_JS, "leaveChart");
@@ -41,6 +45,14 @@ fn switch_awaits_the_save_queue_before_picking() {
         position(close, "await notesSaved();") < position(close, "invoke(\"close_chart\")"),
         "{close}"
     );
+    // …and the close answers whether it closed: false from the failure's catch, true at its end.
+    let caught = &close[position(close, "} catch (failure) {")..];
+    assert!(
+        position(caught, "say(\"Could not return to the front door: \"")
+            < position(caught, "return false;"),
+        "{close}"
+    );
+    assert!(close.trim_end().ends_with("return true;"), "{close}");
     // Fix round 1, I2: Enter on a BLANK search names nobody — the list's head is the person who
     // just left, and a reflexive Enter would claim their name.
     let enter = &WHOS_HERE_JS[position(
@@ -224,10 +236,16 @@ fn a_sign_settled_during_a_switch_is_said_in_the_picker() {
     let in_flight = position(switch, "const signing = signInFlight();");
     let settled = position(switch, "const signed = await signsSettled();");
     assert!(in_flight < settled, "{switch}");
+    let closed = position(switch, "if (!(await closeChart())) {");
+    assert!(settled < closed, "{switch}");
+    // #975: a close that failed opens no picker, so the outcome is said beside its failure.
+    let failed = &switch[closed..position(switch, "openPicker(")];
     assert!(
-        settled < position(switch, "await closeChart();"),
+        position(failed, "signOutcomeLine(signing ? signed : null);")
+            < position(failed, "say(el(\"outcome\").textContent + \" \" + line);"),
         "{switch}"
     );
+    assert!(failed.contains("return;"), "{switch}");
     assert!(
         switch.contains("openPicker(null, signing ? signed : null);"),
         "{switch}"

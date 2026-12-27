@@ -244,7 +244,8 @@ fn take_words_discarded() {
         Some("This draft was discarded; it is no longer open.")
     );
     let e = crate::notes::sign_refusal_view(cairn_node::note::sign::SignRefusal::Discarded);
-    assert_eq!(e.text, "This draft was discarded; it is no longer open.");
+    // A clause after "Could not sign this note: " (#975), unlike the take's whole sentence.
+    assert_eq!(e.text, "this draft was discarded — nothing was signed");
 }
 
 /// The window's own login discards a draft: the report says so, the chart lists a marker, and no

@@ -143,6 +143,8 @@ function bylineOf(note) {
 /**
  * A draft not in the editor: its words and its parts, read-only. While the editor is free it
  * offers "Continue here" — the one way to write on it (it moves a draft held elsewhere here).
+ * The button is drawn on every draft and hidden while the editor holds one; `showEditor` shows
+ * or hides them all as the editor closes or opens, so none stays up doing nothing (#975).
  */
 function draftItem(draft) {
   const li = document.createElement("li");
@@ -152,11 +154,14 @@ function draftItem(draft) {
   // An addendum draft says what it adds to on its own line, above its words (Rust's wording).
   if (draft.adding_to) li.append(cell("p", draft.adding_to));
   li.append(cell("p", draft.words), parts);
-  if (noteDraft === null) {
-    const go = cell("button", "Continue here", { type: "button", "aria-label": "Continue here: " + draft.words });
-    go.addEventListener("click", () => void continueHere(draft));
-    li.append(go);
-  }
+  const go = cell("button", "Continue here", {
+    type: "button",
+    class: "continue-here",
+    "aria-label": "Continue here: " + draft.words,
+  });
+  go.hidden = noteDraft !== null;
+  go.addEventListener("click", () => void continueHere(draft));
+  li.append(go);
   return li;
 }
 
@@ -395,10 +400,14 @@ function noteStatus(text) {
   el("note-status").textContent = text || "";
 }
 
-/** Show the editor (and Sign), or New note: one draft is written at a time. */
+/**
+ * Show the editor (and Sign), or New note: one draft is written at a time. The listed drafts'
+ * "Continue here" goes with New note — offered only while the editor is free (#975).
+ */
 function showEditor(open) {
   el("note-editor").hidden = !open;
   el("new-note").hidden = open;
+  for (const go of el("note-drafts").querySelectorAll(".continue-here")) go.hidden = open;
   setSigning(false);
 }
 
