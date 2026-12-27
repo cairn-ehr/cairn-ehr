@@ -1157,4 +1157,29 @@ done
 t_assert_ok "a commit message with the literal flag after 'push' is refused" \
   test -n "$(first_deny_rule "git -C /wt/issue-1 commit -m 'never git push --force'")"
 
+# --- the DB-free narrow test run (#961's denial) ---------------------------
+# A worker may not write `CAIRN_ALLOW_DB_SKIP=1 cargo test …`: no allow rule matches a leading
+# VAR=value. The wrapper sets it instead, so it must be allowlisted, pass its arguments through
+# unchanged, and leave cargo no database to reach. A stub cargo prints what it was given.
+NO_DB="scripts/cargo-test-no-db.sh"
+for rule in "Bash($NO_DB:*)" "Bash(bash $NO_DB:*)"; do
+  t_assert_eq "allow list holds: $rule" "true" \
+    "$(jq --arg r "$rule" '.permissions.allow | index($r) != null' "$SETTINGS")"
+done
+STUB_CARGO="$(mktemp -d)"
+cat > "$STUB_CARGO/cargo" <<'STUB'
+#!/bin/bash
+echo "skip=$CAIRN_ALLOW_DB_SKIP pg=${CAIRN_TEST_PG-unset},${CAIRN_TEST_PG2-unset},${CAIRN_TEST_PG3-unset}"
+printf '[%s]' "$@"
+exit 7
+STUB
+chmod +x "$STUB_CARGO/cargo"
+NO_DB_STATUS=0
+NO_DB_OUT="$(PATH="$STUB_CARGO:$PATH" CAIRN_TEST_PG=a CAIRN_TEST_PG2=b CAIRN_TEST_PG3=c \
+  "$SCRIPT_DIR/../cargo-test-no-db.sh" -p some-crate "two words" 2>/dev/null)" || NO_DB_STATUS=$?
+rm -rf "$STUB_CARGO"
+t_assert_eq "it declares the skip, hides the databases and passes its arguments through" \
+  "skip=1 pg=unset,unset,unset"$'\n'"[test][-p][some-crate][two words]" "$NO_DB_OUT"
+t_assert_eq "and cargo's exit code is its own" "7" "$NO_DB_STATUS"
+
 t_summary
