@@ -1461,9 +1461,10 @@ recent people (listed first) and five with someone never picked here.
 - [ ] The chart leaves the screen before the picker shows; the picker has no passphrase field; the search has focus.
 - [ ] The bar reads "Writing as …" and the signer strip's Staff ID holds that person's staff ID; the passphrase field
       is empty. With `--key-hold-seconds 900` and a key held before the press, the strip no longer shows it held.
-- [ ] The offer "Return to …" shows, focused, for a person who opened a chart from a list here before; it is never
-      opened by itself. Esc dismisses it; Enter opens that chart. **Record what it shows after the name** (an age today,
-      #972).
+- [ ] The offer "Return to …" shows, focused, for a person who had a chart open here before under their name (picked
+      from a list, registered, or already open when they were named, as a `--patient` chart is); it is never opened by
+      itself. Esc dismisses it; Enter opens that chart. **Record what it shows after the name** (an age for a chart
+      picked from a list, #673; the date of birth as typed for one they registered).
 - [ ] *Don't know / just reading* names nobody ("Writer not known"); *Back* keeps the name as it was; Enter on an empty
       search picks nobody.
 

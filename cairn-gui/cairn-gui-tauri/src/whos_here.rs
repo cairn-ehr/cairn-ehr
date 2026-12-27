@@ -9,9 +9,13 @@
 //! charts.
 //!
 //! Everything here lives in window memory only — the claim, the recent people, the bookmarks (the
-//! chart each person last opened here) and this sitting's charts. A bookmark holds a chart header,
-//! i.e. a patient's name, which must not sit on disk in the clear, so a window restart forgets them
-//! all.
+//! chart each person last had open here) and this sitting's charts. A bookmark holds a chart
+//! header, i.e. a patient's name, which must not sit on disk in the clear, so a window restart
+//! forgets them all.
+//!
+//! A chart becomes the named person's bookmark however it came to be open under their name
+//! (#972): picked from a list, registered, or already open when they were named — the only way a
+//! chart opened at launch by `--patient` can be anyone's, since nobody is named at launch.
 //!
 //! **This sitting's charts** (reattribution slice 5a) are the TERMINAL's, not a person's: where
 //! a misfiled note may be moved to. A chart joins when it is opened, named or not — in the
@@ -22,12 +26,12 @@
 //! The split is `notes.rs`'s: each `#[tauri::command]` forwards to a plain `*_impl(&AppState, …)`
 //! tested against `AppState::mock`, and every word the clinician reads comes from a pure function.
 use crate::commands::{lock_state_impl, LockState};
-use crate::funnel::view::{header_from_candidate, ChartHeaderView, ErrorView};
+use crate::funnel::view::{ChartHeaderView, ErrorView};
+use crate::funnel::window::OpenChart;
 use crate::link::judgement_view::refused;
 use crate::state::AppState;
 use crate::write_failure::chart_read_failed;
 use cairn_node::note::whos_here::StaffEntry;
-use cairn_patient_search::Candidate;
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -93,7 +97,13 @@ pub struct Here {
     /// code can name someone without `whos_here_pick_impl` first forgetting the held key.
     claim: Claim,
     recent: Vec<(String, String)>,
-    bookmarks: HashMap<String, Candidate>,
+    /// By staff id: the chart, with the header that stood over it. The header, not a search
+    /// row, because a registered or `--patient` chart was never in a search (#972).
+    bookmarks: HashMap<String, OpenChart>,
+    /// Whether the named person's bookmark is on screen as the offer ("Return to …"): from the
+    /// pick that showed it until the next pick, or the next chart opened or closed. Only then
+    /// will `open_chart` open it — the offer is a list on screen; a bookmark by itself is not.
+    offer_on_screen: bool,
     /// The charts opened here this sitting, newest first, once each, at most [`SITTING_CAP`].
     sitting: Vec<(Uuid, DateTime<Utc>)>,
     /// Whose sitting it is: the staff id last named, or `None`. Its own field, not read from the
@@ -109,6 +119,7 @@ impl Here {
             claim: Claim::NotAsked,
             recent: Vec::new(),
             bookmarks: HashMap::new(),
+            offer_on_screen: false,
             sitting: Vec::new(),
             sitting_owner: None,
             idle_lock,
@@ -147,6 +158,8 @@ impl Here {
             self.recent.truncate(RECENT_CAP);
         }
         self.claim = claim;
+        // The last pick's offer has left the screen; this pick may show its own.
+        self.offer_on_screen = false;
     }
 
     /// Back to "not asked" (the re-lock, and the start of every pick). The recent people,
@@ -156,18 +169,37 @@ impl Here {
     }
 
     /// Bookmark `chart` as the named person's last chart. Nobody named, nothing remembered.
-    pub fn remember_chart(&mut self, chart: &Candidate) {
+    pub fn remember_chart(&mut self, chart: &OpenChart) {
         if let Claim::Named { staff_id, .. } = &self.claim {
             self.bookmarks.insert(staff_id.clone(), chart.clone());
         }
     }
 
     /// The chart to offer back to the person now named — offered, never auto-opened.
-    pub fn offer(&self) -> Option<&Candidate> {
+    pub fn offer(&self) -> Option<&OpenChart> {
         match &self.claim {
             Claim::Named { staff_id, .. } => self.bookmarks.get(staff_id),
             _ => None,
         }
+    }
+
+    /// [`Here::offer`], now put on screen: called by the pick that shows it.
+    pub fn show_offer(&mut self) -> Option<&OpenChart> {
+        self.offer_on_screen = true;
+        self.offer()
+    }
+
+    /// The offer has left the screen: a chart closed (every switch closes one before its picker,
+    /// and Back from that picker keeps the claim).
+    pub fn hide_offer(&mut self) {
+        self.offer_on_screen = false;
+    }
+
+    /// The offer, if it is on screen and is `chart` — what `open_chart` may open with no list
+    /// showing the chart.
+    pub fn shown_offer(&self, chart: Uuid) -> Option<&OpenChart> {
+        self.offer()
+            .filter(|bookmark| self.offer_on_screen && bookmark.patient == chart)
     }
 
     /// The recent people, newest first, as (staff id, display name).
@@ -176,8 +208,10 @@ impl Here {
     }
 
     /// Remember that `chart` was opened now: newest first, once each, at most [`SITTING_CAP`].
-    /// Whoever is named or not — the sitting is the terminal's.
+    /// Whoever is named or not — the sitting is the terminal's. A chart opening also takes the
+    /// offer off the screen.
     pub fn opened(&mut self, chart: Uuid, at: DateTime<Utc>) {
+        self.offer_on_screen = false;
         self.sitting.retain(|(c, _)| *c != chart);
         self.sitting.insert(0, (chart, at));
         self.sitting.truncate(SITTING_CAP);
@@ -287,8 +321,9 @@ pub fn directory_view(
         .collect()
 }
 
-/// What a pick answers: the claim now held, and the person's bookmarked chart, if any — already
-/// openable, because the offer is a list on screen.
+/// What a pick answers: the claim now held, and the person's bookmarked chart, if any and no
+/// chart is open — already openable, because the offer is a list on screen
+/// ([`Here::shown_offer`]).
 #[derive(Debug, serde::Serialize)]
 pub struct PickView {
     pub claim: ClaimView,
@@ -344,8 +379,13 @@ pub async fn whos_here_directory_impl(state: &AppState) -> Result<Vec<StaffEntry
 /// the keyboard, and a refused pick must not leave the last person's key or name in charge. A
 /// staff id the directory does not hold is refused. A refused or failed pick forgets the claim but
 /// leaves this sitting's charts and their owner as they were: the next real pick decides (see
-/// [`Here::pick`]). The person's bookmark, if any, goes into `AppState::shown`, so `open_chart`
-/// will open it (it is on screen as the offer).
+/// [`Here::pick`]).
+///
+/// A chart open at a named pick becomes that person's bookmark (#972): New note asks who's here
+/// with the chart still on screen, and a chart opened at launch by `--patient`, or from a list
+/// before anyone was named, has no other moment to become theirs. (A switch closes the chart
+/// before its picker opens, so the last person's chart is not passed on.) With no chart open,
+/// the person's bookmark is offered, and `open_chart` will open it.
 pub async fn whos_here_pick_impl(
     state: &AppState,
     staff_id: Option<&str>,
@@ -371,21 +411,25 @@ pub async fn whos_here_pick_impl(
             }
         }
     };
+    // Read and released before the who's-here lock: the two are never held together.
+    let open = state.chart.lock().await.clone();
     let (claim, offer) = {
         let mut here = state.whos_here.lock().await;
         here.pick(claim);
-        (claim_view(here.claim()), here.offer().cloned())
+        let offer = match &open {
+            // Their bookmark is now the chart on screen: there is nothing to return to.
+            Some(open) => {
+                here.remember_chart(open);
+                None
+            }
+            None => here.show_offer().map(|o| o.header.clone()),
+        };
+        (claim_view(here.claim()), offer)
     };
     // Again, now the claim is set: a sign press that took the connection during the directory
     // read saw "nobody named" and may have held its key (#1128 review).
     state.forget_held_key().await;
-    if let Some(c) = &offer {
-        state.shown.lock().await.insert(c.patient_id, c.clone());
-    }
-    Ok(PickView {
-        claim,
-        offer: offer.as_ref().map(header_from_candidate),
-    })
+    Ok(PickView { claim, offer })
 }
 
 /// The idle re-lock: forget the held key, the claim and this sitting's charts, and report the lock

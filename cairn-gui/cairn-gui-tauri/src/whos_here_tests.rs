@@ -3,8 +3,18 @@
 //! and the re-lock forget the held key and that a pick's offer is openable.
 use super::*;
 use crate::funnel::commands::{close_chart_impl, open_chart_impl};
+use crate::funnel::view::header_from_candidate;
 use crate::funnel::view::tests::sample_candidate;
 use crate::state::{Now, SessionKey, IDLE_TIMEOUT};
+
+/// `sample_candidate`'s chart as it stands open after a pick from a list.
+fn sample_chart() -> OpenChart {
+    let c = sample_candidate();
+    OpenChart {
+        patient: c.patient_id,
+        header: header_from_candidate(&c),
+    }
+}
 
 fn named(staff_id: &str, display_name: &str) -> Claim {
     Claim::Named {
@@ -21,17 +31,13 @@ fn here() -> Here {
 fn pick_named_then_forget_keeps_bookmarks() {
     let mut h = here();
     h.pick(named("nurse-a", "Nurse A"));
-    h.remember_chart(&sample_candidate());
+    h.remember_chart(&sample_chart());
     h.forget_claim();
     assert_eq!(h.claim(), &Claim::NotAsked);
     assert_eq!(h.offer(), None, "nobody is named, so nothing is offered");
     assert_eq!(h.recent(), [("nurse-a".into(), "Nurse A".into())]);
     h.pick(named("nurse-a", "Nurse A"));
-    assert_eq!(
-        h.offer(),
-        Some(&sample_candidate()),
-        "her bookmark survived"
-    );
+    assert_eq!(h.offer(), Some(&sample_chart()), "her bookmark survived");
     // Another person's pick does not see it.
     h.pick(named("dr-b", "Dr B"));
     assert_eq!(h.offer(), None);
@@ -40,9 +46,9 @@ fn pick_named_then_forget_keeps_bookmarks() {
 #[test]
 fn remember_chart_ignored_unless_named() {
     let mut h = here();
-    h.remember_chart(&sample_candidate());
+    h.remember_chart(&sample_chart());
     h.pick(Claim::Unknown);
-    h.remember_chart(&sample_candidate());
+    h.remember_chart(&sample_chart());
     assert_eq!(h.offer(), None);
     h.pick(named("nurse-a", "Nurse A"));
     assert_eq!(h.offer(), None, "neither earlier chart was hers");
@@ -174,7 +180,8 @@ async fn relock_forgets_claim_and_key() {
     );
 }
 
-/// The offer IS a list on screen, so `open_chart`'s rule (only a chart some list showed) holds.
+/// The offer IS a list on screen, so `open_chart`'s rule (only a chart some list showed) holds:
+/// it opens the named person's own bookmark, and nobody else's.
 #[tokio::test]
 async fn an_offered_chart_becomes_openable() {
     let state = AppState::mock(None);
@@ -193,7 +200,76 @@ async fn an_offered_chart_becomes_openable() {
     assert!(nobody.offer.is_none());
     let back = whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
     assert_eq!(back.offer.map(|h| h.patient_id), Some(id.clone()));
+    // A close takes the offer off the screen: every switch runs one, and Back keeps the claim.
+    close_chart_impl(&state).await;
+    assert!(open_chart_impl(&state, &id).await.is_err(), "it left");
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
     assert_eq!(open_chart_impl(&state, &id).await.unwrap().patient_id, id);
+}
+
+/// #972: a chart the named person REGISTERED is theirs as much as one picked from a list. The
+/// offer carries the header that stood over it — the date of birth as typed, not an age.
+#[tokio::test]
+async fn a_registered_chart_is_offered_back() {
+    use crate::funnel::commands::{prompt_search_impl, register_impl};
+    let state = AppState::mock(None);
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    let form = cairn_gui_funnel::FormSnapshot {
+        revision: 1,
+        raw_name: "Zebedee Quillfeather".into(),
+        birth_date: "1961-03-09".into(),
+    };
+    let prompt = prompt_search_impl(&state, form, true).await.unwrap();
+    let opened = register_impl(&state, prompt.token.expect("a token"))
+        .await
+        .unwrap();
+    close_chart_impl(&state).await;
+
+    whos_here_pick_impl(&state, Some("dr-b")).await.unwrap();
+    let back = whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    assert_eq!(back.offer.as_ref(), Some(&opened), "the header she saw");
+    assert_eq!(opened.born, "born 1961-03-09");
+    let id = opened.patient_id.clone();
+    assert_eq!(open_chart_impl(&state, &id).await.unwrap(), opened);
+}
+
+/// #972: nobody is named at launch, so a `--patient` chart becomes the bookmark of whoever is
+/// named over it (New note asks who's here with the chart still open). So does a chart opened
+/// from a list before anyone was named: the same moment, the same rule.
+#[tokio::test]
+async fn a_chart_open_when_someone_is_named_is_offered_back() {
+    let launched = chart(7);
+    let state = AppState::mock(Some(launched));
+    let over_it = whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    assert_eq!(over_it.offer, None, "never a return to the chart on screen");
+    close_chart_impl(&state).await;
+
+    let other = whos_here_pick_impl(&state, Some("dr-b")).await.unwrap();
+    assert_eq!(other.offer, None, "it was never Dr B's");
+    let back = whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    let id = launched.to_string();
+    assert_eq!(back.offer.map(|h| h.patient_id), Some(id.clone()));
+    assert_eq!(open_chart_impl(&state, &id).await.unwrap().patient_id, id);
+}
+
+/// "Don't know" over an open chart names nobody, so the chart is nobody's bookmark; and another
+/// person's bookmark is not openable by id (only the named person's own offer is on screen).
+#[tokio::test]
+async fn only_the_named_persons_own_bookmark_opens() {
+    let launched = chart(7);
+    let id = launched.to_string();
+    let state = AppState::mock(Some(launched));
+    whos_here_pick_impl(&state, None).await.unwrap();
+    close_chart_impl(&state).await;
+    let a = whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    assert_eq!(a.offer, None, "it was open under Don't know");
+
+    let state = AppState::mock(Some(launched));
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
+    close_chart_impl(&state).await;
+    whos_here_pick_impl(&state, Some("dr-b")).await.unwrap();
+    let refused = open_chart_impl(&state, &id).await.unwrap_err();
+    assert!(refused.contains("not in a list on screen"), "{refused}");
 }
 
 /// Fixture mode has a directory, so the operator accessibility pass can walk the picker.
@@ -400,8 +476,8 @@ async fn the_relock_empties_it() {
 #[test]
 fn the_bookmark_offer_is_unchanged() {
     let mut h = here();
-    let c = sample_candidate();
-    h.opened(c.patient_id, at(1));
+    let c = sample_chart();
+    h.opened(c.patient, at(1));
     h.pick(named("nurse-a", "Nurse A"));
     assert_eq!(h.offer(), None, "a sitting's chart is not a bookmark");
     h.remember_chart(&c);
