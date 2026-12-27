@@ -108,13 +108,23 @@ function setTerminalLocked(locked) {
 }
 
 /**
+ * Empty every passphrase field on the page: the strip's, the lock screen's, and the enrol, re-key
+ * and change-passphrase forms'. For the idle re-lock and a switch of who's here, when someone new
+ * may be at the keyboard: a half-typed passphrase must not wait there for them to submit (#969).
+ * By selector, so a passphrase field added later is cleared too.
+ */
+function clearPassphrases() {
+  for (const field of document.querySelectorAll('input[type="password"]')) field.value = "";
+}
+
+/**
  * The idle re-lock (idle.js), after the window's Rust side forgot the key and the claim: the strip is
  * emptied, and the shared terminal passphrase is asked for again. `lock` is the node's answer,
  * or null when the re-lock could not reach it — the lock still shows, and says so.
  */
 function relockTerminal(lock) {
   terminalUnlocked = false;
-  el("signer-passphrase").value = "";
+  clearPassphrases();
   el("staff-id").value = "";
   setMessage(el("signer-hint"), "");
   setMessage(el("signer-notice"), "");

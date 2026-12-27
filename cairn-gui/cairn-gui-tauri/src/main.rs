@@ -111,6 +111,8 @@ mod notes_sign_off_webview_tests;
 #[cfg(test)]
 mod notes_webview_tests;
 #[cfg(test)]
+mod passphrase_clear_webview_tests;
+#[cfg(test)]
 mod patient_name_inventory_tests;
 mod person_menu;
 mod person_menu_view;
