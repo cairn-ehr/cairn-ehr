@@ -156,9 +156,10 @@ function askWhosHere(then) {
 async function openPicker(then, signed) {
   afterPick = then;
   setMessage(el("whos-here-signed"), signOutcomeLine(signed));
-  // Someone new may be at the keyboard: a passphrase typed and not used never stays beside the
-  // next person's ID (it is only ever cleared here, never set).
-  el("signer-passphrase").value = "";
+  // Someone new may be at the keyboard: a passphrase typed and not used — in the strip or in an
+  // enrol, re-key or change-passphrase form — never waits for the next person (signer.js; who's
+  // here only ever clears one, never sets it).
+  clearPassphrases();
   dismissOffer();
   el("whos-here-search").value = "";
   setMessage(el("whos-here-status"), "");

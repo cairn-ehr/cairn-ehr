@@ -361,16 +361,10 @@ fn parts_drawn_through_cell() {
 /// the re-lock), and after an act empties it on a shared terminal it is filled again from the
 /// claim (G2, design §3.6). The passphrase is never SET by who's here, and is always CLEARED when
 /// the picker opens and on the re-lock (fix round 1, I1): Nurse A's typed-but-unused secret must
-/// not sit beside Dr B's ID.
+/// not sit beside Dr B's ID. Both clears go through `clearPassphrases`, pinned with every other
+/// passphrase field in signer_webview_tests.rs (#969).
 #[test]
 fn staff_id_prefilled_passphrase_never() {
-    let open = js_fn(WHOS_HERE_JS, "openPicker");
-    assert!(
-        position(open, "el(\"signer-passphrase\").value = \"\";")
-            < position(open, "el(\"whos-here-picker\").hidden = false;"),
-        "{open}"
-    );
-    assert!(js_fn(SIGNER_JS, "relockTerminal").contains("el(\"signer-passphrase\").value = \"\";"));
     let cleared = js_fn(SIGNER_JS, "clearSigner");
     assert!(
         position(cleared, "el(\"staff-id\").value = \"\";")
@@ -394,11 +388,10 @@ fn staff_id_prefilled_passphrase_never() {
         "{pick}"
     );
     assert!(js_fn(SIGNER_JS, "relockTerminal").contains("el(\"staff-id\").value = \"\";"));
-    for (file, js, clears) in [("whos_here.js", WHOS_HERE_JS, 1), ("idle.js", IDLE_JS, 0)] {
-        assert_eq!(
-            js.matches("signer-passphrase").count(),
-            clears,
-            "{file} touches the passphrase other than to clear it"
+    for (file, js) in [("whos_here.js", WHOS_HERE_JS), ("idle.js", IDLE_JS)] {
+        assert!(
+            !js.contains("passphrase\")") && !js.contains("password"),
+            "{file} touches a passphrase field other than through clearPassphrases"
         );
         assert!(!js.contains("credential"), "{file} handles a credential");
     }
