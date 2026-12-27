@@ -121,9 +121,18 @@ fn a_here_draft_reopens_and_another_terminals_draft_is_read_only() {
         );
     }
     assert_eq!(item.matches("cell(\"button\"").count(), 1, "{item}");
+    // #975: drawn on every listed draft and hidden while the editor holds one, so a button drawn
+    // before New note opened the editor never stays up doing nothing: `showEditor` follows every
+    // open and close.
+    assert!(item.contains("go.hidden = noteDraft !== null;"), "{item}");
+    // The class is what `showEditor` finds the buttons by: without it the loop matches nothing.
+    assert!(item.contains("class: \"continue-here\""), "{item}");
+    let show = js_fn(NOTES_JS, "showEditor");
     assert!(
-        position(item, "if (noteDraft === null) {") < position(item, "\"Continue here\""),
-        "{item}"
+        show.contains(
+            "for (const go of el(\"note-drafts\").querySelectorAll(\".continue-here\")) go.hidden = open;"
+        ),
+        "{show}"
     );
     let open = js_fn(NOTES_JS, "openDraft");
     assert!(

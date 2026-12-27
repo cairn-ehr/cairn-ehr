@@ -55,7 +55,8 @@ pub struct TakeView {
     pub sentence: Option<String>,
 }
 
-/// The sentence a save, take or sign answers when the draft was discarded (slice 3b-2b).
+/// The sentence a save or take answers when the draft was discarded (slice 3b-2b); a Sign says
+/// `SIGN_DISCARDED`, a clause after its prefix (#975).
 pub(crate) const DISCARDED: &str = "This draft was discarded; it is no longer open.";
 /// … when a save finds its draft discarded in another window: the text typed since the last save
 /// is in no draft, so it is kept. Never "signed": a discard leaves no note.
@@ -97,10 +98,14 @@ const ELSEWHERE: &str = "this draft belongs to another chart — nothing was sav
 pub(crate) const SIGN_ELSEWHERE: &str =
     "this draft belongs to another chart — nothing was signed; your text is still here";
 /// … when a SIGN finds its draft taken to another terminal (Task 5 review M1): not "another
-/// chart" — the clinician is told where the note went.
+/// chart" — the clinician is told where the note went. A clause, like its siblings: notes.js leads
+/// it with "Could not sign this note: " (#975).
 pub(crate) const SIGN_MOVED: &str =
-    "This note is now being continued at another terminal — nothing was \
-     signed; your text is still here.";
+    "this note is now being continued at another terminal — nothing was \
+     signed; your text is still here";
+/// … when a SIGN finds its draft discarded: `DISCARDED` is a whole sentence for a save or a take,
+/// and read wrongly after the Sign's prefix (#975).
+const SIGN_DISCARDED: &str = "this draft was discarded — nothing was signed";
 /// … when the writer a save names is not an enrolled member (any more).
 const NO_SUCH_WRITER: &str =
     "the name at this terminal is not an enrolled member — say who's here again";
@@ -260,7 +265,7 @@ pub(crate) fn sign_refusal_view(refusal: SignRefusal) -> ErrorView {
         SignRefusal::NoChart => refused(NO_CHART),
         SignRefusal::NoSuchWriter => refused(SIGN_NO_SUCH_WRITER),
         SignRefusal::Committed => stale(SIGN_COMMITTED),
-        SignRefusal::Discarded => stale(DISCARDED),
+        SignRefusal::Discarded => stale(SIGN_DISCARDED),
         SignRefusal::NoSuchNote => refused(NO_SUCH_NOTE),
     }
 }
