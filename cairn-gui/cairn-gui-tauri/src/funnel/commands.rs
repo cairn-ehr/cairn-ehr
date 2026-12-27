@@ -386,9 +386,11 @@ pub async fn open_chart_impl(
 }
 
 /// Back to the front door. Discards any held search: the form it described is being reset.
+/// Every list that was on screen is gone, the who's-here offer included.
 pub async fn close_chart_impl(state: &AppState) {
     *state.chart.lock().await = None;
     state.shown.lock().await.clear();
+    state.whos_here.lock().await.hide_offer();
     state.funnel.lock().await.discard();
 }
 

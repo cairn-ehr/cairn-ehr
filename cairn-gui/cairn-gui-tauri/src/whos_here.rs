@@ -101,8 +101,8 @@ pub struct Here {
     /// row, because a registered or `--patient` chart was never in a search (#972).
     bookmarks: HashMap<String, OpenChart>,
     /// Whether the named person's bookmark is on screen as the offer ("Return to …"): from the
-    /// pick that showed it until the next pick or the next chart opened. Only then will
-    /// `open_chart` open it — the offer is a list on screen; a bookmark by itself is not.
+    /// pick that showed it until the next pick, or the next chart opened or closed. Only then
+    /// will `open_chart` open it — the offer is a list on screen; a bookmark by itself is not.
     offer_on_screen: bool,
     /// The charts opened here this sitting, newest first, once each, at most [`SITTING_CAP`].
     sitting: Vec<(Uuid, DateTime<Utc>)>,
@@ -187,6 +187,12 @@ impl Here {
     pub fn show_offer(&mut self) -> Option<&OpenChart> {
         self.offer_on_screen = true;
         self.offer()
+    }
+
+    /// The offer has left the screen: a chart closed (every switch closes one before its picker,
+    /// and Back from that picker keeps the claim).
+    pub fn hide_offer(&mut self) {
+        self.offer_on_screen = false;
     }
 
     /// The offer, if it is on screen and is `chart` — what `open_chart` may open with no list
@@ -315,8 +321,9 @@ pub fn directory_view(
         .collect()
 }
 
-/// What a pick answers: the claim now held, and the person's bookmarked chart, if any — already
-/// openable, because the offer is a list on screen ([`Here::shown_offer`]).
+/// What a pick answers: the claim now held, and the person's bookmarked chart, if any and no
+/// chart is open — already openable, because the offer is a list on screen
+/// ([`Here::shown_offer`]).
 #[derive(Debug, serde::Serialize)]
 pub struct PickView {
     pub claim: ClaimView,

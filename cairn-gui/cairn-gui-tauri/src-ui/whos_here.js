@@ -276,7 +276,7 @@ async function pick(staffId) {
 }
 
 /**
- * The bookmark: the chart this person last opened here, OFFERED as one pre-focused button,
+ * The bookmark: the chart this person last had open here, OFFERED as one pre-focused button,
  * never auto-opened (maintainer decision 3). Esc or a search dismisses it.
  */
 function showOffer(offer) {

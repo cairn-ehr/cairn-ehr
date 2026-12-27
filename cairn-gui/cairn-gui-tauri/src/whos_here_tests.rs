@@ -200,6 +200,10 @@ async fn an_offered_chart_becomes_openable() {
     assert!(nobody.offer.is_none());
     let back = whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
     assert_eq!(back.offer.map(|h| h.patient_id), Some(id.clone()));
+    // A close takes the offer off the screen: every switch runs one, and Back keeps the claim.
+    close_chart_impl(&state).await;
+    assert!(open_chart_impl(&state, &id).await.is_err(), "it left");
+    whos_here_pick_impl(&state, Some("nurse-a")).await.unwrap();
     assert_eq!(open_chart_impl(&state, &id).await.unwrap().patient_id, id);
 }
 
