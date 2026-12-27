@@ -390,7 +390,7 @@ fn staff_id_prefilled_passphrase_never() {
     assert!(js_fn(SIGNER_JS, "relockTerminal").contains("el(\"staff-id\").value = \"\";"));
     for (file, js) in [("whos_here.js", WHOS_HERE_JS), ("idle.js", IDLE_JS)] {
         assert!(
-            !js.contains("passphrase\")") && !js.contains("password"),
+            !js.contains("passphrase\")") && !js.contains("reseal-") && !js.contains("password"),
             "{file} touches a passphrase field other than through clearPassphrases"
         );
         assert!(!js.contains("credential"), "{file} handles a credential");

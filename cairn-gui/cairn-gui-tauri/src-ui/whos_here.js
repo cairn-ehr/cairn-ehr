@@ -157,8 +157,8 @@ async function openPicker(then, signed) {
   afterPick = then;
   setMessage(el("whos-here-signed"), signOutcomeLine(signed));
   // Someone new may be at the keyboard: a passphrase typed and not used — in the strip or in an
-  // enrol, re-key or change-passphrase form — never waits for the next person (signer.js; who's
-  // here only ever clears one, never sets it).
+  // enrol, re-key or change-passphrase form — never waits for the next person (signer.js). Who's
+  // here only ever clears passphrases, never sets one.
   clearPassphrases();
   dismissOffer();
   el("whos-here-search").value = "";
