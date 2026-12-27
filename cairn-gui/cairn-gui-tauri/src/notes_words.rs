@@ -55,7 +55,8 @@ pub struct TakeView {
     pub sentence: Option<String>,
 }
 
-/// The sentence a save, take or sign answers when the draft was discarded (slice 3b-2b).
+/// The sentence a save or take answers when the draft was discarded (slice 3b-2b); a Sign says
+/// `SIGN_DISCARDED`, a clause after its prefix (#975).
 pub(crate) const DISCARDED: &str = "This draft was discarded; it is no longer open.";
 /// … when a save finds its draft discarded in another window: the text typed since the last save
 /// is in no draft, so it is kept. Never "signed": a discard leaves no note.

@@ -125,6 +125,8 @@ fn a_here_draft_reopens_and_another_terminals_draft_is_read_only() {
     // before New note opened the editor never stays up doing nothing: `showEditor` follows every
     // open and close.
     assert!(item.contains("go.hidden = noteDraft !== null;"), "{item}");
+    // The class is what `showEditor` finds the buttons by: without it the loop matches nothing.
+    assert!(item.contains("class: \"continue-here\""), "{item}");
     let show = js_fn(NOTES_JS, "showEditor");
     assert!(
         show.contains(

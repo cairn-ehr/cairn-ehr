@@ -369,7 +369,8 @@ fn every_sign_refusal_reads_as_a_clause_after_its_prefix() {
         NoSuchNote,
     ];
     for refusal in all {
-        // No wildcard: a new refusal stops this compiling until it is added to `all` above.
+        // No wildcard: a new refusal stops this compiling until it is named here — add it to
+        // `all` above in the same edit, which the compiler cannot check.
         match refusal {
             Empty | Spent | Elsewhere | Moved | NoChart | NoSuchWriter | Committed | Discarded
             | NoSuchNote => {}
