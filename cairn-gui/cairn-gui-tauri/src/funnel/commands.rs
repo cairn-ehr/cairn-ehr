@@ -149,15 +149,18 @@ async fn open_after_registering(
     if let Some(open) = chart.as_ref() {
         return Err(registered_behind_open_chart_view(&header, &open.header));
     }
-    *chart = Some(OpenChart {
+    let opened = OpenChart {
         patient,
         header: header.clone(),
-    });
+    };
+    *chart = Some(opened.clone());
     drop(chart);
     state.shown.lock().await.clear();
-    // A registered chart joins this sitting's charts too (`crate::whos_here::Here::opened`).
-    let now = chrono::Utc::now();
-    state.whos_here.lock().await.opened(patient, now);
+    // A registered chart is the named person's bookmark and joins this sitting's charts, as one
+    // picked from a list does (`open_chart_impl`; #972).
+    let mut here = state.whos_here.lock().await;
+    here.remember_chart(&opened);
+    here.opened(patient, chrono::Utc::now());
     Ok(header)
 }
 
@@ -345,8 +348,10 @@ async fn register_as(
     }
 }
 
-/// Open a chart the clerk picked — only one some list on screen actually showed. Below the window
-/// floor, only the chart already open (`crate::update::refuse_another_chart`).
+/// Open a chart the clerk picked — only one some list on screen actually showed, the who's-here
+/// offer ("Return to …", the named person's bookmark) being one such list while it is on
+/// screen. Below the window floor, only the chart already open
+/// (`crate::update::refuse_another_chart`).
 pub async fn open_chart_impl(
     state: &AppState,
     patient_id: &str,
@@ -358,27 +363,26 @@ pub async fn open_chart_impl(
         format!("the window could not read the chart id {patient_id:?} — search again")
     })?;
     crate::update::refuse_another_chart(state, Some(patient)).await?;
-    let candidate = state
+    // Read and released before the who's-here lock: the two are never held together.
+    let listed = state
         .shown
         .lock()
         .await
         .get(&patient)
-        .cloned()
-        .ok_or_else(refusal)?;
+        .map(header_from_candidate);
+    let mut here = state.whos_here.lock().await;
+    let chart = match listed {
+        Some(header) => OpenChart { patient, header },
+        // The bookmark keeps the header it was last open under: a registered or `--patient`
+        // chart was never a search row to rebuild one from (#972).
+        None => here.shown_offer(patient).cloned().ok_or_else(refusal)?,
+    };
     // The named person's bookmark: offered back to them at their next pick, and this sitting's
     // charts, which a misfiled note may be moved to (`crate::whos_here`).
-    let mut here = state.whos_here.lock().await;
-    here.remember_chart(&candidate);
+    here.remember_chart(&chart);
     here.opened(patient, chrono::Utc::now());
     drop(here);
-    Ok(open(
-        state,
-        OpenChart {
-            patient,
-            header: header_from_candidate(&candidate),
-        },
-    )
-    .await)
+    Ok(open(state, chart).await)
 }
 
 /// Back to the front door. Discards any held search: the form it described is being reset.

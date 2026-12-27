@@ -10,7 +10,7 @@ use cairn_gui_funnel::FunnelSession;
 use uuid::Uuid;
 
 /// A chart the window is open on, with the identity header shown over it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenChart {
     pub patient: Uuid,
     pub header: ChartHeaderView,
