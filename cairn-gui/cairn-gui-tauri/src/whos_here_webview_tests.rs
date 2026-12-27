@@ -274,13 +274,12 @@ fn a_sign_settled_during_a_switch_is_said_in_the_picker() {
         assert!(line.contains(arm), "{line}");
     }
     // signNote answers its outcome on every path that pressed Sign: refused (or a time only
-    // partly typed) is "not-signed"; an interrupted commit (#814) is "unknown".
+    // partly typed) is "not-signed"; an interrupted commit (#814) is "unknown"; a draft already
+    // signed is "already-signed" (#970, sign_outcome_webview_tests.rs pins its line).
     let sign = js_fn(NOTES_JS, "signNote");
     let caught = &sign[position(sign, "catch (failure) {")..];
     assert!(
-        caught.contains(
-            "return behindTheRecord(failure) === \"unknown\" ? \"unknown\" : \"not-signed\";"
-        ),
+        caught.contains("if (behindTheRecord(failure) === \"unknown\") return \"unknown\";"),
         "{sign}"
     );
     assert!(

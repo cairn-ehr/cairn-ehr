@@ -66,8 +66,8 @@ pub(crate) mod review;
 /// What a save, a take and a sign answered, in the clinician's words (`notes_words.rs`).
 #[path = "notes_words.rs"]
 pub(crate) mod words;
-pub(crate) use words::{save_view, sign_refusal_view, signed_words, take_view};
-pub use words::{SaveView, TakeView};
+pub(crate) use words::{save_view, sign_failure, sign_refusal_view, signed_words, take_view};
+pub use words::{SaveView, SignFailure, TakeView};
 
 /// What one Sign did: signed, or — its commit got no ordinary answer (#814) — NOT known.
 #[derive(Debug, serde::Serialize)]
@@ -139,7 +139,7 @@ pub async fn note_sign(
     credential: Option<Credential>,
     addendum_to: Option<String>,
     also_vouches: Option<Vec<String>>,
-) -> Result<NoteSignReport, ErrorView> {
+) -> Result<NoteSignReport, SignFailure> {
     note_sign_impl(
         &state,
         &patient_id,
@@ -314,10 +314,10 @@ pub async fn note_sign_impl(
     credential: Option<Credential>,
     addendum_to: Option<&str>,
     also_vouches: Option<&[String]>,
-) -> Result<NoteSignReport, ErrorView> {
+) -> Result<NoteSignReport, SignFailure> {
     let patient = state.displayed_patient(patient_id).await.map_err(refused)?;
     if state.is_mock() {
-        return Err(refused(FIXTURE));
+        return Err(refused(FIXTURE).into());
     }
     // Asked only of a blank editor: whether a part above holds text the node would sign.
     let others = narrative.trim().is_empty()
@@ -366,7 +366,7 @@ pub async fn note_sign_impl(
     // ordinary failure returned as the node's own sentence.
     let (text, behind_the_record) = match result {
         Ok(Ok(signed)) => (signed_words(signed.value.vouched.len(), listed.len()), None),
-        Ok(Err(refusal)) => return Err(sign_refusal_view(refusal)),
+        Ok(Err(refusal)) => return Err(sign_failure(refusal)),
         Err(e) => match cairn_node::db_diagnosis::commit_outcome_unknown_event(&e) {
             Some(event) => (
                 format!(
@@ -377,7 +377,7 @@ pub async fn note_sign_impl(
                 ),
                 Some(Recorded::Unknown),
             ),
-            None => return Err(node_failure(&e)),
+            None => return Err(node_failure(&e).into()),
         },
     };
     // A gesture with an unknown outcome is no timing sample (#818 review).

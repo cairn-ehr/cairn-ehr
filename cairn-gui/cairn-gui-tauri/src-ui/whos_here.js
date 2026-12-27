@@ -27,6 +27,12 @@ const SIGNED_LINE = "Your note was signed.";
 // only what reopening the chart gives: the chance to sign again.
 const NOT_SIGNED_LINE = "Your note was NOT signed. Open the chart and sign it again.";
 const SIGN_UNKNOWN_LINE = "Whether your note was signed is not known — check the chart.";
+// A Sign refused because the draft had already been signed (elsewhere, or by an earlier press
+// whose outcome was not known): the note IS on the chart, so NOT_SIGNED_LINE's "sign it again"
+// would be impossible advice (#970). Text typed since is kept as a new draft (notes_save.js's
+// fork), unless there was none or its save failed, so the line only says to look for it.
+const ALREADY_SIGNED_LINE =
+  "This note had already been signed — open the chart to see whether anything you added since is waiting there as a new draft.";
 /** … and for a Discard (slice 3b-2b), in its own words: a discard is never a signature. A refused
  * discard's reason was in the cleared pane too, and its text was saved again, so the line sends
  * the clinician to the chart, where the draft stands. */
@@ -56,6 +62,8 @@ let currentClaim = null;
 let pickerEntries = [];
 /** What to do once a claim is made from the picker (New note, Continue here), or null. */
 let afterPick = null;
+/** True while a switch is still waiting for an act or `closeChart`, before its picker shows. */
+let switching = false;
 
 /** The claim on screen, for notes.js to capture as a new part's writer. */
 function whosHere() {
@@ -109,15 +117,21 @@ function takeClaim(claim) {
  * "Who's here?" and the hot key. An act in flight (a note's Sign, Discard or sign-off, or any
  * `chartAct`) settles first, so its outcome is said on the chart it acted on (the pick also forgets the held key). Then the chart leaves the screen, its
  * queued saves awaited (`closeChart`), so nothing typed is saved under the next person; then
- * the picker opens.
+ * the picker opens. A second press while the first still waits does nothing (#970): it would
+ * find no act in flight any more and open the picker over the first press's outcome line.
  */
 async function switchWhosHere() {
-  if (!el("whos-here-picker").hidden) return;
-  // Captured BEFORE closeChart, which clears the note pane where the Sign said how it went.
-  const signing = signInFlight();
-  const signed = await signsSettled();
-  await closeChart();
-  openPicker(null, signing ? signed : null);
+  if (switching || !el("whos-here-picker").hidden) return;
+  switching = true;
+  try {
+    // Captured BEFORE closeChart, which clears the note pane where the Sign said how it went.
+    const signing = signInFlight();
+    const signed = await signsSettled();
+    await closeChart();
+    openPicker(null, signing ? signed : null); // shows the picker before its first await
+  } finally {
+    switching = false;
+  }
 }
 
 /**
@@ -129,6 +143,7 @@ function signOutcomeLine(outcome) {
   if (outcome && outcome.words) return outcome.words; // the medication list's Sign, in Rust's words
   if (outcome === "signed") return SIGNED_LINE;
   if (outcome === "not-signed") return NOT_SIGNED_LINE;
+  if (outcome === "already-signed") return ALREADY_SIGNED_LINE;
   if (outcome === "unknown") return SIGN_UNKNOWN_LINE;
   if (outcome === "discarded") return DISCARDED_LINE;
   if (outcome === "not-discarded") return NOT_DISCARDED_LINE;

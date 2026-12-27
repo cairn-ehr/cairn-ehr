@@ -38,7 +38,7 @@ async fn sign_refuses_a_chart_not_on_screen() {
     )
     .await
     .unwrap_err();
-    assert!(err.text.contains("not the chart"), "{}", err.text);
+    assert!(err.view.text.contains("not the chart"), "{}", err.view.text);
     // A save as well: a debounced save for the chart just left must not land on it.
     let err = note_draft_save_impl(
         &state,
@@ -68,8 +68,8 @@ async fn sign_in_fixture_mode_refuses() {
     let err = note_sign_impl(&state, &chart, &d, "seen", None, None, None, None, None)
         .await
         .unwrap_err();
-    assert_eq!(err.retry, Retry::Never);
-    assert!(err.text.contains("fixture mode"), "{}", err.text);
+    assert_eq!(err.view.retry, Retry::Never);
+    assert!(err.view.text.contains("fixture mode"), "{}", err.view.text);
     let err = note_draft_save_impl(&state, &chart, &a_draft(), "seen", None, None, None)
         .await
         .unwrap_err();
