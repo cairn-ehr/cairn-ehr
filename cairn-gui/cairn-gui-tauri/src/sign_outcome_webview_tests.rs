@@ -17,6 +17,7 @@ use cairn_node::note::sign::SignRefusal;
 const WHOS_HERE_JS: &str = include_str!("../src-ui/whos_here.js");
 const NOTES_JS: &str = include_str!("../src-ui/notes.js");
 const DISCARD_JS: &str = include_str!("../src-ui/notes_discard.js");
+const SAVE_JS: &str = include_str!("../src-ui/notes_save.js");
 
 /// The keys a failure is sent with, and whether its typed `flag` is set.
 fn sent(failure: impl serde::Serialize, flag: &str) -> (Vec<String>, bool) {
@@ -112,10 +113,12 @@ fn only_an_already_discarded_refusal_is_marked() {
 }
 
 /// #986: what a failed Sign leads with is chosen in Rust, by the failure's retry class, as a
-/// Discard's is (`notes_discard.rs::led_failure`). A commit that may have landed is NOT known,
-/// never "not signed": the note may be in the record (principle 4). The retry is unchanged.
+/// Discard's is (`notes_discard.rs::led_failure`). A commit that may have landed is NOT known:
+/// the note may be in the record (principle 4). Every other class wrote nothing, and its lead
+/// speaks of the PRESS, never of the note — an earlier press whose outcome was not known may
+/// have signed it, so "Not signed" could be false (pre-PR review). The retry is unchanged.
 #[test]
-fn a_failed_sign_is_led_by_what_it_means_for_the_note() {
+fn a_failed_sign_is_led_by_what_the_press_did() {
     let led = |retry| {
         led_sign_failure(SignFailure::from(ErrorView {
             text: "connection reset".into(),
@@ -136,15 +139,16 @@ fn a_failed_sign_is_led_by_what_it_means_for_the_note() {
         Retry::AfterReread(Recorded::No),
     ] {
         let view = led(retry);
-        assert_eq!(view.text, "Not signed: connection reset");
+        assert_eq!(view.text, "This press signed nothing: connection reset");
+        assert!(!view.text.contains("Not signed"), "{}", view.text);
         assert_eq!(view.retry, retry);
     }
 }
 
 /// #986, replacing #975's pin (the lead was notes.js's then): every refusal a Sign can meet reads
-/// as a lower-case clause, with no closing period, after "Not signed: ". The one exception is a
-/// draft ALREADY signed: "Not signed: this note has already been signed" would contradict itself,
-/// so it is a whole sentence with no lead. The lead changes no flag and no retry.
+/// as a lower-case clause, with no closing period, after "This press signed nothing: ". The one
+/// exception is a draft ALREADY signed: the note IS signed, so it is a whole sentence with no
+/// lead. The lead changes no flag and no retry.
 #[test]
 fn every_sign_refusal_is_led_except_an_already_signed_one() {
     use SignRefusal::*;
@@ -184,7 +188,7 @@ fn every_sign_refusal_is_led_except_an_already_signed_one() {
             continue;
         }
         let clause = text
-            .strip_prefix("Not signed: ")
+            .strip_prefix("This press signed nothing: ")
             .unwrap_or_else(|| panic!("{refusal:?}: {text}"));
         assert!(
             clause.starts_with(|c: char| c.is_lowercase()),
@@ -238,9 +242,44 @@ fn an_already_discarded_draft_is_said_as_such() {
         "This draft had already been discarded \u{2014} open the chart to see whether anything \
          you added since is waiting there as a new draft."
     );
-    for false_word in ["NOT discarded", "again", "sign"] {
-        assert!(!line.contains(false_word), "{line}");
-    }
+    // The same defect by a second route (pre-PR review): a save already queued when Discard is
+    // pressed may be the one that finds the draft discarded. `discardNote` then stops before it
+    // asks the node, so no failure carries the flag: the save leaves its own mark on the draft.
+    let send = js_fn(SAVE_JS, "sendDraft");
+    let marked = position(send, "if (view.discarded) sent.held.foundDiscarded = true;");
+    assert!(marked < position(send, "keepUnsavedText("), "{send}");
+    let before_the_node = &discard[..position(discard, "invoke(\"note_discard\"")];
+    assert!(
+        before_the_node
+            .contains("return held.foundDiscarded ? \"already-discarded\" : \"not-discarded\";"),
+        "{discard}"
+    );
+}
+
+/// The wiring of the two typed refusals (pre-PR review): each command hands the node's refusal
+/// to the function that flags it, and a Sign's every failure leaves through the one lead. The
+/// DB-gated `note_discard_impl_discards_under_the_window_login` drives both for real.
+#[test]
+fn both_commands_hand_a_refusal_to_its_flagging_function() {
+    let flat = |source: &str, name: &str| -> String {
+        crate::source_guard::rust_fn(source, name)
+            .split_whitespace()
+            .collect()
+    };
+    let sign = flat(include_str!("notes.rs"), "note_sign_impl");
+    assert!(
+        sign.contains("Ok(Err(refusal))=>returnErr(sign_failure(refusal)),"),
+        "{sign}"
+    );
+    assert!(
+        sign.ends_with("attempt.await.map_err(led_sign_failure)"),
+        "{sign}"
+    );
+    let discard = flat(include_str!("notes_discard.rs"), "note_discard_impl");
+    assert!(
+        discard.contains("Ok(Err(refusal))=>Err(discard_failure(refusal)),"),
+        "{discard}"
+    );
 }
 
 /// Item 1, the webview half: `signNote` answers a fourth outcome for it, and the picker words it

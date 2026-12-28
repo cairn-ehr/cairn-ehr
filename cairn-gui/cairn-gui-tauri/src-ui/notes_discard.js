@@ -42,11 +42,12 @@ async function discardNote() {
   setSigning(true);
   // Every save already queued lands first (PR #984 review): an all-blank draft is deleted with no
   // spend row, so a save arriving after the discard would make the draft again. One that found
-  // the draft gone on without this window has already said so and kept the text: stop here.
+  // the draft gone on without this window has already said so and kept the text: stop here. If
+  // it found the draft discarded (`foundDiscarded`, notes_save.js), the picker says that (#986).
   await notesSaved();
   if (noteDraft !== held) {
     setSigning(false);
-    return "not-discarded";
+    return held.foundDiscarded ? "already-discarded" : "not-discarded";
   }
   // From this press on, a save of this draft answering `discarded` may be this press's own: its
   // text went with the discard, so it must never be kept again as a new draft (notes_save.js).

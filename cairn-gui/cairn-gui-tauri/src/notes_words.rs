@@ -92,11 +92,13 @@ const DISCARDED_AFTER_PRESS_EVERYTHING: &str = "This draft was discarded. The te
      changed after you pressed Discard draft, so all of it is kept here as a new draft.";
 /// The sentence a save, a take or a discard answers when the draft was already signed.
 pub(crate) const SPENT: &str = "this note has already been signed";
-/// … the same, for a SIGN: a whole sentence, never led by [`NOT_SIGNED`] — "Not signed: this note
-/// has already been signed" would contradict itself (#986). True whichever press signed it.
+/// … the same, for a SIGN: a whole sentence with no lead ([`led_sign_failure`]), because the
+/// note IS signed and only this press signed nothing (#986). True whichever press signed it.
 const SIGN_SPENT: &str = "This note has already been signed; this press signed nothing.";
-/// The lead of a Sign that wrote nothing ([`led_sign_failure`]).
-const NOT_SIGNED: &str = "Not signed: ";
+/// The lead of a Sign that wrote nothing ([`led_sign_failure`]). It speaks of the PRESS, never
+/// of the note: "Not signed: " would be false when an earlier press, whose outcome was not known,
+/// did sign it and this one failed before the node was asked (a wrong passphrase, say).
+const SIGNED_NOTHING: &str = "This press signed nothing: ";
 /// The lead of a Sign whose commit may have landed: the note may or may not be signed.
 const SIGN_UNKNOWN: &str = "Whether this note was signed is NOT known: ";
 /// … when a SAVE's draft is another chart's (another terminal's is `MOVED`, #958).
@@ -106,7 +108,7 @@ pub(crate) const SIGN_ELSEWHERE: &str =
     "this draft belongs to another chart — nothing was signed; your text is still here";
 /// … when a SIGN finds its draft taken to another terminal (Task 5 review M1): not "another
 /// chart" — the clinician is told where the note went. A clause, like its siblings:
-/// [`led_sign_failure`] leads it with "Not signed: " (#975, #986).
+/// [`led_sign_failure`] leads it with "This press signed nothing: " (#975, #986).
 pub(crate) const SIGN_MOVED: &str =
     "this note is now being continued at another terminal — nothing was \
      signed; your text is still here";
@@ -169,8 +171,8 @@ pub(crate) const NO_CHART: &str = "this patient has no chart on this node";
 const EMPTY: &str = "there is nothing to sign — the note is empty";
 /// … when an addendum's first save or Sign names a note this node does not show on this chart
 /// (slice 3c-1; e.g. the note was erased after Add was pressed): no draft was made. The same
-/// words for a save and a Sign; a clause, like its siblings, because Sign leads it with "Not
-/// signed: ". It names the way on, since every later save is refused the same way.
+/// words for a save and a Sign; a clause, like its siblings, because Sign leads it with "This
+/// press signed nothing: ". It names the way on, since every later save is refused the same way.
 pub(crate) const NO_SUCH_NOTE: &str = "the note this adds to is no longer shown on this chart — \
      nothing was saved; your text is still here, so copy it into a new note";
 
@@ -321,12 +323,13 @@ pub(crate) fn sign_failure(refusal: SignRefusal) -> SignFailure {
     }
 }
 
-/// A failed Sign, led by what it means for the note (#986). The lead is chosen by the failure's
-/// retry class, as a Discard's is (`notes_discard.rs::led_failure`): a commit that may have
-/// landed says the signature is NOT known; anything else wrote nothing, so "Not signed". The
-/// window shows this sentence as it is. notes.js used to put "Could not sign this note: " before
-/// every failure, blind to the class — a claim it could not vouch for when the outcome is not
-/// known (principle 4). An already-signed draft keeps its whole sentence ([`SIGN_SPENT`]). Pure.
+/// A failed Sign, led by what the press did (#986). The lead is chosen by the failure's retry
+/// class, as a Discard's is (`notes_discard.rs::led_failure`): a commit that may have landed
+/// says the signature is NOT known; anything else wrote nothing, so the press signed nothing
+/// ([`SIGNED_NOTHING`] says why it never says "Not signed"). The window shows this sentence as
+/// it is. notes.js used to put "Could not sign this note: " before every failure, blind to the
+/// class — a claim it could not vouch for when the outcome is not known (principle 4). An
+/// already-signed draft keeps its whole sentence ([`SIGN_SPENT`]). Pure.
 pub(crate) fn led_sign_failure(failure: SignFailure) -> SignFailure {
     if failure.already_signed {
         return failure;
@@ -334,7 +337,7 @@ pub(crate) fn led_sign_failure(failure: SignFailure) -> SignFailure {
     let lead = match failure.view.retry {
         Retry::AfterReread(Recorded::Unknown) => SIGN_UNKNOWN,
         Retry::Now | Retry::AfterOperator | Retry::Never | Retry::AfterReread(Recorded::No) => {
-            NOT_SIGNED
+            SIGNED_NOTHING
         }
     };
     SignFailure {

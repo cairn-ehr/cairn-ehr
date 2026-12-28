@@ -69,9 +69,11 @@ async fn sign_in_fixture_mode_refuses() {
         .await
         .unwrap_err();
     assert_eq!(err.view.retry, Retry::Never);
-    // #986: every failure a Sign returns is led by what it means for the note.
+    // #986: every failure a Sign returns is led by what the press did.
     assert!(
-        err.view.text.starts_with("Not signed: fixture mode"),
+        err.view
+            .text
+            .starts_with("This press signed nothing: fixture mode"),
         "{}",
         err.view.text
     );

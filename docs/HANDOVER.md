@@ -462,7 +462,7 @@ ROADMAP has each PR (#724 → #1202), durable-rules each slice's rules. Lessons 
   db/tests mirror needs `\ir _scratch_database_guard.sql`. `cargo doc -D warnings` reads `<date>` as an unclosed
   HTML tag; a test assert must never echo identity-built text (CodeQL).
 - **Still open from these sessions:** #1002 · #1021 · #1102 · #1127 · #1149 · #1150 · #1151 · #1196 · #1203 ·
-  #1241 · #1245 · #1266 · #946 · #994 · #995 · #996 (commented by 3c-1) · #902 · #909 · #910 · #986 · #987 · #970 ·
+  #1241 · #1245 · #1266 · #946 · #994 · #995 · #996 (commented by 3c-1) · #902 · #909 · #910 · #987 · #970 ·
   #220 · #427 · #585 (nothing reads Postgres notices) · #712 · #718 · #738 · #754 · #755 · #756 · #778 ·
   #784 · #785 · #790 · #791 · #803 · #804 · #812 (items 7–10) · #837 · #891; **decisions owed:** #613 · #628 ·
   #649 · #780 (`casefold()`) · #825 · #850 · #866 · #867 · #870 · #871. Turkish dotless `ı` is the ADR-0014

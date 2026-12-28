@@ -293,7 +293,8 @@ fn a_sign_settled_during_a_switch_is_said_in_the_picker() {
     }
     // signNote answers its outcome on every path that pressed Sign: refused (or a time only
     // partly typed) is "not-signed"; an interrupted commit (#814) is "unknown"; a draft already
-    // signed is "already-signed" (#970, sign_outcome_webview_tests.rs pins its line).
+    // signed is "already-signed" (#970) and one already discarded "already-discarded" (#986;
+    // sign_outcome_webview_tests.rs pins both lines).
     let sign = js_fn(NOTES_JS, "signNote");
     let caught = &sign[position(sign, "catch (failure) {")..];
     assert!(

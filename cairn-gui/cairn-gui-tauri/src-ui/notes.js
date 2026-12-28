@@ -345,7 +345,7 @@ async function signNote() {
       held.mayBeSigned = wasMaybeSigned;
       held.pressedText = wasPressedText;
     }
-    noteStatus(failureText(failure)); // led in Rust by what it means for the note (#986)
+    noteStatus(failureText(failure)); // Rust's whole sentence: no lead is added here (#986)
     // The cancelled save's text is still only on screen: save it now. A draft signed in another
     // window answers `spent`, and what it lacks is kept as a new draft (#945); one this window may
     // have signed writes nothing.

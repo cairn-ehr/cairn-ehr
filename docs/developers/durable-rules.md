@@ -2250,17 +2250,19 @@ place) — do not undo** (pins: `db/tests/068_clinical_note_discard_test.sql`, `
   `notes_discard_tests.rs::discard_words_each_refusal`, `discard_words_each_outcome`,
   `a_failure_is_led_by_what_it_means_for_the_discard`;
   `notes_discard_webview_tests.rs::a_switch_during_a_discard_says_what_the_discard_did`.
-- **What a failed Sign or Discard leads with is chosen in Rust, by retry class** (#986: `notes_words.rs::led_sign_failure`,
-  `notes_discard.rs::led_failure`). `AfterReread(Unknown)` leads "Whether this … is NOT known: "; every other class
-  wrote nothing, so "Not signed: " / "Not discarded: ". The script prints the sentence bare. A draft found ALREADY
-  signed or ALREADY discarded travels as a typed flag (`already_signed`, `already_discarded`), so the who's-here picker
-  says what happened. **Tempting wrong fixes:** put a lead back in notes.js "for one failure" (it cannot see the class,
-  which is how "Could not sign this note: " came to stand before every failure); lead the already-signed refusal like
-  the rest ("Not signed: this note has already been signed" contradicts itself — it is a whole sentence, `SIGN_SPENT`);
-  tell the already-gone drafts apart by their words (#1170). Pins: `sign_outcome_webview_tests.rs::`
-  `a_failed_sign_is_led_by_what_it_means_for_the_note`, `every_sign_refusal_is_led_except_an_already_signed_one`,
+- **What a failed Sign leads with is chosen in Rust, by retry class, and speaks of the PRESS** (#986:
+  `notes_words.rs::led_sign_failure`, as `notes_discard.rs::led_failure` for a Discard). `AfterReread(Unknown)` leads
+  "Whether this note was signed is NOT known: "; every other class wrote nothing and leads "This press signed
+  nothing: ". The script prints the sentence bare. A draft found ALREADY signed or ALREADY discarded travels as a
+  typed flag (`already_signed`, `already_discarded`), so the who's-here picker says what happened. **Tempting wrong
+  fixes:** lead with "Not signed: ", as the issue itself proposed (a claim about the NOTE: false when an earlier
+  press, outcome not known, did sign it and this press failed on the passphrase; a Discard's "Not discarded: " still
+  has that flaw, #1486); put a lead back in notes.js "for one failure" (it cannot see the class); tell the
+  already-gone drafts apart by their words (#1170); let a forked draft inherit `foundDiscarded` through the spread
+  (`notes_save.js`: the NEW draft was never discarded). Pins: `sign_outcome_webview_tests.rs::`
+  `a_failed_sign_is_led_by_what_the_press_did`, `every_sign_refusal_is_led_except_an_already_signed_one`,
   `the_window_adds_no_lead_to_a_failed_sign`, `only_an_already_discarded_refusal_is_marked`,
-  `an_already_discarded_draft_is_said_as_such`.
+  `an_already_discarded_draft_is_said_as_such`, `both_commands_hand_a_refusal_to_its_flagging_function`.
 
 **⇒ GUI SIGN-IN SLICE 3b-2a — THE QUARANTINE COMMIT AND THE `Asserted` GRADE (ADR-0089, db/067, db/065 + db/066 in
 place) — do not undo** (pins: `db/tests/067_note_draft_commit_test.sql`, `crates/cairn-event/src/contributor.rs`'s
