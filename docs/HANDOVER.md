@@ -63,21 +63,21 @@
 >   only from `clinical_note`, R8; `note.added` stays, #364):
 >   #945 (half built) · #946 · #947 · #948 (ruled penned, ADR-0091) · #949 · #950 · #951 · #952 · #953 · #957 (a
 > decision) · #959 · #960 · #961 · #962; RUNBOOK §18 half run 2026-11-03 (filed #954, #955). **3b-1** (PR #966,
->   ADR-0088, `db/066`; #958, #973 built): #963 (slice 5) · #964 · #965 · #967 · #968 · #969 · #970 ·
->   #971 · #972 · #975 · #976 · #977 · #978. **3b-2a** (PR #981, ADR-0089, `db/067`; #974 ruled not `M > N`, #982
->   built): #979 (deferred) · #980 · #983. **3b-2b** (PR #984, ADR-0090, `db/068` + `db/069`): #985 · #986 · #987 ·
->   #988 · #989 · #990 · #991. **3c-1** (PR #992, ADR-0091, `db/070`): #993 (`K = 4 > N = 3`) · #994 · #995 · #996 ·
->   #998 · #999 (a decision). **3c-2** (PR #1000, ADR-0092, `db/071`): #1001 · #1002 (the medication pane reads the
->   strip while a note act is in flight; PR #1142 closed it for sign-off, Stop, Withhold, Release and the allergy
->   presses — link and unlink remain) · #1003 · #1005. **3c-3b** (PR #1006, ADR-0093): #1007 · #1008 · #1010 · #1011
->   (needs a gesture design) · #1012; #918's link half stays open. **3c-3a** (PR #1013, ADR-0094, `db/072`): #1015 ·
->   #1016 · #1017 · #1018; its #1014 (two clocks in the co-sign judgement) merged 2026-11-15 in PR #1124 (ADR-0107,
->   spec v0.109), the restore-door follow-on **#1125** in PR #1126; its final check filed #1127 (the six supervision
->   ops are hand-copied across db/004, db/072 and db/052). Not guaranteed: a CONCURRENT peer part from a clock ahead
->   can still sort after a lift it never saw (no local clock fixes that). **3c-3c** (PR #1019, ADR-0095, `db/073`):
->   #1020 (two actors sharing a staff id) · #1021 (cut 5–6× in PR #1025, a further ~18% in PR #1202; open for the
->   obligations projection and the Pi figures) · #1022 · #1023 (incl. `funnel.js`, 473 lines since PR #1142 moved
->   `closeChart` out) · #1024; RUNBOOK §26 also owes WebKit + real Tauri IPC.
+>   ADR-0088, `db/066`; #958, #973 built): #963 (slice 5) · #964 · #965 · #967 · #968 · #971 · #976 · #978. **3b-2a**
+>   (PR #981, ADR-0089, `db/067`; #974 ruled not `M > N`, #982 built): #979 (deferred) · #980 · #983. **3b-2b**
+>   (PR #984, ADR-0090, `db/068` + `db/069`): #985 · #986 · #987 · #988 · #989 · #990 · #991. **3c-1** (PR #992,
+>   ADR-0091, `db/070`): #993 (`K = 4 > N = 3`) · #994 · #995 · #996 · #998 · #999 (a decision). **3c-2** (PR #1000,
+>   ADR-0092, `db/071`): #1001 · #1002 (the medication pane reads the strip while a note act is in flight; PR #1142
+>   closed it for sign-off, Stop, Withhold, Release and the allergy presses — link and unlink remain) · #1003 · #1005.
+>   **3c-3b** (PR #1006, ADR-0093): #1007 · #1008 · #1010 · #1011 (needs a gesture design) · #1012; #918's link half
+>   stays open. **3c-3a** (PR #1013, ADR-0094, `db/072`): #1015 · #1016 · #1017 · #1018; its #1014 (two clocks in the
+>   co-sign judgement) merged 2026-11-15 in PR #1124 (ADR-0107, spec v0.109), the restore-door follow-on **#1125** in
+>   PR #1126; its final check filed #1127 (the six supervision ops are hand-copied across db/004, db/072 and db/052).
+>   Not guaranteed: a CONCURRENT peer part from a clock ahead can still sort after a lift it never saw (no local clock
+>   fixes that). **3c-3c** (PR #1019, ADR-0095, `db/073`): #1020 (two actors sharing a staff id) · #1021 (cut 5–6× in
+>   PR #1025, a further ~18% in PR #1202; open for the obligations projection and the Pi figures) · #1022 · #1023
+>   (incl. `funnel.js`, 473 lines since PR #1142 moved `closeChart` out) · #1024; RUNBOOK §26 also owes WebKit + real
+>   Tauri IPC.
 > - **Allergies** (born-sealed, **no clear `safety` signal**, #406/#401). **1** (PR #1026, ADR-0096, `db/074`): #1028
 >   #1029 #1030 #1031 #1032 #1033 (both decisions) #1034 #1035 #1036 #1037; RUNBOOK §27. **2** (PR #1038, ADR-0097,
 >   `db/075`; #1027 built): #1039 #1040 #1041 #1042 #1043 #1044 #1045 #1046 (a decision) #1047 #1048 #1049 #1050
