@@ -90,6 +90,7 @@ $$;
 -- Store file bytes out of line and uncompressed, so PostgreSQL can slice a chunk from TOAST
 -- without reading the whole (up to 64 MiB) artifact on every 256 KiB call. Repeatable.
 ALTER TABLE release_artifact ALTER COLUMN content SET STORAGE EXTERNAL;
+-- The four tables' privileges. They are set here, after the last ALTER on any of them (#1074).
 REVOKE ALL ON release_root, release_bundle, release_artifact, release_incident FROM PUBLIC;
 
 -- One slice of a `window` artifact: p_len bytes from the 0-based byte p_offset ('' at or past the

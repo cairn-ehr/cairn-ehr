@@ -88,14 +88,14 @@
 >   `drugref_profiles` has no groups).
 > - **Charting a medication** ("prescribe" means CHARTED, ADR-0099 decision 1; its three PRs are done). **1a** (PR
 >   #1066, ADR-0099, `db/077`; the override is general `warning_override {reason, against: [{source, ref}]}`): #1067 ·
->   #1068 · #1070 · #1071 · #1075 · #1076 · #1077; #1069 → slice 2, #1072 → batch charting, #1073 → slice 3;
->   RUNBOOK §30. **1b** (PR #1086, ADR-0101, the same-drug de-label offer): #1084 ·
->   #1085 · #1087; RUNBOOK §32. Maintainer 2026-11-13: the de-label row pre-fills today's date only on an *Already
->   taking* line ("tolerated today" is untrue on a *Start* line). **2** (PR #1106, ADR-0105, `db/082`, a stat dose
->   ordered then given; rulings Q1–Q4 in the ADR): #1107 · #1108 · #1109 · #1110 · #1111 · #1112 · #1113 · #1114 ·
->   #1115 · #1116 · #1117 · #1118 · #1119 · #1120; RUNBOOK §36. **3** (PR #1121, ADR-0106, drug names in the pick;
->   rulings R1–R3): #1122 · #1123; PBS forms (#1081) and brand → combination (drugref#244) wait on data drugref does
->   not have; RUNBOOK §37 (copy `drugref_synonyms`, not `drugref_allergy`).
+>   #1068 · #1070 · #1071 · #1075 · #1076 · #1077; #1069 → slice 2, #1072 → batch charting, #1073 → slice 3; RUNBOOK
+>   §30. **1b** (PR #1086, ADR-0101, the same-drug de-label offer): #1084 · #1085 · #1087; RUNBOOK §32. Maintainer
+>   2026-11-13: the de-label row pre-fills today's date only on an *Already taking* line ("tolerated today" is untrue on
+>   a *Start* line). **2** (PR #1106, ADR-0105, `db/082`, a stat dose ordered then given; rulings Q1–Q4 in the ADR):
+>   #1107 · #1108 · #1109 · #1110 · #1111 · #1112 · #1113 · #1114 · #1115 · #1116 · #1117 · #1118 · #1119 · #1120;
+>   RUNBOOK §36. **3** (PR #1121, ADR-0106, drug names in the pick; rulings R1–R3): #1122 · #1123; PBS forms (#1081) and
+>   brand → combination (drugref#244) wait on data drugref does not have; RUNBOOK §37 (copy `drugref_synonyms`, not
+>   `drugref_allergy`).
 > - **Batch charting, #1072.** **1** (PRs #1078 + #1083, ADR-0100, `db/078`): #1081 (a decision) · #1082 (a
 >   decision); RUNBOOK §31. **2a** (PR #1088, ADR-0102, `db/079`, "From:" and set-aside versions): #1089 · #1090 ·
 >   #1091 (a decision) · #1092 · #1093 · #1094 · #1095; RUNBOOK §33. **2b** (PRs #1096 + #1098, ADR-0103, `db/080`,
@@ -273,7 +273,7 @@
 >    `cairn_test`'s fixtures).
 >
 > **⇒ DURABLE RULES — READ BEFORE TOUCHING THE CODE THEY NAME:**
-> [`developers/durable-rules.md`](developers/durable-rules.md) carries every slice's "do not undo" block (#1219/#1226 reattribution slices 5b-2, 5b-1, 5a, 4b, 4a, 3 and 2, #1230, #1227, #1021, #912 + #1175, #909 slice C2, #909 slice C1, #909 slice B, #909 slice A, #1138, charting 3, charting 2, batch charting 3, 2b, 2a, batch charting 1, charting 1b, charting 1a, allergy 3, allergy 2, allergy 1, sign-in 3c-3c, 3c-3a, 3c-3b, 3c-2, 3c-1, 3b-2b, 3b-2a, 3b-1, 3a, 2, 1, #898/#899, #745·#752·#740, R7, R6, R5b,
+> [`developers/durable-rules.md`](developers/durable-rules.md) carries every slice's "do not undo" block (#1074 grants come last in a migration, #1219/#1226 reattribution slices 5b-2, 5b-1, 5a, 4b, 4a, 3 and 2, #1230, #1227, #1021, #912 + #1175, #909 slice C2, #909 slice C1, #909 slice B, #909 slice A, #1138, charting 3, charting 2, batch charting 3, 2b, 2a, batch charting 1, charting 1b, charting 1a, allergy 3, allergy 2, allergy 1, sign-in 3c-3c, 3c-3a, 3c-3b, 3c-2, 3c-1, 3b-2b, 3b-2a, 3b-1, 3a, 2, 1, #898/#899, #745·#752·#740, R7, R6, R5b,
 > R5a, #725, R4, R3, R1b, R2a, R2b-1, R2b-2, R1, the funnel) and the **eighteen traps**, each with its pin and its
 > tempting wrong fix. A slice that adds rules adds its block there, not here.
 >

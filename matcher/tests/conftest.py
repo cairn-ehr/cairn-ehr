@@ -94,11 +94,16 @@ _PROJECTION_TABLES = [
 
 
 def _apply_schema(conn) -> None:
-    """Apply every SCHEMA file in order (idempotent; CREATE IF NOT EXISTS / OR REPLACE)."""
+    """Apply every SCHEMA file in order (idempotent; CREATE IF NOT EXISTS / OR REPLACE).
+
+    Commits after EACH file, as the product loader does (one batch per file). #1074: a table
+    GRANT in one file and a lock on that table in the next must not share a transaction, or the
+    replay can deadlock with autovacuum — and many files carry no `COMMIT;` of their own.
+    """
     with conn.cursor() as cur:
         for name in _SCHEMA_FILES:
             cur.execute((_DB_DIR / f"{name}.sql").read_text())
-    conn.commit()
+            conn.commit()
 
 
 def _truncate_projections(conn) -> None:
