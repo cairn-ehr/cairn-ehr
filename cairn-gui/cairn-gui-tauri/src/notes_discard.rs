@@ -68,7 +68,7 @@ pub async fn note_discard(
     writer: Option<String>,
     credential: Option<Credential>,
     addendum_to: Option<String>,
-) -> Result<NoteSignReport, ErrorView> {
+) -> Result<NoteSignReport, DiscardFailure> {
     note_discard_impl(
         &state,
         &patient_id,
@@ -98,6 +98,27 @@ pub(crate) fn discard_refusal_view(refusal: DiscardRefusal) -> ErrorView {
         DiscardRefusal::Gone => not_discarded(GONE),
         DiscardRefusal::NotYours => refused(NOT_YOURS),
         DiscardRefusal::NoSuchSigner => refused(NO_SUCH_SIGNER),
+    }
+}
+
+/// Why a Discard failed: the window's usual failure (`text`, `retry`, flattened, so
+/// notes_discard.js reads it like any other) plus whether the draft had ALREADY been discarded
+/// (`DiscardRefusal::Discarded`: in another window, or by an earlier press whose outcome was not
+/// known). Only this typed flag lets the who's-here picker say so, where it used to say the
+/// draft "was NOT discarded" (#986) — as `SignFailure::already_signed` does for a Sign (#970).
+#[derive(Debug, serde::Serialize)]
+pub struct DiscardFailure {
+    #[serde(flatten)]
+    pub view: ErrorView,
+    pub already_discarded: bool,
+}
+
+/// A Discard's typed refusal as the webview reads it: [`discard_refusal_view`]'s words, flagged
+/// when the draft was already discarded. Pure.
+pub(crate) fn discard_failure(refusal: DiscardRefusal) -> DiscardFailure {
+    DiscardFailure {
+        view: discard_refusal_view(refusal),
+        already_discarded: refusal == DiscardRefusal::Discarded,
     }
 }
 
@@ -192,7 +213,7 @@ pub async fn note_discard_impl(
     writer: Option<&str>,
     credential: Option<Credential>,
     addendum_to: Option<&str>,
-) -> Result<NoteSignReport, ErrorView> {
+) -> Result<NoteSignReport, DiscardFailure> {
     let attempt = discard_attempt(
         state,
         patient_id,
@@ -205,8 +226,12 @@ pub async fn note_discard_impl(
     );
     match attempt.await {
         Ok(Ok(report)) => Ok(report),
-        Ok(Err(refusal)) => Err(discard_refusal_view(refusal)),
-        Err(failure) => Err(led_failure(failure)),
+        Ok(Err(refusal)) => Err(discard_failure(refusal)),
+        // Not the node's verdict on the draft, so never "already discarded".
+        Err(failure) => Err(DiscardFailure {
+            view: led_failure(failure),
+            already_discarded: false,
+        }),
     }
 }
 

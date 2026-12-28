@@ -69,7 +69,12 @@ async fn sign_in_fixture_mode_refuses() {
         .await
         .unwrap_err();
     assert_eq!(err.view.retry, Retry::Never);
-    assert!(err.view.text.contains("fixture mode"), "{}", err.view.text);
+    // #986: every failure a Sign returns is led by what it means for the note.
+    assert!(
+        err.view.text.starts_with("Not signed: fixture mode"),
+        "{}",
+        err.view.text
+    );
     let err = note_draft_save_impl(&state, &chart, &a_draft(), "seen", None, None, None)
         .await
         .unwrap_err();
@@ -316,14 +321,18 @@ fn save_passes_the_given_writer_not_the_claim() {
 }
 
 /// Each refusal a sign can meet is a sentence, and the one a re-read mends (the note is already
-/// signed: the list on screen is behind) is the only one that asks for it.
+/// signed: the list on screen is behind) is the only one that asks for it. The clauses are led
+/// by `led_sign_failure` (`sign_outcome_webview_tests.rs` pins every one, led).
 #[test]
 fn sign_words_each_refusal() {
     let empty = sign_refusal_view(SignRefusal::Empty);
     assert_eq!(empty.text, "there is nothing to sign — the note is empty");
     assert_eq!(empty.retry, Retry::Never);
     let spent = sign_refusal_view(SignRefusal::Spent);
-    assert_eq!(spent.text, "this note has already been signed");
+    assert_eq!(
+        spent.text,
+        "This note has already been signed; this press signed nothing."
+    );
     assert_eq!(spent.retry, Retry::AfterReread(Recorded::No));
     assert_eq!(
         sign_refusal_view(SignRefusal::Elsewhere).text,
@@ -350,38 +359,6 @@ fn sign_words_each_refusal() {
         gone.contains("nothing was signed; your text is still here"),
         "a sign's refusal says nothing was SIGNED: {gone}"
     );
-}
-
-/// #975: notes.js says every sign refusal after "Could not sign this note: ", so each is a
-/// lower-case clause with no closing period. A capitalised sentence read "…note: This note is…."
-#[test]
-fn every_sign_refusal_reads_as_a_clause_after_its_prefix() {
-    use SignRefusal::*;
-    let all = [
-        Empty,
-        Spent,
-        Elsewhere,
-        Moved,
-        NoChart,
-        NoSuchWriter,
-        Committed,
-        Discarded,
-        NoSuchNote,
-    ];
-    for refusal in all {
-        // No wildcard: a new refusal stops this compiling until it is named here — add it to
-        // `all` above in the same edit, which the compiler cannot check.
-        match refusal {
-            Empty | Spent | Elsewhere | Moved | NoChart | NoSuchWriter | Committed | Discarded
-            | NoSuchNote => {}
-        }
-        let text = sign_refusal_view(refusal).text;
-        assert!(
-            text.starts_with(|c: char| c.is_lowercase()),
-            "{refusal:?}: {text}"
-        );
-        assert!(!text.ends_with('.'), "{refusal:?}: {text}");
-    }
 }
 
 /// Slice 3c-1: an addendum whose note is not on this chart is refused, in the same words, by a

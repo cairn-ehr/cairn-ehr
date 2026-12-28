@@ -1388,7 +1388,7 @@ seconds, then type the strip's Staff ID and passphrase and press *Sign note*. Fi
 - [ ] Kill it again within a second of a keystroke: record how much of the last typing was lost (the bound is the
       one-second save interval, R14).
 - [ ] Stop the node's Postgres while typing: "not saved yet — your text is still here" shows and the text stays.
-      *Sign note* says "Could not sign this note: …" and keeps the text. Start Postgres; the next keystroke saves.
+      *Sign note* says "Not signed: …" and keeps the text. Start Postgres; the next keystroke saves.
 - [ ] **Another terminal's draft.** Quit, move the terminal-id file aside, relaunch: the draft is listed, read-only,
       "… · being written at another terminal" (since 3b-1 with **Continue here**: do not press it here, section 19 times it). Put the file back and relaunch: it reopens in
       the editor (since 3b-1, after a who's-here pick).
@@ -1616,9 +1616,9 @@ baseline.
       (`parts` shows a new draft id). Repeat, but after the commit first delete a word of the text that was saved, then
       type: the status line reads the "Everything on this screen is kept here as a new draft; what was saved before is
       also in that note." sentence, and the whole editor is kept.
-- [ ] Repeat pressing *Sign note* instead of typing (with the passphrase typed): "Could not sign this note: this note
-      had already gone into the record unsigned — nothing was signed", then the new-draft sentence above (or the
-      editor closes, when nothing was unsaved). Nothing is signed (`went`).
+- [ ] Repeat pressing *Sign note* instead of typing (with the passphrase typed): "Not signed: this note had already
+      gone into the record unsigned — nothing was signed", then the new-draft sentence above (or the editor closes,
+      when nothing was unsaved). Nothing is signed (`went`).
 
 **Measurement 4 — a stuck draft (on this throwaway database only).** Leave a draft by `nurse-a`, then remove her
 member row as the owner: `psql "$CONN" -c "DELETE FROM vault_attempt WHERE staff_id = 'nurse-a'; DELETE FROM

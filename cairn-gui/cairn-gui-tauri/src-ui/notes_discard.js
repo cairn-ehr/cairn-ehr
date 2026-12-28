@@ -24,7 +24,8 @@
  * Discard the draft in the editor. `signNote`'s shape step for step, because a discard is signed by
  * the same person at the same gesture: the text ON SCREEN goes with the press, so a pending save is
  * cancelled first; the strip's credential; the strip cleared both ways; the outcome said; the chart
- * read again. Answers "discarded", "not-discarded", or "unknown" (an interrupted commit).
+ * read again. Answers "discarded", "not-discarded", "already-discarded" (a refusal that found the
+ * draft discarded already), or "unknown" (an interrupted commit).
  */
 async function discardNote() {
   const held = noteDraft;
@@ -81,7 +82,10 @@ async function discardNote() {
     // "your text is still here" stays true past this window.
     void saveNoteNow();
     await refresh(el("note-status").textContent, behindTheRecord(failure));
-    return behindTheRecord(failure) === "unknown" ? "unknown" : "not-discarded";
+    // A draft found already discarded (Rust's typed flag, never its words) IS discarded, so the
+    // picker never says it was not (#986).
+    if (behindTheRecord(failure) === "unknown") return "unknown";
+    return failure && failure.already_discarded ? "already-discarded" : "not-discarded";
   }
   // Not known whether it was discarded: save the text first, so if it was NOT, the draft the
   // re-read reopens holds all of it; if it was, the save answers `discarded` (this press's own,

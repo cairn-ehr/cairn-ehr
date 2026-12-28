@@ -66,6 +66,7 @@ pub(crate) mod review;
 /// What a save, a take and a sign answered, in the clinician's words (`notes_words.rs`).
 #[path = "notes_words.rs"]
 pub(crate) mod words;
+use words::led_sign_failure;
 pub(crate) use words::{save_view, sign_failure, sign_refusal_view, signed_words, take_view};
 pub use words::{SaveView, SignFailure, TakeView};
 
@@ -315,80 +316,85 @@ pub async fn note_sign_impl(
     addendum_to: Option<&str>,
     also_vouches: Option<&[String]>,
 ) -> Result<NoteSignReport, SignFailure> {
-    let patient = state.displayed_patient(patient_id).await.map_err(refused)?;
-    if state.is_mock() {
-        return Err(refused(FIXTURE).into());
-    }
-    // Asked only of a blank editor: whether a part above holds text the node would sign.
-    let others = narrative.trim().is_empty()
-        && other_parts_have_text(state, patient, draft_id, writer).await?;
-    let (draft, stated) = sign_checks_before_the_key(draft_id, narrative, others, stated_time)?;
-    let target = parse_target(addendum_to)?;
-    let listed = parse_note_ids(also_vouches)?;
-    let terminal = terminal_of(state)?;
-    let (human_sk, human_kid) = state
-        .signer_for_act(credential, Now::read())
-        .await
-        .map_err(|r| key_locked(&r))?;
-    let node_kid = state
-        .node_kid
-        .as_deref()
-        .ok_or_else(|| node_cannot_write("no node key"))?;
-
-    let started = Instant::now();
-    let result = {
-        let mut db = state
-            .db
-            .as_ref()
-            .ok_or_else(|| node_cannot_write("no database connection"))?
-            .lock()
-            .await?;
-        let input = cairn_node::note::sign::SignNoteInput {
-            draft,
-            patient,
-            terminal,
-            writer,
-            narrative,
-            stated,
-            node_origin: &state.node_origin,
-            addendum_to: target,
-            also_vouches: &listed,
-        };
-        let author = cairn_node::medication::AuthorParams {
-            human_sk: &human_sk,
-            human_kid: &human_kid,
-        };
-        cairn_node::note::sign::sign_note(&mut db, NodeKey::Public(node_kid), &input, &author)
+    // The steps run in one block so every failure leaves through ONE door, where it is led by
+    // what it means for the note (#986: `led_sign_failure`). A `return` below leaves the block.
+    let attempt = async {
+        let patient = state.displayed_patient(patient_id).await.map_err(refused)?;
+        if state.is_mock() {
+            return Err(refused(FIXTURE).into());
+        }
+        // Asked only of a blank editor: whether a part above holds text the node would sign.
+        let others = narrative.trim().is_empty()
+            && other_parts_have_text(state, patient, draft_id, writer).await?;
+        let (draft, stated) = sign_checks_before_the_key(draft_id, narrative, others, stated_time)?;
+        let target = parse_target(addendum_to)?;
+        let listed = parse_note_ids(also_vouches)?;
+        let terminal = terminal_of(state)?;
+        let (human_sk, human_kid) = state
+            .signer_for_act(credential, Now::read())
             .await
-            .map_err(|e| db.explain(e))
-    };
-    // ONE write, so one outcome: signed, refused (nothing written), NOT known (#814), or an
-    // ordinary failure returned as the node's own sentence.
-    let (text, behind_the_record) = match result {
-        Ok(Ok(signed)) => (signed_words(signed.value.vouched.len(), listed.len()), None),
-        Ok(Err(refusal)) => return Err(sign_failure(refusal)),
-        Err(e) => match cairn_node::db_diagnosis::commit_outcome_unknown_event(&e) {
-            Some(event) => (
-                format!(
-                    "Whether this note was signed is NOT known — no ordinary answer came back \
-                     while saving it (event {event}: {}). Once the window can reach the node \
-                     again, the chart shows whether the note is there.",
-                    cairn_gui_live::cause_of(&e)
+            .map_err(|r| key_locked(&r))?;
+        let node_kid = state
+            .node_kid
+            .as_deref()
+            .ok_or_else(|| node_cannot_write("no node key"))?;
+
+        let started = Instant::now();
+        let result = {
+            let mut db = state
+                .db
+                .as_ref()
+                .ok_or_else(|| node_cannot_write("no database connection"))?
+                .lock()
+                .await?;
+            let input = cairn_node::note::sign::SignNoteInput {
+                draft,
+                patient,
+                terminal,
+                writer,
+                narrative,
+                stated,
+                node_origin: &state.node_origin,
+                addendum_to: target,
+                also_vouches: &listed,
+            };
+            let author = cairn_node::medication::AuthorParams {
+                human_sk: &human_sk,
+                human_kid: &human_kid,
+            };
+            cairn_node::note::sign::sign_note(&mut db, NodeKey::Public(node_kid), &input, &author)
+                .await
+                .map_err(|e| db.explain(e))
+        };
+        // ONE write, so one outcome: signed, refused (nothing written), NOT known (#814), or an
+        // ordinary failure returned as the node's own sentence.
+        let (text, behind_the_record) = match result {
+            Ok(Ok(signed)) => (signed_words(signed.value.vouched.len(), listed.len()), None),
+            Ok(Err(refusal)) => return Err(sign_failure(refusal)),
+            Err(e) => match cairn_node::db_diagnosis::commit_outcome_unknown_event(&e) {
+                Some(event) => (
+                    format!(
+                        "Whether this note was signed is NOT known — no ordinary answer came \
+                         back while saving it (event {event}: {}). Once the window can reach \
+                         the node again, the chart shows whether the note is there.",
+                        cairn_gui_live::cause_of(&e)
+                    ),
+                    Some(Recorded::Unknown),
                 ),
-                Some(Recorded::Unknown),
-            ),
-            None => return Err(node_failure(&e).into()),
-        },
+                None => return Err(node_failure(&e).into()),
+            },
+        };
+        // A gesture with an unknown outcome is no timing sample (#818 review).
+        if behind_the_record.is_none() {
+            let elapsed_ms = started.elapsed().as_millis().min(i32::MAX as u128) as i32;
+            record_timing(state, "note-sign", 1, elapsed_ms).await;
+        }
+        Ok::<_, SignFailure>(NoteSignReport {
+            text,
+            behind_the_record,
+        })
     };
-    // A gesture with an unknown outcome is no timing sample (#818 review).
-    if behind_the_record.is_none() {
-        let elapsed_ms = started.elapsed().as_millis().min(i32::MAX as u128) as i32;
-        record_timing(state, "note-sign", 1, elapsed_ms).await;
-    }
-    Ok(NoteSignReport {
-        text,
-        behind_the_record,
-    })
+    attempt.await.map_err(led_sign_failure)
 }
 
 /// This terminal's id, or a refusal while `main`'s setup hook has not yet read it.

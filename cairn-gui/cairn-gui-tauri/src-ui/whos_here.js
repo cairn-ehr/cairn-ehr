@@ -39,6 +39,12 @@ const ALREADY_SIGNED_LINE =
 const DISCARDED_LINE = "Your draft was discarded.";
 const NOT_DISCARDED_LINE = "Your draft was NOT discarded — open the chart to see where it stands.";
 const DISCARD_UNKNOWN_LINE = "Whether your draft was discarded is not known — check the chart.";
+// A Sign or a Discard refused because the draft had already been discarded (in another window, or
+// by an earlier press whose outcome was not known): it IS gone, so NOT_SIGNED_LINE's "sign it
+// again" and NOT_DISCARDED_LINE's "was NOT discarded" would both be false (#986). As for
+// ALREADY_SIGNED_LINE, text typed since may have been kept as a new draft.
+const ALREADY_DISCARDED_LINE =
+  "This draft had already been discarded — open the chart to see whether anything you added since is waiting there as a new draft.";
 /** … and for "Sign off this note" (slice 3c-2). A sign-off that went through wrote a vouch for
  * every part the presser had not signed; one that did not wrote nothing (a refusal, the key's
  * words, or a node failure, all said in the cleared pane); one whose commit lost its answer may
@@ -155,6 +161,7 @@ function signOutcomeLine(outcome) {
   if (outcome === "discarded") return DISCARDED_LINE;
   if (outcome === "not-discarded") return NOT_DISCARDED_LINE;
   if (outcome === "discard-unknown") return DISCARD_UNKNOWN_LINE;
+  if (outcome === "already-discarded") return ALREADY_DISCARDED_LINE;
   if (outcome === "signed-off") return SIGNED_OFF_LINE;
   if (outcome === "not-signed-off") return NOT_SIGNED_OFF_LINE;
   if (outcome === "sign-off-unknown") return SIGN_OFF_UNKNOWN_LINE;

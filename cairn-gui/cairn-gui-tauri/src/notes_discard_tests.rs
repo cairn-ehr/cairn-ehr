@@ -25,7 +25,8 @@ async fn discard_refuses_a_chart_not_on_screen() {
     let err = note_discard_impl(&state, &other, &a_draft(), "seen", None, None, None, None)
         .await
         .unwrap_err();
-    assert!(err.text.contains("not the chart"), "{}", err.text);
+    assert!(err.view.text.contains("not the chart"), "{}", err.view.text);
+    assert!(!err.already_discarded);
 }
 
 #[tokio::test]
@@ -34,13 +35,12 @@ async fn discard_in_fixture_mode_refuses() {
     let err = note_discard_impl(&state, &chart, &a_draft(), "seen", None, None, None, None)
         .await
         .unwrap_err();
-    assert_eq!(err.retry, Retry::Never);
-    assert!(err.text.contains("fixture mode"), "{}", err.text);
+    assert_eq!(err.view.retry, Retry::Never);
     // Not a worded refusal: it carries the lead (Task 6 review, item 3).
     assert!(
-        err.text.starts_with("Not discarded: fixture mode"),
+        err.view.text.starts_with("Not discarded: fixture mode"),
         "{}",
-        err.text
+        err.view.text
     );
 }
 
@@ -244,7 +244,7 @@ fn take_words_discarded() {
         Some("This draft was discarded; it is no longer open.")
     );
     let e = crate::notes::sign_refusal_view(cairn_node::note::sign::SignRefusal::Discarded);
-    // A clause after "Could not sign this note: " (#975), unlike the take's whole sentence.
+    // A clause after Sign's "Not signed: " lead (#975, #986), unlike the take's whole sentence.
     assert_eq!(e.text, "this draft was discarded — nothing was signed");
 }
 

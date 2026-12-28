@@ -63,8 +63,8 @@ pub(crate) fn sign_off_refusal_view(refusal: SignOffRefusal) -> ErrorView {
     }
 }
 
-/// What a failed sign-off leads with, before the node's own sentence (Sign's is
-/// "Could not sign this note: ", in notes.js).
+/// What a failed sign-off leads with, before the node's own sentence (Sign's is "Not signed: ",
+/// `notes_words.rs::led_sign_failure`).
 const SIGN_OFF_FAILED: &str = "Could not sign off this note: ";
 
 /// A sign-off the node failed (nothing written; not an unknown outcome): the node's own sentence
