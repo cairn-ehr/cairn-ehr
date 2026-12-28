@@ -86,10 +86,10 @@ CREATE TABLE IF NOT EXISTS medication_reconciliation (
     PRIMARY KEY (low, high),
     CHECK (low < high)
 );
-GRANT SELECT ON medication_reconciliation TO cairn_agent;
 -- Index the high side so the component BFS is indexed in both directions.
 CREATE INDEX IF NOT EXISTS medication_reconciliation_high_idx
     ON medication_reconciliation (high) WHERE state = 'reconciled';
+GRANT SELECT ON medication_reconciliation TO cairn_agent;
 
 -- 5. The golden-medication projection: medication_id -> group_id (min-UUID
 --    representative of the connected component). A thread never touched by a
@@ -99,12 +99,12 @@ CREATE TABLE IF NOT EXISTS medication_group_member (
     group_id      UUID NOT NULL,
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
-GRANT SELECT ON medication_group_member TO cairn_agent;
 -- #336: every per-group read (medication_group_cross_patient, medication_group_coding_conflict,
 -- the med-list's conflict and separation-target reads) filters on group_id, and the primary key
 -- leads on medication_id. Without this, each chart open scans every reconciled thread on the node.
 CREATE INDEX IF NOT EXISTS medication_group_member_group_idx
     ON medication_group_member (group_id);
+GRANT SELECT ON medication_group_member TO cairn_agent;
 
 -- Oversize guard: a component larger than this is a pathology (mass false-merge);
 -- refuse on local authoring, clamp-and-flag on remote apply (a node-local GUC must
@@ -121,7 +121,6 @@ CREATE TABLE IF NOT EXISTS medication_projection_flag (
     cap           INTEGER     NOT NULL,
     flagged_at    TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
-GRANT SELECT ON medication_projection_flag TO cairn_agent;
 -- The triggering event's identity (Task-5-adjudicated pattern, mirroring db/018's
 -- identity_projection_flag fix EXACTLY): NULL for a row flagged before this column
 -- existed (none are known to exist on this branch — medication_projection_flag has
@@ -154,6 +153,7 @@ END $$;
 -- legacy NULL-content_address rows coexist without colliding).
 CREATE UNIQUE INDEX IF NOT EXISTS medication_projection_flag_natural_idx
     ON medication_projection_flag (seed, observed_size, cap, content_address);
+GRANT SELECT ON medication_projection_flag TO cairn_agent;
 
 -- Recompute the connected component around one seed thread over the STANDING
 -- reconciled edges, rewriting medication_group_member to the min-UUID representative.

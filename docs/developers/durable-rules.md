@@ -791,6 +791,13 @@ list) — do not undo.**
   fix:** retry every error "since the replay is idempotent": a broken file would loop forever. Pins:
   `replay_wait_tests.rs::only_55p03_is_a_lock_timeout`,
   `replay_lock_timeout.rs::a_failing_file_reads_the_same_through_run_waiting_as_through_load_migration`.
+- **In a migration, a table's GRANT or REVOKE comes after its last index, trigger or ALTER (#1074).** A GRANT rewrites
+  the table's `pg_class` row without locking the table, so autovacuum can start `ANALYZE` on it and wait for that row;
+  a later `CREATE INDEX IF NOT EXISTS` (which locks even when the index exists) then waits for ANALYZE, and the replay
+  dies with `40P01`. Not a test-only flake: a live node's upgrade could fail the same way. Pin:
+  `replay_grants_come_last.rs` (it does not read SQL built as text and run by `EXECUTE`). **Tempting wrong fixes:**
+  autovacuum off in CI, which hides it from the only place that would notice; or retrying `40P01`, which hides a real
+  ordering defect.
 - **`update_state` REOPENS a lost connection, and keeps the last verdict and stamp when it gets no answer.** It takes
   the window's one connection with the reopening `lock()` (#807's backoff): the service's exit on a new stamp drops
   every remote window's connection (its gateway restarts), and an untouched remote terminal at its lock may have

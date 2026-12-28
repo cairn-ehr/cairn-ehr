@@ -312,10 +312,10 @@ CREATE TABLE IF NOT EXISTS clinical_note (
     origin            TEXT,
     content_address   BYTEA NOT NULL
 );
--- The medication posture (db/031): the runtime role reads its projections.
-GRANT SELECT ON clinical_note TO cairn_agent;
 CREATE INDEX IF NOT EXISTS clinical_note_patient_idx ON clinical_note (patient_id);
 CREATE INDEX IF NOT EXISTS clinical_note_content_address_idx ON clinical_note (content_address);
+-- The medication posture (db/031): the runtime role reads its projections.
+GRANT SELECT ON clinical_note TO cairn_agent;
 
 -- 7. Fold a note into clinical_note. Reads the CLEAR payload (ADR-0052): NULL means this node
 --    holds no custody for the sealed body — nothing to project, honest degradation; the

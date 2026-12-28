@@ -62,7 +62,6 @@ CREATE TABLE IF NOT EXISTS release_incident (
     resolved_at timestamptz
 );
 
-REVOKE ALL ON release_root, release_bundle, release_artifact, release_incident FROM PUBLIC;
 
 -- What this terminal may be offered: the `window` artifacts for its os/arch/platform, newest
 -- release first. NO rows while an unresolved incident exists (a fork freezes updates).
@@ -91,6 +90,7 @@ $$;
 -- Store file bytes out of line and uncompressed, so PostgreSQL can slice a chunk from TOAST
 -- without reading the whole (up to 64 MiB) artifact on every 256 KiB call. Repeatable.
 ALTER TABLE release_artifact ALTER COLUMN content SET STORAGE EXTERNAL;
+REVOKE ALL ON release_root, release_bundle, release_artifact, release_incident FROM PUBLIC;
 
 -- One slice of a `window` artifact: p_len bytes from the 0-based byte p_offset ('' at or past the
 -- end, for any bigint offset). Capped at 256 KiB so the window's one shared connection is held

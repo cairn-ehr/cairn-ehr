@@ -88,9 +88,8 @@
 >   `drugref_profiles` has no groups).
 > - **Charting a medication** ("prescribe" means CHARTED, ADR-0099 decision 1; its three PRs are done). **1a** (PR
 >   #1066, ADR-0099, `db/077`; the override is general `warning_override {reason, against: [{source, ref}]}`): #1067 ·
->   #1068 · #1070 · #1071 · #1074 (**CI flake**: a schema-replay `40P01` between test binaries despite
->   `test_serial_guard` — a red floor job with that signature is it) · #1075 · #1076 · #1077; #1069 → slice 2, #1072 →
->   batch charting, #1073 → slice 3; RUNBOOK §30. **1b** (PR #1086, ADR-0101, the same-drug de-label offer): #1084 ·
+>   #1068 · #1070 · #1071 · #1075 · #1076 · #1077; #1069 → slice 2, #1072 → batch charting, #1073 → slice 3;
+>   RUNBOOK §30. **1b** (PR #1086, ADR-0101, the same-drug de-label offer): #1084 ·
 >   #1085 · #1087; RUNBOOK §32. Maintainer 2026-11-13: the de-label row pre-fills today's date only on an *Already
 >   taking* line ("tolerated today" is untrue on a *Start* line). **2** (PR #1106, ADR-0105, `db/082`, a stat dose
 >   ordered then given; rulings Q1–Q4 in the ADR): #1107 · #1108 · #1109 · #1110 · #1111 · #1112 · #1113 · #1114 ·

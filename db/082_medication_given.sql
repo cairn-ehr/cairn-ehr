@@ -166,9 +166,9 @@ CREATE TABLE IF NOT EXISTS medication_given (
     given_at        timestamptz NOT NULL,
     hlc_wall        bigint NOT NULL
 );
-GRANT SELECT ON medication_given TO cairn_agent;
 CREATE INDEX IF NOT EXISTS medication_given_patient_idx ON medication_given (patient_id);
 CREATE INDEX IF NOT EXISTS medication_given_medication_idx ON medication_given (medication_id);
+GRANT SELECT ON medication_given TO cairn_agent;
 
 -- The applier reads the CLEAR payload (ADR-0052): NULL = no custody here, nothing to project (the
 -- late-custody path re-runs it). A shape it cannot represent — or a given with no time given,
@@ -391,11 +391,11 @@ CREATE TABLE IF NOT EXISTS medication_given_retraction (
     text            text,
     hlc_wall        bigint NOT NULL
 );
-GRANT SELECT ON medication_given_retraction TO cairn_agent;
 CREATE INDEX IF NOT EXISTS medication_given_retraction_patient_idx ON medication_given_retraction (patient_id);
 CREATE INDEX IF NOT EXISTS medication_given_retraction_target_idx ON medication_given_retraction (target);
 -- Every stop's apply asks cairn_medication_cessation_voided, so this one is on the hot path.
 CREATE INDEX IF NOT EXISTS medication_given_retraction_voids_idx ON medication_given_retraction (voids);
+GRANT SELECT ON medication_given_retraction TO cairn_agent;
 
 -- Finding (a'): serialize one stop's apply with the strike that voids it. Doors only: inside a
 -- whole-log replay (cairn.reprojecting, set by db/039) it returns at once, so a rebuild never

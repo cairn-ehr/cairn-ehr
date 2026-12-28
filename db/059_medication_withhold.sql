@@ -203,8 +203,8 @@ CREATE TABLE IF NOT EXISTS medication_withhold (
     origin          TEXT        NOT NULL,
     CHECK (until_reviewed = (until_at IS NULL))
 );
-GRANT SELECT ON medication_withhold TO cairn_agent;
 CREATE INDEX IF NOT EXISTS medication_withhold_medication_idx ON medication_withhold (medication_id);
+GRANT SELECT ON medication_withhold TO cairn_agent;
 
 CREATE TABLE IF NOT EXISTS medication_withhold_release (
     content_address    BYTEA       PRIMARY KEY,
@@ -218,7 +218,6 @@ CREATE TABLE IF NOT EXISTS medication_withhold_release (
     hlc_counter        INTEGER     NOT NULL,
     origin             TEXT        NOT NULL
 );
-GRANT SELECT ON medication_withhold_release TO cairn_agent;
 CREATE INDEX IF NOT EXISTS medication_withhold_release_medication_idx
     ON medication_withhold_release (medication_id);
 
@@ -537,5 +536,6 @@ CREATE INDEX IF NOT EXISTS medication_dose_correction_patient_idx
     ON medication_dose_correction (patient_id);
 CREATE INDEX IF NOT EXISTS medication_withhold_release_patient_idx
     ON medication_withhold_release (patient_id);
+GRANT SELECT ON medication_withhold_release TO cairn_agent;
 
 COMMIT;

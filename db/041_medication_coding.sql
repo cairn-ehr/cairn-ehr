@@ -29,8 +29,6 @@ CREATE TABLE IF NOT EXISTS medication_coding_system (
     code_format TEXT NOT NULL CHECK (code_format IN ('uuid', 'opaque')),
     note        TEXT NOT NULL
 );
-GRANT SELECT ON medication_coding_system TO cairn_agent;
-REVOKE INSERT, UPDATE, DELETE ON medication_coding_system FROM PUBLIC;
 
 -- The system name's SHAPE, added by ALTER rather than inline above: `CREATE TABLE IF NOT
 -- EXISTS` is a silent no-op on a database that already has the table, so a constraint
@@ -53,6 +51,8 @@ BEGIN
             CHECK (length(btrim(system)) > 0 AND position('|' IN system) = 0);
     END IF;
 END $$;
+GRANT SELECT ON medication_coding_system TO cairn_agent;
+REVOKE INSERT, UPDATE, DELETE ON medication_coding_system FROM PUBLIC;
 
 -- Seed the drugref composition-tree levels. Only `drugref-moiety` exists today; the two
 -- finer levels are RESERVED by ADR-0059 decision 2 so strength/form-level coding lands

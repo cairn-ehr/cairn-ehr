@@ -286,12 +286,12 @@ CREATE TABLE IF NOT EXISTS clinical_allergy_none (
     origin          TEXT,
     content_address BYTEA NOT NULL
 );
--- The note/medication posture: the runtime role reads its projections.
-GRANT SELECT ON clinical_allergy, clinical_allergy_none TO cairn_agent;
 CREATE INDEX IF NOT EXISTS clinical_allergy_patient_idx ON clinical_allergy (patient_id);
 CREATE INDEX IF NOT EXISTS clinical_allergy_content_address_idx ON clinical_allergy (content_address);
 CREATE INDEX IF NOT EXISTS clinical_allergy_none_patient_idx ON clinical_allergy_none (patient_id);
 CREATE INDEX IF NOT EXISTS clinical_allergy_none_content_address_idx ON clinical_allergy_none (content_address);
+-- The note/medication posture: the runtime role reads its projections.
+GRANT SELECT ON clinical_allergy, clinical_allergy_none TO cairn_agent;
 
 -- 7. The appliers. Each reads the CLEAR payload (ADR-0052): NULL means this node holds no custody
 --    for the sealed body — nothing to project, honest degradation; the late-custody path re-runs

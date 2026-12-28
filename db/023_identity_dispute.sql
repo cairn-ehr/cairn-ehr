@@ -94,12 +94,12 @@ CREATE TABLE IF NOT EXISTS chart_dispute (
 -- no-ops on a pre-widening DB; nullable ALTER, new upserts always write it.
 -- Guarded by migration_replay_widening.rs.
 ALTER TABLE chart_dispute ADD COLUMN IF NOT EXISTS content_address BYTEA;
-GRANT SELECT ON chart_dispute TO cairn_agent;
 -- The chart_trust VIEW's hot lookup AND the triage worklist are both "standing OPEN
 -- disputes for a subject"; index exactly that partial set so neither cliffs as the
 -- dispute history grows.
 CREATE INDEX IF NOT EXISTS chart_dispute_open_subject_idx
     ON chart_dispute (subject) WHERE state = 'open';
+GRANT SELECT ON chart_dispute TO cairn_agent;
 
 -- Incremental maintenance: fold exactly the one new dispute event into the overlay. The
 -- whole row overlays atomically only when the incoming HLC is strictly greater than the

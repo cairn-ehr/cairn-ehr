@@ -224,7 +224,6 @@ ALTER TABLE medication_charting ADD COLUMN IF NOT EXISTS source_detail text;
 ALTER TABLE medication_charting ADD COLUMN IF NOT EXISTS why text;
 -- Charting slice 2: a stat order. NOT NULL DEFAULT false, so every older row reads "not stat".
 ALTER TABLE medication_charting ADD COLUMN IF NOT EXISTS stat boolean NOT NULL DEFAULT false;
-GRANT SELECT ON medication_charting TO cairn_agent;
 -- One-off for a dev database that loaded an earlier draft of this unmerged file, when the
 -- column was UUID[] and the payload key had its earlier allergy-only name. Guarded on the
 -- column's current type, so a replay on a converged database is a no-op and takes no lock
@@ -243,6 +242,7 @@ BEGIN
 END $$;
 CREATE INDEX IF NOT EXISTS medication_charting_content_address_idx
     ON medication_charting (content_address);
+GRANT SELECT ON medication_charting TO cairn_agent;
 
 -- The apply fn, registered below beside medication_statement_apply (db/031) for the same
 -- event type. FLOW:

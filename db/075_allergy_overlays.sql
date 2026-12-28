@@ -210,11 +210,11 @@ CREATE TABLE IF NOT EXISTS clinical_allergy_retraction (
     origin          TEXT,
     content_address BYTEA NOT NULL
 );
-GRANT SELECT ON clinical_allergy_challenge, clinical_allergy_retraction TO cairn_agent;
 CREATE INDEX IF NOT EXISTS clinical_allergy_challenge_patient_idx ON clinical_allergy_challenge (patient_id);
 CREATE INDEX IF NOT EXISTS clinical_allergy_challenge_content_address_idx ON clinical_allergy_challenge (content_address);
 CREATE INDEX IF NOT EXISTS clinical_allergy_retraction_patient_idx ON clinical_allergy_retraction (patient_id);
 CREATE INDEX IF NOT EXISTS clinical_allergy_retraction_content_address_idx ON clinical_allergy_retraction (content_address);
+GRANT SELECT ON clinical_allergy_challenge, clinical_allergy_retraction TO cairn_agent;
 
 -- 8. The appliers read the CLEAR payload (ADR-0052): NULL means no custody here — nothing to
 --    project; the late-custody path re-runs it when a key lands. No schema_version filter (a

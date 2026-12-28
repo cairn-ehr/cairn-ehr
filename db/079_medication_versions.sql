@@ -202,9 +202,9 @@ CREATE TABLE IF NOT EXISTS medication_set_aside (
     why             TEXT,
     t_recorded      TIMESTAMPTZ NOT NULL
 );
-GRANT SELECT ON medication_set_aside TO cairn_agent;
 CREATE INDEX IF NOT EXISTS medication_set_aside_patient_idx ON medication_set_aside (patient_id);
 CREATE INDEX IF NOT EXISTS medication_set_aside_alt_idx ON medication_set_aside (alternative_to);
+GRANT SELECT ON medication_set_aside TO cairn_agent;
 
 -- The applier reads the CLEAR payload (ADR-0052): NULL = no custody here, nothing to project (the
 -- late-custody path re-runs it). A body it cannot represent is SKIPPED, never raised — a sealed
