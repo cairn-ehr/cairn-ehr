@@ -59,13 +59,13 @@
 >   key could inject events via a peer or medium; **a local-state export by this build will not decode on an older
 >   build**, and one carrying a supervision row is one-way. Open issues by slice: **1** (PR #897, ADR-0083, `db/061`):
 >   see the #909 box below. **2** (PRs #917 + #920, ADR-0085, `db/063`; #926 in ADR-0086; #919 + #924 accepted): #918
->   · #921 (a decision) · #922 · #923 · #925 · #927 · #929. **3a** (PR #931, ADR-0087, `db/064` + `db/065`; read notes
+>   · #921 (a decision) · #922 · #927 · #929. **3a** (PR #931, ADR-0087, `db/064` + `db/065`; read notes
 >   only from `clinical_note`, R8; `note.added` stays, #364):
 >   #945 (half built) · #946 · #947 · #948 (ruled penned, ADR-0091) · #949 · #950 · #951 · #952 · #953 · #957 (a
-> decision) · #959 · #960 · #961 · #962; RUNBOOK §18 half run 2026-11-03 (filed #954, #955). **3b-1** (PR #966,
+> decision) · #960 · #962; RUNBOOK §18 half run 2026-11-03 (filed #954, #955). **3b-1** (PR #966,
 >   ADR-0088, `db/066`; #958, #973 built): #963 (slice 5) · #964 · #965 · #967 · #968 · #971 · #976 · #978. **3b-2a**
 >   (PR #981, ADR-0089, `db/067`; #974 ruled not `M > N`, #982 built): #979 (deferred) · #980 · #983. **3b-2b**
->   (PR #984, ADR-0090, `db/068` + `db/069`): #985 · #986 · #987 · #988 · #989 · #990 · #991. **3c-1** (PR #992,
+>   (PR #984, ADR-0090, `db/068` + `db/069`): #985 · #987 · #988 · #989 · #990 · #991. **3c-1** (PR #992,
 >   ADR-0091, `db/070`): #993 (`K = 4 > N = 3`) · #994 · #995 · #996 · #998 · #999 (a decision). **3c-2** (PR #1000,
 >   ADR-0092, `db/071`): #1001 · #1002 (the medication pane reads the strip while a note act is in flight; PR #1142
 >   closed it for sign-off, Stop, Withhold, Release and the allergy presses — link and unlink remain) · #1003 · #1005.
@@ -114,12 +114,12 @@
 > > on the genesis ceremony (#1182; slice C is merged), or slice 5 (every terminal its own node) lands, a facility has ONE usable terminal: the
 > > one on the database's machine. (#912, no routine re-adjudication, is fixed: `cairn-sync run` runs the pass,
 > > PR [#1195](https://github.com/cairn-ehr/cairn-ehr/pull/1195).) **#910**: a
-> > Cairn-installed Postgres (brainstorm first). From PR #911's second review: **#914** (say "cannot sign" at launch, not at the first signature) · **#915** (the posture check's routes are a hand-kept list) · **#916** (small robustness residuals); #913 was fixed in the PR. **Slice 5's design must answer** (design §4; and since 2026-11-04 how a draft reaches the facility's other terminal-nodes, partitioned case included — drafts never sync, **#963**): synced sealed blobs on a
+> > Cairn-installed Postgres (brainstorm first). PR #911's review items (#913–#916) are fixed. **Slice 5's design must answer** (design §4; and since 2026-11-04 how a draft reaches the facility's other terminal-nodes, partitioned case included — drafts never sync, **#963**): synced sealed blobs on a
 > > stolen terminal disk can be guessed offline, and the attempt counter is per node. Open from slice 1: **#900**
 > > (a superuser key could sign a clinical event) · **#901** (bound stored Argon2 parameters) · **#902** (handle case) ·
 > > **#903** (another's guesses can hold a member at the 300 s cap — a decision) · **#904** (an unreadable blob counts
 > > as a wrong guess; `cairn_pgx` 0.5.0) · #905 fixed (CI's `test` job now runs `cairn-gui-tauri`'s DB-gated tests,
-> > fail-closed `db_gate_ran`) · **#906** · **#907** · #908 fixed (a `cairn_pgx` reinstall now forces the replay: db/058 `pgx_extension`).
+> > fail-closed `db_gate_ran`) · **#906** · #907, #908 fixed (a `cairn_pgx` reinstall now forces the replay: db/058 `pgx_extension`).
 > > Human-key `&SigningKey` parameters slice 5 must move onto the seam: `identify.rs:83`, `apply_proposal.rs:94`.
 > > **Local `cairn_pgx` reinstall on this Mac:** patch the dylib with `scripts/macos-patch-pgx-dylib.py` (CI unaffected).
 > > **Key-hold terminals:** a released key is held only under the claim of nobody or of its own person (#1128 — before
@@ -209,7 +209,7 @@
 > **#867** · **#891** (brainstorm first) · **#894** (satellite rig). The repair path (#679 · #680 · #681) is built
 > through R7; design `docs/superpowers/specs/2026-09-27-duplicate-repair-path-679-680-681-design.md`; R4's runbook
 > `docs/developers/running-the-duplicate-check.md`; human passes RUNBOOK §11–§14. DOB-near-miss follow-ups: #759 ·
-> #760 · #762 · #764 · #765 · #766. Trap: a new blocking key can generate a pair an older test asserts absent — fix
+> #760 · #762 · #764. Trap: a new blocking key can generate a pair an older test asserts absent — fix
 > the fixture date, never the assertion.
 >
 > **⇒ NEXT, in order:**
@@ -250,18 +250,18 @@
 > 6. **Owed by a human:** switch the measurement cluster to `scram-sha-256` before the next RUNBOOK run (§0); RUNBOOK
 >    **§14** (c)/(d), **§15** (#838, #861's check) and **§16–§46**, each section naming its budgets (the newest: §43
 >    moving a misfiled note ≤ 10 s, §44 the countersigner's tray ≤ 15 s, §45 5b-2's marks, §46 the window's frame, on
->    draft PR #1399). **#894** needs the satellite rig; #891 a brainstorm first. **Decisions owed:** #870 ·
+>    PR #1399). **#894** needs the satellite rig; #891 a brainstorm first. **Decisions owed:** #870 ·
 >    #871 · #866 · #867 · #825 · #850 · #837 item 3 · #834. Also #858; an idempotent registration re-send (#807, #649);
->    #728 (the Pi re-measure). #699 stays open until the maintainer closes it.
+>    #728 (the Pi re-measure).
 > 7. **Decided in the #797 brainstorm (2026-10-17):** #803 (slice A PR #831, slice B PR #838, both merged; follow-ups #833 ward-level
 >    list, #834 no marker for an undecryptable event) → **#804** (on link, show only where the two charts' medication
 >    lists DIFFER, with continue / discontinue / withhold per line; needs #803 and **#690**). From #797's reviews:
->    **#812** (window type/test tightening) · **#1457** (outcome-line residue of #808) · **#809** (window tech debt).
->    **Open repair-path issues:** #712's items 1, 2, 4, 5 · from R7 **#790** · **#791** (both decisions) ·
+>    **#1457** (outcome-line residue of #808); #808, #809 and #812 are fixed.
+>    **Open repair-path issues:** from R7 **#790** · **#791** (both decisions) ·
 >    from R6 **#784** · **#785** · from R5b **#750** · **#751** · **#753** · **#755** · **#756** · from R5a
 >    **#738** · **#739** · **#746** (a decision) · **#747** · #722 · from R4 **#730** (a decision) · **#731** ·
->    **#734**. Earlier: **#709** · **#710** · **#712** · **#714** · **#715** · **#718** · **#719** · **#720** ·
->    **#699** · **#703** · **#705** · **#706** · from R1: #690 (a decision) · #691 · #692 · #693 · #694 · #695 · #696;
+>    **#734**. Earlier: **#709** · **#718** · **#719** ·
+>    **#703** · **#705** · from R1: #690 (a decision);
 >    #333, #220 and #335 gained comments.
 > 8. **Human acts still owed** — see *Four things still owed* below, plus the repair path's: a **linked chart's
 >    open**, **runbook §10's unlink** (≤ 15 s), the **live Tauri-IPC + VoiceOver pass on a linked pair** (the #699 (a)
@@ -364,13 +364,15 @@ cleanly. Full passes: 2026-07-02, 2026-07-15 (#187–#217, closed), **2026-11-28
 the 2026-11-15 milestone review filed #1128–#1139.
 
 > [!TIP]
-> **The tech-debt loop is stopped, and stays stopped** (maintainer, 2026-08-09) while a human session holds the main
+> **The tech-debt loop ran 2026-12-10 → 12-28** (PRs #1393 → #1487; what it closed is out of the lists here, and what
+> it filed is `gh issue list --label loop:agent-filed`). It stopped on two failed cycles; both causes are merged (#1484,
+> #1485). **It stays stopped** (maintainer, 2026-08-09) while a human session holds the main
 > repo (one cargo lock, one `test_serial_guard` lock). **A live IDE contends the same way** (rust-analyzer holds
 > `target/`): use a scratch `CARGO_TARGET_DIR=/tmp/…`, never kill the IDE. Loop gaps **#326**, **#312**, **#322**.
 
 ---
 
-**Session date:** 2026-12-16 → 12-17 (the window's frame designed, planned and built on draft PR #1399; #1401 filed; the maintainer's two rulings on the dashboard's medication lines taken and built) · 2026-12-05 → 12-06 (slice 5b-2 designed, approved, planned and built on PR #1308: ADR-0125, `db/098`; #1309, #1310 (the whole-branch review's residuals) and #1311 (the final review's) filed; the maintainer's rulings on both taken; PR #1312 for the residuals that needed none) · 2026-12-05 (reattribution slice 5b-1 built, PR #1304: ADR-0124; #1305 filed for 5b-2, #1307 the final review's residuals) · 2026-12-02 → 12-03 (reattribution slice 5a built, PR #1291: ADR-0123, `db/097`; #1292–#1303 filed, #673 and #1211 commented) · 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1290 filed, #1116 and #1269 commented) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Session date:** 2026-12-29 (this file and ROADMAP brought up to the tech-debt loop's merges; reattribution slice 5c opened, #1302) · 2026-12-16 → 12-17 (the window's frame designed, planned and built on draft PR #1399; #1401 filed; the maintainer's two rulings on the dashboard's medication lines taken and built) · 2026-12-05 → 12-06 (slice 5b-2 designed, approved, planned and built on PR #1308: ADR-0125, `db/098`; #1309, #1310 (the whole-branch review's residuals) and #1311 (the final review's) filed; the maintainer's rulings on both taken; PR #1312 for the residuals that needed none) · 2026-12-05 (reattribution slice 5b-1 built, PR #1304: ADR-0124; #1305 filed for 5b-2, #1307 the final review's residuals) · 2026-12-02 → 12-03 (reattribution slice 5a built, PR #1291: ADR-0123, `db/097`; #1292–#1303 filed, #673 and #1211 commented) · 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1290 filed, #1116 and #1269 commented) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
 **Spec:** **v0.127** (newest ADR-0125, the marks say who countersigned and what was undone; reattribution slices 2, 3, 4a, 4b, 5a, 5b-1 and 5b-2 built). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **98**, window floor **98** (`db/098`, PR #1308; 97 `db/097`, PR #1291, unchanged by PR #1304; 96 `db/096`, PR #1280; 95 `db/095`, PR #1275; 94 `db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
@@ -460,10 +462,10 @@ ROADMAP has each PR (#724 → #1202), durable-rules each slice's rules. Lessons 
   `template1`; `apt-get install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev`; `target/` ~23 GB; a new
   db/tests mirror needs `\ir _scratch_database_guard.sql`. `cargo doc -D warnings` reads `<date>` as an unclosed
   HTML tag; a test assert must never echo identity-built text (CodeQL).
-- **Still open from these sessions:** #1002 · #1021 · #1102 · #1127 · #1149 · #1150 · #1151 · #1196 · #1203 ·
-  #1241 · #1245 · #1266 · #946 · #994 · #995 · #996 (commented by 3c-1) · #902 · #909 · #910 · #987 · #970 ·
-  #220 · #427 · #585 (nothing reads Postgres notices) · #712 · #718 · #738 · #754 · #755 · #756 · #778 ·
-  #784 · #785 · #790 · #791 · #803 · #804 · #812 (items 7–10) · #837 · #891; **decisions owed:** #613 · #628 ·
+- **Still open from these sessions:** #1002 · #1021 · #1102 · #1127 · #1196 · #1203 ·
+  #1241 · #1245 · #1266 · #946 · #994 · #995 · #996 (commented by 3c-1) · #902 · #909 · #910 · #987 ·
+  #220 · #427 · #585 (nothing reads Postgres notices) · #718 · #738 · #754 · #778 ·
+  #784 · #785 · #790 · #791 · #804 · #837 · #891; **decisions owed:** #613 · #628 ·
   #649 · #780 (`casefold()`) · #825 · #850 · #866 · #867 · #870 · #871. Turkish dotless `ı` is the ADR-0014
   profile's job.
 
@@ -471,11 +473,11 @@ ROADMAP has each PR (#724 → #1202), durable-rules each slice's rules. Lessons 
 Narrative: ROADMAP; its lessons live as durable-rules traps 7–18 and in memory. In short: a remedy or count sentence
 is a safety claim; "inside the transaction" is not "serialized"; a test that cannot see its own predicate proves
 nothing; a new ADR needs its `mkdocs.yml` nav line. Still open: #335 · #583 · #586 · #606 · #620 · #624 ·
-#633 · #657 · #658 · #703 · #712 · #718 · #719 · #720 · #722 · #725.
+#703 · #718 · #719 · #722 · #725.
 
 **⇒ OPEN ISSUES OLDER SESSIONS OPENED, INDEXED** (never drop an open number while condensing):
 
-[#288](https://github.com/cairn-ehr/cairn-ehr/issues/288) · [#327](https://github.com/cairn-ehr/cairn-ehr/issues/327) · [#406](https://github.com/cairn-ehr/cairn-ehr/issues/406) · [#407](https://github.com/cairn-ehr/cairn-ehr/issues/407) · [#408](https://github.com/cairn-ehr/cairn-ehr/issues/408) · [#409](https://github.com/cairn-ehr/cairn-ehr/issues/409) · [#413](https://github.com/cairn-ehr/cairn-ehr/issues/413) · [#420](https://github.com/cairn-ehr/cairn-ehr/issues/420) · [#422](https://github.com/cairn-ehr/cairn-ehr/issues/422) · [#428](https://github.com/cairn-ehr/cairn-ehr/issues/428) · [#430](https://github.com/cairn-ehr/cairn-ehr/issues/430) · [#431](https://github.com/cairn-ehr/cairn-ehr/issues/431) · [#447](https://github.com/cairn-ehr/cairn-ehr/issues/447) · [#458](https://github.com/cairn-ehr/cairn-ehr/issues/458) · [#463](https://github.com/cairn-ehr/cairn-ehr/issues/463) · [#464](https://github.com/cairn-ehr/cairn-ehr/issues/464) · [#470](https://github.com/cairn-ehr/cairn-ehr/issues/470) · [#483](https://github.com/cairn-ehr/cairn-ehr/issues/483) · [#484](https://github.com/cairn-ehr/cairn-ehr/issues/484) · [#485](https://github.com/cairn-ehr/cairn-ehr/issues/485) · [#487](https://github.com/cairn-ehr/cairn-ehr/issues/487) · [#488](https://github.com/cairn-ehr/cairn-ehr/issues/488) · [#490](https://github.com/cairn-ehr/cairn-ehr/issues/490) · [#491](https://github.com/cairn-ehr/cairn-ehr/issues/491) · [#492](https://github.com/cairn-ehr/cairn-ehr/issues/492) · [#494](https://github.com/cairn-ehr/cairn-ehr/issues/494) · [#504](https://github.com/cairn-ehr/cairn-ehr/issues/504) · [#505](https://github.com/cairn-ehr/cairn-ehr/issues/505) · [#506](https://github.com/cairn-ehr/cairn-ehr/issues/506) · [#507](https://github.com/cairn-ehr/cairn-ehr/issues/507) · [#508](https://github.com/cairn-ehr/cairn-ehr/issues/508) · [#509](https://github.com/cairn-ehr/cairn-ehr/issues/509) · [#513](https://github.com/cairn-ehr/cairn-ehr/issues/513) · [#518](https://github.com/cairn-ehr/cairn-ehr/issues/518) · [#521](https://github.com/cairn-ehr/cairn-ehr/issues/521) · [#522](https://github.com/cairn-ehr/cairn-ehr/issues/522) · [#529](https://github.com/cairn-ehr/cairn-ehr/issues/529) · [#530](https://github.com/cairn-ehr/cairn-ehr/issues/530) · [#543](https://github.com/cairn-ehr/cairn-ehr/issues/543) · [#545](https://github.com/cairn-ehr/cairn-ehr/issues/545) · [#557](https://github.com/cairn-ehr/cairn-ehr/issues/557) · [#560](https://github.com/cairn-ehr/cairn-ehr/issues/560) · [#561](https://github.com/cairn-ehr/cairn-ehr/issues/561)
+[#288](https://github.com/cairn-ehr/cairn-ehr/issues/288) · [#327](https://github.com/cairn-ehr/cairn-ehr/issues/327) · [#406](https://github.com/cairn-ehr/cairn-ehr/issues/406) · [#407](https://github.com/cairn-ehr/cairn-ehr/issues/407) · [#408](https://github.com/cairn-ehr/cairn-ehr/issues/408) · [#409](https://github.com/cairn-ehr/cairn-ehr/issues/409) · [#413](https://github.com/cairn-ehr/cairn-ehr/issues/413) · [#420](https://github.com/cairn-ehr/cairn-ehr/issues/420) · [#430](https://github.com/cairn-ehr/cairn-ehr/issues/430) · [#447](https://github.com/cairn-ehr/cairn-ehr/issues/447) · [#463](https://github.com/cairn-ehr/cairn-ehr/issues/463) · [#470](https://github.com/cairn-ehr/cairn-ehr/issues/470) · [#483](https://github.com/cairn-ehr/cairn-ehr/issues/483) · [#484](https://github.com/cairn-ehr/cairn-ehr/issues/484) · [#485](https://github.com/cairn-ehr/cairn-ehr/issues/485) · [#494](https://github.com/cairn-ehr/cairn-ehr/issues/494) · [#504](https://github.com/cairn-ehr/cairn-ehr/issues/504) · [#505](https://github.com/cairn-ehr/cairn-ehr/issues/505) · [#506](https://github.com/cairn-ehr/cairn-ehr/issues/506) · [#508](https://github.com/cairn-ehr/cairn-ehr/issues/508) · [#513](https://github.com/cairn-ehr/cairn-ehr/issues/513) · [#521](https://github.com/cairn-ehr/cairn-ehr/issues/521) · [#529](https://github.com/cairn-ehr/cairn-ehr/issues/529) · [#530](https://github.com/cairn-ehr/cairn-ehr/issues/530) · [#545](https://github.com/cairn-ehr/cairn-ehr/issues/545)
 
 ---
 
@@ -496,7 +498,7 @@ GP-software failure modes, all absorbed, **0 new architecture**. **`docs/ecosyst
   plane (UUIDv7 + multihash) is on the wire; the projection plane may intern node-local `bigint` surrogates
   (`db/008`).
 - **Test rig:** DB-gated tests need local PG18 + `cairn_pgx` and self-serialize via `db::test_serial_guard`, an
-  advisory lock **scoped PER DATABASE** (#467; ~124 comments still say otherwise, **#476**), so every caller takes it
+  advisory lock **scoped PER DATABASE** (#467), so every caller takes it
   against `CAIRN_TEST_PG`.
 
 ---
@@ -510,12 +512,12 @@ GP-software failure modes, all absorbed, **0 new architecture**. **`docs/ecosyst
   events, mints corrections below their targets, aborts a DR restore onto a box whose clock is behind (db/009), and,
   more than 24 h behind its own HLC, refuses its *own* clinical writes (db/005; PR #932's review, option D).
   **Decision owed before S4 step 2 (plan D7, options A/B/C; B recommended):** where the per-node clock skew lives. ADR
-  threads #937–#939; engineering #936, #940–#943.
+  threads #937–#939; engineering #940–#943.
 - **⇒ The repair path's open issues** — see ⇒ NEXT. **§5.9 parts C/D** (#232) — above.
 - **⇒ DR — closed and rehearsable end to end.** Not there, though a reader expects it: **2d does NOT drive
   `cairn-sync`'s puller through `MediumTransport`**; **the per-peer quarantine quota does not apply to a
-  restore-originated pen** (`restore_pen_is_uncapped.rs`). Filed by the chain: #525 · #531/#329 (decompose
-  `cairn-sync/src/main.rs` — maintainer picks one) · #532 · #534 · #535 · #537 · #624–#626.
+  restore-originated pen** (`restore_pen_is_uncapped.rs`). Filed by the chain: #531/#329 (decompose
+  `cairn-sync/src/main.rs` — maintainer picks one) · #624 · #625.
 - **`clinical.medication` — slices 1–6b DONE, read over a linked set since R1.** Next: #690 (reconciling across linked
   charts), the **drugref term→anchor lookup**, fuzzy/automatic reconciliation + a Tier-A dictionary, structured
   sig/frequency, correcting a dose event's effective date; debt **#185**; spine `db/031`–`db/035`, `db/041`,

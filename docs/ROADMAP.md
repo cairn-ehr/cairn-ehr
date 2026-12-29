@@ -225,7 +225,7 @@ linked ADRs — the *why* is in each ADR and is not restated here).**
 - **61+62** — the med-list node tier and WINDOW
   ([ADR-0060](spec/decisions/0060-partial-validity-a-defect-on-one-line-never-invalidates-another.md), v0.62): iced
   retired for `cairn-gui-tauri`; write cost median **222 ms**; sign-off per LINE (#339, #342); *a compensating control
-  outside CI is not a control* (#444). Owes #288. Open: #331 · #332 · #335 · #336 · #337 · #1423. **63** — the
+  outside CI is not a control* (#444). Owes #288. Open: #331 · #332 · #335 · #337 · #1423. **63** — the
   funnel ([ADR-0061](spec/decisions/0061-registration-is-an-act-that-carries-its-search.md), v0.63,
   `db/045`/`db/046`): the attestation NAMES the displayed candidates. Open: #346–#357, #360–#362; worth naming
   **#349**, **#351**, **#352**, **#360**. **64** (closes #345): db/005 step 8b, a chart's first event is its
@@ -242,7 +242,7 @@ linked ADRs — the *why* is in each ADR and is not restated here).**
 - **68** ([ADR-0064](spec/decisions/0064-admit-the-claim-withhold-the-power.md), v0.66; closes #380, #412, #405,
   #426): one `cairn_claim_authority` predicate gates effect, never admission; a column `REVOKE` cannot narrow a table
   `GRANT` (#425, #427, #432); a forgery graded `Attested` (#428). Open: #408 · #409 · #413 · #414 · #415 (expect it to
-  fire on routine care) · #416 · #417 · #418 · #419 · #420 · #422 · #430 (~100 unpinned invoker-rights functions) ·
+  fire on routine care) · #416 · #417 · #418 · #419 · #420 · #430 (~100 unpinned invoker-rights functions) ·
   #431. **69** — the §5.9 operator surface (closes #388, #383, #421, #435, #387, #439, #382, #385, #381):
   `patient-sensitivity` — **NAME, NEVER COUNT**; `TargetState::OnAnotherChart` must never collapse (**#436**); a NULL
   `proacl` is the PERMISSIVE case. Residual #441 closed 2026-12-24: both lists are now read from the catalogue.
@@ -261,12 +261,12 @@ linked ADRs — the *why* is in each ADR and is not restated here).**
 an open issue number* (the PR #271 review finding); prose cannot hold ~145 of them, and this index only
 guarantees nothing is orphaned here. Live list: `gh issue list --state open`.
 #93 #98 #283 — spec/ADR debt (revocation cascade trusts the authoring node's clock; ADR-0016 vs ADR-0001
-and the node-compromise threat model; the `clock_grade` still unrendered in the legibility twin). #97 #347 #348 #353 #354 #356 #361 — demographics + Slice 63 follow-ons.
+and the node-compromise threat model; the `clock_grade` still unrendered in the legibility twin). #97 #347 #348 #353 #354 #361 — demographics + Slice 63 follow-ons.
 #1203 — identifier `system` spelling ([ADR-0113](spec/decisions/0113-identifier-system-spelling.md), PR #1204): enforcement, a pick list of known systems, facility-scoped `mrn`, subdivisions (`-au-qld`).
-#101 — sync/blob; **item 1 CLOSED by DR slice 2b** — the issue's title says "paginate `EventsAfter`", but it is `EventsAfterSeq` that gained paging: the legacy `EventsAfter` arm is unpaginated **by construction** and stays that way, and it is one of the two paths that can still reach the 64 MiB frame cap. Items 2 (blob `byte_len` wedge) and 3 (BLAKE3 verify in-DB) keep #101 open. #318 #329 #373 #411 #531 #532 #534–#537 — test + tooling hygiene (`cairn-sync/src/main.rs`: #329 filed it at 5.3k, #531 at 11.6k, and it has grown again since — read the file, do not quote a figure that is stale by the end of the slice that wrote it; no frozen wire fixture across crypto-library bumps; `run-db-sql-tests.sh` wrong-cluster + `dropdb` before the #169 marker check; a multi-page pull that fails late reports nothing about the pages that landed).
+#101 — sync/blob; **item 1 CLOSED by DR slice 2b** — the issue's title says "paginate `EventsAfter`", but it is `EventsAfterSeq` that gained paging: the legacy `EventsAfter` arm is unpaginated **by construction** and stays that way, and it is one of the two paths that can still reach the 64 MiB frame cap. Items 2 (blob `byte_len` wedge) and 3 (BLAKE3 verify in-DB) keep #101 open. #318 #329 #531 — test + tooling hygiene (`cairn-sync/src/main.rs`: #329 filed it at 5.3k, #531 at 11.6k, and it has grown again since — read the file, do not quote a figure that is stale by the end of the slice that wrote it; no frozen wire fixture across crypto-library bumps).
 #458 — a non-object attachment element admitted silently (re-scoped 2026-08-22 to the #460 ledger + a loud
 UI, NOT a floor rule). #393 — federation (custody grants leave no audit trail).
-#304 #305 #306 — the tech-debt loop's own tooling, stopped.
+#304 #305 — the tech-debt loop's own tooling.
 #602 — any client can set `cairn.remote_apply` before `submit_event`, turning the strict door's refusals into flags (a decision; found in #584's review, see the ADR-0070 entry under Phase 8/9).
 #603 — a late key racing connect-time re-adjudication of a deferred event could leave the promoted record off the chart, and `requeue` then exits 0 (a cross-transaction race; ADR-0070 residual); **fixed in PR #774** (the heal-safe dispatch takes the event's custody lock). Same PR: #773 (a heal pass or re-adjudication racing a shred re-projected the shredded record; `cairn_lock_erasure_heal`, shared by shreds, exclusive by `cairn_reproject`), #346, #553, #616, #744, #704.
 #604 — a shred racing a late key could resurrect custody (and, since ADR-0070, the projection); **fixed 2026-10-13** by `cairn_lock_custody`, a per-event xact lock both doors' step 9 and the shred executor take (`tests/shred_custody_race.rs` reproduces both interleavings). Same session: #608's late-custody half, #431, #464 (db/050 writes once per event, not per rendition), #768 (a misfiled peer vouch is named and reads stale).
@@ -284,8 +284,7 @@ the rules that still bite.
   [#489](https://github.com/cairn-ehr/cairn-ehr/issues/489),
   [#482](https://github.com/cairn-ehr/cairn-ehr/issues/482),
   [#480](https://github.com/cairn-ehr/cairn-ehr/issues/480), #490 items 1–2):** *a failure wearing another subsystem's
-  clothes*. Open: **#490** item 3 · **#483** · **#484** · **#487** · **#488** · **#491** · **#492** · **#485** ·
-  **#476**.
+  clothes*. Open: **#483** · **#484** · **#485**.
 - **§5.9 parts C+D designed — *narrow the custody, never the reach***
   ([ADR-0065](spec/decisions/0065-narrow-the-custody-never-the-reach.md), v0.67; answers #376, merges #377): opened
   #494 (ADR-0052's `event_dek` erratum), #495, #496, **#498**, **#499**. **The DR-guarantee audit (08-23; confirms
@@ -295,12 +294,12 @@ the rules that still bite.
 - **DR slice 1 — identity dies with the disk; custody must not**
   ([ADR-0066](spec/decisions/0066-identity-dies-with-the-disk-custody-must-not.md), v0.68; closes #495): an
   independent unwrap keypair in `<key>.unwrap`; `restore` adopts, never mints (traps 1–2). Open: #504 (a decision) ·
-  #505 · #506 · #507 · #508 · #509 · #512 (the `M > N` paper-parity defect) · #513. **#503 — `cairn-keystore`**
-  (08-30; closes [#503](https://github.com/cairn-ehr/cairn-ehr/issues/503); trap 3): opened #514 · #515 · #516 · #517
-  · #518 · #520 · #521; *breakage hid from a gate three ways* → `scripts/run-db-gated-tests.sh`.
+  #505 · #506 · #508 · #512 (the `M > N` paper-parity defect) · #513. **#503 — `cairn-keystore`**
+  (08-30; closes [#503](https://github.com/cairn-ehr/cairn-ehr/issues/503); trap 3): opened #514 · #515
+  · #521; *breakage hid from a gate three ways* → `scripts/run-db-gated-tests.sh`.
 - **DR 2a + 2b — the medium format and the transport seam (08-31 / 09-02; `cairn-medium`, `cairn-wire`; #101 item 1
-  only):** `CAIRNB3`; `Transport` as the one seam; `wire_pins.rs` golden bytes. Open: #531 · #532 · #534 · #535 · #536
-  · #537 · #538 · #556 (**fixed in PR #779**; the sync-wire half is #778) · #557 · #558 (**fixed in PR #1446**;
+  only):** `CAIRNB3`; `Transport` as the one seam; `wire_pins.rs` golden bytes. Open: #531
+  · #556 (**fixed in PR #779**; the sync-wire half is #778) · #558 (**fixed in PR #1446**;
   residual #1445) · #559 (**fixed in PR #1380**; residuals #1378 · #1379) · #560 · #561 · #562 · #563. **#511 — the
   custody newtypes (09-04; opens #541, #543, #544, #545):** `Secret32`/`PublicKey32` (trap 5). **The
   closing-keyword guard (09-04; reopens #101, #115, #434, #441, #468, #500, #534):** GitHub closes on ADJACENCY;
@@ -476,7 +475,7 @@ designed + as built, with its plan under `docs/superpowers/plans/` and its §1.2
   (c), (d) owed. PR #890 (#810) split four oversized cairn-node files.
 - **Next:** RUNBOOK §15 (#838, #861's check) and §14 (c), (d); **#804** (needs #690); decisions **#866**, **#867**,
   **#825**, **#850**, **#870**, **#871**, **#837** item 3; **#858**, **#1457**, **#894**, **#891** (brainstorm first);
-  then HANDOVER's ⇒ NEXT. #699 stays open.
+  then HANDOVER's ⇒ NEXT.
 
 ## Above the foundation line (NOT in this roadmap)
 
