@@ -49,7 +49,9 @@ fn moved_forks_a_new_draft() {
     let nothing_new = position(keep, "if (kept === null) {");
     assert!(nothing_new < position(keep, "closeEditor();"), "{keep}");
     for line in [
-        "{ ...sent.held, draftId: crypto.randomUUID(), savedText: \"\", mayBeSigned: false, keptOnScreen: false, forkedTo: null };",
+        // `foundDiscarded: false` (#986): the NEW draft was not discarded; the spread would copy
+        // the old one's mark, and a later Discard of it could then say "already discarded".
+        "{ ...sent.held, draftId: crypto.randomUUID(), savedText: \"\", mayBeSigned: false, foundDiscarded: false, keptOnScreen: false, forkedTo: null };",
         "el(\"note-text\").value = kept;",
         "return sendDraft({ held: fork, narrative: kept, statedTime: sent.statedTime });",
         "noteStatus(said);",

@@ -364,8 +364,8 @@ async fn sign_off_refusals_are_worded_exactly() {
 }
 
 /// Final review M7: a sign-off the node failed says what failed before the node's own sentence,
-/// as Sign's "Could not sign this note: " does, with the node failure's retry unchanged. Only the
-/// node's sentence takes it: a refusal and the key's words are whole sentences already.
+/// as Sign's lead does (#986), with the node failure's retry unchanged. Only the node's sentence
+/// takes it: a refusal and the key's words are whole sentences already.
 #[test]
 fn a_failed_sign_off_leads_with_what_failed() {
     let e = anyhow::anyhow!("note attestation: the floor said no");

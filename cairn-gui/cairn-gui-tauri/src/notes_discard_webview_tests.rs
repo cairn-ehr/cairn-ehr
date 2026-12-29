@@ -161,12 +161,7 @@ fn a_refused_discard_saves_the_text_on_screen_again() {
         "{discard}"
     );
     assert!(!caught.contains("closeEditor()"), "{discard}");
-    assert!(
-        caught.contains(
-            "return behindTheRecord(failure) === \"unknown\" ? \"unknown\" : \"not-discarded\";"
-        ),
-        "{discard}"
-    );
+    // What it answers the picker is pinned in sign_outcome_webview_tests.rs (#986).
     // Recorded: the editor closes and says so. Not known: the text is saved first, as Sign does.
     let recorded = &discard[position(discard, "\n  }")..];
     assert!(
@@ -331,7 +326,12 @@ fn a_switch_during_a_discard_says_what_the_discard_did() {
     }
     // discardNote's own answers are the ones the lines name (plus "unknown", renamed above).
     let discard = js_fn(DISCARD_JS, "discardNote");
-    for answer in ["\"discarded\"", "\"not-discarded\"", "\"unknown\""] {
+    for answer in [
+        "\"discarded\"",
+        "\"not-discarded\"",
+        "\"already-discarded\"",
+        "\"unknown\"",
+    ] {
         assert!(discard.contains(answer), "{answer} in {discard}");
     }
     // The idle re-lock only WAITS for the press; it words no outcome, so it has none to get wrong.

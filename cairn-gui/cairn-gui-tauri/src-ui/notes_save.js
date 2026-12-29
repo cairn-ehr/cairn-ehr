@@ -109,6 +109,8 @@ async function sendDraft(sent) {
     // spend or discard this window's own press (Sign or Discard) may have made forks nothing: that
     // text went with the press (`mayBeSigned`). A timer's commit is never this window's press, so
     // `committed` forks even after one.
+    // Marked for a Discard waiting on this save, which then never asks the node (#986).
+    if (view.discarded) sent.held.foundDiscarded = true;
     if (view.moved || view.committed || ((view.spent || view.discarded) && !sent.held.mayBeSigned)) return keepUnsavedText(sent, view.fork);
     // PR #984 review: this window's own press may have spent or discarded the draft — but it took
     // only the text it carried. An unknown outcome leaves the editor live, so a save read after the
@@ -190,7 +192,7 @@ async function keepUnsavedText(sent, forkWords) {
     return true;
   }
   const fork = sent.held.forkedTo ||
-    { ...sent.held, draftId: crypto.randomUUID(), savedText: "", mayBeSigned: false, keptOnScreen: false, forkedTo: null };
+    { ...sent.held, draftId: crypto.randomUUID(), savedText: "", mayBeSigned: false, foundDiscarded: false, keptOnScreen: false, forkedTo: null };
   sent.held.forkedTo = fork;
   if (onScreen) {
     noteDraft = fork;

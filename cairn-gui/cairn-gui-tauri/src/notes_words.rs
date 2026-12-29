@@ -2,7 +2,7 @@
 //! runs the commands): the views the webview reads, and every sentence the clinician reads, made
 //! by pure functions so their wording is pinned without a database or a webview
 //! (`notes_tests.rs`).
-use crate::funnel::view::ErrorView;
+use crate::funnel::view::{ErrorView, Recorded, Retry};
 use crate::link::judgement_view::{refused, stale};
 use cairn_node::note::draft::{SaveOutcome, TakeOutcome};
 use cairn_node::note::sign::SignRefusal;
@@ -56,7 +56,7 @@ pub struct TakeView {
 }
 
 /// The sentence a save or take answers when the draft was discarded (slice 3b-2b); a Sign says
-/// `SIGN_DISCARDED`, a clause after its prefix (#975).
+/// `SIGN_DISCARDED`, a clause after its lead (#975).
 pub(crate) const DISCARDED: &str = "This draft was discarded; it is no longer open.";
 /// … when a save finds its draft discarded in another window: the text typed since the last save
 /// is in no draft, so it is kept. Never "signed": a discard leaves no note.
@@ -90,21 +90,30 @@ const DISCARDED_AFTER_PRESS_NOTHING_NEW: &str = DISCARDED;
 /// … the text the press carried edited after it.
 const DISCARDED_AFTER_PRESS_EVERYTHING: &str = "This draft was discarded. The text here was \
      changed after you pressed Discard draft, so all of it is kept here as a new draft.";
-/// The sentence a save or sign answers when the draft was already signed.
+/// The sentence a save, a take or a discard answers when the draft was already signed.
 pub(crate) const SPENT: &str = "this note has already been signed";
+/// … the same, for a SIGN: a whole sentence with no lead ([`led_sign_failure`]), because the
+/// note IS signed and only this press signed nothing (#986). True whichever press signed it.
+const SIGN_SPENT: &str = "This note has already been signed; this press signed nothing.";
+/// The lead of a Sign that wrote nothing ([`led_sign_failure`]). It speaks of the PRESS, never
+/// of the note: "Not signed: " would be false when an earlier press, whose outcome was not known,
+/// did sign it and this one failed before the node was asked (a wrong passphrase, say).
+const SIGNED_NOTHING: &str = "This press signed nothing: ";
+/// The lead of a Sign whose commit may have landed: the note may or may not be signed.
+const SIGN_UNKNOWN: &str = "Whether this note was signed is NOT known: ";
 /// … when a SAVE's draft is another chart's (another terminal's is `MOVED`, #958).
 const ELSEWHERE: &str = "this draft belongs to another chart — nothing was saved";
 /// … the same, for a SIGN: nothing was signed, and the editor still holds the text.
 pub(crate) const SIGN_ELSEWHERE: &str =
     "this draft belongs to another chart — nothing was signed; your text is still here";
 /// … when a SIGN finds its draft taken to another terminal (Task 5 review M1): not "another
-/// chart" — the clinician is told where the note went. A clause, like its siblings: notes.js leads
-/// it with "Could not sign this note: " (#975).
+/// chart" — the clinician is told where the note went. A clause, like its siblings:
+/// [`led_sign_failure`] leads it with "This press signed nothing: " (#975, #986).
 pub(crate) const SIGN_MOVED: &str =
     "this note is now being continued at another terminal — nothing was \
      signed; your text is still here";
 /// … when a SIGN finds its draft discarded: `DISCARDED` is a whole sentence for a save or a take,
-/// and read wrongly after the Sign's prefix (#975).
+/// and read wrongly after the Sign's lead (#975).
 const SIGN_DISCARDED: &str = "this draft was discarded — nothing was signed";
 /// … when the writer a save names is not an enrolled member (any more).
 const NO_SUCH_WRITER: &str =
@@ -162,8 +171,8 @@ pub(crate) const NO_CHART: &str = "this patient has no chart on this node";
 const EMPTY: &str = "there is nothing to sign — the note is empty";
 /// … when an addendum's first save or Sign names a note this node does not show on this chart
 /// (slice 3c-1; e.g. the note was erased after Add was pressed): no draft was made. The same
-/// words for a save and a Sign; a clause, like its siblings, because Sign leads it with "Could
-/// not sign this note: ". It names the way on, since every later save is refused the same way.
+/// words for a save and a Sign; a clause, like its siblings, because Sign leads it with "This
+/// press signed nothing: ". It names the way on, since every later save is refused the same way.
 pub(crate) const NO_SUCH_NOTE: &str = "the note this adds to is no longer shown on this chart — \
      nothing was saved; your text is still here, so copy it into a new note";
 
@@ -253,13 +262,14 @@ pub(crate) fn take_view(outcome: TakeOutcome) -> TakeView {
     }
 }
 
-/// A sign's refusal as the webview reads it. Pure. Only "already signed" and "already gone in
-/// unsigned" ask for a re-read: the pane on screen is behind the record, and the re-read shows
-/// the note. The others are verdicts a re-read cannot mend.
+/// A sign's refusal as the webview reads it, before its lead ([`led_sign_failure`]). Pure. Only
+/// "already signed", "already gone in unsigned" and "discarded" ask for a re-read: the pane on
+/// screen is behind the record, and the re-read shows where the draft went. The others are
+/// verdicts a re-read cannot mend.
 pub(crate) fn sign_refusal_view(refusal: SignRefusal) -> ErrorView {
     match refusal {
         SignRefusal::Empty => refused(EMPTY),
-        SignRefusal::Spent => stale(SPENT),
+        SignRefusal::Spent => stale(SIGN_SPENT),
         SignRefusal::Elsewhere => refused(SIGN_ELSEWHERE),
         SignRefusal::Moved => refused(SIGN_MOVED),
         SignRefusal::NoChart => refused(NO_CHART),
@@ -275,12 +285,14 @@ pub(crate) fn sign_refusal_view(refusal: SignRefusal) -> ErrorView {
 /// (`SignRefusal::Spent`: signed elsewhere, or by an earlier press whose outcome was not known).
 /// That refusal carries the same `retry` as an unsigned commit's or a discard's, so only this
 /// typed flag lets the who's-here picker say "already signed" rather than "sign it again"
-/// (#970). Matching the words would be the trap #1170 names.
+/// (#970). Matching the words would be the trap #1170 names. `already_discarded` is the same for
+/// `SignRefusal::Discarded` (#986): that draft is gone too, so it cannot be signed again either.
 #[derive(Debug, serde::Serialize)]
 pub struct SignFailure {
     #[serde(flatten)]
     pub view: ErrorView,
     pub already_signed: bool,
+    pub already_discarded: bool,
 }
 
 /// Every failure but the node's typed refusal arrives through `?` as a plain [`ErrorView`].
@@ -289,6 +301,7 @@ impl From<ErrorView> for SignFailure {
         Self {
             view,
             already_signed: false,
+            already_discarded: false,
         }
     }
 }
@@ -301,11 +314,38 @@ impl From<cairn_gui_live::ConnectionLost> for SignFailure {
 }
 
 /// A Sign's typed refusal as the webview reads it: [`sign_refusal_view`]'s words, flagged when
-/// the draft was already signed. Pure.
+/// the draft was already signed or already discarded. Pure.
 pub(crate) fn sign_failure(refusal: SignRefusal) -> SignFailure {
     SignFailure {
         view: sign_refusal_view(refusal),
         already_signed: refusal == SignRefusal::Spent,
+        already_discarded: refusal == SignRefusal::Discarded,
+    }
+}
+
+/// A failed Sign, led by what the press did (#986). The lead is chosen by the failure's retry
+/// class, as a Discard's is (`notes_discard.rs::led_failure`): a commit that may have landed
+/// says the signature is NOT known; anything else wrote nothing, so the press signed nothing
+/// ([`SIGNED_NOTHING`] says why it never says "Not signed"). The window shows this sentence as
+/// it is. notes.js used to put "Could not sign this note: " before every failure, blind to the
+/// class — a claim it could not vouch for when the outcome is not known (principle 4). An
+/// already-signed draft keeps its whole sentence ([`SIGN_SPENT`]). Pure.
+pub(crate) fn led_sign_failure(failure: SignFailure) -> SignFailure {
+    if failure.already_signed {
+        return failure;
+    }
+    let lead = match failure.view.retry {
+        Retry::AfterReread(Recorded::Unknown) => SIGN_UNKNOWN,
+        Retry::Now | Retry::AfterOperator | Retry::Never | Retry::AfterReread(Recorded::No) => {
+            SIGNED_NOTHING
+        }
+    };
+    SignFailure {
+        view: ErrorView {
+            text: format!("{lead}{}", failure.view.text),
+            retry: failure.view.retry,
+        },
+        ..failure
     }
 }
 

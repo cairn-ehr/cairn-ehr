@@ -55,8 +55,8 @@ let notesRevision = 0;
 /**
  * The last Sign, Discard or sign-off, as a promise of its outcome — a Sign's "signed",
  * "not-signed", "already-signed" or "unknown"; a Discard's "discarded", "not-discarded" or
- * "discard-unknown"; a sign-off's "signed-off", "not-signed-off" or "sign-off-unknown"
- * (notes_compound.js); or null when nothing was pressed. It never rejects. The idle re-lock and a switch of who's here wait for it.
+ * "discard-unknown"; either's "already-discarded"; a sign-off's "signed-off", "not-signed-off" or
+ * "sign-off-unknown" (notes_compound.js); or null when nothing was pressed. It never rejects. The idle re-lock and a switch of who's here wait for it.
  */
 let noteSigning = Promise.resolve(null);
 /** A Sign, Discard or sign-off was pressed and has not settled: a switch then says its outcome in
@@ -345,16 +345,16 @@ async function signNote() {
       held.mayBeSigned = wasMaybeSigned;
       held.pressedText = wasPressedText;
     }
-    noteStatus("Could not sign this note: " + failureText(failure));
+    noteStatus(failureText(failure)); // Rust's whole sentence: no lead is added here (#986)
     // The cancelled save's text is still only on screen: save it now. A draft signed in another
     // window answers `spent`, and what it lacks is kept as a new draft (#945); one this window may
     // have signed writes nothing.
     void saveNoteNow();
     await refresh(el("note-status").textContent, behindTheRecord(failure));
-    // An interrupted commit MAY have signed (#713); every other refusal recorded nothing — and
-    // one finding the draft already signed (Rust's typed `already_signed`) left the note on the
-    // chart, so the picker never says to sign it again (#970).
+    // A draft found already discarded or already signed (Rust's typed flags, never its words)
+    // cannot be signed again, so the picker never says to (#970, #986).
     if (behindTheRecord(failure) === "unknown") return "unknown";
+    if (failure && failure.already_discarded) return "already-discarded";
     return failure && failure.already_signed ? "already-signed" : "not-signed";
   }
   // Not known whether it was signed (#814): save the text first, so if it was NOT, the draft the
@@ -484,7 +484,7 @@ el("note-sign").addEventListener("click", () => {
 // A Discard shares Sign's in-flight flags: idle.js's re-lock and whos_here.js's switch wait on
 // `signsSettled()` / `signInFlight()`, and must wait for a discard exactly as for a Sign. Its
 // "unknown" is renamed "discard-unknown", so the picker never words it as an unknown SIGNATURE
-// ("discarded" and "not-discarded" are already a discard's own).
+// ("discarded", "not-discarded" and "already-discarded" already say discard).
 el("note-discard").addEventListener("click", () => {
   if (signInFlight()) return;
   noteSignInFlight = true;

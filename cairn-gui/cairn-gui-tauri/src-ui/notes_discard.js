@@ -24,7 +24,8 @@
  * Discard the draft in the editor. `signNote`'s shape step for step, because a discard is signed by
  * the same person at the same gesture: the text ON SCREEN goes with the press, so a pending save is
  * cancelled first; the strip's credential; the strip cleared both ways; the outcome said; the chart
- * read again. Answers "discarded", "not-discarded", or "unknown" (an interrupted commit).
+ * read again. Answers "discarded", "not-discarded", "already-discarded" (a refusal that found the
+ * draft discarded already), or "unknown" (an interrupted commit).
  */
 async function discardNote() {
   const held = noteDraft;
@@ -41,11 +42,12 @@ async function discardNote() {
   setSigning(true);
   // Every save already queued lands first (PR #984 review): an all-blank draft is deleted with no
   // spend row, so a save arriving after the discard would make the draft again. One that found
-  // the draft gone on without this window has already said so and kept the text: stop here.
+  // the draft gone on without this window has already said so and kept the text: stop here. If
+  // it found the draft discarded (`foundDiscarded`, notes_save.js), the picker says that (#986).
   await notesSaved();
   if (noteDraft !== held) {
     setSigning(false);
-    return "not-discarded";
+    return held.foundDiscarded ? "already-discarded" : "not-discarded";
   }
   // From this press on, a save of this draft answering `discarded` may be this press's own: its
   // text went with the discard, so it must never be kept again as a new draft (notes_save.js).
@@ -81,7 +83,10 @@ async function discardNote() {
     // "your text is still here" stays true past this window.
     void saveNoteNow();
     await refresh(el("note-status").textContent, behindTheRecord(failure));
-    return behindTheRecord(failure) === "unknown" ? "unknown" : "not-discarded";
+    // A draft found already discarded (Rust's typed flag, never its words) IS discarded, so the
+    // picker never says it was not (#986).
+    if (behindTheRecord(failure) === "unknown") return "unknown";
+    return failure && failure.already_discarded ? "already-discarded" : "not-discarded";
   }
   // Not known whether it was discarded: save the text first, so if it was NOT, the draft the
   // re-read reopens holds all of it; if it was, the save answers `discarded` (this press's own,
