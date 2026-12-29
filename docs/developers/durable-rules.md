@@ -10,6 +10,21 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #1074 — IN A MIGRATION, A TABLE'S GRANT COMES LAST — do not undo.**
+- **Within one transaction, a table's GRANT or REVOKE comes after the last statement that locks that table**: an
+  index, a trigger, an `ALTER`, a `COMMENT`, a later table's `REFERENCES`. A GRANT rewrites the table's `pg_class` row
+  without locking the table, so autovacuum can start `ANALYZE` on it and wait for that row; a later
+  `CREATE INDEX IF NOT EXISTS` (which locks even when the index exists) then waits for ANALYZE, and the replay dies
+  with `40P01`. Not a test-only flake: a live node's upgrade could fail the same way. **Tempting wrong fixes:**
+  autovacuum off in CI, which hides it from the place most likely to notice; or retrying `40P01`, which hides a real
+  ordering defect. Pin: `replay_grants_come_last.rs::no_migration_locks_a_table_after_changing_its_privileges`. Its
+  module doc lists the statement shapes it does not read; the main one is SQL built as text and run by `EXECUTE`.
+- **Every loader sends one file as one transaction.** The pin checks file by file, which is sound only while no
+  transaction spans two files. The product loaders run one `batch_execute` per file, and the matcher's test fixture
+  commits after each file. **Tempting wrong fix:** one commit after the fixture's loop "to save round trips"; 17 files
+  carry no `COMMIT;` of their own, so a grant in one would share a transaction with a lock in the next. Pin:
+  `matcher/tests/test_conftest_lifecycle.py::test_apply_schema_commits_after_every_file`.
+
 **⇒ #276 — THE PROJECTION REGISTRY IS CHECKED, NOT COUNTED — do not undo.**
 - **No pinned `cairn_projection_apply` row count any more.** `projection_registry.rs`'s
   `registry_is_exactly_what_the_migrations_declare` parses every registration INSERT in `db::SCHEMA` (the product

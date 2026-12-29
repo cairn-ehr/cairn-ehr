@@ -81,8 +81,6 @@ DO $$ BEGIN
     END IF;
 END $$;
 
-REVOKE ALL ON note_draft, note_draft_spent FROM PUBLIC;
-
 -- At COMMIT, a spent draft must be backed by its note event: right type, this patient's chart,
 -- and INSERTED IN THIS SAME TRANSACTION (xmin = our xid) -- a spend is only ever the sign path's
 -- (or the quarantine commit's, db/067) own submit, so an older note (already committed) must not
@@ -139,6 +137,7 @@ CREATE CONSTRAINT TRIGGER note_draft_spent_names_its_note
     AFTER INSERT ON note_draft_spent
     DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION note_draft_spent_names_its_note();
+REVOKE ALL ON note_draft, note_draft_spent FROM PUBLIC;
 
 -- Who a signing key stands for, as a display string: the member's display name, else their
 -- staff id; NULL for an unknown key. A definer wrapper because cairn_vault_key_holder (db/061)

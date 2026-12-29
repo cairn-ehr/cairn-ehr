@@ -158,9 +158,9 @@ CREATE TABLE IF NOT EXISTS clinical_note_discard (
     origin          TEXT,
     content_address BYTEA NOT NULL
 );
-GRANT SELECT ON clinical_note_discard TO cairn_agent;
 CREATE INDEX IF NOT EXISTS clinical_note_discard_patient_idx ON clinical_note_discard (patient_id);
 CREATE INDEX IF NOT EXISTS clinical_note_discard_content_address_idx ON clinical_note_discard (content_address);
+GRANT SELECT ON clinical_note_discard TO cairn_agent;
 
 -- 5. Fold a discard into the table. Reads the CLEAR payload (ADR-0052): NULL means this node
 --    holds no custody for the sealed body, so there is nothing to project (the late-custody path
