@@ -7,7 +7,8 @@
   5b-1: [`plans/2026-12-05-reattribution-slice-5b1-countersign-tray.md`](../plans/2026-12-05-reattribution-slice-5b1-countersign-tray.md).
   5b-1 BUILT (PR #1304, ADR-0124); 5b-2 is #1305. Plan for 5b-2:
   [`plans/2026-12-06-reattribution-slice-5b2-marks.md`](../plans/2026-12-06-reattribution-slice-5b2-marks.md).
-  5b-2 BUILT (draft PR #1308, ADR-0125).
+  5b-2 BUILT (PR #1308, ADR-0125). **Section "Design — 5c"** (2026-12-29, #1302, PR #1488): 5c-1 awaits the
+  maintainer's approval; 5c-2 and 5c-3 are outlines.
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -806,6 +807,228 @@ the time is when this node recorded the countersign, which for a peer's can be l
     at the build:* its decline sentence lost *and moved nothing*, false after declining a move that was in
     effect here uncounted (ADR-0125).
 
+## Design — 5c (2026-12-29; issue #1302): three PRs, 5c-1 designed here
+
+**Maintainer's choice (2026-12-29):** 5c is **three PRs: allergy lines (5c-1), then medication lines drawn in
+the tray (5c-2), then the medication gesture (5c-3)**. 5c-1 is designed in full below. 5c-2 and 5c-3 are
+outlined at the end of this section; each gets its own design section and approval before it is built.
+
+### Approaches
+
+1. **Three PRs, the tray's drawing before the medication gesture. Chosen.** A line with a standing given dose
+   always needs a second signature (ADR-0122), and the tray cannot draw a medication line yet. In this order no
+   move filed at the window waits for a command line.
+2. Two PRs, allergy then all of medication. One review fewer; the second PR is large.
+3. Medication first. The allergy line, whose floor and tray are already built, would wait behind the two hard
+   parts.
+
+**Within 5c-1, how the gesture reaches the second pane:** (a) **one Move row and one command path, told which
+kind of statement it is for. Chosen:** the order of checks before the key is the safety of the gesture, and it
+stays in one place. (b) A copy for allergies: quicker, and the two orders drift. (c) One "moves" tab for every
+kind: the clinician would leave the wrong line to go and find it in a list, which paper never asks.
+
+### What the tree says (checked 2026-12-29)
+
+| # | Fact | Where |
+|---|---|---|
+| L1 | The floor already moves an allergy line whole (every correction joined to it, their de-labels and withdrawals) and a "none known" statement with its withdrawals; the tray already draws and countersigns both. | db/095; `countersign_tray/detail.rs` |
+| L2 | db/097's and db/098's reads are general over streams. **5c-1 needs no database change.** | `reattribution_marks.rs`, `reattribution_exception_marks.rs` |
+| L3 | The marks beside the notes (slips, waiting-to-arrive lines, exception lines) already cover every kind: a moved allergy line's slip shows in *Past notes*. Its "moved here", "waiting" and exception marks that name events have no pane to sit on. | `notes_parts.rs`, `marks_view.rs`, `exception_view.rs` |
+| L4 | The allergy pane shows every linked chart's lines even while a link is in doubt (over-warning is the safe error) and offers no act on a doubted chart's line. The notes pane, the marks reads and the Move check all narrow to the opened chart then (`notes_pane_charts`). | `allergy/read.rs`; `allergy_overlays.js` |
+| L5 | Which event ids an allergy item's words show (older versions, de-label, withdrawal) is already worked out, for the tray. | `detail.rs` `allergy_shows` |
+| L6 | Every allergy write answers with the pane read again, so the pane has two sources: the list read and each write's answer. The tray builds one too. | `allergies.rs`, `allergy_overlays.rs`, `detail.rs` |
+| L7 | A "none known" statement counts as *an allergy line* in every sentence today. "An allergy line was moved to another patient's chart" about a "no known allergies" statement says the opposite of what was there. Its events are of type `clinical.allergy-none.asserted`, so the kind can be told from the types the marks carry. | `statement_kind` |
+| L8 | The dashboard's alerts mirror a fixed list of elements plus every `role="alert"` in a tab. The waiting-to-arrive lines are not mirrored; #1402 lists that for a decision. | `dashboard.js` `ALERT_SOURCES` |
+| L9 | The sentences ruled on in #1311 (2026-12-06) are unbuilt and in no ADR. | #1311 |
+
+### Goals — 5c-1
+
+1. On an allergy line, and on a "none known" statement, **Move to the correct patient**: the notes' own row
+   (destination, reason, Move), one press.
+2. The Allergies tab says what a move did to a line: arrived, waiting (with **Withdraw the move**), declined,
+   returned, arrived uncounted; and beside the lists, the slip, the waiting-to-arrive line and the exception
+   lines.
+3. Each mark is drawn in exactly one tab: its own kind's.
+4. A chart that an allergy line is waiting to be moved to says so in the dashboard's alerts.
+5. A failure to read the marks never takes the allergy list down.
+6. The move sentences say what #1311's rulings 1, 2 and 7 decided, in both tabs.
+
+### Non-goals — 5c-1
+
+- Medication lines (5c-2, 5c-3), demographic entries (#1211), a basis other than `misfiled`.
+- **Moving an "Entered in error" line from the window.** It claims nothing about anyone any more; the CLI can.
+- #1311's rulings 3 and 6 (Withdraw on an uncounted note, the tray's uncounted sentence), its section 3, and
+  #1309's slice.
+- Naming the allergen to the destination chart before the move takes effect (ADR-0118: only that something waits).
+
+### Anti-goals — 5c-1
+
+- **An allergy that vanishes silently.** The line stays on its chart, and warns there, until the move takes
+  effect; then the slip stands in the Allergies tab.
+- **A mark drawn in no tab, or in two.** A mark of a kind no other tab claims stays in *Past notes*.
+- **A second order of checks.** What stands before the key for a note stands before it for an allergy line.
+
+### 1. The kinds, and which tab draws them
+
+- `StatementKind` gains **a "none known" allergy statement**: every type starts `clinical.allergy`, and one is
+  `clinical.allergy-none.asserted`. Words: *A "none known" allergy statement*. The tray draws and countersigns it
+  as it does today (every place that matches `AllergyLine` is revisited).
+- One pure function says which tab draws a kind: *Allergies* for the two allergy kinds, *Past notes* for every
+  other. 5c-3 adds *Medications*. Both panes filter their marks by it, so "exactly one tab" has one home.
+
+### 2. The allergy pane's read
+
+- The marks and exception marks are read **in the list's own snapshot, after the rows**, over the same charts
+  the notes pane uses (`notes_pane_charts`, L4). While a link is in doubt they are the opened chart's alone, and
+  a doubted chart's line carries neither a mark nor a button.
+- **Both sources of the pane carry them** (L6): a write's answer that left them out would wipe the marks off the
+  screen until the next read. The tray's use of the pane needs no marks.
+- **If the marks cannot be read,** the lists and the strip are drawn as usual, the tab says *Whether any allergy
+  line was moved could not be read, so none can be moved here now.*, no Move or Withdraw is offered, and the
+  sentence is mirrored in the dashboard's alerts. The notes pane fails whole in this case; an allergy list must
+  not.
+- **Which item a mark sits on:** any item whose shown ids (L5, plus its own) hold one of the mark's events. Two
+  current versions of one line both carry it. `allergy_shows` moves to `allergy_pane.rs`; the tray calls it
+  there. An "Entered in error" line can carry a mark; it offers no act.
+- **Exception marks no item draws** go beside the lists, by the notes' rule (#1311 section 2 item 3).
+
+### 3. The gesture
+
+- **Offered** on a live line, a de-labelled ("historical") line, and a standing or previously recorded "none
+  known" statement; not on a doubted chart's line, not while a move of it waits (Withdraw stands there), not on
+  one that arrived uncounted (the floor refuses it).
+- **The whole line moves**, older versions, de-labels and withdrawals included. When there is an older version or
+  a de-label, the row says *Its earlier versions and de-labels move with it.*
+- The row is the notes' row: same destinations, search, pre-filled reason, hint, and nothing preselected. The
+  disclosure reads *Everyone who can read the other chart will be able to read this allergy line.* (or *this
+  statement.*). It is one more inline row under the line: opening it closes De-label or Entered in error, Escape
+  or Cancel closes it.
+- **The command path is `move_note_impl`'s, in its order,** told which kind the pressing pane shows. The kind is
+  checked against the event on the node: an allergy id sent as a note is refused, and the reverse. Withdraw, in
+  the same way, refuses a waiting move of the other pane's kind. The outcome sentences name the thing moved
+  (*This allergy line is not on this chart now. …*); *Moved.* and *Not moved yet: it needs a second person's
+  signature.* are unchanged.
+- **In flight** it is both a `chartAct` and an allergy press: every allergy write button is down until it is
+  answered. As for the other allergy acts, a note open in the editor does not hide it; **Open NAME** waits for
+  that note, as today.
+- **After the act** the whole chart is read again (the medication list is checked against allergies, so its marks
+  and the unsigned lines' ticks follow). The outcome, the floor's reasons and **Open NAME** stand in the
+  Allergies tab with focus, for as long as the notes' outcome does.
+- A correction open in the form on a line that then moves is suspended by the existing rule.
+
+### 4. The words
+
+`KIND` is the statement's words. `A`, `B`, `C` are names (*someone not enrolled at this node* when there is
+none). Ruling numbers are #1311's; they change the notes' sentences too.
+
+| Mark | Sentence |
+|---|---|
+| arrived | *Moved here from another patient's chart by A, recorded here WHEN.* |
+| arrived, countersigned | *Moved here from another patient's chart by A, recorded here WHEN; countersigned by B. On this chart since WHEN₂, or earlier.* |
+| slip | *KIND was moved to another patient's chart by A, recorded here WHEN.* Countersigned: *…; countersigned by B. Gone from this chart since WHEN₂, or earlier.* |
+| waiting here | *Waiting for a second signature before it moves to another patient's chart. Filed by A, recorded here WHEN.* |
+| waiting to arrive | *KIND is waiting to be moved here from another patient's chart. Filed by A, recorded here WHEN.* |
+| declined, returned | as today, ending *Filed by A, recorded here WHEN.*; the returned mark's *This note may have been readable…* names the kind |
+| taken back | *A move of KIND to this chart was withdrawn: it was countersigned by B (recorded here WHEN) and withdrawn by C (recorded here WHEN). A withdrawal overrides a countersignature. It may have been readable here in between.* |
+| arrived or left uncounted | as today, *filed WHEN* reading *recorded here WHEN* |
+
+The tray's row says *recorded here WHEN* where it says *filed WHEN*.
+
+**The alert:** the Allergies tab's waiting-to-arrive line is mirrored in the dashboard's alerts **for an allergy
+line only**, not for a "none known" statement. It is the one case where a chart may lack a warning somebody has
+already said belongs on it. *Past notes'* waiting lines stay unmirrored (#1402 keeps that question).
+
+### 5. What a reader of each chart can and cannot learn
+
+As 5a and 5b-2: chart A learns that an allergy line left, who moved it, when and why, never to whom, and no words
+of the line; chart B sees the line, that it was signed under another chart, and not which. **New:** chart B's
+dashboard says an allergy line waits to arrive, without naming the allergen.
+
+### Paper-parity benchmark (§1.2) — 5c-1
+
+- **Paper counterpart:** the allergy sticker on the wrong folder is taken off and put on the right one, with a
+  line left where it was: *moved to another chart*, date, initials.
+- **Steps:** paper N = 3 (take it off, put it on the right folder, leave the line) → architecture M = 1 (one
+  signed move; the slip and mark are derived) → window K = 1 (*Move to the correct patient*: pick, sign, press).
+  A second signature, when needed, is the same extra act on paper.
+- **Time + cognitive load:** ≤ 10 s from pressing *Move to the correct patient* to seeing the line on the right
+  chart, with the destination in the recent list and no typing. A new RUNBOOK section (§47) this slice writes
+  and a human runs. Outside the budget is a finding to file.
+
+### Not guaranteed (5c-1)
+
+- **A move that waits warns nobody on chart B of WHICH allergen.** The alert says only that a line waits. The
+  waiting line's mover is named, and the tray shows the allergen to anyone who opens the move.
+- **Chart A keeps warning about an allergy that is not its patient's** until the move takes effect: the safe
+  error.
+- **After the move, chart A may read "not yet asked".** That is true, and somebody must ask. An older "none
+  known" that the line had overridden stands again by the pane's existing rules.
+- **What was done on chart A because of the line is not undone** (an unsigned line's untick follows the re-read;
+  a signed override reason, or a drug not given, does not).
+- **A window of an earlier build at generation 98 draws no "moved here" mark on an allergy line,** and shows its
+  slip in *Past notes*. No database change, so no floor raise can refuse it.
+- **An allergy event this node cannot read stays behind** (#1277, #1269).
+- "Or earlier" is on every countersigned mark, though most took effect exactly then: the node cannot tell
+  (ruling 7).
+
+### Tests (what must be shown, not how) — 5c-1
+
+1. As `cairn_window`: an allergy line with a correction, a de-label and a withdrawal moves whole; its slip is on
+   A's Allergies tab, its mark on B's line; a "none known" statement likewise, in its own words.
+2. A mark of each kind (note, allergy line, none known, medication line, demographic entry, mixed) is drawn in
+   exactly one tab. Mutated once.
+3. A mark on an older version, or on a de-label, sits on the line that shows it; on both heads of a fork; an
+   exception mark no item draws is beside the lists.
+4. A failed marks read: the lists and strip are drawn, the sentence is visible and in the alerts, no Move and no
+   Withdraw.
+5. After an unrelated allergy write, the marks are still on screen.
+6. Doubted link: a doubted chart's line has no Move and no mark, and the command refuses it.
+7. The command: a note's id sent as an allergy line, and the reverse, are refused before the key; so is
+   withdrawing the other kind's move. The order of steps is one source guard for both kinds.
+8. The payload for A holds no id of what left and no chart id beyond the pane's own set.
+9. The webview (computed visibility, not text alone): no destination preselected; one inline row at a time; every
+   allergy write down while the move is in flight; the outcome focused; a reason with a newline or markup drawn
+   as text.
+10. The alert: present for a waiting allergy line, absent for a waiting "none known" statement.
+11. Every sentence of section 4, for both tabs; no *filed WHEN* left in a move sentence.
+
+### Left to the builder — 5c-1
+
+Whether one command takes the kind or two thin ones do; how the shared row leaves `notes_move.js` (432 lines) and
+where the allergy half lives (`allergies.js` is at 432); the CSS. Files stay under 500 lines; every string
+reaches the screen through `textContent`; a new command is registered and invoked, or
+`command_registry_tests.rs` fails.
+
+### Calls made in 5c-1, for the maintainer to check
+
+1. **A "none known" statement can be moved, and has its own words** (L7).
+2. **Each mark shows in its own kind's tab**: an allergy slip leaves *Past notes* for *Allergies*.
+3. **A waiting allergy line is an alert on the chart it would arrive on;** a waiting "none known" is not.
+4. **A failed marks read costs the Move button, never the allergy list.**
+5. **"Entered in error" lines are not movable from the window.**
+6. **#1311's rulings 1, 2 and 7 are built here,** for both tabs, because the sentences now appear twice.
+7. **No database change, no generation or floor raise.** ADR-0126, spec v0.128, records these calls and #1311's
+   rulings.
+
+### Outline — 5c-2: a medication line in the tray
+
+The tray draws the line as the Medications tab does (drug, dose, directions, status with its reason, holds, given
+doses with who and when, set-aside versions), from the panes' own reads, with the mover's dose statement above
+it, and offers Countersign. **To settle in its design:** the panes keep one winning row per thread, so superseded
+events (an earlier dose, an older sign-off) are in the move and on no screen. Either those reads grow a history,
+or the tray says how many earlier entries move with the line.
+
+### Outline — 5c-3: the medication gesture
+
+Move on a medication line, with its marks in the Medications tab. A line holding a standing given dose asks *Who
+received the dose recorded as given?*, with no answer preselected; only *the patient on the other chart* files,
+and the other two show the floor's remedy. A reconciled line is refused in words that say to separate it first,
+which only the CLI can do (#1282, slice 6).
+
+**Dropped from the old outline:** marking a moved line's allergy-override reason as written about another
+patient. The window shows that reason on no signed line, so there is nothing to mark. A slice that starts to show
+it owes the mark (#1283).
+
 ## Outline — 5b and 5c (each gets its own design section and plan before it is built)
 
 **5b.** A tray at the front door, shaped as the possible-duplicate tray is, over
@@ -816,10 +1039,7 @@ of who received the dose, read by a new function beside the pending read (#1284)
 enroller's in the superuser panel. A move a late withdraw undid is marked on both charts (#1270). Owes the
 measurement *tray to a signed countersign ≤ 15 s*.
 
-**5c.** The gesture on an allergy line and a medication line. A line holding a standing given dose asks *Who
-received the dose recorded as given?* before it can be filed; only *the patient on the other chart* files, and
-the other two answers show the floor's remedy (ADR-0122). A moved line's allergy-override reason is marked as
-written about another patient's allergy.
+**5c.** Superseded by *Design — 5c* above (2026-12-29).
 
 ## Not guaranteed (to be said in the ADR and HANDOVER)
 
