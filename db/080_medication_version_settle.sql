@@ -109,10 +109,10 @@ CREATE TABLE IF NOT EXISTS medication_restore (
     medication_id   uuid NOT NULL,  -- the restore line's own thread
     version_id      uuid NOT NULL   -- the set-aside version it restores
 );
-GRANT SELECT ON medication_restore TO cairn_agent;
 CREATE INDEX IF NOT EXISTS medication_restore_patient_idx ON medication_restore (patient_id);
 CREATE INDEX IF NOT EXISTS medication_restore_version_idx ON medication_restore (version_id);
 CREATE INDEX IF NOT EXISTS medication_restore_medication_idx ON medication_restore (medication_id);
+GRANT SELECT ON medication_restore TO cairn_agent;
 -- The floor and the lineage look versions up by version_id.
 CREATE INDEX IF NOT EXISTS medication_set_aside_version_idx ON medication_set_aside (version_id);
 
@@ -215,7 +215,6 @@ CREATE TABLE IF NOT EXISTS medication_restore_pending (
     patient_id    uuid NOT NULL,  -- the chart all of them are on
     PRIMARY KEY (event_id, companion)
 );
-REVOKE ALL ON medication_restore_pending FROM PUBLIC;
 
 -- The floor for `restores`. Two tiers (ADR-0056, db/079's idiom):
 --   STRUCTURAL, both doors: when present, a JSON string that is a valid uuid, or JSON null
@@ -316,6 +315,7 @@ CREATE CONSTRAINT TRIGGER medication_restore_pairs
     AFTER INSERT ON medication_restore_pending
     DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION medication_restore_pairs();
+REVOKE ALL ON medication_restore_pending FROM PUBLIC;
 
 -- §2. "Checked: not current" — a set-aside version looked at again and found still not current.
 -- Its own event type (ADR-0102 / spec §3.4): the type IS the verdict, so there is no flag to get
@@ -404,9 +404,9 @@ CREATE TABLE IF NOT EXISTS medication_set_aside_checked (
     why             TEXT,
     t_recorded      TIMESTAMPTZ NOT NULL
 );
-GRANT SELECT ON medication_set_aside_checked TO cairn_agent;
 CREATE INDEX IF NOT EXISTS medication_set_aside_checked_patient_idx ON medication_set_aside_checked (patient_id);
 CREATE INDEX IF NOT EXISTS medication_set_aside_checked_version_idx ON medication_set_aside_checked (version_id);
+GRANT SELECT ON medication_set_aside_checked TO cairn_agent;
 
 -- The applier reads the CLEAR payload (ADR-0052): NULL = no custody here, nothing to project. A
 -- shape it cannot represent is SKIPPED, never raised (a sealed peer body admitted without custody

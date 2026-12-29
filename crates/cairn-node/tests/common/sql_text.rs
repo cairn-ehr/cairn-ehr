@@ -9,8 +9,8 @@
 //! Include with `#[path = "common/sql_text.rs"] mod sql_text;`.
 //!
 //! Literal-blind, like the original: a `--` inside a string literal hides the rest of its line, and a
-//! `/*` inside one hides everything up to the next `*/`. No call site either guard looks for follows
-//! a comment marker inside a literal; keep it that way.
+//! `/*` inside one hides everything up to the next `*/`. Nothing an including suite looks for may
+//! follow a comment marker inside a literal: check that when you add a suite, or such a literal.
 #![allow(dead_code)] // each including suite uses a different subset
 
 /// A function's body as SQL text, for use in a query over `pg_proc p`. A `LANGUAGE sql BEGIN

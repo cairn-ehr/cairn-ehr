@@ -128,6 +128,42 @@ def test_exit_truncation_error_does_not_mask_the_test_failure(monkeypatch):
         assert fake.closed, "the connection must still be closed even when exit truncation fails"
 
 
+def test_apply_schema_commits_after_every_file():
+    """#1074 — one schema file is one transaction, as in the product loader.
+
+    A table GRANT rewrites that table's `pg_class` row without locking the table. If a later
+    statement IN THE SAME TRANSACTION then locks the table, the replay can deadlock with
+    autovacuum (`40P01`). `replay_grants_come_last.rs` checks that order file by file, which is
+    only sound while no transaction spans two files — and 17 files carry no `COMMIT;` of their
+    own. So this loader commits after each one.
+
+    DB-independent: a fake connection records the calls.
+    """
+    calls = []
+
+    class _Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql):
+            calls.append("file")
+
+    class _Conn:
+        def cursor(self):
+            return _Cursor()
+
+        def commit(self):
+            calls.append("commit")
+
+    conftest._apply_schema(_Conn())
+
+    assert len(conftest._SCHEMA_FILES) > 90, "the schema files were not found"
+    assert calls == ["file", "commit"] * len(conftest._SCHEMA_FILES)
+
+
 def test_dsn_is_read_per_call_not_at_import(monkeypatch):
     """#79 — the DSN must be read from the environment on every call, not once at import.
 

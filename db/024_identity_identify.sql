@@ -103,12 +103,12 @@ CREATE TABLE IF NOT EXISTS chart_identity_state (
 -- no-ops on a pre-widening DB; nullable ALTER, new upserts always write it.
 -- Guarded by migration_replay_widening.rs.
 ALTER TABLE chart_identity_state ADD COLUMN IF NOT EXISTS content_address BYTEA;
-GRANT SELECT ON chart_identity_state TO cairn_agent;
 -- The chart_trust VIEW's unconfirmed source AND the "still-John-Doe" worklist are both
 -- "standing PENDING charts"; index exactly that partial set so neither cliffs as the
 -- identity-state history grows.
 CREATE INDEX IF NOT EXISTS chart_identity_state_pending_idx
     ON chart_identity_state (subject) WHERE state = 'pending';
+GRANT SELECT ON chart_identity_state TO cairn_agent;
 
 -- Incremental maintenance: fold exactly the one new identity-state event into the overlay.
 -- The whole row overlays atomically only when the incoming HLC is strictly greater than

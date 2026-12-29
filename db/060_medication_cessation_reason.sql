@@ -39,10 +39,10 @@ CREATE TABLE IF NOT EXISTS medication_cessation_reason (
     hlc_counter     INTEGER NOT NULL,
     origin          TEXT    NOT NULL
 );
-GRANT SELECT ON medication_cessation_reason TO cairn_agent;
 -- The list read joins on the thread.
 CREATE INDEX IF NOT EXISTS medication_cessation_reason_medication_idx
     ON medication_cessation_reason (medication_id);
+GRANT SELECT ON medication_cessation_reason TO cairn_agent;
 
 -- Insert-or-nothing: a replay (heal, late custody) re-runs this for the same event. The
 -- patient guard is not repeated here: every path that runs this fn (the dispatcher trigger,

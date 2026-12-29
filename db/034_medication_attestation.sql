@@ -288,9 +288,9 @@ CREATE TABLE IF NOT EXISTS medication_attestation (
     content_address     BYTEA NOT NULL,
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
-GRANT SELECT ON medication_attestation TO cairn_agent;
 CREATE INDEX IF NOT EXISTS medication_attestation_thread_idx
     ON medication_attestation (medication_id);
+GRANT SELECT ON medication_attestation TO cairn_agent;
 
 -- 6. Apply fn: fold each attestation event into the overlay (door-agnostic —
 --    fires for both the local submit door and the db/020 remote-apply door). Append

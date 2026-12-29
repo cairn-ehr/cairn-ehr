@@ -116,11 +116,11 @@ ALTER TABLE patient_link ADD COLUMN IF NOT EXISTS content_address BYTEA;
 -- generation-change heal replaying every link event through the applier below. Guarded by
 -- migration_replay_widening.rs and link_precedence.rs::an_upgraded_node_refolds_*.
 ALTER TABLE patient_link ADD COLUMN IF NOT EXISTS attested BOOLEAN NOT NULL DEFAULT FALSE;
-GRANT SELECT ON patient_link TO cairn_agent;
 -- The component BFS joins on (pl.low = node OR pl.high = node). The PK indexes the `low`
 -- side; without an index on `high` the walk sequentially scans the edge table, which
 -- cliffs as the link graph grows. Index the high side so both directions are indexed.
 CREATE INDEX IF NOT EXISTS patient_link_high_idx ON patient_link (high) WHERE state = 'link';
+GRANT SELECT ON patient_link TO cairn_agent;
 
 -- 5. person_member: the golden-identity projection. person_id = the MINIMUM UUID in
 --    the connected component (a derived canonical representative — the "person" is a
@@ -156,7 +156,6 @@ CREATE TABLE IF NOT EXISTS identity_projection_flag (
     cap           INTEGER     NOT NULL,   -- cairn_max_component_size() at the time
     flagged_at    TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
-GRANT SELECT ON identity_projection_flag TO cairn_agent;
 -- The triggering event's identity (review finding, replacing an earlier 3-column-key
 -- attempt): NULL for pre-ADR-0057 rows (flagged before this column existed), populated
 -- for every row flagged from here on. Why this column exists at all is explained next
@@ -197,6 +196,7 @@ END $$;
 -- INSERT below, which now keys on the same four columns).
 CREATE UNIQUE INDEX IF NOT EXISTS identity_projection_flag_natural_idx
     ON identity_projection_flag (seed, observed_size, cap, content_address);
+GRANT SELECT ON identity_projection_flag TO cairn_agent;
 
 -- Recompute the connected component around one seed UUID over the STANDING link edges
 -- (state='link'), and rewrite person_member for every member to point at the min-UUID

@@ -193,9 +193,9 @@ CREATE TABLE IF NOT EXISTS clinical_note_attestation (
     origin          TEXT,
     content_address BYTEA NOT NULL
 );
-GRANT SELECT ON clinical_note_attestation TO cairn_agent;
 CREATE INDEX IF NOT EXISTS clinical_note_attestation_target_idx ON clinical_note_attestation (target);
 CREATE INDEX IF NOT EXISTS clinical_note_attestation_content_address_idx ON clinical_note_attestation (content_address);
+GRANT SELECT ON clinical_note_attestation TO cairn_agent;
 
 -- 5. Fold a vouch into the table. Reads the CLEAR payload (ADR-0052): NULL means this node holds
 --    no custody for the sealed body, so there is nothing to project (the late-custody path re-runs
