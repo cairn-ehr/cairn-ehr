@@ -99,8 +99,9 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   makes this live work). #79 (B2 Minors) is matcher-side.
 - **Identity C5+.** `reattribute` (§5.5) — **slices 2, 3, 4a, 4b, 5a, 5b-1 and 5b-2 BUILT (5b-2 on PR
   #1308, whole-branch and final reviews and their fixes in; residuals #1310 and #1311, of which PR #1312
-  takes those needing no ruling); next 5c (allergy and medication lines at the window, #1302) → 6 (the
-  wrong-mark repair). Ruled 2026-12-06 and not built: the move sentences' wording (#1311), and a slice
+  takes those needing no ruling); next 5c (#1302: a status light, one move sheet for notes, allergies and
+  medications, one countersignature for the set, unsigned work; designed, draft PR #1488) → 6 (the wrong-mark
+  repair). Open defect: #1490 (a withdrawn uncounted move can part a given dose from its order). Ruled 2026-12-06 and not built: the move sentences' wording (#1311), and a slice
   that ends the uncounted state instead of marking it (#1265, #1267, #1309; needs an ADR).** Slice 2
   (2026-11-30, PR #1261, `db/091`, generation 91, [ADR-0118](spec/decisions/0118-reattribution-moves-whole-statements-by-overlay.md),
   spec v0.120; design and spikes PRs #1257/#1260): a note moves whole by its author within 24 h, by overlay and
