@@ -8,7 +8,7 @@
   5b-1 BUILT (PR #1304, ADR-0124); 5b-2 is #1305. Plan for 5b-2:
   [`plans/2026-12-06-reattribution-slice-5b2-marks.md`](../plans/2026-12-06-reattribution-slice-5b2-marks.md).
   5b-2 BUILT (PR #1308, ADR-0125). **Section "Design — 5c"** (revised 2026-12-31, #1302, PR #1488): 5c-1 and
-  5c-2 await the maintainer's approval; 5c-3 and 5c-4 are outlines.
+  5c-2 APPROVED by the maintainer 2026-12-31; 5c-3 and 5c-4 are outlines.
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -809,7 +809,7 @@ the time is when this node recorded the countersign, which for a peer's can be l
 
 ## Design — 5c (revised 2026-12-31; issue #1302): a status light, one move sheet, one countersignature
 
-**Status: awaiting the maintainer's approval of this text.** A builder check against the code was folded in on
+**Status: APPROVED by the maintainer 2026-12-31**, the 7 days of call 2 included. A builder check against the code was folded in on
 2026-12-31 (by reading; nothing was run). It replaces the per-line design of 2026-12-29 (git
 holds it), after the maintainer's rulings of 2026-12-31:
 

@@ -153,7 +153,7 @@
 > ⇒ NEXT on this thread: 5c (#1302, draft PR #1488), then 6 (the wrong-mark repair, with #1282).** The maintainer
 > ruled on 2026-12-31 that one signature moves everything the author entered, and that administrative status goes
 > behind a status light. 5c is now four PRs: the light (5c-1), the move sheet (5c-2), one countersignature for the
-> set (5c-3), unsigned work moves too (5c-4). 5c-1 and 5c-2 are designed and **await approval; nothing is built**.
+> set (5c-3), unsigned work moves too (5c-4). 5c-1 and 5c-2 are designed and **approved (2026-12-31); nothing is built**.
 > **#1490** (found by that design's check, by reading): withdrawing an uncounted move can leave a dose given since
 > on the other chart, so the order reads as still to be given. Design:
 > [`superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md`](superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md).
