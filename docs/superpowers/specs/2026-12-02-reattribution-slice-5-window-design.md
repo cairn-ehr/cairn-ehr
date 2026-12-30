@@ -809,6 +809,18 @@ the time is when this node recorded the countersign, which for a peer's can be l
 
 ## Design — 5c (2026-12-29; issue #1302): three PRs, 5c-1 designed here
 
+> [!IMPORTANT]
+> **Maintainer's rulings, 2026-12-31. The design below is approved in principle and must be revised before a plan
+> is written; where it disagrees with these, these win.**
+>
+> 1. **The unit is what the author entered, not the line.** Somebody who finds they were in the wrong chart moves
+>    **all** they entered on it in that session (notes, allergies, medications, ...) to the correct patient with
+>    **one** signature, plus a countersignature where one is needed. Every design minimises the human acts asked for.
+> 2. **Ruling 7's words are *Both signatures were recorded here by WHEN₂.*** (Section 4's proposal is accepted.)
+> 3. **Administrative status leaves the clinical display.** A small, unobtrusive status light in a corner says that
+>    a signature is missing or something else needs attention. Pressing it shows what is wrong and the links and
+>    buttons that resolve it. The space goes to what matters for patient care.
+
 **Maintainer's choice (2026-12-29):** 5c is **three PRs: allergy lines (5c-1), then medication lines drawn in
 the tray (5c-2), then the medication gesture (5c-3)**. 5c-1 is designed in full below. 5c-2 and 5c-3 are
 outlined at the end of this section; each gets its own design section and approval before it is built.
