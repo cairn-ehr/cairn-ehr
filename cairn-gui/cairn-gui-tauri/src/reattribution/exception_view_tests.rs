@@ -12,16 +12,16 @@ fn id(n: u128) -> Uuid {
 }
 
 /// Brisbane, as the notes tests read time.
-fn bne() -> FixedOffset {
+pub(crate) fn bne() -> FixedOffset {
     FixedOffset::east_opt(10 * 3600).unwrap()
 }
 
-fn nov3() -> NaiveDate {
+pub(crate) fn nov3() -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 11, 3).unwrap()
 }
 
 /// `hh:mm` on 3 Nov 2026 in Brisbane (the day before, in UTC).
-fn bne_at(hh_mm: &str) -> DateTime<Utc> {
+pub(crate) fn bne_at(hh_mm: &str) -> DateTime<Utc> {
     let t = chrono::NaiveTime::parse_from_str(hh_mm, "%H:%M").unwrap();
     nov3()
         .and_time(t)
@@ -36,7 +36,7 @@ const REASON: &str = "Filed in the wrong chart";
 /// three withdrawn kinds withdrawn by Dr Eve at 04:10; `Returned` and `TakenBack` countersigned
 /// (counted) by Dr Cid at 03:50, as the database always names them; the uncounted two with no
 /// countersign. Each test changes what it is about.
-fn mark(kind: ExceptionKind, move_id: u128, events: &[u128]) -> ExceptionMark {
+pub(crate) fn mark(kind: ExceptionKind, move_id: u128, events: &[u128]) -> ExceptionMark {
     use ExceptionKind::*;
     ExceptionMark {
         move_id: id(move_id),
@@ -68,7 +68,7 @@ fn counted(counts: bool) -> NamingCountersign {
 }
 
 /// `m` with a countersign that does not count (signed with a key of the mover's own).
-fn uncounted(mut m: ExceptionMark) -> ExceptionMark {
+pub(crate) fn uncounted(mut m: ExceptionMark) -> ExceptionMark {
     m.countersign = Some(counted(false));
     m
 }

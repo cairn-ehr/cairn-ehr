@@ -96,7 +96,7 @@ where
 /// confirmed signed it or vouched for it since (a sign-off, a co-sign, a re-sign: its words read
 /// "(signer unconfirmed)", and over-reporting is the safe direction), or a key this node cannot
 /// name vouched for it (an empty actor, read "a key this node does not know"). Pure.
-fn in_trouble(p: &NoteRow) -> bool {
+pub(crate) fn in_trouble(p: &NoteRow) -> bool {
     !part_is_signed(p)
         || awaits_cosign(p)
         || p.signed_by.as_ref().is_some_and(|s| s.unconfirmed)

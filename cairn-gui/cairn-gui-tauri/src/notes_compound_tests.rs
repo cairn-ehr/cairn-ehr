@@ -27,7 +27,7 @@ fn nov(d: u32) -> NaiveDate {
 
 /// Note `n` on chart `chart`, adding to `to`, begun (and stated for) `min` minutes after
 /// 2025-11-02 17:00Z — last year, so its words carry the date whatever today is.
-pub(super) fn note(n: u128, chart: u128, to: Option<u128>, min: i64, grade: NoteGrade) -> NoteRow {
+pub(crate) fn note(n: u128, chart: u128, to: Option<u128>, min: i64, grade: NoteGrade) -> NoteRow {
     let t = utc("2025-11-02T17:00:00Z") + chrono::Duration::minutes(min);
     NoteRow {
         event_id: id(n),
@@ -60,7 +60,7 @@ pub(super) fn note(n: u128, chart: u128, to: Option<u128>, min: i64, grade: Note
     }
 }
 
-pub(super) fn signed(by: &str) -> NoteGrade {
+pub(crate) fn signed(by: &str) -> NoteGrade {
     NoteGrade::Signed { by: by.into() }
 }
 

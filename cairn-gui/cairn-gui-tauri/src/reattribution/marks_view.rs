@@ -186,6 +186,43 @@ where
     }
 }
 
+/// Mark `m` as the record status's panel says it (slice 5c-1): one sentence for every kind, led by
+/// what kind of statement it is about, dated against `today` in zone `tz`. "recorded here" because
+/// this node vouches only for when an event reached it. Never holds `m.reason`. Pure.
+pub(crate) fn mark_words<Tz: TimeZone>(m: &Mark, tz: &Tz, today: NaiveDate) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    let kind = statement_kind(&m.event_types).words();
+    let by = format!(
+        "{}, recorded here {}",
+        mover_words(m.mover_name.as_deref()),
+        instant(m.recorded_at, tz, today)
+    );
+    let moved = |which_way: &str| {
+        let moved = format!("{kind} was moved {which_way} another patient's chart by {by}");
+        match &m.countersigned {
+            None => format!("{moved}."),
+            Some(c) => format!(
+                "{moved}; countersigned by {}. Both signatures were recorded here by {}.",
+                mover_words(c.name.as_deref()),
+                instant(c.in_effect_at, tz, today)
+            ),
+        }
+    };
+    match m.kind {
+        MarkKind::Arrived => moved("here from"),
+        MarkKind::Left => moved("to"),
+        MarkKind::WaitingHere => format!(
+            "{kind} is waiting for a second signature before it moves to another patient's \
+             chart. Filed by {by}."
+        ),
+        MarkKind::WaitingToArrive => format!(
+            "{kind} is waiting to be moved here from another patient's chart. Filed by {by}."
+        ),
+    }
+}
+
 #[cfg(test)]
 #[path = "marks_view_tests.rs"]
-mod tests;
+pub(crate) mod tests;

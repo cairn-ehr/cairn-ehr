@@ -10,7 +10,7 @@ fn id(n: u128) -> Uuid {
 }
 
 /// Brisbane, as the notes tests read time.
-fn bne() -> FixedOffset {
+pub(crate) fn bne() -> FixedOffset {
     FixedOffset::east_opt(10 * 3600).unwrap()
 }
 
@@ -25,7 +25,7 @@ fn at() -> DateTime<Utc> {
 
 /// A mark of `kind` by Dr Bea, recorded `at()`, about `events` of note types (none for the two
 /// kinds the node hands over without events).
-fn mark(kind: MarkKind, move_id: u128, events: &[u128]) -> Mark {
+pub(crate) fn mark(kind: MarkKind, move_id: u128, events: &[u128]) -> Mark {
     Mark {
         move_id: id(move_id),
         kind,
@@ -149,7 +149,7 @@ fn a_slip_names_the_kind_of_statement() {
 }
 
 /// Every uuid-shaped run of 36 characters in `text`.
-fn uuids_in(text: &str) -> Vec<String> {
+pub(crate) fn uuids_in(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     chars
         .windows(36)
@@ -219,5 +219,92 @@ fn a_countersigned_move_names_its_countersigner_and_since_when() {
         slips[0].words,
         "A note was moved to another patient's chart by Dr Bea, filed 03:40; countersigned by \
          someone not enrolled at this node. Gone from this chart since 03:50."
+    );
+}
+
+/// `m` about one allergy line instead of a note.
+fn of_an_allergy(m: Mark) -> Mark {
+    Mark {
+        event_types: vec!["clinical.allergy.asserted".into()],
+        ..m
+    }
+}
+
+/// `m` countersigned by `name`, in effect here since 03:50.
+pub(crate) fn countersigned_by(m: Mark, name: Option<&str>) -> Mark {
+    Mark {
+        countersigned: Some(Countersigned {
+            name: name.map(str::to_string),
+            in_effect_at: "2026-11-02T17:50:00Z".parse().unwrap(),
+        }),
+        ..m
+    }
+}
+
+/// The record status's sentence of each kind (slice 5c-1's table), for a note and for an allergy
+/// line: always led by the statement's kind.
+#[test]
+fn each_mark_has_its_sentence_led_by_its_kind() {
+    for (kind, note, allergy) in [
+        (
+            MarkKind::Arrived,
+            "A note was moved here from another patient's chart by Dr Bea, recorded here 03:40.",
+            "An allergy line was moved here from another patient's chart by Dr Bea, recorded here \
+             03:40.",
+        ),
+        (
+            MarkKind::Left,
+            "A note was moved to another patient's chart by Dr Bea, recorded here 03:40.",
+            "An allergy line was moved to another patient's chart by Dr Bea, recorded here 03:40.",
+        ),
+        (
+            MarkKind::WaitingHere,
+            "A note is waiting for a second signature before it moves to another patient's chart. \
+             Filed by Dr Bea, recorded here 03:40.",
+            "An allergy line is waiting for a second signature before it moves to another \
+             patient's chart. Filed by Dr Bea, recorded here 03:40.",
+        ),
+        (
+            MarkKind::WaitingToArrive,
+            "A note is waiting to be moved here from another patient's chart. Filed by Dr Bea, \
+             recorded here 03:40.",
+            "An allergy line is waiting to be moved here from another patient's chart. Filed by \
+             Dr Bea, recorded here 03:40.",
+        ),
+    ] {
+        let m = mark(kind, 90, &[]);
+        assert_eq!(mark_words(&m, &bne(), nov(3)), note);
+        assert_eq!(mark_words(&of_an_allergy(m), &bne(), nov(3)), allergy);
+    }
+}
+
+/// Both countersigned forms: the second time is when this node held BOTH signatures, the only
+/// thing it can vouch for, never when anyone signed.
+#[test]
+fn a_countersigned_move_says_when_both_signatures_were_recorded() {
+    let arrived = countersigned_by(mark(MarkKind::Arrived, 90, &[1]), Some("Dr Cid"));
+    assert_eq!(
+        mark_words(&arrived, &bne(), nov(3)),
+        "A note was moved here from another patient's chart by Dr Bea, recorded here 03:40; \
+         countersigned by Dr Cid. Both signatures were recorded here by 03:50."
+    );
+    let left = of_an_allergy(countersigned_by(mark(MarkKind::Left, 90, &[]), None));
+    assert_eq!(
+        mark_words(&left, &bne(), nov(3)),
+        "An allergy line was moved to another patient's chart by Dr Bea, recorded here 03:40; \
+         countersigned by someone not enrolled at this node. Both signatures were recorded here \
+         by 03:50."
+    );
+}
+
+/// A mover this node cannot name, and a time on another day.
+#[test]
+fn an_unnamed_mover_and_another_day_still_read_as_a_sentence() {
+    let mut m = mark(MarkKind::WaitingToArrive, 90, &[]);
+    m.mover_name = None;
+    assert_eq!(
+        mark_words(&m, &bne(), nov(5)),
+        "A note is waiting to be moved here from another patient's chart. Filed by someone not \
+         enrolled at this node, recorded here 3 Nov 03:40."
     );
 }

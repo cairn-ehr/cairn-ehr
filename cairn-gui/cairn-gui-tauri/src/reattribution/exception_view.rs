@@ -142,6 +142,10 @@ where
     }
 }
 
+const OVERRIDES: &str = "A withdrawal overrides a countersignature.";
+const NO_SECOND: &str = "This node holds no second signature that counts for this move, so it may \
+                         be returned to";
+
 /// Mark `m`'s sentence, drawn at `place` (section 4 of the design, verbatim), dated against
 /// `today` in zone `tz`. `TakenBack` and `LeftUncounted` are only ever drawn beside the notes.
 /// Never holds `m.reason`. Pure.
@@ -158,9 +162,6 @@ where
         Place::OnNote => "Not moved".to_string(),
         Place::Beside => format!("{kind} was not moved"),
     };
-    const OVERRIDES: &str = "A withdrawal overrides a countersignature.";
-    const NO_SECOND: &str = "This node holds no second signature that counts for this move, so it \
-                             may be returned to";
     match m.kind {
         ExceptionKind::Declined => format!(
             "{not_moved} to another patient's chart: the move was {}. Filed by {mover}, {filed}.",
@@ -268,9 +269,56 @@ where
         .collect()
 }
 
+/// Mark `m` as the record status's panel says it (slice 5c-1): one sentence for every kind, led by
+/// what kind of statement it is about, dated against `today` in zone `tz`. Never holds `m.reason`.
+/// Pure.
+pub(crate) fn exception_words<Tz: TimeZone>(m: &ExceptionMark, tz: &Tz, today: NaiveDate) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    let kind = statement_kind(&m.event_types).words();
+    let by = format!(
+        "{}, recorded here {}",
+        mover_words(m.mover_name.as_deref()),
+        instant(m.recorded_at, tz, today)
+    );
+    match m.kind {
+        ExceptionKind::Declined => format!(
+            "{kind} was not moved to another patient's chart: the move was {}. Filed by {by}.",
+            withdrawal("declined", m, tz, today)
+        ),
+        ExceptionKind::Returned => format!(
+            "{kind} was not moved to another patient's chart: the move was {} and {}. {OVERRIDES} \
+             It may have been readable on the other chart in between. Filed by {by}.",
+            countersign_clause(m, tz, today),
+            withdrawal("withdrawn", m, tz, today),
+        ),
+        ExceptionKind::TakenBack => format!(
+            "A move of {} to this chart was withdrawn: it was {} and {}. {OVERRIDES} It may have \
+             been readable here in between.",
+            kind.to_lowercase(),
+            countersign_clause(m, tz, today),
+            withdrawal("withdrawn", m, tz, today),
+        ),
+        ExceptionKind::ArrivedUncounted => format!(
+            "{kind} was moved here from another patient's chart by {by}. {NO_SECOND} the other \
+             chart.{}",
+            uncounted_tail(m, tz, today),
+        ),
+        ExceptionKind::LeftUncounted => format!(
+            "{kind} was moved to another patient's chart by {by}. {NO_SECOND} this chart.{}",
+            uncounted_tail(m, tz, today),
+        ),
+    }
+}
+
 #[cfg(test)]
 #[path = "exception_view_tests.rs"]
-mod tests;
+pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "exception_words_tests.rs"]
+mod words_tests;
 
 #[cfg(test)]
 #[path = "exception_db_tests.rs"]

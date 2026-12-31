@@ -271,4 +271,4 @@ pub(crate) mod face;
 
 #[cfg(test)]
 #[path = "notes_compound_tests.rs"]
-mod tests;
+pub(crate) mod tests;

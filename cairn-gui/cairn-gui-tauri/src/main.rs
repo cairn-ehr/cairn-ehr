@@ -121,6 +121,7 @@ mod person_menu_webview_tests;
 #[cfg(test)]
 mod read_again_webview_tests;
 mod reattribution;
+mod record_status;
 mod rekey;
 mod release_fetch;
 #[cfg(test)]
