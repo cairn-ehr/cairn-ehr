@@ -11,7 +11,18 @@
 //! named (db/093). Whatever was added on this chart since was signed here and would stay: a stat
 //! dose given since would be parted from its order, the order would read as still to be given on
 //! the other chart, and the patient could be given the dose twice (#1490). So an arrival that has
-//! grown is refused ([`grown`]), and so is one this node cannot tell about.
+//! grown is refused ([`grown`]), and so is one whose statement cannot be read here.
+//!
+//! KNOWN GAPS. In these three cases the withdraw still goes ahead. The check that would close them
+//! belongs in the database door, which makes none today, for every client (#1490):
+//!
+//! - an addition this node HOLDS but cannot open: db/095 and db/096 leave it out of the statement,
+//!   so nothing seems to have been added. It stays behind; if it is a dose, the order goes back
+//!   alone;
+//! - a medication line reconciled with another line since it arrived: that adds no event to the
+//!   line, and the line goes back alone, so one "same drug" group then spans two patients' charts;
+//! - anything recorded between the check and the act, which are two transactions because the key is
+//!   asked for in between: it stays behind, a dose without its order.
 //!
 //! The steps are `withdraw_note_move_impl`'s, every verdict before the key is asked for: the chart
 //! on screen, fixture mode, a readable id, [`withdrawable`], the key, the act. WHO may withdraw is
@@ -81,9 +92,8 @@ fn outcome(result: anyhow::Result<Uuid>, found: Found) -> Result<NoteSignReport,
 }
 
 /// Why the uncounted arrival of `events` may not be withdrawn: the statement they belong to holds
-/// an event the move did not name, or cannot be read. `None` when it holds nothing more.
-///
-/// An added event this node holds but cannot open is in no statement (db/095), so it is not seen.
+/// an event the move did not name, or cannot be read. `None` when nothing more is seen in it, which
+/// is not always proof that nothing was added (the module doc's KNOWN GAPS).
 async fn grown(tx: &Transaction<'_>, events: &[Uuid]) -> anyhow::Result<Option<&'static str>> {
     let ids: Vec<String> = events.iter().map(Uuid::to_string).collect();
     // One row for each event; no statement, or none this node can read, is an empty array.
@@ -122,9 +132,7 @@ async fn grown(tx: &Transaction<'_>, events: &[Uuid]) -> anyhow::Result<Option<&
 /// The id comes from the webview, so it must be one of this chart's own marks.
 ///
 /// The marks and what was added since are read in ONE snapshot. The act is a second transaction
-/// (the key is asked for in between), so a dose recorded between the two is still parted from its
-/// order. The check that would close that gap belongs in the database door, for every client
-/// (#1490).
+/// (the module doc's KNOWN GAPS).
 async fn withdrawable(state: &AppState, patient: Uuid, move_id: Uuid) -> Result<Found, ErrorView> {
     let mut db = state
         .db

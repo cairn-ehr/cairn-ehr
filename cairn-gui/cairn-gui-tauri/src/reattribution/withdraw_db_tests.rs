@@ -9,6 +9,7 @@
 //! "Before the key" is shown by `refused_there`: no key is held and no credential is passed, so a
 //! check made after the key would have asked for a passphrase instead.
 use super::*;
+use crate::commands::{cease_impl, med_list_impl};
 use crate::countersign_tray::act::decline_waiting_move_impl;
 use crate::countersign_tray::detail::db_tests::{bea_adds_to, bea_records, sue_moves};
 use crate::funnel::view::{Recorded, Retry};
@@ -173,6 +174,34 @@ async fn an_addition_since_it_arrived_refuses_before_the_key() {
     }
     assert_eq!(withdraws(&owner).await, 0);
     assert_eq!(notes_on(&owner, b).await, 2, "the note and its addition");
+}
+
+/// A stop is an addition to a medication line, and not a dose: the sentence must not say one was
+/// given.
+#[tokio::test]
+async fn a_stop_since_it_arrived_is_an_addition_and_not_a_dose() {
+    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let (_, order) = bea_orders(&owner, &state, a).await;
+    let moved = uncounted_arrival(&mut owner, &state, order, b).await;
+    open(&state, b).await;
+    let patient = b.to_string();
+    let pane = med_list_impl(&state, &patient, None).await.unwrap();
+    let group = pane.list.rows[0].group_id.clone();
+    let charts = vec![patient.clone()];
+    let why = "no longer indicated";
+    cease_impl(&state, &patient, charts, &group, why, credential("bea"))
+        .await
+        .unwrap();
+
+    let refusal = refused_there(&state, b, moved).await;
+    assert_eq!(refusal.text, ADDED_SINCE);
+    assert_eq!(refusal.retry, Retry::Never);
+    assert_eq!(withdraws(&owner).await, 0);
+    let on_b = read_stat_orders(&owner, &[b]).await.unwrap();
+    assert_eq!(on_b.len(), 1, "the order is still here");
 }
 
 /// The note's projection row is gone here, as when a part cannot be opened: what belongs to it
