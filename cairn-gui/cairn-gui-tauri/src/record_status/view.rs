@@ -70,7 +70,8 @@ pub struct ItemView {
     pub words: String,
     /// Who may settle it and where, when no button here does.
     pub settle: Option<String>,
-    /// The mover's reason as signed: drawn as text in an element of its own.
+    /// The mover's reason as signed: drawn as text in an element of its own. `None` on what waits
+    /// to arrive or was taken back.
     pub reason: Option<String>,
     /// The move, shown and what Withdraw names.
     pub move_id: Option<String>,
@@ -173,7 +174,8 @@ where
              second signature\"."
                 .into()
         }),
-        reason: Some(m.reason.clone()),
+        // Free text could name the allergen, or the other patient, before the entry is here.
+        reason: (m.kind != MarkKind::WaitingToArrive).then(|| m.reason.clone()),
         move_id: Some(m.move_id.to_string()),
         can_withdraw: m.kind == MarkKind::WaitingHere,
         go_to: if here { ids(&m.events) } else { vec![] },

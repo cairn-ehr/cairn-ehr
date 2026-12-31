@@ -281,8 +281,16 @@ fn every_mark_of_every_statement_kind_gives_exactly_one_item() {
                 item.words
             );
             assert_eq!(item.move_id, Some(id(90).to_string()));
-            let reason = read.exceptions.first().map(|m| m.kind) != Some(ExceptionKind::TakenBack);
-            assert_eq!(item.reason.is_some(), reason, "{}", item.words);
+            // No reason on a chart the entry is not on yet, or no longer: it may name the allergen.
+            let withheld = read
+                .marks
+                .iter()
+                .any(|m| m.kind == MarkKind::WaitingToArrive)
+                || read
+                    .exceptions
+                    .iter()
+                    .any(|m| m.kind == ExceptionKind::TakenBack);
+            assert_eq!(item.reason.is_none(), withheld, "{}", item.words);
             seen.insert(item.key);
         }
     }
