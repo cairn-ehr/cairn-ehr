@@ -5,8 +5,10 @@
 //! `move_note.rs` files the move (or withdraws one waiting for a second signature), and
 //! `marks_view.rs` words the marks a move leaves on both charts for the notes pane, and
 //! `exception_view.rs` the marks of a move declined, countersigned and then withdrawn, or in effect
-//! with no second signature that counts (slice 5b-2, #1305).
+//! with no second signature that counts (slice 5b-2, #1305). `withdraw.rs` withdraws a move of any
+//! kind of statement, one that arrived with no such signature too (slice 5c-1, #1302).
 pub mod destinations;
 pub mod exception_view;
 pub mod marks_view;
 pub mod move_note;
+pub mod withdraw;

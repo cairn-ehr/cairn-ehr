@@ -1,0 +1,218 @@
+//! "Withdraw the move" on a record's status (reattribution slice 5c-1, #1302), for a statement of
+//! any kind: `move_note.rs`'s withdraw, widened from notes.
+//!
+//! On paper: the person who clipped a "to be moved" slip on a sheet tears it up. Two moves can be
+//! withdrawn from the chart on screen, and no other ([`withdrawable`]):
+//!
+//! - one WAITING on it for a second signature: nothing has moved, and the statement stays;
+//! - one that ARRIVED on it without a second signature that counts: the statement goes back.
+//!
+//! The second undoes a move that is in effect, and the undo sends back only the events the move
+//! named (db/093). Whatever was added on this chart since was signed here and would stay: a stat
+//! dose given since would be parted from its order, the order would read as still to be given on
+//! the other chart, and the patient could be given the dose twice (#1490). So an arrival that has
+//! grown is refused ([`grown`]), and so is one this node cannot tell about.
+//!
+//! The steps are `withdraw_note_move_impl`'s, every verdict before the key is asked for: the chart
+//! on screen, fixture mode, a readable id, [`withdrawable`], the key, the act. WHO may withdraw is
+//! the database door's decision (db/094), not this file's.
+#![allow(dead_code)] // Task 5 registers the command
+use super::move_note::{led, not_known, read_failed, FIXTURE, NOT_WAITING, NOT_WITHDRAWN};
+use crate::countersign_tray::event_types;
+use crate::funnel::view::{ErrorView, Recorded};
+use crate::link::judgement_view::{refused, stale};
+use crate::notes::NoteSignReport;
+use crate::signer::Credential;
+use crate::state::{AppState, Now};
+use crate::write_failure::{key_locked, node_cannot_write};
+use cairn_event::medication::given::GIVEN_EVENT_TYPE;
+use cairn_node::chart_link::Reviewer;
+use cairn_node::db_diagnosis::{commit_outcome_unknown_event, LocalDbFault};
+use cairn_node::medication::snapshot::in_snapshot;
+use cairn_node::reattribution_exception_marks::{exception_marks, ExceptionKind};
+use cairn_node::reattribution_followup::withdraw_move;
+use cairn_node::reattribution_marks::{marks, statement_kind, MarkKind, StatementKind};
+use tokio_postgres::Transaction;
+use uuid::Uuid;
+
+/// A dose was given on this chart since the statement arrived.
+pub const DOSE_SINCE: &str = "A dose was recorded on this chart since. Withdrawing would leave it \
+                              behind. Ask whoever runs the node.";
+/// Anything else was added to it here since.
+pub const ADDED_SINCE: &str = "Something was added to it on this chart since. Withdrawing would \
+                               leave it behind. Ask whoever runs the node.";
+/// The statement cannot be read whole here, so nobody can say whether it grew.
+pub const CANNOT_TELL: &str = "Whether anything was added to it since cannot be read here, so the \
+                               move was not withdrawn. Ask whoever runs the node.";
+
+/// A move that may be withdrawn from the chart on screen, as read before the key.
+#[derive(Debug, Clone, Copy)]
+struct Found {
+    /// What the move is about, for the outcome's words.
+    kind: StatementKind,
+    /// It arrived here without a second signature that counts; otherwise it waits here.
+    uncounted: bool,
+}
+
+/// The withdraw's outcome in the clinician's words. Pure.
+fn outcome(result: anyhow::Result<Uuid>, found: Found) -> Result<NoteSignReport, ErrorView> {
+    // An uncounted arrival never waited: what shows whether it went back is the entry itself.
+    let (now, after) = if found.uncounted {
+        (
+            "has gone back to the other chart",
+            "the entry is still here",
+        )
+    } else {
+        ("stays on this chart", "it still waits")
+    };
+    match result {
+        Ok(_) => Ok(NoteSignReport {
+            text: format!("The move was withdrawn. {} {now}.", found.kind.words()),
+            behind_the_record: None,
+        }),
+        Err(e) => match commit_outcome_unknown_event(&e) {
+            Some(event) => Ok(NoteSignReport {
+                text: not_known("the move was withdrawn", after, &e, event),
+                behind_the_record: Some(Recorded::Unknown),
+            }),
+            None => Err(led(NOT_WITHDRAWN, &e)),
+        },
+    }
+}
+
+/// Why the uncounted arrival of `events` may not be withdrawn: the statement they belong to holds
+/// an event the move did not name, or cannot be read. `None` when it holds nothing more.
+///
+/// An added event this node holds but cannot open is in no statement (db/095), so it is not seen.
+async fn grown(tx: &Transaction<'_>, events: &[Uuid]) -> anyhow::Result<Option<&'static str>> {
+    let ids: Vec<String> = events.iter().map(Uuid::to_string).collect();
+    // One row for each event; no statement, or none this node can read, is an empty array.
+    let rows = tx
+        .query(
+            "SELECT ARRAY(SELECT x::text \
+                            FROM cairn_reattribution_statement(e) s, unnest(s.events) x) \
+               FROM unnest($1::text[]::uuid[]) e",
+            &[&ids],
+        )
+        .await
+        .map_err(|e| LocalDbFault::new("reading what was added since a move", e))?;
+    let statements: Vec<Vec<String>> = rows.iter().map(|r| r.get(0)).collect();
+    // A mark that names no event says as little as a statement that cannot be read.
+    if statements.is_empty() || statements.iter().any(Vec::is_empty) {
+        return Ok(Some(CANNOT_TELL));
+    }
+    let added = statements
+        .concat()
+        .iter()
+        .filter(|e| !ids.contains(e))
+        .map(|e| e.parse())
+        .collect::<Result<Vec<Uuid>, _>>()?;
+    if added.is_empty() {
+        return Ok(None);
+    }
+    let types = event_types(tx, &added).await?;
+    Ok(Some(if types.values().any(|t| t == GIVEN_EVENT_TYPE) {
+        DOSE_SINCE
+    } else {
+        ADDED_SINCE
+    }))
+}
+
+/// The move `move_id`, when it may be withdrawn from `patient`'s chart now; otherwise the refusal.
+/// The id comes from the webview, so it must be one of this chart's own marks.
+///
+/// The marks and what was added since are read in ONE snapshot. The act is a second transaction
+/// (the key is asked for in between), so a dose recorded between the two is still parted from its
+/// order. The check that would close that gap belongs in the database door, for every client
+/// (#1490).
+async fn withdrawable(state: &AppState, patient: Uuid, move_id: Uuid) -> Result<Found, ErrorView> {
+    let mut db = state
+        .db
+        .as_ref()
+        .ok_or_else(|| node_cannot_write("no database connection"))?
+        .lock()
+        .await?;
+    in_snapshot(&mut db, async |tx| {
+        let waiting = marks(tx, patient).await?;
+        if let Some(m) = waiting
+            .iter()
+            .find(|m| m.kind == MarkKind::WaitingHere && m.move_id == move_id)
+        {
+            return Ok(Ok(Found {
+                kind: statement_kind(&m.event_types),
+                uncounted: false,
+            }));
+        }
+        let exceptions = exception_marks(tx, patient).await?;
+        let Some(m) = exceptions
+            .iter()
+            .find(|m| m.kind == ExceptionKind::ArrivedUncounted && m.move_id == move_id)
+        else {
+            return Ok(Err(stale(NOT_WAITING)));
+        };
+        Ok(match grown(tx, &m.events).await? {
+            Some(why) => Err(refused(why)),
+            None => Ok(Found {
+                kind: statement_kind(&m.event_types),
+                uncounted: true,
+            }),
+        })
+    })
+    .await
+    .map_err(|e| read_failed(NOT_WITHDRAWN, db.explain(e)))?
+}
+
+/// Withdraw the move `move_id`, waiting on the chart on screen or arrived there uncounted, signed
+/// with the strip's key. See the module doc for the order of steps.
+pub async fn withdraw_impl(
+    state: &AppState,
+    patient_id: &str,
+    move_id: &str,
+    credential: Option<Credential>,
+) -> Result<NoteSignReport, ErrorView> {
+    let patient = state.displayed_patient(patient_id).await.map_err(refused)?;
+    if state.is_mock() {
+        return Err(refused(FIXTURE));
+    }
+    let move_id = move_id
+        .parse::<Uuid>()
+        .map_err(|_| refused("not a move id"))?;
+    // Read before the key and kept: after the act the mark that says the kind is gone.
+    let found = withdrawable(state, patient, move_id).await?;
+    let (human_sk, human_kid) = state
+        .signer_for_act(credential, Now::read())
+        .await
+        .map_err(|r| key_locked(&r))?;
+    let mut db = state
+        .db
+        .as_ref()
+        .ok_or_else(|| node_cannot_write("no database connection"))?
+        .lock()
+        .await?;
+    let signer = Reviewer {
+        human_sk: &human_sk,
+        human_kid: &human_kid,
+    };
+    let result = withdraw_move(&mut db, &signer, &state.node_origin, move_id).await;
+    outcome(result.map_err(|e| db.explain(e)), found)
+}
+
+/// "Withdraw the move" in the status panel, for the webview. JS keys: `patientId, moveId,
+/// credential`.
+#[tauri::command]
+pub async fn withdraw_reattribution(
+    state: tauri::State<'_, AppState>,
+    patient_id: String,
+    move_id: String,
+    credential: Option<Credential>,
+) -> Result<NoteSignReport, ErrorView> {
+    withdraw_impl(&state, &patient_id, &move_id, credential).await
+}
+
+#[cfg(test)]
+#[path = "withdraw_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "withdraw_db_tests.rs"]
+mod db_tests;

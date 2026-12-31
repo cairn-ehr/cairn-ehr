@@ -81,7 +81,7 @@ pub const CANNOT_MOVE: &str =
 /// The lead of a failure that filed nothing.
 const NOT_MOVED: &str = "Not moved: ";
 /// … of a withdraw that filed nothing.
-const NOT_WITHDRAWN: &str = "Not withdrawn: ";
+pub(super) const NOT_WITHDRAWN: &str = "Not withdrawn: ";
 /// Fixture mode's refusal, worded as every other write's.
 pub(crate) const FIXTURE: &str = "fixture mode: this window is showing mock data and cannot write";
 
@@ -125,7 +125,7 @@ pub(crate) fn led(lead: &str, e: &anyhow::Error) -> ErrorView {
 
 /// What a commit with no ordinary answer means (#814): `what` may have been recorded, so it is
 /// never reported as not done. Pure.
-fn not_known(what: &str, after: &str, e: &anyhow::Error, event: Uuid) -> String {
+pub(super) fn not_known(what: &str, after: &str, e: &anyhow::Error, event: Uuid) -> String {
     format!(
         "Whether {what} is NOT known: no ordinary answer came back while saving it (event \
          {event}: {}). The chart shows whether {after}.",
@@ -179,7 +179,7 @@ pub(crate) fn withdraw_outcome(result: anyhow::Result<Uuid>) -> Result<NoteSignR
 
 /// A pre-check read that failed, led so it says nothing was filed (`lead`); its own cause and
 /// retry class are kept.
-fn read_failed(lead: &str, e: anyhow::Error) -> ErrorView {
+pub(super) fn read_failed(lead: &str, e: anyhow::Error) -> ErrorView {
     let failure = chart_read_failed(e);
     ErrorView {
         text: format!("{lead}{}", failure.text),

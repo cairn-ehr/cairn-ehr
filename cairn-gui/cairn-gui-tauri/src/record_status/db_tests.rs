@@ -18,6 +18,7 @@ use crate::signer::Credential;
 use crate::state::Now;
 use crate::whos_here::Claim;
 use cairn_node::chart_link::{link_charts, unlink_charts, JudgedFrom, Reviewer};
+use cairn_node::medication::stat_read::StatOrder;
 use tokio_postgres::Client;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -64,6 +65,28 @@ pub(crate) async fn uncounted_arrival(
         .await
         .unwrap();
     moved.event_id
+}
+
+/// Bea charts one stat order on `chart` (the node's only medication order), and is who's here from
+/// then on: the order, and the event that charted it.
+pub(crate) async fn bea_orders(owner: &Client, state: &AppState, chart: Uuid) -> (StatOrder, Uuid) {
+    // `world` does not empty these two; a medication walk before this one may have filled them.
+    owner
+        .batch_execute("TRUNCATE medication_draft_line_deleted, medication_draft_from")
+        .await
+        .unwrap();
+    here_as(state, "bea", "Dr Bea").await;
+    let order = stat_line(state, owner, chart).await;
+    let event: String = owner
+        .query_one(
+            "SELECT event_id::text FROM event_log \
+              WHERE event_type = 'clinical.medication.asserted'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    (order, event.parse().unwrap())
 }
 
 /// The status of `chart`, opened in the window first.
@@ -176,24 +199,8 @@ async fn a_waiting_allergy_line_and_a_waiting_medication_line_are_items_here() {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
     };
-    // `world` does not empty these two; a medication walk before this one may have filled them.
-    owner
-        .batch_execute("TRUNCATE medication_draft_line_deleted, medication_draft_from")
-        .await
-        .unwrap();
     let allergy = bea_records(&owner, &state, a, None).await;
-    here_as(&state, "bea", "Dr Bea").await;
-    stat_line(&state, &owner, a).await;
-    let order: String = owner
-        .query_one(
-            "SELECT event_id::text FROM event_log \
-              WHERE event_type = 'clinical.medication.asserted'",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let order: Uuid = order.parse().unwrap();
+    let (_, order) = bea_orders(&owner, &state, a).await;
     let mut events = Vec::new();
     for line in [allergy, order] {
         let moved = sue_moves(&mut owner, &state, line, b, None).await;
