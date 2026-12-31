@@ -7,7 +7,7 @@
 //! waits for a second signature.
 use super::super::tests::sue_files;
 use super::*;
-use crate::allergies::{allergy_record_impl, EntryInput};
+use crate::allergies::{allergy_none_impl, allergy_record_impl, EntryInput};
 use crate::allergy_overlays::{allergy_challenge_impl, allergy_retract_impl};
 use crate::countersign_tray::countersign_tray_list_impl;
 use crate::countersign_tray::view::DOSE_DESTINATION;
@@ -349,6 +349,37 @@ async fn a_delabelled_line_draws_its_challenge() {
     let text = &detail.parts[0].text;
     assert!(text.starts_with("Historically reported: "), "{text}");
     assert!(text.contains("Challenged: tolerated penicillin"), "{text}");
+}
+
+/// A "none known" statement, moved by Sue: its row and its line say what it is, and it may be
+/// countersigned.
+#[tokio::test]
+async fn a_waiting_none_known_move_draws_its_statement() {
+    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let patient = a.to_string();
+    let charts = vec![patient.clone()];
+    allergy_none_impl(&state, &patient, charts, "all", credential("bea"))
+        .await
+        .unwrap();
+    let none = cairn_node::allergy::read::list_patient_allergies(&owner, a)
+        .await
+        .unwrap()
+        .none[0]
+        .event_id;
+    let detail = moved_allergy(&mut owner, &state, none, b).await;
+    let list = countersign_tray_list_impl(&state).await;
+    assert_eq!(
+        list.rows[0].kind_words,
+        "A \"none known\" allergy statement"
+    );
+    assert_eq!(detail.blocked, None);
+    assert!(detail.can_countersign);
+    assert_eq!(detail.parts.len(), 1, "{:?}", detail.parts);
+    let text = &detail.parts[0].text;
+    assert!(text.contains("Dr Bea"), "{text}");
 }
 
 /// A medication line whose stat dose was given, moved by Sue stating the "To" patient received

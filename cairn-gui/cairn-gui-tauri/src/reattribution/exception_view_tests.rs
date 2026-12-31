@@ -41,6 +41,7 @@ fn mark(kind: ExceptionKind, move_id: u128, events: &[u128]) -> ExceptionMark {
     ExceptionMark {
         move_id: id(move_id),
         kind,
+        mover_key: "k".into(),
         mover_name: Some("Dr Bea".into()),
         recorded_at: bne_at("03:40"),
         reason: REASON.into(),

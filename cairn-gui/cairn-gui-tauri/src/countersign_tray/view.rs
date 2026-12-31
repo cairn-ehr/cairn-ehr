@@ -95,6 +95,7 @@ pub fn not_drawn(kind: StatementKind) -> &'static str {
     match kind {
         StatementKind::Note => not_drawn!("a note"),
         StatementKind::AllergyLine => not_drawn!("an allergy line"),
+        StatementKind::AllergyNone => not_drawn!("a \"none known\" allergy statement"),
         StatementKind::MedicationLine => not_drawn!("a medication line"),
         StatementKind::DemographicEntry => not_drawn!("a demographic entry"),
         StatementKind::Record => not_drawn!("a record"),

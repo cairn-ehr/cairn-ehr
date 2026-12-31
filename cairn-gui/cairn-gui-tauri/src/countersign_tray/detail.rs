@@ -70,7 +70,7 @@ pub struct MoveDetailView {
 
 /// May the move be countersigned from what was drawn? **Pure.** Checked in this order, the first
 /// failure wins:
-/// 1. the statement is a note or an allergy line (this window draws no other kind yet);
+/// 1. the statement is a note, an allergy line or a "none known" statement (this window draws no other kind yet);
 /// 2. every event the move names is held here and readable (else `NOT_READABLE`);
 /// 3. the statement those events belong to now is the move's set (order does not matter);
 /// 4. every event the move names was drawn, or shown through a drawn row (`covered`: a note
@@ -84,7 +84,8 @@ pub fn drawable(
     covered: &[Uuid],
     all_held_readable: bool,
 ) -> Result<(), &'static str> {
-    if !matches!(kind, StatementKind::Note | StatementKind::AllergyLine) {
+    use StatementKind::{AllergyLine, AllergyNone, Note};
+    if !matches!(kind, Note | AllergyLine | AllergyNone) {
         return Err(not_drawn(kind));
     }
     if !all_held_readable {
@@ -347,7 +348,7 @@ pub async fn drawn_detail(
         let read = match kind {
             StatementKind::Note => PaneRead::Notes(list_patient_notes(tx, m.from).await?),
             // The pane's own read (`allergy_pane::read_list_in`), in this snapshot.
-            StatementKind::AllergyLine => {
+            StatementKind::AllergyLine | StatementKind::AllergyNone => {
                 let (set, a, groups) = read_list_in(tx, m.from).await?;
                 PaneRead::Allergies(set, a, groups)
             }

@@ -316,6 +316,7 @@ fn a_waiting_move_takes_move_away() {
     let waiting = Mark {
         move_id: id(90),
         kind: MarkKind::WaitingHere,
+        mover_key: "k".into(),
         mover_name: Some("Dr Ada".into()),
         recorded_at: utc("2026-11-02T17:40:00Z"),
         reason: "Filed in the wrong chart".into(),
@@ -340,6 +341,7 @@ fn the_pane_places_each_exception_mark() {
     let mark = |kind, move_id: u128, event: u128| ExceptionMark {
         move_id: id(move_id),
         kind,
+        mover_key: "k".into(),
         mover_name: Some("Dr Ada".into()),
         recorded_at: utc("2026-11-02T17:40:00Z"),
         reason: "Filed in the wrong chart".into(),
