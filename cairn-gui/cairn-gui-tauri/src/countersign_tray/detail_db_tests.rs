@@ -19,7 +19,7 @@ use crate::state::Now;
 use cairn_event::reattribution::{Basis, DoseReceivedBy};
 use cairn_node::chart_link::Reviewer;
 use cairn_node::node_key::NodeKey;
-use cairn_node::reattribution::{move_statement, StatementMove};
+use cairn_node::reattribution::{move_statement, Moved, StatementMove};
 
 /// The one waiting move on this node.
 async fn the_waiting_move(state: &AppState) -> String {
@@ -30,7 +30,12 @@ async fn the_waiting_move(state: &AppState) -> String {
 }
 
 /// Bea signs an addition to `note` on chart `a`.
-async fn bea_adds_to(owner: &mut tokio_postgres::Client, state: &AppState, a: Uuid, note: Uuid) {
+pub(crate) async fn bea_adds_to(
+    owner: &mut tokio_postgres::Client,
+    state: &AppState,
+    a: Uuid,
+    note: Uuid,
+) {
     let (bea_sk, bea_kid) = state
         .signer_for_act(credential("bea"), Now::read())
         .await
@@ -58,13 +63,13 @@ async fn bea_adds_to(owner: &mut tokio_postgres::Client, state: &AppState, a: Uu
 }
 
 /// Sue files a move of the statement `event` belongs to, to `to`, through the node's own path.
-async fn sue_moves(
+pub(crate) async fn sue_moves(
     owner: &mut tokio_postgres::Client,
     state: &AppState,
     event: Uuid,
     to: Uuid,
     dose_received_by: Option<DoseReceivedBy>,
-) {
+) -> Moved {
     let (sk, kid) = state
         .signer_for_act(credential("sue"), Now::read())
         .await
@@ -82,7 +87,7 @@ async fn sue_moves(
     };
     move_statement(owner, &sue, &state.node_origin, &the_move)
         .await
-        .unwrap();
+        .unwrap()
 }
 
 /// A note of two parts, the root co-signed by Sue: both parts are drawn, in writing order, the
@@ -203,7 +208,7 @@ async fn a_statement_a_peer_moved_away_meanwhile_is_changed_not_unreadable() {
 
 /// Bea records a drug allergy to penicillin on `a` (correcting `corrects` when given, with a
 /// reaction then): the new entry's id.
-async fn bea_records(
+pub(crate) async fn bea_records(
     owner: &tokio_postgres::Client,
     state: &AppState,
     a: Uuid,

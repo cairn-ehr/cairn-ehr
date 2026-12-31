@@ -7,7 +7,6 @@ use super::*;
 use crate::notes::compound::tests::{note, signed};
 use crate::reattribution::exception_view::tests as ex;
 use crate::reattribution::marks_view::tests as mv;
-use cairn_node::note::unshown::UnshownNotes;
 use cairn_node::note::view::{NoteGrade, PartWriter};
 
 const MARK_KINDS: [MarkKind; 4] = [
@@ -50,21 +49,7 @@ fn statements() -> [(StatementKind, Vec<String>); 6] {
 
 /// A record with nothing to say, read at 05:00 on 3 Nov 2026 in Brisbane.
 fn nothing() -> StatusRead {
-    StatusRead {
-        marks: vec![],
-        exceptions: vec![],
-        notes: PatientNoteList {
-            notes: vec![],
-            withheld_on_linked: 0,
-            drafts: vec![],
-            discards: vec![],
-            discards_withheld_on_linked: 0,
-            unshown: UnshownNotes::default(),
-        },
-        in_doubt: false,
-        claims_moves: HashSet::new(),
-        now: ex::bne_at("05:00"),
-    }
+    StatusRead::nothing(ex::bne_at("05:00"))
 }
 
 fn with_marks(marks: Vec<Mark>) -> StatusRead {
@@ -352,6 +337,24 @@ fn a_waiting_move_from_here_can_always_be_withdrawn() {
     assert_eq!(item.go_to_label, "Go to the entry");
 }
 
+/// History and undone moves have no act, but the entry is on this chart, so each leads to it.
+#[test]
+fn every_item_about_an_entry_here_leads_to_it() {
+    for read in [
+        one_mark(MarkKind::Arrived, vec!["clinical.note.asserted".into()]),
+        one_exception(ExceptionKind::Declined),
+        one_exception(ExceptionKind::Returned),
+    ] {
+        let item = only(view(&read));
+        assert_eq!(
+            item.go_to,
+            [id(1).to_string(), id(2).to_string()],
+            "{}",
+            item.key
+        );
+    }
+}
+
 /// No other move has a button; the two that something outside this chart settles say who and where.
 #[test]
 fn what_no_button_settles_says_who_does() {
@@ -426,6 +429,9 @@ fn a_note_in_trouble_is_one_item_named_as_it_is_heard() {
     assert_eq!(item.go_to, [1, 2, 3].map(|n| id(n).to_string()));
     assert_eq!(item.go_to_label, "Go to the note");
     assert_eq!((item.settle, item.move_id), (None, None));
+    // The note's chart (7) may be a linked one, and no view names a chart.
+    let json = serde_json::to_string(&view(&a_note_in_trouble())).unwrap();
+    assert!(!json.contains(&id(7).to_string()), "{json}");
 
     let mut read = a_note_in_trouble();
     read.notes.notes.truncate(1); // the addendum by Nurse A alone

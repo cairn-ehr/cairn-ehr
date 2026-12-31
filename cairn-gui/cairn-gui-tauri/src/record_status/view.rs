@@ -19,6 +19,7 @@ use crate::reattribution::exception_view::exception_words;
 use crate::reattribution::marks_view::{mark_words, mover_words};
 use cairn_node::note::compound::{compounds, CompoundNote};
 use cairn_node::note::read::PatientNoteList;
+use cairn_node::note::unshown::UnshownNotes;
 use cairn_node::reattribution_exception_marks::{ExceptionKind, ExceptionMark};
 use cairn_node::reattribution_marks::{statement_kind, Mark, MarkKind, StatementKind};
 use chrono::{DateTime, NaiveDate, TimeDelta, TimeZone, Utc};
@@ -37,6 +38,27 @@ pub struct StatusRead {
     pub claims_moves: HashSet<Uuid>,
     /// The node's clock, which the 7 days are counted by.
     pub now: DateTime<Utc>,
+}
+
+impl StatusRead {
+    /// A record holding nothing, read at `now`: fixture mode, which has no node to ask.
+    pub(crate) fn nothing(now: DateTime<Utc>) -> Self {
+        StatusRead {
+            marks: vec![],
+            exceptions: vec![],
+            notes: PatientNoteList {
+                notes: vec![],
+                withheld_on_linked: 0,
+                drafts: vec![],
+                discards: vec![],
+                discards_withheld_on_linked: 0,
+                unshown: UnshownNotes::default(),
+            },
+            in_doubt: false,
+            claims_moves: HashSet::new(),
+            now,
+        }
+    }
 }
 
 /// The light and what is behind it.

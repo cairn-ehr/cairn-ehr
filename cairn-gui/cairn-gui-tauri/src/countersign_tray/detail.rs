@@ -434,4 +434,4 @@ mod tests;
 
 #[cfg(test)]
 #[path = "detail_db_tests.rs"]
-mod db_tests;
+pub(crate) mod db_tests;

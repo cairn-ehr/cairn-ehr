@@ -12,6 +12,7 @@ use crate::notes::note_list_impl;
 use crate::notes::review::db_tests::credential;
 use crate::reattribution::move_note::db_tests::{open, world, REASON};
 use crate::reattribution::move_note::move_note_impl;
+use crate::record_status::db_tests::uncounted_arrival;
 
 /// Slice 5b-2: the pane reads the notes, their marks and their exception marks in ONE snapshot,
 /// so the declined move sits on the very note the pane draws, with the decliner, the mover and
@@ -70,40 +71,6 @@ async fn the_pane_reads_notes_marks_and_exceptions_in_one_snapshot() {
     );
 }
 
-/// The overlay rows an older build's applier wrote for the waiting move `move_id` (#1265: it
-/// applied every move at once), and both charts re-folded, so the move is in effect here with no
-/// countersignature that counts. Written as the database's owner, as cairn-node's
-/// `tests/common/uncounted_kit.rs` writes them (db/091's applier's own upsert): no door of this
-/// build writes an overlay row for a waiting move.
-async fn old_build_rows(owner: &tokio_postgres::Client, move_id: &str) {
-    owner
-        .execute(
-            "INSERT INTO event_reattribution \
-                 (event_id, to_patient, by_event, by_hlc_wall, by_hlc_counter, by_origin, \
-                  by_address) \
-             SELECT x::uuid, (m.body ->> 'to')::uuid, m.event_id, m.hlc_wall, m.hlc_counter, \
-                    m.node_origin, m.content_address \
-               FROM event_log m, jsonb_array_elements_text(m.body -> 'events') x \
-              WHERE m.event_id = $1::text::uuid",
-            &[&move_id],
-        )
-        .await
-        .unwrap();
-    owner
-        .execute(
-            "SELECT cairn_refold_charts( \
-                 ARRAY[(m.body ->> 'from')::uuid, (m.body ->> 'to')::uuid], \
-                 ARRAY(SELECT DISTINCT el.event_type FROM event_log el \
-                        WHERE el.event_id IN (SELECT x::uuid FROM \
-                                  jsonb_array_elements_text(m.body -> 'events') x) \
-                          AND cairn_event_type_movable(el.event_type))) \
-               FROM event_log m WHERE m.event_id = $1::text::uuid",
-            &[&move_id],
-        )
-        .await
-        .unwrap();
-}
-
 /// A move in effect with no countersignature that counts, walked through the pane's own read and
 /// the tray's own Decline. db/097 returns NOTHING for such a move, so the exception read is the
 /// only thing that tells chart B's reader the note came from another chart. The note carries the
@@ -112,7 +79,7 @@ async fn old_build_rows(owner: &tokio_postgres::Client, move_id: &str) {
 /// (ADR-0125), returns the note to chart A, where the decline is then marked.
 #[tokio::test]
 async fn an_uncounted_move_is_marked_offers_no_move_and_a_decline_returns_it() {
-    let Some((_guard, owner, state, a, note, b)) = world().await else {
+    let Some((_guard, mut owner, state, a, note, b)) = world().await else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
     };
@@ -121,19 +88,9 @@ async fn an_uncounted_move_is_marked_offers_no_move_and_a_decline_returns_it() {
         .await
         .unwrap();
     let (a_s, b_s) = (a.to_string(), b.to_string());
-    move_note_impl(
-        &state,
-        &a_s,
-        &note.to_string(),
-        &b_s,
-        REASON,
-        credential("sue"),
-    )
-    .await
-    .unwrap();
-    let pane = note_list_impl(&state, &a_s).await.unwrap();
-    let move_id = pane.notes[0].move_waiting.as_ref().unwrap().move_id.clone();
-    old_build_rows(&owner, &move_id).await;
+    let move_id = uncounted_arrival(&mut owner, &state, note, b)
+        .await
+        .to_string();
 
     let on_a = note_list_impl(&state, &a_s).await.unwrap();
     assert!(on_a.notes.is_empty(), "the note left A");
