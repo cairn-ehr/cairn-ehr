@@ -374,10 +374,10 @@ async fn a_node_that_refuses_the_marks_is_an_error_never_green() {
     }
 }
 
-/// A read made beside the snapshot, on the connection itself, could miss a move that took effect
-/// between the two, and the light would be green. No walk can time that, so the source is read: every
-/// wait in the closure is for a call on `tx`, and outside it only the chart on screen, who's here,
-/// the connection and the snapshot itself are waited for.
+/// A read made beside the snapshot, on the connection itself, could miss a move declined between
+/// the two, and the light would be green. No walk can time that, so the source is read: every wait
+/// in the closure is for a call on `tx`, and outside it only the chart on screen, who's here, the
+/// connection and the snapshot itself are waited for.
 #[test]
 fn every_read_of_the_status_is_in_its_one_snapshot() {
     let body: String = rust_fn(include_str!("mod.rs"), "record_status_impl")

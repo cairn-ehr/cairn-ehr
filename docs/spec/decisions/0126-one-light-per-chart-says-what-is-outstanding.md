@@ -7,11 +7,15 @@
   reads of [ADR-0123](0123-the-window-moves-a-note.md) and
   [ADR-0125](0125-the-marks-say-who-countersigned-and-what-was-undone.md).
 - **Supersedes in part:**
-  - ADR-0123 decisions 7 and 8, as to the window: where a move is withdrawn, which moves can be withdrawn there, and
-    where a mark is shown and in what words.
+  - ADR-0123 decisions 7 and 8, as to the window: where a move is withdrawn, which moves can be withdrawn there,
+    where a mark is shown and in what words, and that it is read in the notes' own snapshot (what is shown is now
+    read in the status's; the notes' still reads what a move holds, for *Move*). With them go the calls that repeat
+    them: plan calls 4 and 5 and build call 8.
   - ADR-0125 decision 7 (where the exception marks are shown, and that a failed read of them fails the notes pane),
-    decision 8's words, decision 9 (how the notes pane draws them), and its design call 4 as to the move's id, which
-    a taken-back item now shows.
+    decision 8's words, and decision 9 (how the notes pane draws them). Of its calls, as to the window: the
+    maintainer's choice 1 (a mark on the note, or a line beside the notes), design calls 1 (*since WHEN*), 7 (a line
+    beside the notes for the new kinds only), 9 (the bare time after *Filed by*) and 13 (an uncounted mark names no
+    remedy), and design call 4 and plan call 3 as to the move's id, which a taken-back item now shows.
   - ADR-0124 decision 4's word *filed* in a tray row, now *recorded here*.
 
   What those three records decided about the database stands unchanged.
@@ -54,7 +58,7 @@ the node holds no second signature that counts for it (ADR-0125).
    | State | Drawn | When |
    |---|---|---|
    | Not known | ■ and *?* | the read failed, or a link of this record is in doubt |
-   | Red | ■ and the count | an entry here may be another patient's (a move of it waits, or it arrived uncounted); an entry left uncounted; an allergy line waits to arrive, or a statement whose kind this node cannot tell |
+   | Red | ■ and the count | an entry here may be another patient's (a move of it waits, or it arrived uncounted); an entry left uncounted; an allergy line, or a statement whose kind this node cannot tell, waits to arrive |
    | Amber | ▲ and the count | anything else waits to arrive; a note's signatures are not all well; a note here cannot be read; a move was declined, or countersigned and then withdrawn, in the last 7 days |
    | Green | ○ | none of these |
 
@@ -69,8 +73,8 @@ the node holds no second signature that counts for it (ADR-0125).
    light shows *?*. When a link of the record is in doubt, the marks and notes are read for the opened chart alone
    (as the notes pane does). The light then shows *?* even when that chart has nothing outstanding, and the panel
    says the linked charts were not looked at; what the opened chart itself holds is still listed. A note this node
-   holds but cannot read is an amber item. A move whose kind this node cannot tell is red, because it may be an
-   allergy.
+   holds but cannot read is an amber item. A move waiting to arrive whose kind this node cannot tell is red, because
+   it may be an allergy line.
 
 3. **Seven days for what was undone.** A declined, or countersigned and then withdrawn, move asks nothing of the
    reader: it is news. Nothing records that anybody has read it, so without a limit it would light the chart for as
@@ -80,9 +84,9 @@ the node holds no second signature that counts for it (ADR-0125).
 4. **The panel lists each thing with what settles it.** *Needs attention* holds red items, then amber, newest first
    within each; unreadable notes come last. *What moved* is the history: what arrived, what left, and what was
    undone more than 7 days ago. It never lights the light. Each mark is one item, for a statement of any kind, which
-   ends #1293's gap. An item is its sentence, who may settle it when no button here does, the mover's reason, the
-   move's id, and its buttons: *Withdraw the move*, and *Go to the entry* or *Go to the note*, shown while a row on
-   screen holds it. A note is one item however many of its parts are in trouble.
+   ends #1293's gap. An item is its sentence and, where it has them: who may settle it, when somebody else must; the
+   mover's reason; the move's id; and its buttons, *Withdraw the move*, and *Go to the entry* or *Go to the note*,
+   shown while a row on screen holds it. A note is one item however many of its parts are in trouble.
 
 5. **A move that waits is not in effect, so the chart it waits to enter learns only the kind.** What it carries is
    another patient's until a second person agrees. The item and the alert name no allergen or other content, say
@@ -98,16 +102,17 @@ the node holds no second signature that counts for it (ADR-0125).
    the notes are drawn and none offers *Move*.
 
 7. **What affects treatment is also in the dashboard's alerts**, without a press: *An allergy line is waiting to be
-   moved here from another patient's chart.* and *Whether an entry here may be another patient's could not be read.*
-   A waiting "none known" statement raises no alert. A link in doubt raises none of its own: it has its warning on
-   the page already.
+   moved here from another patient's chart*, while one waits to arrive, and *Whether an entry here may be another
+   patient's could not be read*, when the status read failed. A waiting "none known" statement raises no alert. A
+   link in doubt raises none of its own: it has its warning on the page already.
 
 8. **One read, in one snapshot.** One command, `record_status`, reads the marks, the exception marks, the notes, the
-   doubt and the node's clock in one read-only snapshot. Read one after another, a move that took effect in between
-   could be missing from both mark reads, and the light would say green. It is read whenever the notes are read (the
-   chart is opened, *Read this chart again* is pressed, an act ends by reading the chart again) and after an allergy
-   act. The notes, the allergies and the medications are asked for first: the window has one connection to the node,
-   and clinical content comes before this. The last answer stays up until the next one arrives.
+   doubt and the node's clock in one read-only snapshot. Read one after another, a move declined in between could be
+   missing from both: not yet among the exception marks, and no longer among the waiting ones. The light would then
+   say green. It is read whenever the notes are read (the chart is opened, *Read this chart again* is pressed, an
+   act ends by reading the chart again) and after an allergy act. The notes, the allergies and the medications are
+   asked for first: the window has one connection to the node, and clinical content comes before this. The last
+   answer stays up until the next one arrives.
 
 9. **Withdraw works for a statement of any kind, and also for an uncounted arrival.** The command takes a move that
    waits on this chart, or one that arrived here uncounted, and no other. The panel offers the first to everybody
@@ -124,18 +129,20 @@ the node holds no second signature that counts for it (ADR-0125).
    here.* Signing is no way out, because what is signed is then part of the statement and the withdrawal is refused
    for that. A waiting move is never refused for any of this: nothing leaves the chart.
 
-   Everybody but the mover reads *It can be withdrawn by A, when named under "Who's here?", or by somebody who may
-   countersign, at the front door under "Moves waiting for a second signature".* The words about *Who's here?* are
-   left out when this node cannot name the mover.
+   On an uncounted arrival, everybody but the mover reads *It can be withdrawn by A, when named under "Who's here?",
+   or by somebody who may countersign, at the front door under "Moves waiting for a second signature".* The words
+   about *Who's here?* are left out when this node cannot name the mover.
 
 10. **The panel is not a dialog.** A press elsewhere does not close it, because the passphrase for *Withdraw the
-    move* is typed in the signer strip, outside it. The light, Escape, a *Go to* and leaving the chart close it.
-    *Withdraw* is down while a note is open in the editor, and one act runs at a time.
+    move* is typed in the signer strip, outside it. The light, Escape while the focus is on the light or in the
+    panel, a *Go to* and leaving the chart close it. *Withdraw* is down while a note is open in the editor, and one
+    act runs at a time.
 
 11. **The words** (#1311 rulings 1, 2 and 7). A node can vouch only for when it recorded a move, so every sentence
     says *recorded here WHEN*; the tray's rows do too. `KIND` is *A note*, *An allergy line*, *A "none known"
     allergy statement* (new: "an allergy line" would say the opposite), *A medication line*, *A demographic entry*
-    or *An entry*. The mover's reason follows on a line of its own after *Why:*, never inside a sentence.
+    or *A record* (a mix, or a kind this node cannot tell). The mover's reason follows on a line of its own after
+    *Why:*, never inside a sentence.
 
     | Item | Sentence |
     |---|---|
@@ -208,7 +215,7 @@ ruling. The entry that may still be another patient's keeps its tag and takes no
 - **Not guaranteed:**
   - **Green covers moves and note signatures, and no more.** An unsigned medication line, an unfinished draft, a
     possible duplicate chart and every other warning have their own places and are not counted, although the light
-    says *nothing outstanding* (#1402).
+    says *nothing outstanding*.
   - **The status is as old as its last read.** Time passing, a peer's event arriving and opening the panel do not
     read it again. Nor do giving or striking a stat dose, settling a set-aside version or signing medication lines
     when they succeed. A move that reached the node after the chart was opened shows on the next read.
@@ -228,7 +235,7 @@ ruling. The entry that may still be another patient's keeps its tag and takes no
   - **The one-line allergy strip has no tag.** It names an allergy that may be another patient's like any other; the
     tag is on the row in the Allergies tab.
   - **An allergy whose kind the node cannot tell raises no alert.** A move can arrive before the events it names.
-    The light is red, but the alert is for what is known to be an allergy line.
+    While it waits to arrive the light is red, but the alert is for what is known to be an allergy line.
   - **The allergen must be looked up.** The clinician learns that an allergy is waiting, not which, and finds it in
     the front door's tray. The floor still sends the waiting move's reason to any window (db/097); only this window
     withholds it.
@@ -239,10 +246,11 @@ ruling. The entry that may still be another patient's keeps its tag and takes no
     chart*. When two moves took one entry here and one of them is uncounted, withdrawing that one says *has gone
     back to the other chart* although the entry stays. Both were found by reading the code; no test builds them. The
     third is ADR-0125's *was not moved* for an older build's move that had taken effect (#1311 ruling 4).
-  - **The tag and the row are two reads**, and can disagree until both have answered. If a re-read of the notes
-    fails, the old notes stay on screen (#1311).
+  - **The tag and the row are two reads.** They can disagree while only one has answered, and, when a move arrives
+    or is settled between the two, until the chart is read again: a note can then wear the tag and offer *Move*,
+    which the floor refuses. If a re-read of the notes fails, the old notes stay on screen (#1311).
   - **No test races a move against the read.** A test reads the source and fails if a read leaves the one snapshot;
-    none shows what a move landing in between would do.
+    none declines a move between two of its reads.
   - **Nobody has used the real window.** The page was walked in headless Chromium and WebKit against a stubbed node.
     The stopwatch, a screen reader and the system's own Tab order are RUNBOOK §47.
 - **Cost:** the status read is about one more whole read of the notes each time a chart is read. Measured once on a

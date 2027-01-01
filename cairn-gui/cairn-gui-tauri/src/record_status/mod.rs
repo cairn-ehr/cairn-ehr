@@ -33,10 +33,11 @@ pub async fn record_status(
 
 /// Reads chart `patient_id`, which must be the one on screen, and grades what it read.
 ///
-/// Everything is read in ONE snapshot: a move taking effect between two reads could otherwise be
-/// missing from both, and the light would say green. The node's clock is read in it too, because
-/// the node recorded the times the 7 days are counted from. A read that fails is an error, which
-/// the window says; it is never a status.
+/// Everything is read in ONE snapshot: a move declined between two reads could otherwise be missing
+/// from both (not yet among the exception marks, no longer among the waiting ones), and the light
+/// would say green. The node's clock is read in it too, because the node recorded the times the 7
+/// days are counted from. A read that fails is an error, which the window says; it is never a
+/// status.
 pub async fn record_status_impl(
     state: &AppState,
     patient_id: &str,

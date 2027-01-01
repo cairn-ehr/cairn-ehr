@@ -5087,8 +5087,8 @@ and refuses every move ("fixture mode…"). **Not yet run by a human; every box 
 The window writes no timing row for this gesture (db/044's `gesture_kind` admits none, #1297): the stopwatch is the
 only figure. **A figure outside its budget, or an `M > N`, is the finding — file an issue; never adjust the budget.**
 
-**Setup.** Section 19's setup (`nurse-a` and `dr-b` enrolled from the window), on a node at generation 97 with a
-window built from the same commit. Register two patients, *A* and *B*, with different names. Launch as section 3.
+**Setup.** Section 19's setup (`nurse-a` and `dr-b` enrolled from the window), on a node at generation 98 with a window
+built from the same commit. Register two patients, *A* and *B*, with different names. Launch as section 3.
 
 The countersign in Measurement 3 runs at the CLI, which needs ONE person who is both a vault member (the
 countersigner right is granted to a staff ID, and the door reads it by the signer's key in `vault_member`) and the
@@ -5145,14 +5145,15 @@ person's note needs a second signature).
 - [ ] Back on *A*, *Withdraw the move* in the panel, with `dr-b`'s strip: *The move was withdrawn. A note stays on
       this chart.*; the tag is gone, the note offers *Move to the correct patient* again and *B*'s light is as it was
       before the move.
-- [ ] File the move again, then at the console (the window shows no id for a waiting move): `cnode
-      reattribution-pending` prints the waiting move's id first on its line; then `cnode reattribution-countersign
-      --move <that id> --attester-key /tmp/rec-c.key`. Re-read *A* and *B*: *What moved* on each says who
-      countersigned it (the tray of section 44 does the same from the window).
-- [ ] At a second terminal (or a second window on another terminal id), as `nurse-a`, start *Add to this note* on a
-      note of *A* and leave the draft unsigned. At the first, *Move to the correct patient* on that note is refused in
-      the floor's words (*someone is still adding to this note; it can be moved once that addition is signed or
-      discarded*). Discard the draft at the second; the move goes through.
+- [ ] File the move again, then at the console (the move's id is also in the light's panel, after *Move:*):
+      `cnode reattribution-pending` prints the waiting move's id first on its line; then
+      `cnode reattribution-countersign --move <that id> --attester-key /tmp/rec-c.key`. Re-read *A* and *B*: *What
+      moved* on each says who countersigned it (the tray of section 44 does the same from the window).
+- [ ] At a second terminal (or a second window on another terminal id), as `nurse-a`, start *Add to this note* on a note
+      of *A*, type a few words, wait two seconds (a save that works says nothing), and leave the draft unsigned. At the
+      first, *Move to the correct patient* on that note is refused in the floor's words (*someone is still adding to
+      this note; it can be moved once that addition is signed or discarded*). Discard the draft at the second; the move
+      goes through.
 
 **Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
 
@@ -5198,11 +5199,11 @@ window has no waiting moves, so the tray stays hidden. **Not yet run by a human;
 The window writes no timing row for these gestures (db/044's `gesture_kind` admits none, #1297): the stopwatch is the
 only figure. **A figure outside its budget, or an `M > N`, is the finding — file an issue; never adjust the budget.**
 
-**Setup.** Section 43's setup (`boss`, `nurse-a` and `dr-b` enrolled from the window; patients *A* and *B*; `rec-c`
-with a key file, for the CLI medication move below), on a node at generation 97 with a window built from the same
-commit. Also enrol `cs-d` (a senior clinician) from the window as section 17 does, so `cs-d` has a passphrase.
-Register *B* with a date of birth and sex at birth (section 8) and leave *A*'s unrecorded, so the tray shows both
-forms. Launch as section 3 with `--key-hold-seconds 900`, so `cs-d`'s key can be held by the strip.
+**Setup.** Section 43's setup (`boss`, `nurse-a` and `dr-b` enrolled from the window; patients *A* and *B*; `rec-c` with
+a key file, for the CLI medication move below), on a node at generation 98 with a window built from the same commit.
+Also enrol `cs-d` (a senior clinician) from the window as section 17 does, so `cs-d` has a passphrase. Register *B* with
+a date of birth and sex at birth (section 8) and leave *A*'s unrecorded, so the tray shows both forms. Launch as section
+3 with `--key-hold-seconds 900`, so `cs-d`'s key can be held by the strip.
 
 **Measurement 1 — the toggle.** As `boss` in the signer strip, open *Superuser: enrollers and keys*.
 
@@ -5241,11 +5242,11 @@ and say so in the notes.
       *Countersign*: *This has changed since the move was filed, so it cannot be countersigned: Decline
       withdraws it, and the mover can file it again.*, said before any passphrase is asked for. Open the row
       afresh: the addition is drawn too, with the same sentence and only *Decline*.
-- [ ] File another, then as `nurse-a` start *Add to this note* at a second terminal and leave it unsigned. Open the
-      row: it can be countersigned (an unsigned draft is not part of the note). Press *Countersign*: refused in the
-      floor's words (*…someone is still adding to this note; once that addition is signed the move must be withdrawn
-      and filed again, and once it is discarded it can be countersigned*). Discard the draft; *Countersign* goes
-      through.
+- [ ] File another, then as `nurse-a` start *Add to this note* at a second terminal, type a few words, wait two seconds
+      (a save that works says nothing), and leave it unsigned. Open the row: it can be countersigned (an unsigned draft
+      is not part of the note). Press *Countersign*: refused in the floor's words (*…someone is still adding to this
+      note; once that addition is signed the move must be withdrawn and filed again, and once it is discarded it can be
+      countersigned*). Discard the draft; *Countersign* goes through.
 
 **Measurement 4 — a medication move: the dose line, Decline only.** As `dr-b` chart a stat dose on *A* and record it
 given (section 36). At the console, as `rec-c`, move the line to *B* (any event of the line, from `cnode
@@ -5748,7 +5749,9 @@ that every act needs its passphrase typed. Then make three things outstanding:
 1. As `nurse-a` sign a short note on *A*; as `dr-b` move it to *B* (*Move to the correct patient*). It waits.
 2. As `nurse-a` record a drug allergy on *A* (section 29's Measurement 1). At the console, as `rec-c`, move it to *B*
    with the two commands below. It waits.
-3. On a fourth patient, *D*, make a note with a part that went in unsigned (section 22, Measurement 2).
+3. On a fourth patient, *D*, make a note with a part that went in unsigned (section 22, Measurement 2). Then put the
+   quarantine back: `cnode note-set-quarantine --default`. The setting is the node's: left low, an addition left
+   unsigned in Measurement 4 would go into the record by itself.
 
 ```bash
 psql "$CONN" -Atc "SELECT event_id, term FROM clinical_allergy WHERE patient_id = '<A's id>'"
@@ -5804,23 +5807,26 @@ database only: as `dr-b`, move `nurse-a`'s note from *A* to *B* again, then run 
 - [ ] On *B*, with nobody or `nurse-a` named in who's here, the item has no *Withdraw the move*. It reads *It can be
       withdrawn by {dr-b's name}, when named under "Who's here?", or by somebody who may countersign, at the front door
       under "Moves waiting for a second signature".* Name `dr-b` and open *B* again: the button is there.
-- [ ] As `nurse-a`, at a second terminal, start *Add to this note* on that note and leave it unsigned. As `dr-b`,
-      *Withdraw the move*: refused, *Someone is still writing an addition to it on this chart. Withdrawing would leave
-      that behind. Ask them to discard it: once it is signed, the move cannot be withdrawn here.* It is refused before the
-      passphrase is checked: a wrong one is refused in the same words. Say whether the whole sentence can be read in the
-      panel at 1000 × 720.
+- [ ] As `nurse-a`, at a second terminal, start *Add to this note* on that note, type a few words, wait two seconds (a
+      save that works says nothing), and leave it unsigned. As `dr-b`, *Withdraw the move*: refused, *Someone is still
+      writing an addition to it on this chart. Withdrawing would leave that behind. Ask them to discard it: once it is
+      signed, the move cannot be withdrawn here.* It is refused before the passphrase is checked: a wrong one is refused
+      in the same words. Say whether the whole sentence can be read in the panel at 1000 × 720.
 - [ ] As `nurse-a`, discard that addition, then start another and sign it. As `dr-b`, *Withdraw the move* again:
       refused, *Something was added to it on this chart since. Withdrawing would leave it behind. Ask whoever runs the
       node.*
-- [ ] The same for a medication line. As `dr-b`, chart atorvastatin 40 mg on *A* (section 31); at the console, as
-      `rec-c`, move the line to *B* as section 44's Measurement 4 does, without `--dose-received-by`; run section 45's SQL
-      on that move. On *B*, as `nurse-a`, type an atorvastatin 20 mg line and press *Set aside* (section 33), and sign
-      nothing. With `rec-c` named in who's here, *Withdraw the move* on that item, with any passphrase: refused, *Someone
-      is still writing a medication line that refers to it on this chart. Withdrawing would leave that behind. Ask them to
-      remove it: once it is signed, the move cannot be withdrawn here.* If who's here does not offer `rec-c`, mark this
-      box *not run*.
+- [ ] The same for a medication line. This needs the drug list (section 31's setup): choose atorvastatin from the pick
+      for both lines. Without a drug list, mark this box *not run*. As `dr-b`, chart atorvastatin 40 mg on *A* (section
+      31); at the console, as `rec-c`, move the line to *B* as section 44's Measurement 4 does, without
+      `--dose-received-by`; run section 45's SQL on that move. On *B*, as `nurse-a`, type an atorvastatin 20 mg line and
+      press *Set aside* (section 33), and sign nothing. With `rec-c` named in who's here, *Withdraw the move* on that
+      item, with any passphrase: refused, *Someone is still writing a medication line that refers to it on this chart.
+      Withdrawing would leave that behind. Ask them to remove it: once it is signed, the move cannot be withdrawn here.*
+      If who's here does not offer `rec-c`, mark this box *not run*.
 
-**Measurement 5 — the tag and the alert.** Make both moves of the Setup wait again first.
+**Measurement 5 — the tag and the alert.** Measurement 4 left its note on *B* for good. Register two new patients, *E*
+and *F*, and repeat steps 1 and 2 of the Setup from *E* to *F*. In this measurement and in the keyboard pass, read *E*
+for *A* and *F* for *B*.
 
 - [ ] On *A*, the note and the allergy line in *Allergies* each carry *may be another patient's*, once. Say whether you
       met it before reading the entry. The strip at the top of the dashboard names the allergy **without** a tag: write
@@ -5838,8 +5844,8 @@ database only: as `dr-b`, move `nurse-a`'s note from *A* to *B* again, then run 
 - [ ] **The panel.** From the light, VO-Right goes into the panel. Each item is read as its sentence, then *Why:* and
       *Move:* as separate lines, then its buttons, each followed by the item's sentence. Escape closes the panel and the
       focus is on the light.
-- [ ] **After a withdraw** the outcome is heard. It is said in the panel and in the bottom line: record whether you hear
-      it twice, and whether that is a nuisance.
+- [ ] **After a withdraw** (of the note's move) the outcome is heard. It is said in the panel and in the bottom line:
+      record whether you hear it twice, and whether that is a nuisance.
 - [ ] **The tag** is read *May be another patient's: see the record status*, before the entry's own words. Pressing it
       moves the focus to the item in the panel.
 - [ ] **The alert.** Open *B*: *An allergy line is waiting to be moved here from another patient's chart.* is spoken

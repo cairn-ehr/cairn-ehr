@@ -19,8 +19,8 @@
 >   reads as still to be given. The window's *Withdraw* refuses what it can see. **The tray's *Decline* makes none of
 >   those checks, and the panel now sends people there**; nor does the command line. The fix belongs in the database
 >   door, which still cannot see what another node has not sent yet.
-> - **#1491** holds what the slice's reviews left: *Withdraw* can look live and do nothing, an older waiting allergy is
->   announced again once the newest is settled, and two test files are over the size cap.
+> - **#1491** holds what the slice's reviews left: *Withdraw* can look live and do nothing, an older waiting allergy
+>   is announced again once the newest is settled, and several older test files are over the size cap.
 
 > [!IMPORTANT]
 > **⇒ THE WINDOW'S FRAME IS MERGED (PR #1399, 2026-12-22). Three calls and RUNBOOK §46 are still owed.** Design
@@ -152,22 +152,24 @@
 > [`superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md`](superpowers/specs/2026-12-02-reattribution-slice-5-window-design.md);
 > rules: the blocks 5c-1 → 2 in `developers/durable-rules.md`. The maintainer should also read the "Calls made" of
 > ADR-0124 (R1–R11) and ADR-0125, and the seven at the top of 4b's plan.
-> - **From 5b-2 and 5c-1: #1311** (rulings 1, 2, 3 and 7 are built by 5c-1; **4, 5 and 6 and its sections 2 to 4 are
->   not**: *not moved* after an older build's move, *no second signature that counts* in a state no door reaches, the
->   tray's *has changed*) · **#1310** · **#1309** (ruled 2026-12-06: a slice that ENDS the uncounted state instead of
->   marking it: #1265's heal, a re-ask on an actor link for #1267, the undo record; needs its own ADR) · #1402 · **#1490** · #1491 · #1492 (a moved line loses its thread's grade).
-> - **From 5b-1:** #1301 · #1305 · #1307 (the final review's residuals). **From 5a:** **#1292** (a partition can leave a
->   chart with no slip) · #1293 (5c-1 lists every mark and gives a stale waiting move its Withdraw; the words on that
->   one can still be false) · #1294 · #1295 · #1296 (waiting reasons show event ids) · #1297 (no gesture-timing row) ·
->   **#1298** (every read of the marks reads every move on the node, now once more per chart read) · #1299 (a11y
->   residue) · #1300 (test gaps) · **#1303** (a peer's move strands an open addition) · #673 (two namesakes differ only
->   by "opened here") · #1211 (no window gesture for a demographic entry) · #1284 · #1233 (never draw from twins).
-> - **From 4b:** #1281 · #1282 (also `M > N`: two reconciled lines take 4 acts against paper's 3) · **#1283** · **#1285**
->   (the CLI prints a peer's reason unescaped) · **#1286** · #1116 · #1287 · **#1288** (a later move's re-fold drops a
->   late coding; read, not reproduced) · #1289 · #1290. **From 4a:** **#1277** · **#1269** (parts left behind) ·
->   **#1278** · **#1279**. **From 3:** #1265 · #1266 · #1267 · #1268 · #1270 · #1271 (a ruling) · #1272 · #1273 · #1274 ·
->   #168, #1194, #1127. **From 2:** #1262 · #1263 · #1258. **Not tested:** the safety and attachment-flag lists and the
->   shred's tombstone filing.
+> - **From 5b-2 and 5c-1: #1311** (rulings 1, 2, 3 and 7 are built by 5c-1; **4, 5 and 6 are not**: *not moved* after
+>   an older build's move, *no second signature that counts* in a state no door reaches, the tray's *has changed*. Of
+>   its section 2, whose first three defects PR #1312 took, the stale notes after a failed re-read and the two-peers
+>   case are open; so is section 3) · **#1310** · **#1309** (ruled 2026-12-06: a slice that ENDS the uncounted state
+>   instead of marking it: #1265's heal, a re-ask on an actor link for #1267, the undo record; needs its own ADR) ·
+>   #1402 · **#1490** · #1491 · #1492 (a moved line loses its thread's grade).
+> - **From 5b-1:** #1307 (the final review's residuals). **From 5a:** **#1292** (a partition can leave a chart with no
+>   slip) · #1293 (5c-1 lists every mark and gives a stale waiting move its Withdraw; the words on that one can still
+>   be false) · #1296 (waiting reasons show event ids) · #1297 (no gesture-timing row) · **#1298** (every read of the
+>   marks reads every move on the node, now once more per chart read) · #1299 (a11y residue) · #1300 (test gaps) ·
+>   **#1303** (a peer's move strands an open addition) · #673 (two namesakes differ only by "opened here") · #1211 (no
+>   window gesture for a demographic entry) · #1233 (never draw from twins).
+> - **From 4b:** #1281 · #1282 (also `M > N`: two reconciled lines take 4 acts against paper's 3) · **#1283** ·
+>   **#1285** (the CLI prints a peer's reason unescaped) · **#1286** · #1116 · #1287 · **#1288** (a later move's
+>   re-fold drops a late coding; read, not reproduced) · #1289 · #1290. **From 4a:** **#1277** · **#1269** (parts left
+>   behind) · **#1278** · **#1279**. **From 3:** #1265 · #1266 · #1267 · #1268 · #1271 (a ruling) · #1272 · #1273 ·
+>   #1274 · #168, #1194, #1127. **From 2:** #1262 · #1263 · #1258. **Not tested:** the safety and attachment-flag
+>   lists and the shred's tombstone filing.
 > - **Owed by a human:** RUNBOOK §42 (the synthetic band), **§43** (move a note ≤ 10 s), **§44** (tray to a signed
 >   countersign ≤ 15 s), **§45** (each mark read aloud; its two-node part needs a pair of nodes that sync), **§47**.
 

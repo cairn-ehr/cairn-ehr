@@ -873,7 +873,7 @@ allergy or a medication at all, and it spreads the moves' paperwork over the cli
 
 ### 5c-1: the status light
 
-**BUILT 2026-12-31 (PR #1488), recorded in ADR-0126.** The corrections below say where the build differs.
+**BUILT 2027-01-01 (PR #1488), recorded in ADR-0126.** The corrections below say where the build differs.
 
 **Goals.** (1) One light per chart says whether anything administrative is outstanding. (2) Pressing it lists each
 item with the button that settles it. (3) The notes, allergies and medications lose every move message but one short
@@ -893,7 +893,7 @@ typed outside it.
 
 | State | Drawn | When |
 |---|---|---|
-| Red | a filled square, with the count | an entry here may be another patient's (a move waits, or arrived without a countersignature that counts); an entry left without a countersignature that counts; an allergy line waits to arrive, or something whose kind this node cannot tell |
+| Red | a filled square, with the count | an entry here may be another patient's (a move waits, or arrived without a countersignature that counts); an entry left without a countersignature that counts; an allergy line, or something whose kind this node cannot tell, waits to arrive |
 | Red, *?* | a filled square, *?* | the status could not be read; or a link of this record is in doubt, so the linked charts' entries, still listed under Allergies, were not looked at |
 | Amber | a triangle, with the count | a note's signatures are not all well (`notes_face.rs`'s own test, `in_trouble`), or a note here cannot be read, so nobody can say; anything else waits to arrive; a move of an entry here was declined, or a move to or from here was countersigned and then withdrawn, and this node recorded that in the last 7 days, by its own clock |
 | Green | a small open circle, no count | nothing above |

@@ -12,18 +12,18 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 **⇒ #1302 / #1311 / #1293 / #1402 — REATTRIBUTION SLICE 5c-1: THE STATUS LIGHT (ADR-0126) — do not undo.** Names
 without a path are in `cairn-gui-tauri/src`.
-- **What was not read is never green.** A failed read, a doubted link, an unreadable note and a move of a kind this
-  node cannot tell each keep the light off green, and a failed read takes the last answer and its tags down.
-  **Tempting wrong fixes:** leave the last answer up when a re-read fails, "so the light does not flicker": it then
-  vouches for a chart nobody could read; or class an unknown kind with the amber ones: it may be an allergy. Pins:
-  `record_status/view_tests.rs::a_doubted_link_an_unreadable_note_and_an_unknown_kind_are_never_green`,
+- **What was not read is never green.** A failed read, a doubted link, an unreadable note and a move waiting to arrive
+  whose kind this node cannot tell each keep the light off green, and a failed read takes the last answer and its tags
+  down. **Tempting wrong fixes:** leave the last answer up when a re-read fails, "so the light does not flicker": it
+  then vouches for a chart nobody could read; or class an unknown kind with the amber ones: it may be an allergy.
+  Pins: `record_status/view_tests.rs::a_doubted_link_an_unreadable_note_and_an_unknown_kind_are_never_green`,
   `record_status/db_tests.rs::a_node_that_refuses_the_marks_is_an_error_never_green`,
   `record_status_webview_tests.rs::what_was_not_read_is_never_counted_nor_called_clear`,
   `a_late_answer_is_dropped_and_a_failure_is_shown`.
-- **The whole status is read in one snapshot** (`record_status_impl`). A move taking effect between two reads could be
-  missing from both mark reads, and the light would be green. **Tempting wrong fix:** reuse the notes the pane has
-  already read, to save a read. Pin (it reads the source; no test races a move):
-  `record_status/db_tests.rs::every_read_of_the_status_is_in_its_one_snapshot`.
+- **The whole status is read in one snapshot** (`record_status_impl`). A move declined between two reads could be
+  missing from both: not yet among the exception marks, and no longer among the waiting ones. The light would be
+  green. **Tempting wrong fix:** reuse the notes the pane has already read, to save a read. Pin (it reads the source;
+  no test races a move): `record_status/db_tests.rs::every_read_of_the_status_is_in_its_one_snapshot`.
 - **The status is asked for after the clinical reads.** The window has one connection, which answers in the order it
   was asked; `readRecordStatus` gives way one turn (`await null`), so the notes, allergies and medications go first.
   **Tempting wrong fix:** put the status first "so the light fills sooner", or drop the `await null` as doing nothing.
