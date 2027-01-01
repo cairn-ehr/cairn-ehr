@@ -72,6 +72,7 @@ async function readRecordStatus(patient) {
     const view = await invoke("record_status", { patientId: patient });
     if (patient === displayedPatient && revision === statusRevision) showRecordStatus(view);
   } catch (failure) {
+    console.error(failure); // it may be a fault drawing the answer, not the backend's
     if (patient === displayedPatient && revision === statusRevision) showRecordStatus({ failed: failureText(failure) });
   }
 }
@@ -351,6 +352,7 @@ function withdrawMoveOf(item) {
       said = report.text;
       behind = report.behind_the_record;
     } catch (failure) {
+      console.error(failure);
       clearSigner();
       said = failureText(failure);
       behind = behindTheRecord(failure);

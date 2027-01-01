@@ -5816,13 +5816,13 @@ database only: as `dr-b`, move `nurse-a`'s note from *A* to *B* again, then run 
       refused, *Something was added to it on this chart since. Withdrawing would leave it behind. Ask whoever runs the
       node.*
 - [ ] The same for a medication line. This needs the drug list (section 31's setup): choose atorvastatin from the pick
-      for both lines. Without a drug list, mark this box *not run*. As `dr-b`, chart atorvastatin 40 mg on *A* (section
-      31); at the console, as `rec-c`, move the line to *B* as section 44's Measurement 4 does, without
-      `--dose-received-by`; run section 45's SQL on that move. On *B*, as `nurse-a`, type an atorvastatin 20 mg line and
-      press *Set aside* (section 33), and sign nothing. With `rec-c` named in who's here, *Withdraw the move* on that
-      item, with any passphrase: refused, *Someone is still writing a medication line that refers to it on this chart.
-      Withdrawing would leave that behind. Ask them to remove it: once it is signed, the move cannot be withdrawn here.*
-      If who's here does not offer `rec-c`, mark this box *not run*.
+      for both lines. Without a drug list, mark this box *not run*. As `dr-b`, chart atorvastatin 40 mg on *A*
+      (section 31); at the console, as `rec-c`, move the line to *B* as section 44's Measurement 4 does, without
+      `--dose-received-by`; run section 45's SQL on that move. On *B*, as `nurse-a`, type an atorvastatin 20 mg line
+      and press *Set aside* (section 33), and sign nothing. With `rec-c` named in who's here, *Withdraw the move* on
+      that item, with any passphrase: refused, *Someone is still writing a medication line that refers to it, on this
+      chart or one linked to it. Withdrawing would leave that behind. Ask them to remove it: once it is signed, the
+      move cannot be withdrawn here.* If who's here does not offer `rec-c`, mark this box *not run*.
 
 **Measurement 5 — the tag and the alert.** Measurement 4 left its note on *B* for good. Register two new patients, *E*
 and *F*, and repeat steps 1 and 2 of the Setup from *E* to *F*. In this measurement and in the keyboard pass, read *E*

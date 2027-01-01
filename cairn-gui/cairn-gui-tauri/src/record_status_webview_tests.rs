@@ -65,6 +65,7 @@ fn the_panel_is_never_a_dialog() {
 #[test]
 fn a_late_answer_is_dropped_and_a_failure_is_shown() {
     let read = js_fn(STATUS_JS, "readRecordStatus");
+    assert!(read.contains("\n    console.error(failure);"), "{read}");
     // Asked first: a read for a chart already left would outdate the read of the one on screen.
     let left = position(read, "\n  if (patient !== displayedPatient) return;");
     let revision = position(read, "\n  const revision = ++statusRevision;");
@@ -198,6 +199,7 @@ fn each_button_names_its_item_and_leads_somewhere() {
 #[test]
 fn a_withdraw_is_one_act_and_reads_the_chart_again() {
     let press = js_fn(STATUS_JS, "withdrawMoveOf");
+    assert!(press.contains("\n      console.error(failure);"), "{press}");
     let gate = position(
         press,
         "\n  if (noteDraft !== null || signInFlight()) return;",
@@ -354,6 +356,12 @@ fn focus_is_never_lost_to_the_page() {
     );
     assert!(escape.contains("\n  closeRecordStatus(true);"), "{escape}");
     assert!(!STATUS_JS.contains("document.addEventListener(\"keydown\""));
+    // And both are wired: without these the light is a dead button, or Escape does nothing.
+    position(
+        STATUS_JS,
+        "\nel(\"record-status\").addEventListener(\"click\", () => {\n  if (el(\"record-status-panel\").hidden) openRecordStatus();\n  else closeRecordStatus(true);\n});",
+    );
+    position(STATUS_JS, "\nfor (const id of [\"record-status\", \"record-status-panel\"]) el(id).addEventListener(\"keydown\", onStatusKey);");
 }
 
 /// A button that had focus and can keep it no longer (Withdraw down while its act runs, a "Go to"

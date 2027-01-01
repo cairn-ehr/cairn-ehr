@@ -31,7 +31,6 @@ pub(crate) fn mark(kind: MarkKind, move_id: u128, events: &[u128]) -> Mark {
     Mark {
         move_id: id(move_id),
         kind,
-        mover_key: "k".into(),
         mover_name: Some("Dr Bea".into()),
         recorded_at: at(),
         reason: "Filed in the wrong chart".into(),

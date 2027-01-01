@@ -15,7 +15,8 @@ use crate::countersign_tray::detail::db_tests::{bea_adds_to, bea_records, sue_mo
 use crate::funnel::view::{Recorded, Retry};
 use crate::med_list::stat_db_tests::give;
 use crate::notes::review::db_tests::credential;
-use crate::reattribution::move_note::db_tests::{bea_note, count, john_doe, open, world};
+use crate::reattribution::move_note::db_tests::{bea_note, count, john_doe, open, world, REASON};
+use crate::reattribution::move_note::move_note_impl;
 use crate::record_status::db_tests::{bea_orders, uncounted_arrival};
 use cairn_node::allergy::read::list_patient_allergies;
 use cairn_node::medication::stat_read::read_stat_orders;
@@ -227,7 +228,7 @@ async fn an_arrival_this_node_cannot_read_whole_is_not_withdrawn() {
 }
 
 /// Only what waits on this chart, or arrived on it uncounted. Not a move on its way here, nor one
-/// of two other charts, nor one whose statement left this chart uncounted, nor one declined.
+/// that arrived and counts, nor one of two other charts, nor one whose statement left this chart uncounted, nor one declined.
 #[tokio::test]
 async fn a_declined_an_arriving_and_another_charts_move_are_refused_before_the_key() {
     let Some((_guard, mut owner, state, a, note, b)) = world().await else {
@@ -239,11 +240,20 @@ async fn a_declined_an_arriving_and_another_charts_move_are_refused_before_the_k
         .await
         .unwrap();
     let c = john_doe(&mut owner, &state, "brought by police").await;
+    // Bea's own note, moved by Bea: it needs no second signature, and is on B.
+    let own_note = bea_note(&mut owner, &state, a).await;
+    let (a_s, b_s, own) = (a.to_string(), b.to_string(), own_note.to_string());
+    move_note_impl(&state, &a_s, &own, &b_s, REASON, credential("bea"))
+        .await
+        .unwrap();
+    let counted = marks(&owner, b).await.unwrap().remove(0);
+    assert_eq!(counted.kind, MarkKind::Arrived, "control");
     let other_note = bea_note(&mut owner, &state, a).await;
     let left = uncounted_arrival(&mut owner, &state, other_note, b).await;
     let moved = sue_moves(&mut owner, &state, note, b, None).await.event_id;
     for (case, chart, the_move) in [
         ("arriving", b, moved),
+        ("arrived, and counts", b, counted.move_id),
         ("another chart's", c, moved),
         ("left uncounted", a, left),
         ("no such move", a, Uuid::now_v7()),

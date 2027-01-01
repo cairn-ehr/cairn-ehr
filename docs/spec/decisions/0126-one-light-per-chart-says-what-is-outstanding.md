@@ -99,7 +99,7 @@ the node holds no second signature that counts for it (ADR-0125).
    function (`holding`) picks the marks for the tags and for the notes pane's *Move*, so a tagged note offers no
    *Move*. Each allergy row lists every event its words show, its older versions included (`shown_ids`); the tags
    and the countersigner's tray use that one list. A move never holds up the notes: when the marks cannot be read,
-   the notes are drawn and none offers *Move*.
+   or not within a few seconds, the notes are drawn and none offers *Move*.
 
 7. **What affects treatment is also in the dashboard's alerts**, without a press: *An allergy line is waiting to be
    moved here from another patient's chart*, while one waits to arrive, and *Whether an entry here may be another
@@ -121,13 +121,14 @@ the node holds no second signature that counts for it (ADR-0125).
    when anything was added to the statement since: the withdrawal sends back only what the move named. A dose given
    since would stay here without its order, and the order would read as not given on the other chart. It is refused
    too when the node cannot read the statement, and while somebody's unsigned work on this chart, or on a chart
-   linked to it, refers to it. Left behind, that work could never be signed. For an addition to a note: *Someone is
-   still writing an addition to it on this chart. Withdrawing would leave that behind. Ask them to discard it: once
-   it is signed, the move cannot be withdrawn here.* For a medication line set aside beside the one that arrived, or
-   restoring one of its versions: *Someone is still writing a medication line that refers to it on this chart.
-   Withdrawing would leave that behind. Ask them to remove it: once it is signed, the move cannot be withdrawn
-   here.* Signing is no way out, because what is signed is then part of the statement and the withdrawal is refused
-   for that. A waiting move is never refused for any of this: nothing leaves the chart.
+   linked to it (one whose link is in doubt included), refers to it. Left behind, that work could never be signed.
+   For an addition to a note: *Someone is still writing an addition to it, on this chart or one linked to it.
+   Withdrawing would leave that behind. Ask them to discard it: once it is signed, the move cannot be withdrawn
+   here.* For a medication line set aside beside the one that arrived, or restoring one of its versions: *Someone is
+   still writing a medication line that refers to it, on this chart or one linked to it. Withdrawing would leave
+   that behind. Ask them to remove it: once it is signed, the move cannot be withdrawn here.* Signing is no way out,
+   because what is signed is then part of the statement and the withdrawal is refused for that. A waiting move is
+   never refused for any of this: nothing leaves the chart.
 
    On an uncounted arrival, everybody but the mover reads *It can be withdrawn by A, when named under "Who's here?",
    or by somebody who may countersign, at the front door under "Moves waiting for a second signature".* The words
@@ -209,7 +210,7 @@ ruling. The entry that may still be another patient's keeps its tag and takes no
 
 - **Built:** `cairn-gui-tauri`'s `record_status/` (the read, the states, the items, the tags, the alert),
   `reattribution/withdraw.rs`, one sentence function each in `marks_view.rs` and `exception_view.rs`, `shown_ids` in
-  `allergy_pane.rs`, `src-ui/record_status.js`; in `cairn-node`, `mover_key` on both mark types and
+  `allergy_pane.rs`, `src-ui/record_status.js`; in `cairn-node`, `mover_key` on the exception marks and
   `StatementKind::AllergyNone`. The marks, the slips and their lists left the notes pane. The tests that hold each
   rule are named in [`durable-rules.md`](../../developers/durable-rules.md).
 - **Not guaranteed:**
@@ -246,6 +247,13 @@ ruling. The entry that may still be another patient's keeps its tag and takes no
     chart*. When two moves took one entry here and one of them is uncounted, withdrawing that one says *has gone
     back to the other chart* although the entry stays. Both were found by reading the code; no test builds them. The
     third is ADR-0125's *was not moved* for an older build's move that had taken effect (#1311 ruling 4).
+  - ***It can be withdrawn by A* can be false too**, and so can A's own button. The panel does not look at what
+    *Withdraw* refuses for: A presses, and reads why. After a restore, a mover the vault does not hold yet is named
+    but cannot be picked under *Who's here?*. The front door's tray stays open to a countersigner.
+  - **While a link is in doubt, a linked chart's allergy lines wear no tag.** The allergies pane still draws them, each
+    saying that the link is in doubt, but the linked chart's marks are not read (decision 2). The light shows *?*.
+  - **A missing *Move* can go unexplained.** When only the notes' own read of the marks fails, no note offers *Move*
+    and nothing says why; the fault is in the program's log.
   - **The tag and the row are two reads.** They can disagree while only one has answered, and, when a move arrives
     or is settled between the two, until the chart is read again: a note can then wear the tag and offer *Move*,
     which the floor refuses. If a re-read of the notes fails, the old notes stay on screen (#1311).

@@ -87,7 +87,7 @@ pub struct CompoundView {
     /// (`record_status::view::held_by_moves`). One that waits here, or arrived here without a
     /// second signature that counts, does: the floor refuses a new move of the statement until
     /// that one is settled (db/091 check (e)), and the record's status says so and offers
-    /// Withdraw. A declined or returned note can be filed again. Not offered either when the
+    /// Withdraw (of an uncounted arrival to its mover only). A declined or returned note can be filed again. Not offered either when the
     /// marks could not be read: whether a move holds the note is then not known.
     pub can_move: bool,
 }

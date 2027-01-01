@@ -963,14 +963,14 @@ uncounted arrival (L14):
   an uncounted arrival cannot be moved until it is settled, so the sentence says to ask whoever runs the node.
   *Decided at the build:* it refuses too when the node cannot read the statement, and so cannot tell whether it grew.
   And it refuses while somebody's unsigned work on this chart, or on a chart linked to it, refers to it: *Someone is
-  still writing an addition to it on this chart. Withdrawing would leave that behind. Ask them to discard it: once it
-  is signed, the move cannot be withdrawn here.* *Someone is still writing a medication line that refers to it on
-  this chart. Withdrawing would leave that behind. Ask them to remove it: once it is signed, the move cannot be
-  withdrawn here.* A waiting move is never refused for unsigned work. *Known gaps* (#1490): it does not see an
-  addition this node holds but cannot open, a medication line reconciled with another since, or anything recorded, or
-  begun, between the check and the signature; the tray's Decline and the command line make none of these checks. No
-  check here, in the window or in the door, sees what was recorded or is being written at another node and has not
-  arrived, or words typed at a terminal that has not saved them yet.
+  still writing an addition to it, on this chart or one linked to it. Withdrawing would leave that behind. Ask them to
+  discard it: once it is signed, the move cannot be withdrawn here.* *Someone is still writing a medication line that
+  refers to it, on this chart or one linked to it. Withdrawing would leave that behind. Ask them to remove it: once it
+  is signed, the move cannot be withdrawn here.* A waiting move is never refused for unsigned work. *Known gaps*
+  (#1490): it does not see an addition this node holds but cannot open, a medication line reconciled with another
+  since, or anything recorded, or begun, between the check and the signature; the tray's Decline and the command line
+  make none of these checks. No check here, in the window or in the door, sees what was recorded or is being written
+  at another node and has not arrived, or words typed at a terminal that has not saved them yet.
 
 While a note is open in the editor, or another act is in flight, the panel's act buttons are down, as the notes' are
 today.

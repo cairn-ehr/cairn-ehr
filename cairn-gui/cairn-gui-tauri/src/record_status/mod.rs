@@ -75,10 +75,18 @@ pub async fn record_status_impl(
 
 /// The events a move holds on `patient`'s record ([`held_by_moves`]), read in the caller's
 /// snapshot: what the notes pane offers Move by, decided where the tags are.
+///
+/// The LAST read of its transaction, which it gives a limit: a slow read then ends like a refused
+/// one, and the caller keeps what it read before. Without the limit the window's watchdog
+/// (`NodeConnection::ANSWER_WITHIN`, 15 s) would cut the connection, and the notes would be lost.
+/// There are two reads, so two limits must fit in it.
 pub(crate) async fn held_events(
     tx: &Transaction<'_>,
     patient: Uuid,
 ) -> anyhow::Result<HashSet<Uuid>> {
+    tx.batch_execute("SET LOCAL statement_timeout = '4s'")
+        .await
+        .map_err(|e| LocalDbFault::new("limiting the read of what a move holds", e))?;
     Ok(held_by_moves(
         &marks(tx, patient).await?,
         &exception_marks(tx, patient).await?,

@@ -184,19 +184,6 @@ fn a_mover_name_is_null_or_a_string_and_never_missing() {
     }
 }
 
-/// The mover's key is what "only the mover" is asked with: missing is an error.
-#[test]
-fn a_mark_carries_the_movers_key_and_needs_it() {
-    for kind in KINDS {
-        let mark = super::parse_mark(&whole(kind)).unwrap();
-        assert_eq!(mark.mover_key, "k", "{kind}");
-        assert!(
-            super::parse_mark(&without(kind, "mover_key")).is_err(),
-            "{kind}: missing"
-        );
-    }
-}
-
 /// Every parse failure says it came from the marks read, so the pane's "Could not read the
 /// notes" names the read that failed (db_errors_stay_legible's rule for the DB call).
 #[test]

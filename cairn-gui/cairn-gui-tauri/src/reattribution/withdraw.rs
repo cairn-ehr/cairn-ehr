@@ -53,11 +53,10 @@ use cairn_node::db_diagnosis::{commit_outcome_unknown_event, LocalDbFault};
 use cairn_node::medication::draft::{read_draft_lines, writer_drafts};
 use cairn_node::medication::snapshot::in_snapshot;
 use cairn_node::note::draft::open_drafts;
+use cairn_node::patient::person::person_charts;
 use cairn_node::reattribution_exception_marks::{exception_marks, ExceptionKind};
 use cairn_node::reattribution_followup::withdraw_move;
-use cairn_node::reattribution_marks::{
-    marks, notes_pane_charts, statement_kind, MarkKind, StatementKind,
-};
+use cairn_node::reattribution_marks::{marks, statement_kind, MarkKind, StatementKind};
 use tokio_postgres::Transaction;
 use uuid::Uuid;
 
@@ -72,16 +71,16 @@ pub const DOSE_SINCE: &str = "A dose was recorded on this chart since. Withdrawi
 /// Anything else was added to it here since.
 pub const ADDED_SINCE: &str = "Something was added to it on this chart since. Withdrawing would \
                                leave it behind. Ask whoever runs the node.";
-/// Somebody's addition to the note is open on this chart, not signed. Only a discard helps: signed,
+/// Somebody's addition to the note is open on this chart or one linked to it, not signed. Only a discard helps: signed,
 /// it is part of the statement, and the refusal is [`ADDED_SINCE`].
-pub const BEING_ADDED_TO: &str = "Someone is still writing an addition to it on this chart. \
-                                  Withdrawing would leave that behind. Ask them to discard it: \
+pub const BEING_ADDED_TO: &str = "Someone is still writing an addition to it, on this chart \
+                                  or one linked to it. Withdrawing would leave that behind. Ask them to discard it: \
                                   once it is signed, the move cannot be withdrawn here.";
-/// A medication line on this chart, not signed yet, is a version of the arrived line or restores
+/// A medication line on this chart or one linked to it, not signed yet, is a version of the arrived line or restores
 /// one of its versions. Only taking it off the list helps, as for an addition. ("Remove" is the
 /// list's own word for that.)
-pub const LINE_REFERS: &str = "Someone is still writing a medication line that refers to it on \
-                               this chart. Withdrawing would leave that behind. Ask them to \
+pub const LINE_REFERS: &str = "Someone is still writing a medication line that refers to it, on \
+                               this chart or one linked to it. Withdrawing would leave that behind. Ask them to \
                                remove it: once it is signed, the move cannot be withdrawn here.";
 /// The statement cannot be read whole here, so nobody can say whether it grew.
 pub const CANNOT_TELL: &str = "Whether anything was added to it since cannot be read here, so the \
@@ -160,7 +159,8 @@ async fn grown(tx: &Transaction<'_>, events: &[Uuid]) -> anyhow::Result<Option<&
 }
 
 /// Why the uncounted arrival of `events` may not be withdrawn yet: work nobody has signed, on one of
-/// the charts read for `patient`, refers to it. Such work keeps the chart it was begun on, so it
+/// the person's charts, refers to it: a linked chart whose link is in doubt included, although the
+/// marks are not read there, because the work would be stranded all the same. Such work keeps the chart it was begun on, so it
 /// would be left there referring to something on another patient's chart, and could not be signed.
 /// The move door refuses a move for an open addition in the same way (db/070).
 ///
@@ -188,7 +188,7 @@ async fn being_written(
         .map_err(|e| LocalDbFault::new("reading what an unsigned line may refer to", e))?;
     let (lines, versions): (Vec<String>, Vec<String>) = (named.get(0), named.get(1));
     let writers = writer_drafts(tx).await?;
-    let charts = notes_pane_charts(tx, patient).await?;
+    let charts = person_charts(tx, patient).await?;
     for &chart in charts.members() {
         let drafts = open_drafts(tx, chart).await?;
         if drafts

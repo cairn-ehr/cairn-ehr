@@ -374,6 +374,32 @@ async fn a_node_that_refuses_the_marks_is_an_error_never_green() {
     }
 }
 
+/// For the notes pane, a marks read that is SLOW must end like a refused one: given up before the
+/// window's watchdog cuts the connection, which would lose the notes already read, and leaving a
+/// transaction that still ends well. Made slow by a lock on a table the marks are read from.
+#[tokio::test]
+async fn a_slow_marks_read_is_given_up_and_the_snapshot_still_ends_well() {
+    let Some((_guard, mut owner, _state, a, _note, _b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let cs = std::env::var("CAIRN_TEST_PG").unwrap();
+    let mut reader = cairn_node::db::connect(&cs).await.unwrap();
+    let lock = owner.transaction().await.unwrap();
+    lock.batch_execute("LOCK TABLE event_reattribution IN ACCESS EXCLUSIVE MODE")
+        .await
+        .unwrap();
+    let read = in_snapshot(&mut reader, async |tx| {
+        Ok(held_events(tx, a).await.expect_err("the table is locked"))
+    });
+    let limit = std::time::Duration::from_secs(12);
+    let why = tokio::time::timeout(limit, read)
+        .await
+        .expect("given up well before the watchdog's 15 s")
+        .expect("the snapshot ends well, so what was read before is kept");
+    assert!(format!("{why:#}").contains("statement timeout"), "{why:#}");
+}
+
 /// A read made beside the snapshot, on the connection itself, could miss a move declined between
 /// the two, and the light would be green. No walk can time that, so the source is read: every wait
 /// in the closure is for a call on `tx`, and outside it only the chart on screen, who's here, the

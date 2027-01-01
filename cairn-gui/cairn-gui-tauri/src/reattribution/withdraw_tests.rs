@@ -37,12 +37,12 @@ fn the_refusals_are_fixed() {
     );
     assert_eq!(
         BEING_ADDED_TO,
-        "Someone is still writing an addition to it on this chart. Withdrawing would leave that \
+        "Someone is still writing an addition to it, on this chart or one linked to it. Withdrawing would leave that \
          behind. Ask them to discard it: once it is signed, the move cannot be withdrawn here."
     );
     assert_eq!(
         LINE_REFERS,
-        "Someone is still writing a medication line that refers to it on this chart. Withdrawing \
+        "Someone is still writing a medication line that refers to it, on this chart or one linked to it. Withdrawing \
          would leave that behind. Ask them to remove it: once it is signed, the move cannot be \
          withdrawn here."
     );

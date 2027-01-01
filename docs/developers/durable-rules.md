@@ -34,7 +34,9 @@ without a path are in `cairn-gui-tauri/src`.
   `notes_compound_tests.rs::move_is_offered_only_on_a_note_known_to_be_held_by_no_move`.
 - **The marks never hold up the notes.** `note_list_impl` reads what moves hold last, and a failure there draws the
   notes with no *Move*. **Tempting wrong fix:** `?` on that read, or moving it up beside the other reads: in a failed
-  transaction every later read fails too. Pins:
+  transaction every later read fails too; or dropping the time limit in `held_events`: the window's watchdog then cuts
+  the connection under a slow read, and the notes go with it. Pins:
+  `record_status/db_tests.rs::a_slow_marks_read_is_given_up_and_the_snapshot_still_ends_well`,
   `move_note_tests.rs::what_moves_hold_is_read_last_in_the_notes_snapshot`,
   `exception_db_tests.rs::notes_whose_marks_cannot_be_read_are_drawn_and_offer_no_move`.
 - **`shown_ids` is the one list of the events an allergy row's words show.** The tags and the countersigner's tray
@@ -57,6 +59,7 @@ without a path are in `cairn-gui-tauri/src`.
   first": once signed it is part of the statement and the withdrawal is refused for good. Pins:
   `withdraw_unsigned_db_tests.rs::an_open_addition_refuses_before_the_key_until_it_is_discarded`,
   `an_open_addition_on_a_linked_chart_refuses_too`,
+  `an_unsigned_medication_line_on_a_linked_chart_refuses_too_even_in_doubt`,
   `an_unsigned_medication_line_that_refers_to_it_refuses_until_it_is_removed`,
   `once_it_is_signed_the_move_cannot_be_withdrawn_here`, `a_waiting_move_is_withdrawn_whatever_is_being_written`.
 - **A waiting allergy and an unread status are in the alerts, seen without a press.** Pins:
@@ -249,11 +252,11 @@ ADR-0123) — do not undo.**
   doubted-link rule in both.
 - **A note someone is still adding to is refused at this node's move door AND its countersign door** (db/070:
   `cairn_reattribution_open_addition_refusal`, folded into the medication refusal's `COALESCE` in db/091; since slice
-  5b-1 the countersign door raises its own sentence, see that block); db/070's header door takes the chart lock SHARED
-  after the draft's advisory lock before it makes a new header. **Tempting wrong fixes:** judge it at the remote door
-  too (a peer's move must be admitted as stated, #1303); let the draft follow its note (its writer may believe they
-  are writing about the patient on screen); drop the header door's chart lock (a header then interleaves with a move
-  and is stranded); refuse a withdraw. Pins:
+  5b-1 the countersign door raises its own sentence, see that block); db/070's header door takes the chart lock
+  SHARED after the draft's advisory lock before it makes a new header. **Tempting wrong fixes:** judge it at the
+  remote door too (a peer's move must be admitted as stated, #1303); let the draft follow its note (its writer may
+  believe they are writing about the patient on screen); drop the header door's chart lock (a header then interleaves
+  with a move and is stranded); refuse the withdraw of a move that still waits. Pins:
   `reattribution_open_addition.rs::a_note_with_an_open_addition_is_refused`, `it_moves_once_the_addition_is_signed`,
   `an_addition_begun_while_the_move_waits_is_not_countersigned`, `a_peers_move_is_admitted_and_strands_the_draft`;
   `reattribution_open_addition_race.rs::an_addendum_draft_begun_while_its_note_moves_waits_and_finds_no_note`.

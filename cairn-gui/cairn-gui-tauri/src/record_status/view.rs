@@ -213,6 +213,13 @@ where
     }
 }
 
+/// When what mark `m` tells of happened here: its second signature, or else the move. Pure.
+fn mark_at(m: &Mark) -> DateTime<Utc> {
+    m.countersigned
+        .as_ref()
+        .map_or(m.recorded_at, |c| c.in_effect_at)
+}
+
 /// When what an exception mark tells of happened: the withdrawal, or else the move. Pure.
 fn exception_at(m: &ExceptionMark) -> DateTime<Utc> {
     m.withdrawn
@@ -330,7 +337,7 @@ where
     let marks = read
         .marks
         .iter()
-        .map(|m| (m.recorded_at, mark_item(m, tz, today)));
+        .map(|m| (mark_at(m), mark_item(m, tz, today)));
     let exceptions = read.exceptions.iter().map(|m| {
         let is_mover = read.claims_moves.contains(&m.move_id);
         (exception_at(m), exception_item(m, is_mover, read.now, tz))

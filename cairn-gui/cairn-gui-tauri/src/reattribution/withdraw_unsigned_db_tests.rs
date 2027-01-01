@@ -17,7 +17,7 @@ use crate::notes::review::db_tests::{credential, here_as};
 use crate::notes::terminal_of;
 use crate::reattribution::move_note::db_tests::{john_doe, open, world};
 use crate::record_status::db_tests::{bea_orders, uncounted_arrival};
-use cairn_node::chart_link::link_charts;
+use cairn_node::chart_link::{link_charts, unlink_charts, JudgedFrom};
 use cairn_node::medication::stat_read::read_stat_orders;
 use cairn_node::note::draft::{save_part, SaveOutcome};
 use tokio_postgres::Client;
@@ -134,6 +134,49 @@ async fn an_open_addition_on_a_linked_chart_refuses_too() {
     let moved = uncounted_arrival(&mut owner, &state, note, c).await;
     bea_begins_adding(&owner, &state, c, note).await;
     assert_eq!(refused_there(&state, b, moved).await.text, BEING_ADDED_TO);
+    assert_eq!(withdraws(&owner).await, 0);
+}
+
+/// The medication list is the whole person's, so a line being written on C can refer to one that
+/// arrived on B. It still refuses while a link is in doubt: the doubt hides C's entries from the
+/// panel, and the line on C would be stranded all the same.
+#[tokio::test]
+async fn an_unsigned_medication_line_on_a_linked_chart_refuses_too_even_in_doubt() {
+    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let c = john_doe(&mut owner, &state, "found wandering").await;
+    let d = john_doe(&mut owner, &state, "brought by police").await;
+    let (order, event) = bea_orders(&owner, &state, a).await;
+    let moved = uncounted_arrival(&mut owner, &state, event, b).await;
+    let (sk, kid) = state
+        .signer_for_act(credential("sue"), Now::read())
+        .await
+        .unwrap();
+    let sue = Reviewer {
+        human_sk: &sk,
+        human_kid: &kid,
+    };
+    let origin = state.node_origin.clone();
+    for (x, y) in [(b, c), (b, d), (d, c)] {
+        link_charts(&mut owner, x, y, &sue, &origin).await.unwrap();
+    }
+    open(&state, c).await;
+    let mut version = arg(("ceftriaxone", "2g iv"), pick("ceftriaxone", 7), false);
+    version.set_aside_of = Some(format!("med:{}", order.medication_id));
+    assert_eq!(save_as(&state, c, version, Some("bea")).await, "saved");
+    assert_eq!(refused_there(&state, b, moved).await.text, LINE_REFERS);
+
+    // An attested unlink of B and C while D still joins them: a doubted link in the set.
+    unlink_charts(&mut owner, b, c, Some(JudgedFrom(b)), &sue, &origin)
+        .await
+        .unwrap();
+    assert_eq!(
+        refused_there(&state, b, moved).await.text,
+        LINE_REFERS,
+        "in doubt"
+    );
     assert_eq!(withdraws(&owner).await, 0);
 }
 
@@ -277,8 +320,8 @@ async fn once_it_is_signed_the_move_cannot_be_withdrawn_here() {
     }
 }
 
-/// Withdrawing a move that only waits moves nothing, so nothing is stranded: the unsigned work and
-/// the entry stay on one chart. Never refused for it.
+/// Withdrawing a move that only waits moves nothing, so nothing is stranded: the unsigned work, what
+/// was signed since and the entry stay on one chart. Never refused for it.
 #[tokio::test]
 async fn a_waiting_move_is_withdrawn_whatever_is_being_written() {
     let Some((_guard, mut owner, state, a, note, b)) = world().await else {
@@ -288,6 +331,7 @@ async fn a_waiting_move_is_withdrawn_whatever_is_being_written() {
     let (order, event) = bea_orders(&owner, &state, a).await;
     let note_move = sue_moves(&mut owner, &state, note, b, None).await.event_id;
     let order_move = sue_moves(&mut owner, &state, event, b, None).await.event_id;
+    bea_adds_to(&mut owner, &state, a, note).await;
     bea_begins_adding(&owner, &state, a, note).await;
     open(&state, a).await;
     let mut version = arg(("ceftriaxone", "2g iv"), pick("ceftriaxone", 7), false);
@@ -302,6 +346,6 @@ async fn a_waiting_move_is_withdrawn_whatever_is_being_written() {
         sue_withdraws(&state, a, order_move).await,
         "The move was withdrawn. A medication line stays on this chart."
     );
-    assert_eq!(notes_on(&owner, a).await, 1);
+    assert_eq!(notes_on(&owner, a).await, 2, "the note and its addition");
     assert_eq!(read_stat_orders(&owner, &[a]).await.unwrap().len(), 1);
 }

@@ -179,7 +179,8 @@ fn the_worst_state_wins_and_the_count_is_red_and_amber_together() {
         at(mv::mark(MarkKind::WaitingHere, 80, &[1]), "03:00"),
         at(mv::mark(MarkKind::WaitingHere, 81, &[2]), "03:10"),
         at(mv::mark(MarkKind::WaitingToArrive, 82, &[]), "03:45"),
-        at(mv::mark(MarkKind::Left, 83, &[]), "03:00"),
+        // Filed 03:00, in effect since its second signature, 03:50: so before the 03:10 one.
+        mv::countersigned_by(at(mv::mark(MarkKind::Left, 83, &[]), "03:00"), None),
         at(mv::mark(MarkKind::Arrived, 84, &[3]), "03:10"),
     ];
     // Filed 03:40, declined 04:10: placed by when it was undone, so before the 03:45 one.
@@ -199,7 +200,7 @@ fn the_worst_state_wins_and_the_count_is_red_and_amber_together() {
             "notes-unshown".to_string(),
         ]
     );
-    assert_eq!(keys(&v.moved), [of(84, "arrived"), of(83, "left")]);
+    assert_eq!(keys(&v.moved), [of(83, "left"), of(84, "arrived")]);
 }
 
 #[test]
@@ -246,6 +247,20 @@ fn an_undone_move_is_amber_for_seven_days_by_the_nodes_clock() {
         let v = view(&read);
         assert_eq!((v.state, v.count), ("green", 0), "{kind:?}");
         assert_eq!(v.moved.len(), 1, "{kind:?}: history, never dropped");
+    }
+}
+
+/// What is not settled is never history, however long it has waited: an old one must not go green.
+#[test]
+fn what_is_not_settled_stays_red_however_old() {
+    for mut read in [
+        one_mark(MarkKind::WaitingHere, vec![]),
+        one_exception(ExceptionKind::ArrivedUncounted),
+        one_exception(ExceptionKind::LeftUncounted),
+    ] {
+        read.now += TimeDelta::days(400);
+        let v = view(&read);
+        assert_eq!((v.state, v.count), ("red", 1), "{v:?}");
     }
 }
 

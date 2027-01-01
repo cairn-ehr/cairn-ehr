@@ -57,8 +57,6 @@ pub struct Mark {
     /// The move (the reattribution event): what a withdraw names.
     pub move_id: Uuid,
     pub kind: MarkKind,
-    /// The key that signed the move: how the window asks whether who's here is the mover.
-    pub mover_key: String,
     /// Who moved it, when this node can name the key (`cairn_note_signer_name`).
     pub mover_name: Option<String>,
     /// When the move was recorded here.
@@ -220,7 +218,6 @@ fn parse_mark(v: &serde_json::Value) -> anyhow::Result<Mark> {
             .parse()
             .with_context(|| format!("cairn_reattribution_marks: `move` not a uuid in {v}"))?,
         kind,
-        mover_key: text("mover_key")?.to_string(),
         mover_name: match v.get("mover_name") {
             Some(serde_json::Value::Null) => None,
             _ => Some(text("mover_name")?.to_string()),
