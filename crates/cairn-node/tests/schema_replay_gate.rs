@@ -269,11 +269,10 @@ async fn the_floor_is_stamped_and_read_only_for_its_own_generation() {
     assert_eq!(
         floor(db::read_schema_stamp(&c).await.unwrap()),
         Some(db::WindowFloor {
-            floor: 98,
+            floor: 99,
             reason: Some(
-                "who countersigned a move and since when it has been in effect, that a move was \
-                 declined or taken back, and that a move is in effect with no countersignature \
-                 that counts"
+                "moving allergies and medications entered on the wrong chart, and moving several \
+                 entries with one signature"
                     .into()
             )
         }),

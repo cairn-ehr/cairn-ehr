@@ -422,9 +422,8 @@ mod tests {
         assert_eq!(
             latest_floor_reason(),
             Some(
-                "who countersigned a move and since when it has been in effect, that a move was \
-                 declined or taken back, and that a move is in effect with no countersignature \
-                 that counts"
+                "moving allergies and medications entered on the wrong chart, and moving several \
+                 entries with one signature"
             )
         );
     }

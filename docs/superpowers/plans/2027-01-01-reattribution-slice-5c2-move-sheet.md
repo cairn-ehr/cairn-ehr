@@ -1,7 +1,7 @@
 # Reattribution slice 5c-2 (the move sheet) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
-> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** one sheet moves everything a clinician entered on the wrong chart (notes, allergies and medications) to the
 right one, with one signature, all of it or none.
@@ -133,18 +133,18 @@ Rules the SQL fixes, each with a test:
 - **gone** = when each event they wrote in the window on these charts was placed, if it now reads elsewhere. Times only.
 - **unread** = `cairn_allergy_unreadable_count(p_charts)` plus the sealed medication events without custody.
 
-- [ ] Write `reattribution_sheet.rs` tests: a note, an allergy with its correction and a whole medication line each come
+- [x] Write `reattribution_sheet.rs` tests: a note, an allergy with its correction and a whole medication line each come
   back once, begun by them; a nurse's medicine the mover stopped is not begun by them, nor is one whose beginning has no
   custody; a nurse's note the mover signed is not theirs, their own timer-committed note is; an entry older than 24 h
   and one made at another node are not `fresh`; a chart not asked for is never answered; `cairn_agent` is refused and
   `cairn_window` is not.
-- [ ] Write `reattribution_sheet_more.rs` tests: each `cannot`; standing and struck doses; `named` by event and by
+- [x] Write `reattribution_sheet_more.rs` tests: each `cannot`; standing and struck doses; `named` by event and by
   thread, somebody else's, and on another chart (nothing); `gone` after a move, with no id; `placed_at` of a note;
   `unread`; a malformed `contributors` from a peer raises nothing.
-- [ ] Run both: they fail (the function does not exist).
-- [ ] Write the SQL, the Rust read and the registrations; run until green; mutate `fresh`, `wrote` and the chart test once
+- [x] Run both: they fail (the function does not exist).
+- [x] Write the SQL, the Rust read and the registrations; run until green; mutate `fresh`, `wrote` and the chart test once
   each and see the named test fail.
-- [ ] Run the root guards `window_door_surface`, `event_chart_readers`, `schema_generation*`; commit.
+- [x] Run the root guards `window_door_surface`, `event_chart_readers`, `schema_generation*`; commit.
 
 ### Task 2: a set of moves in one transaction
 
@@ -165,11 +165,11 @@ pub async fn move_set(client, mover, node_origin, charts: &ChartSet, to: Uuid, r
 the chart is not one of `charts` or the set differs from `events`, then calls `submit_move` in order of the `from`
 chart. It commits once; a commit with no answer is marked with `commit_failure`.
 
-- [ ] Tests: three kinds move together and each has its overlay rows; the third refused by the floor leaves all three
+- [x] Tests: three kinds move together and each has its overlay rows; the third refused by the floor leaves all three
   where they were and `entry` is its index; a statement that grew since it was drawn is `Changed` and files nothing;
   entries on two linked charts move each from its own chart; one that needs a countersignature waits while the others
   move; results come back in the order given.
-- [ ] Red, implement, green, mutate (commit per entry instead of once: the second test must fail), commit.
+- [x] Red, implement, green, mutate (commit per entry instead of once: the second test must fail), commit.
 
 ### Task 3: when this chart was open
 
@@ -187,10 +187,10 @@ pub fn on_the_nodes_clock(o: &Opening, read_at: Now, node_now: DateTime<Utc>) ->
 `Here` holds an `Openings` beside its `sitting`, cleared wherever the sitting is. `Here::opened(chart, at)` keeps its
 signature; `Here::opened_at(chart, at, now)` carries the steady clock and the old form calls it with `Now::read()`.
 
-- [ ] Tests: opening a chart ends the one before; closing ends it; naming another person clears them, a first naming
+- [x] Tests: opening a chart ends the one before; closing ends it; naming another person clears them, a first naming
   does not; conversion with the node's clock an hour away from this machine's; a sleep or a clock step since the
   opening gives `None`.
-- [ ] Red, implement, green, commit.
+- [x] Red, implement, green, commit.
 
 ### Task 4: the sheet
 
@@ -217,16 +217,16 @@ last 24 hours*; *Stays on this chart: put right here*; *Anything you changed und
 so it stays here. Sign it first and it can move too.*; the three answers *the patient on the other chart*, *this
 patient*, *not known*.
 
-- [ ] Pure tests: one opening is ticked, the latest that holds any; the correct earlier note is not; reopening to put it
+- [x] Pure tests: one opening is ticked, the latest that holds any; the correct earlier note is not; reopening to put it
   right ticks the same; `gone` or a waiting entry in the latest opening ticks nothing earlier; a forgotten chart and an
   untrusted opening give one unticked group; a `named` entry is ticked whoever began it and the others are not; what
   stays says what they did and why; each `cannot` has its sentence and is never ticked; two current allergy lines under
   one tick; a medicine started and stopped by the mover is named; a dose question has no answer chosen; an answer other
   than *the other chart* carries the floor's remedy; nobody named.
-- [ ] Database tests as `cairn_window` over `world()`: the sheet of a real note, allergy and line, in the panes' words;
+- [x] Database tests as `cairn_window` over `world()`: the sheet of a real note, allergy and line, in the panes' words;
   a nurse's medicine the mover stopped; a doubted link; an unsigned note and medication line; a slow read is an error
   and the connection survives.
-- [ ] Red, implement, green, commit.
+- [x] Red, implement, green, commit.
 
 ### Task 5: the press and the check after it
 
@@ -247,11 +247,11 @@ reason, at least one entry, every dose answered → destination shown, registere
 key → `move_set` → the check, in its own snapshot with a 4 s limit, whose failure is a sentence and never an error.
 Words: *Moved 3 entries.*; *Moved 2 entries. 1 waits for a second person's signature:*; *Not moved: …*.
 
-- [ ] Port the existing tests to one-entry sets; add: three kinds with one signature as `cairn_window`; a changed entry
+- [x] Port the existing tests to one-entry sets; add: three kinds with one signature as `cairn_window`; a changed entry
   refused before a wrong passphrase is looked at; a floor refusal names its entry and files none; the line with a
   nurse's dose waits while the rest move; the check both ways, when it cannot be made, and when an allergy of the set
   still waits.
-- [ ] Red, implement, green, commit.
+- [x] Red, implement, green, commit.
 
 ### Task 6: the page
 
@@ -268,13 +268,13 @@ Words: *Moved 3 entries.*; *Moved 2 entries. 1 waits for a second person's signa
 - After a refusal because an entry changed, the sheet is read again and says which one, keeping the destination.
 - Medication rows carry the 5c-1 tag and answer *Go to*.
 
-- [ ] Port the webview guards; add one per rule above; red, implement, green.
-- [ ] Walk it headlessly in Chromium and WebKit, by computed visibility: test group 8 of the design, and Review Focus 5.
-- [ ] Commit.
+- [x] Port the webview guards; add one per rule above; red, implement, green.
+- [x] Walk it headlessly in Chromium and WebKit, by computed visibility: test group 8 of the design, and Review Focus 5.
+- [x] Commit.
 
 ### Task 7: documents, review, gates
 
-- [ ] ADR-0127 (checked sentence by sentence against the SQL), spec v0.129 (`index.md`, `identity.md` §5.5, ADR README,
+- [x] ADR-0127 (checked sentence by sentence against the SQL), spec v0.129 (`index.md`, `identity.md` §5.5, ADR README,
   `mkdocs.yml`), RUNBOOK §48 and its TEMPLATE, a durable-rules block, HANDOVER, ROADMAP.
 - [ ] A fresh whole-branch review; fix or file every finding.
 - [ ] Every gate CI runs, after the last edit, in both workspaces; push; PR to `main` linked to #1302.

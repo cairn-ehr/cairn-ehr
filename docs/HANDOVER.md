@@ -3,23 +3,24 @@
 ## ⇒ NEXT
 
 > [!IMPORTANT]
-> **⇒ UNDER WAY: reattribution slice 5c-2, the move sheet (#1302), on branch `reattribution/slice-5c2-move-sheet`
-> since 2027-01-01. Look for its PR before anything else.** Slice 5c-1, the status light
-> ([ADR-0126](spec/decisions/0126-one-light-per-chart-says-what-is-outstanding.md), spec v0.128), is merged (PR
-> [#1488](https://github.com/cairn-ehr/cairn-ehr/pull/1488)). One small light beside the patient's name says whether a move or a
-> note's signature is outstanding, and a press lists each with what settles it; the move marks left the notes, and only
-> the tag *may be another patient's* stays on a note or allergy line. No database change.
-> - **Next, in order:** write and build **5c-2's** plan (design approved 2026-12-31: one sheet moves notes,
->   allergies and medications with one signature); then design 5c-3 (one countersignature for the set) and 5c-4
->   (unsigned work moves too), each needing the maintainer's approval; then slice 6 (the wrong-mark repair, with #1282).
-> - **The maintainer should read ADR-0126's "Calls made"**: seventeen small choices made in planning and building, above
->   all the order of the alerts and the longer sentence on an arrival nobody countersigned.
-> - **A human owes RUNBOOK §47** (≤ 5 s to say what is outstanding, greyscale, VoiceOver, a typed passphrase, plain Tab).
+> **⇒ Reattribution slice 5c-2, the move sheet (#1302), is built on PR
+> [#1494](https://github.com/cairn-ehr/cairn-ehr/pull/1494)**
+> ([ADR-0127](spec/decisions/0127-one-sheet-moves-what-was-entered-on-the-wrong-chart.md), spec v0.129, `db/099`,
+> generation and window floor 99). *Wrong chart?*, beside the patient's name, lists what the person here entered on this
+> chart, ticks one visit's worth, and moves notes, allergies and medications with one signature, all or none; it then
+> checks the medicines and allergies on the chart they arrived on.
+> - **Next, in order:** merge #1494; then **design 5c-3** (one countersignature for the set; the tray must learn to draw a
+>   medication line, which today can be countersigned only at the command line) and **5c-4** (unsigned work moves too),
+>   each needing the maintainer's approval before it is built; then slice 6 (the wrong-mark repair, with #1282).
+> - **The maintainer should read "Calls made" in ADR-0126 and ADR-0127.** Above all: the order of the alerts; that the
+>   sheet never ticks an earlier visit; that a note open in the editor no longer holds a move up.
+> - **A human owes RUNBOOK §47** (≤ 5 s to say what is outstanding) **and §48** (≤ 15 s from *Wrong chart?* to three
+>   entries moved), with VoiceOver, a typed passphrase and plain Tab.
 > - **#1490 is open and matters:** withdrawing a move can leave a dose given since on the other chart, so the order
 >   reads as still to be given. The window's *Withdraw* refuses what it can see. **The tray's *Decline* makes none of
 >   those checks, and the panel now sends people there**; nor does the command line. The fix belongs in the database
 >   door, which still cannot see what another node has not sent yet.
-> - **#1491** holds what the slice's reviews left: *Withdraw* can look live and do nothing, an older waiting allergy
+> - **#1491** holds what slice 5c-1's reviews left: *Withdraw* can look live and do nothing, an older waiting allergy
 >   is announced again once the newest is settled, and several older test files are over the size cap.
 
 > [!IMPORTANT]
@@ -171,7 +172,7 @@
 >   #1274 · #168, #1194, #1127. **From 2:** #1262 · #1263 · #1258. **Not tested:** the safety and attachment-flag
 >   lists and the shred's tombstone filing.
 > - **Owed by a human:** RUNBOOK §42 (the synthetic band), **§43** (move a note ≤ 10 s), **§44** (tray to a signed
->   countersign ≤ 15 s), **§45** (each mark read aloud; its two-node part needs a pair of nodes that sync), **§47**.
+>   countersign ≤ 15 s), **§45** (each mark read aloud; its two-node part needs a pair of nodes that sync), **§47**, **§48**.
 
 > [!NOTE]
 > **Merged 2026-10-18 → 10-31** (PRs #802 → #895; ROADMAP has each, durable-rules their blocks; ADR-0081, ADR-0082).
@@ -187,9 +188,9 @@
 > 1. **Gating any pilot: the 2026-11-28 whole-project review**
 >    ([`code_reviews/2026-11-28-whole-project-review.md`](code_reviews/2026-11-28-whole-project-review.md), PR #1242).
 >    Critical: **#1226** (wrong-chart entry: a misfiled note, allergy line, demographic entry or medication line
->    moves, slices 2 to 4b, PRs #1261, #1264, #1275, #1280; from the window a note moves since 5a, PR #1291, and a
->    waiting move is countersigned since 5b-1, PR #1304; the other lines move at the CLI until 5c-2; a note wrong for
->    every patient still cannot be retracted). #1227 FIXED (ADR-0117, `db/089`; **a worker login needs
+>    moves, slices 2 to 4b, PRs #1261, #1264, #1275, #1280; from the window a note moves since 5a, PR #1291,
+>    allergies and medications since 5c-2, PR #1494, and a waiting note or allergy is countersigned since 5b-1, PR
+>    #1304; a demographic entry moves at the CLI; a note wrong for every patient still cannot be retracted). #1227 FIXED (ADR-0117, `db/089`; **a worker login needs
 >    `GRANT cairn_matcher`**; filed #1250, auto-apply enrols an unseen matcher version). #1230 FIXED (db/034 in place;
 >    its author half is **#1254**, a decision). Important, open: **#1228** (a same-generation older binary undoes an
 >    in-place floor fix) · **#1229** (lock-then-read doors trust the caller's isolation; extends #1196) · **#1231**,
@@ -341,17 +342,18 @@ the 2026-11-15 milestone review filed #1128–#1139.
 
 ---
 
-**Session date:** 2026-12-31 → 2027-01-01 (reattribution slice 5c-1 built on PR #1488: ADR-0126, no database change) · 2026-12-29 → 12-31 (this file and ROADMAP brought up to the tech-debt loop's merges; reattribution slice 5c designed, then redesigned after the maintainer's rulings, draft PR #1488; #1490 filed) · 2026-12-16 → 12-17 (the window's frame designed, planned and built on draft PR #1399; #1401 filed; the maintainer's two rulings on the dashboard's medication lines taken and built) · 2026-12-05 → 12-06 (slice 5b-2 designed, approved, planned and built on PR #1308: ADR-0125, `db/098`; #1309, #1310 (the whole-branch review's residuals) and #1311 (the final review's) filed; the maintainer's rulings on both taken; PR #1312 for the residuals that needed none) · 2026-12-05 (reattribution slice 5b-1 built, PR #1304: ADR-0124; #1305 filed for 5b-2, #1307 the final review's residuals) · 2026-12-02 → 12-03 (reattribution slice 5a built, PR #1291: ADR-0123, `db/097`; #1292–#1303 filed, #673 and #1211 commented) · 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1290 filed, #1116 and #1269 commented) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
-**Spec:** **v0.128** (newest ADR-0126, one light per chart says what is outstanding). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **98**, window floor **98** (`db/098`, PR #1308; 97 `db/097`, PR #1291, unchanged by PR #1304; 96 `db/096`, PR #1280; 95 `db/095`, PR #1275; 94 `db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
+**Session date:** 2027-01-01 → 01-02 (reattribution slice 5c-2 planned and built on PR #1494: ADR-0127, `db/099`) · 2026-12-31 → 2027-01-01 (reattribution slice 5c-1 built on PR #1488: ADR-0126, no database change) · 2026-12-29 → 12-31 (this file and ROADMAP brought up to the tech-debt loop's merges; reattribution slice 5c designed, then redesigned after the maintainer's rulings, draft PR #1488; #1490 filed) · 2026-12-16 → 12-17 (the window's frame designed, planned and built on draft PR #1399; #1401 filed; the maintainer's two rulings on the dashboard's medication lines taken and built) · 2026-12-05 → 12-06 (slice 5b-2 designed, approved, planned and built on PR #1308: ADR-0125, `db/098`; #1309, #1310 (the whole-branch review's residuals) and #1311 (the final review's) filed; the maintainer's rulings on both taken; PR #1312 for the residuals that needed none) · 2026-12-05 (reattribution slice 5b-1 built, PR #1304: ADR-0124; #1305 filed for 5b-2, #1307 the final review's residuals) · 2026-12-02 → 12-03 (reattribution slice 5a built, PR #1291: ADR-0123, `db/097`; #1292–#1303 filed, #673 and #1211 commented) · 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1290 filed, #1116 and #1269 commented) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Spec:** **v0.129** (newest ADR-0127, one sheet moves everything a person entered on the wrong chart). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **99**, window floor **99** (`db/099`, PR #1494; 98 `db/098`, PR #1308; 97 `db/097`, PR #1291, unchanged by PR #1304; 96 `db/096`, PR #1280; 95 `db/095`, PR #1275; 94 `db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
 a banner on the chart shows each one for a human to judge, a tray at the front door lists them all, and a
 doubted link can be confirmed from the window; clinicians sign in per act and write, autosave and sign a progress note,
-several writers to a draft, an untouched draft goes in unsigned by itself, a clinician can discard their own draft, leaving a signed record of it, and can add to a signed note, which then reads as one note with its parts; a part can be signed later, by its writer or by a supervisor's sign-off (PR #1000), and a part signed by a since-repudiated key counts as unsigned until its real writer re-signs (PR #1006); supervision is recorded, a supervisee's part needing a co-sign waits for a supervisor, and a supervisor can co-sign a supervisee's note as reviewed (PR #1013); the person named in who's here sees in one menu what waits for their signature or co-signature (PR #1019); allergies are recorded, coded and checked, and medications are charted one line at a time or as a list under one Sign (PRs #1026–#1078); a note signed into the wrong chart is moved to the right one in one act, and both charts say so (PR #1291), and a move that waits for a second signature is countersigned or declined from a tray at the front door (PR #1304); one small light per chart says whether a move or a note's signature is outstanding (PR #1488).
+several writers to a draft, an untouched draft goes in unsigned by itself, a clinician can discard their own draft, leaving a signed record of it, and can add to a signed note, which then reads as one note with its parts; a part can be signed later, by its writer or by a supervisor's sign-off (PR #1000), and a part signed by a since-repudiated key counts as unsigned until its real writer re-signs (PR #1006); supervision is recorded, a supervisee's part needing a co-sign waits for a supervisor, and a supervisor can co-sign a supervisee's note as reviewed (PR #1013); the person named in who's here sees in one menu what waits for their signature or co-signature (PR #1019); allergies are recorded, coded and checked, and medications are charted one line at a time or as a list under one Sign (PRs #1026–#1078); a note signed into the wrong chart is moved to the right one in one act, and both charts say so (PR #1291), and a move that waits for a second signature is countersigned or declined from a tray at the front door (PR #1304); one small light per chart says whether a move or a note's signature is outstanding (PR #1488); one sheet moves all the notes, allergies and medications a person entered on the wrong chart (PR #1494).
 
 **Built so far** (orientation only; ROADMAP + ADR log + git carry the detail): demographics 1–5 · §5.2 advisory Python
-matcher · §5.7 identity core C1–C5 (C5+ `reattribute`, ADR-0118–0124: notes, allergies, demographic entries and
-medication lines move; a note moves from the window and a waiting move is countersigned there; one light per chart says what is outstanding; 5c-2 next) ·
+matcher · §5.7 identity core C1–C5 (C5+ `reattribute`, ADR-0118–0127: notes, allergies, demographic entries and
+medication lines move; the window moves all but demographic entries with one signature, and countersigns notes and
+allergies; one light per chart says what is outstanding; 5c-3 next) ·
 §5.4 John-Doe (§5.12 push-alert open) · §5.3/§5.8 funnel (ADR-0061; precedence #345 at db/005 step 8b; ranking
 ADR-0075; one row per PERSON since R3, PR #721) · `clinical.medication` 1–6b under born-sealed bodies (ADR-0052) +
 per-write human authorship (ADR-0053 — grading half-live until #245) · §5.9 stream through its read surface · the
@@ -368,7 +370,15 @@ a11y, spike 0004; plain JS, no npm); pane/routing/freshness state machine tested
 ROADMAP carries the per-slice narrative and every open issue number; this keeps only lessons that generalise. **Every
 session since 10-16 found HANDOVER stale on arrival** — house rule 8's check is not optional.
 
-### 2026-12-31 → 2027-01-01 (latest) — reattribution slice 5c-1 (PR #1488)
+### 2027-01-01 → 01-02 (latest) — reattribution slice 5c-2 (PR #1494)
+- **⇒ WebKit drops a click when the pressed button's text is replaced between mouse down and mouse up** (a `change`
+  listener fires in between): write a label only when it differs. Chromium does not show it, so a walk runs in both.
+  **Break every new source guard once** (`27` faults at a time, in one build): a guard that was never red proves
+  nothing. **Two suites side by side on two databases still share the server:** a test that ends connections by role
+  name ends the other suite's. **A raised floor has sentences pinned in two other crates:** run the whole workspace
+  without fail-fast once, early.
+
+### 2026-12-31 → 2027-01-01 — reattribution slice 5c-1 (PR #1488)
 - **⇒ A citation in a design is a claim** (the design and the plan gave ADR-0118 for a rule no ADR held; ADR-0126 now
   makes it). **A text that is on the page is not a text anybody sees:** the walk found a light drawn in one grey for
   every state, an outcome that never reached the bottom line and a panel over the patient's name, all past green source
@@ -499,7 +509,7 @@ GP-software failure modes, all absorbed, **0 new architecture**. **`docs/ecosyst
   sig/frequency, correcting a dose event's effective date; debt **#185**; spine `db/031`–`db/035`, `db/041`,
   `db/042`, `db/054`. Should the repair path's "active medications" now read "allergies and active medications"?
 - **Demographics / matcher / identity** (`db/010`–`db/030` + `cairn-event::demographics`): gold set, locale packs,
-  hub-tier duplicate sweep, proposal retraction; `reattribute` slices 5c-2 to 5c-4, then 6; §5.12 push-alert. Deferred
+  hub-tier duplicate sweep, proposal retraction; `reattribute` slices 5c-3 and 5c-4, then 6; §5.12 push-alert. Deferred
   **#168**, **#287**.
 - **⇒ Test env — `scripts/run-db-gated-tests.sh` is the ONE command for the local gate** (it catches fail-fast, a
   piped exit status and a cross-crate suite that never builds). The cluster is discovered (`scripts/pg-target.sh`, PG

@@ -1339,3 +1339,31 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | The allergy alert spoken once, not again on a re-read | | |
 | Plain Tab: the light, the panel's buttons, a tag; setting off and on | | |
 | No dialog | | |
+
+## The move sheet (reattribution slice 5c-2, runbook §48)
+
+Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other ___ · macOS *Keyboard navigation*: off / on
+
+| Figure | n | median | slowest | Budget | Inside? |
+|---|---|---|---|---|---|
+| The press on *Wrong chart?* → *Moved 3 entries.*, destination in the list, passphrase typed | 5 | | | ≤ 15 s | |
+| The same, destination found by *Another patient* | ≥ 1 | | | stated | |
+| A note's own *Move to the correct patient* → the note seen on the right chart | 5 | | | ≤ 10 s | |
+
+| Behaviour | Verdict | Notes |
+|---|---|---|
+| *Wrong chart?* seen without looking for it | | |
+| Nothing preselected; *Sign and move* down and saying what it waits for; no dialog | | |
+| The patient's own medicine, stopped by the mover: not ticked, listed under *Stays* with why | | |
+| Understood without being told that the stop must be put right by hand | | |
+| A correct earlier note: not ticked, nor after the later one has moved | | |
+| An unsigned note named under *Stays* | | |
+| A dose given: asked about, no answer chosen; *this patient* unticks the line and says why | | |
+| One moves, one waits: the outcome says which and why; the tag on the medication row | | |
+| The waiting medicine countersigned at the command line: time taken; should the outcome have said so? | | |
+| The check after the move, both ways; readable at 1000 × 720 with *Open {name}* | | |
+| An entry changed meanwhile: named, refused before the passphrase; the other choices kept | | |
+| A wrong passphrase: nothing moved, the sheet kept | | |
+| After a sleep: listed, none ticked, and why | | |
+| Keyboard order; each tick read with its entry; Escape returns to the opener | | |
+| The outcome heard once / twice | | |
