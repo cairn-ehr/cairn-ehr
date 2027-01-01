@@ -241,11 +241,11 @@ function moveSummaryId(moveId) {
   return "countersign-move-" + moveId;
 }
 
-/** One waiting move: closed until opened, its summary what moves, who filed it, and when. */
+/** One waiting move: closed until opened, its summary what moves, by whom, and when it was recorded here. */
 function waitingMoveItem(row) {
   const li = document.createElement("li");
   const details = document.createElement("details");
-  const summary = cell("summary", row.kind_words + " · moved by " + row.mover + " · filed " + row.filed);
+  const summary = cell("summary", row.kind_words + " · moved by " + row.mover + " · recorded here " + row.filed);
   // The mark is Rust's (`CARE_MARK`), on a move the node ranks first.
   if (row.care_mark) summary.append(cell("strong", " · " + row.care_mark));
   summary.id = moveSummaryId(row.move_id); // what each act button of this row is described by

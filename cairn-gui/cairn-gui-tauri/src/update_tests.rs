@@ -381,7 +381,14 @@ fn a_program_renamed_over_while_running_is_read_at_its_path() {
     let dir = std::env::temp_dir().join(format!("cairn-swap-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("prog");
-    std::fs::copy("/bin/sleep", &path).unwrap();
+    // `cp`, not `std::fs::copy`: a test starting a process meanwhile would inherit this process's
+    // write handle to the copy, and Linux refuses to run a file open for writing (ETXTBSY).
+    let copied = std::process::Command::new("cp")
+        .arg("/bin/sleep")
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(copied.success());
     let mut child = std::process::Command::new(&path).arg("30").spawn().unwrap();
     let fresh = dir.join("prog.new");
     std::fs::write(&fresh, b"the new program").unwrap();

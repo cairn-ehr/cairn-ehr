@@ -1285,7 +1285,7 @@ cnode vault-rekey-superuser --staff-id boss --display-name "Site Admin" --email 
 - [ ] A double press on *Confirm* sends one act (the row's buttons are disabled while it is in flight).
 - [ ] Nothing takes focus on its own when the worklist redraws.
 
-**The window's DB-gated tests (owed by a human — CI never runs them,
+**The window's DB-gated tests (CI runs them too,
 [#905](https://github.com/cairn-ehr/cairn-ehr/issues/905)).** With the dev cluster (`CAIRN_TEST_PG` as in
 `docs/developers/getting-started.md`), from `cairn-gui/`:
 
@@ -1642,7 +1642,7 @@ two ticks.
 
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The commit door,
 the race, the stuck case and the grade were run against throwaway databases by the slice's DB-gated tests, and the
-pre-read commit by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #905). The committed fork was walked
+pre-read commit by `cairn-gui-tauri`'s DB-gated tests (CI runs those too, #905). The committed fork was walked
 headlessly in Chromium only, against a stubbed `invoke` (sign-in slice 3b-2a, Task 4); WebKit, a hidden or
 minimised window's tick over a real minute, and Tauri's runtime spawning the tick were not seen. `TEMPLATE.md`
 carries a matching block (*A draft left untouched goes in unsigned*).
@@ -1737,7 +1737,7 @@ read-only editor during the discard.
 
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The door, the
 rule, the race with a Sign, the commit-time refusal and the marker read were run against throwaway databases by the
-slice's DB-gated tests, and the window's discard by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #905).
+slice's DB-gated tests, and the window's discard by `cairn-gui-tauri`'s DB-gated tests (CI runs those too, #905).
 The button, the marker, a refusal, the debounce and a switch during a discard were walked headlessly in Chromium and
 WebKit (Playwright, against a stubbed `invoke`; sign-in slice 3b-2b, Task 6); the real Tauri window, its argument
 casing and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Throw away your own draft*).
@@ -1828,7 +1828,7 @@ button drawn before the editor opened is still on screen (it does nothing, #994)
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The doors, the
 floor rule, the header-sourced target, the timer's addendum, two addenda signed at once and #948's penned refusal were
 run against throwaway databases by the slice's DB-gated tests, and the window's commands by `cairn-gui-tauri`'s
-DB-gated tests (CI never runs those, #905). The compound, "Add to this note", the "Adding to …" line, a reopened
+DB-gated tests (CI runs those too, #905). The compound, "Add to this note", the "Adding to …" line, a reopened
 addendum draft and the target on every save and Sign were walked headlessly in Chromium and WebKit (Playwright,
 against a stubbed `invoke`; sign-in slice 3c-1, Task 6), and the heading-above-the-text order and the seam lines
 again in the final fix wave; the face of 2026-12-18 (each part's line over its text, trouble under the first line, the
@@ -1941,7 +1941,7 @@ still on screen (it does nothing, #994, now *Sign off this note* too); a forked 
 were run against throwaway databases by the slice's DB-gated tests: the floor at both doors, the projection, the
 read's two checks, the sign-off as shown, two sign-offs at once, an unplaceable signer's part, a shredded part, and
 the addendum's vouch with key and claim differing. The window's commands were run by `cairn-gui-tauri`'s DB-gated
-tests (CI never runs those, #905). The button, the gate, the in-flight guards, the covers line and `alsoVouches` on
+tests (CI runs those too, #905). The button, the gate, the in-flight guards, the covers line and `alsoVouches` on
 Sign were walked headlessly in Chromium only (Playwright, against a stubbed `invoke`; sign-in slice 3c-2, Task 6).
 WebKit, the real Tauri window, its argument casing (`shownParts`, `alsoVouches`) and VoiceOver were not seen.
 `TEMPLATE.md` carries a matching block (*Sign off a note*).
@@ -2157,7 +2157,7 @@ re-read until reopened, ADR-0094 (g)).
 against throwaway databases by `supervision_doors.rs`, `supervision_doors_approver.rs`, `supervision_admin_lib.rs` and
 `restore_actor_registry_supervision.rs`; the record's effect on the chart by `note_supervision.rs`; the review by
 `note_review_cosign.rs`. The window's commands were run by `cairn-gui-tauri`'s DB-gated tests (`notes_review_db_tests.rs`,
-`supervision_panel_tests.rs`; CI never runs those, #905). The webview was checked by source guards only. The real
+`supervision_panel_tests.rs`; CI runs those too, #905). The webview was checked by source guards only. The real
 window, WebKit, Chromium and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Supervision and the
 mandatory co-sign*).
 
@@ -2300,7 +2300,7 @@ pulls the focus out of an open menu (it should not: that tick skips an open menu
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The doors were run
 against throwaway databases by `note_menu_doors.rs`; the cross-chart read by `note_parts_by_keys.rs`; the groups and
 counts by `note_person_menu.rs`. The window's commands were run by `cairn-gui-tauri`'s DB-gated
-`person_menu_db_tests.rs` (CI never runs those, #905). The webview was checked by source guards
+`person_menu_db_tests.rs` (CI runs those too, #905). The webview was checked by source guards
 (`person_menu_webview_tests.rs`) and a Chromium walk with a stubbed `invoke`. The real window, WebKit, the real Tauri
 IPC and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*The person menu*).
 
@@ -2451,7 +2451,7 @@ particular the toggles' `aria-pressed` reading and *Show all* opening the *Aller
 WebKit need the window and a human. The floor was run by `db/tests/074_clinical_allergy_test.sql` and
 `allergy_floor.rs`; the signing and the read by `allergy_sign.rs`, `allergy_read.rs` and `window_role_grants.rs`; the
 strip's wording by `allergy/view_tests.rs`. The window's commands were run by `cairn-gui-tauri`'s DB-gated
-`allergies_tests.rs` (CI never runs those, #905); the webview by source guards (`allergies_webview_tests.rs`) and
+`allergies_tests.rs` (CI runs those too, #905); the webview by source guards (`allergies_webview_tests.rs`) and
 the stubbed walk. An outcome that is not known (#814) and a re-read that fails after a sign cannot be produced by
 hand here; they are pinned by `allergies_tests.rs`'s `an_interrupted_sign_is_not_known_and_never_retried` and
 `a_landed_sign_is_an_ok_with_or_without_its_pane`. `TEMPLATE.md` carries a matching block (*The allergy list*).
@@ -2640,7 +2640,7 @@ checks and the real window's WebKit need the window and a human. The floor was r
 `db/tests/075_allergy_overlays_test.sql` and `allergy_overlay_floor.rs`; signing and reading by `allergy_overlays.rs`
 and `window_role_grants.rs`; the fold and its words by `allergy/thread_tests.rs`, `allergy/view_overlay_tests.rs` and
 `allergy/view_history_tests.rs`. The window's commands were run by `cairn-gui-tauri`'s DB-gated
-`allergy_overlays_tests.rs` (CI never runs those, #905), the target rule also by the pure
+`allergy_overlays_tests.rs` (CI runs those too, #905), the target rule also by the pure
 `allergy_overlays_pure_tests.rs`; the webview by source guards (`allergy_overlays_webview_tests.rs`) and the stubbed
 walk. An outcome that is not known (#814) is pinned by `allergy_overlays_pure_tests.rs`'s
 `an_interrupted_overlay_is_not_known_and_never_retried`.
@@ -2882,7 +2882,7 @@ follows:
   `drug_read_door_shape.rs` and `drug_answers_read.rs`. That includes `the_window_role_can_call_the_doors`.
 - **The check:** `allergy/check_tests.rs` and `check_unverified_tests.rs`.
 - **The window's commands:** `cairn-gui-tauri`'s DB-gated `allergy_check_db_tests.rs`, on the stub and on a
-  rolled-back transaction (CI never runs those, #905).
+  rolled-back transaction (CI runs those too, #905).
 - **The webview:** source guards (`drug_pick_webview_tests.rs`) and the stubbed walks (Chromium; the pick's labels and
   "Coded as" line in Chromium and WebKit).
 
@@ -3062,7 +3062,7 @@ WebKit need the window and a human. The rest was run as follows:
 - **The parser and the check:** `medication/line_tests.rs`, `allergy/check_combination_tests.rs`.
 - **The window's commands:** `cairn-gui-tauri`'s `med_chart_tests.rs` and `med_chart_rows_tests.rs` (pure) and
   `med_chart_db_tests.rs` (the check) and `med_list_signed_db_tests.rs` (what the list's Sign signs), DB-gated; CI
-  never runs those, #905.
+  runs those too, #905.
 - **The webview:** source guards (`med_chart_webview_tests.rs`, `med_chart_line_webview_tests.rs`).
 
 `TEMPLATE.md` carries a matching block (*Charting a medication*).
@@ -3180,7 +3180,7 @@ WebKit need the window and a human. The rest was run as follows:
 - **The tick rules:** `medication/draft_tick_tests.rs`.
 - **The one-line sign and its spend:** `medication_draft_line_sign.rs` (DB-gated).
 - **The window's commands:** `cairn-gui-tauri`'s `med_list_tests.rs` (pure) and `med_list_db_tests.rs`,
-  `med_list_held_db_tests.rs`, `med_list_review_db_tests.rs` (DB-gated; CI never runs those, #905).
+  `med_list_held_db_tests.rs`, `med_list_review_db_tests.rs` (DB-gated; CI runs those too, #905).
 - **The webview:** `med_list_webview_tests.rs`, `med_list_review_webview_tests.rs`, `med_list_claim_webview_tests.rs`.
 
 `TEMPLATE.md` carries a matching block (*Charting a medication list*).
@@ -3276,7 +3276,7 @@ WebKit need the window and a human. The rest was run as follows:
 - **The door:** `crates/cairn-node/tests/allergy_overlay_floor.rs` and `db/tests/075_allergy_overlays_test.sql`
   (DB-gated).
 - **The window's commands:** `cairn-gui-tauri`'s `med_list_delabel_tests.rs` (pure), `med_list_delabel_db_tests.rs`
-  and `allergy_overlays_coded_tests.rs` (DB-gated; CI never runs those, #905).
+  and `allergy_overlays_coded_tests.rs` (DB-gated; CI runs those too, #905).
 - **The webview:** `delabel_webview_tests.rs`.
 
 `TEMPLATE.md` carries a matching block (*The same-drug de-label offer*).
@@ -3415,7 +3415,7 @@ WebKit need the window and a human. The rest was run as follows:
 - **The draft store and the signing:** `medication_draft_list_versions_store.rs`, `medication_set_aside_sign.rs`
   (DB-gated); `medication/draft_versions_tests.rs` (pure).
 - **The window's commands:** `cairn-gui-tauri`'s `med_list_versions_tests.rs` (pure) and `med_list_versions_db_tests.rs`,
-  `med_list_versions_kept_db_tests.rs`, `med_list_source_db_tests.rs` (DB-gated; CI never runs those, #905).
+  `med_list_versions_kept_db_tests.rs`, `med_list_source_db_tests.rs` (DB-gated; CI runs those too, #905).
 - **The webview:** `med_list_versions_webview_tests.rs`, `med_list_source_webview_tests.rs`.
 
 `TEMPLATE.md` carries a matching block (*"From:", the why, and a set-aside version*).
@@ -3553,7 +3553,7 @@ WebKit need the window and a human. The rest was run as follows:
 - **The draft store and the signing:** `medication_draft_list_restore_store.rs`, `medication_version_settle.rs`
   (DB-gated).
 - **The window's commands:** `cairn-gui-tauri`'s `med_list_restore_tests.rs` (pure) and `med_list_restore_db_tests.rs`,
-  `med_list_restore_chain_db_tests.rs`, `med_version_check_db_tests.rs` (DB-gated; CI never runs those, #905).
+  `med_list_restore_chain_db_tests.rs`, `med_version_check_db_tests.rs` (DB-gated; CI runs those too, #905).
 - **The webview:** `med_versions_settle_webview_tests.rs`.
 
 `TEMPLATE.md` carries a matching block (*Settling a set-aside version*).
@@ -3627,7 +3627,7 @@ Reset with `cnode medication-set-warning-threshold --default`.
 - **The policy row:** `db/tests/081_medication_warning_policy_test.sql`; `cli_medication_warning_threshold.rs`.
 - **The rule:** `cairn-node`'s `allergy/check_threshold_tests.rs` and `medication/draft_tick_tests.rs` (pure).
 - **The window:** `cairn-gui-tauri`'s `med_chart_threshold_tests.rs`, `med_list_tests.rs` (pure) and
-  `med_list_signed_db_tests.rs` (DB-gated; CI never runs those, #905).
+  `med_list_signed_db_tests.rs` (DB-gated; CI runs those too, #905).
 
 `TEMPLATE.md` carries a matching block (*The warning threshold*).
 
@@ -3757,7 +3757,7 @@ WebKit need the window and a human. The rest was run as follows:
   `medication_given_retraction_race.rs` (DB-gated); `db/tests/082_medication_given_test.sql`.
 - **The node's acts and the read:** `medication_stat_give.rs` (DB-gated).
 - **The window's commands:** `cairn-gui-tauri`'s `med_stat_tests.rs`, `chart_stat_tests.rs` (pure) and
-  `med_stat_db_tests.rs` (DB-gated; CI never runs those, #905).
+  `med_stat_db_tests.rs` (DB-gated; CI runs those too, #905).
 - **The webview:** `med_stat_webview_tests.rs`; the tab crate's `stat_view_tests.rs`.
 
 `TEMPLATE.md` carries a matching block (*A stat dose, ordered then given*).
@@ -4068,7 +4068,7 @@ backlog drains at 20 a minute; one draft is well inside that.)
   `provision_terminal_service_role.rs`; the unit tests of `terminal_service/{registration,run,commit}.rs` and
   `patient/register_request.rs` (`deadline_matches_db_083`).
 - **The window:** `cairn-gui-live/tests/registration_queue.rs` and `funnel.rs`'s tests; `cairn-gui-tauri`'s
-  `node_key_guard_tests.rs` and `notes_commit_tests.rs` (DB-gated window tests run locally only, #905).
+  `node_key_guard_tests.rs` and `notes_commit_tests.rs` (CI runs the DB-gated window tests too, #905).
 
 `TEMPLATE.md` carries a matching block (*The terminal service and the keyless window*).
 
@@ -4331,7 +4331,7 @@ in Measurement 5, with the `\watch` running.
   `terminal_admin_verbs.rs`; the unit tests of `terminal_service/gateway/` and `terminal_service/run.rs`.
 - **The terminal:** `terminal_link.rs`, `transport.rs` and the unit tests of `terminal_link/`;
   `cairn-gui-live/tests/pinned_reopen.rs`; `cairn-gui-tauri`'s `launch_posture_tests.rs` and `terminal_launch.rs`
-  (DB-gated window tests run locally only, #905).
+  (CI runs the DB-gated window tests too, #905).
 
 `TEMPLATE.md` carries a matching block (*The pinned terminal gateway*).
 
@@ -5017,7 +5017,7 @@ psql "$CONN" -c "DELETE FROM release_artifact; DELETE FROM release_bundle; DELET
   incident, pruning by entry, stored roots re-verified).
 - **The window:** `cairn-gui-tauri`'s `update_tests.rs` (the release flag before clap), `release_fetch_tests.rs` (`due`
   and its lowest `idx`, any `complete` waits, three fetches, `complete` last) and the DB-gated
-  `release_fetch_db_tests.rs` (`a_press_waits_at_most_one_chunk`; CI does not run it, #905);
+  `release_fetch_db_tests.rs` (`a_press_waits_at_most_one_chunk`; CI runs it too, #905);
   `crates/cairn-node/src/window_floor_tests.rs` (`a_same_schema_higher_release_fits`, `a_lower_release_is_same`).
 - **The installer:** `cairn-terminal-install`'s `decide_tests.rs`, `run_tests.rs` (the swap and `.prev`, a program that
   will not start, a half-staged folder, a fork until a human clears it, the terminal's own faults, a forged release that
@@ -5064,6 +5064,10 @@ commit.
 
 ## 43. Move a misfiled note to the correct patient, and the marks on both charts (reattribution slice 5a, ADR-0123)
 
+**Where the marks are now.** Since slice 5c-1 (ADR-0126) no mark of a move is in or beside the notes. They are in the
+panel behind the small light at the right-hand corner of the patient's name (**the light** below; section 47 measures
+it). Only the tag *may be another patient's* is left on a note.
+
 **What this section is for.** A note signed into the wrong patient's chart is moved to the right one from the
 window, in one act, and both charts say so. This is the measurement the slice's paper-parity benchmark owes. Paper
 counterpart: the sheet is taken out of the wrong folder, filed in the right one, and a slip is left where it was
@@ -5078,13 +5082,13 @@ and refuses every move ("fixture mode…"). **Not yet run by a human; every box 
 |---|---|---|---|
 | Move your own misfiled note, destination in the recent list, reason untyped, credential included | the press on *Move to the correct patient* | the note seen on the right chart (after *Open {name}*) | **≤ 10 s** |
 | The same, destination found by *Another patient* | the same press | the same | stated (a finding if it is far over 10 s) |
-| See on the wrong chart that a note left | — | — | **0 acts** (the slip) |
+| See on the wrong chart that a note left | — | — | **1 press** (the light; 0 before slice 5c-1, by the maintainer's ruling) |
 
 The window writes no timing row for this gesture (db/044's `gesture_kind` admits none, #1297): the stopwatch is the
 only figure. **A figure outside its budget, or an `M > N`, is the finding — file an issue; never adjust the budget.**
 
-**Setup.** Section 19's setup (`nurse-a` and `dr-b` enrolled from the window), on a node at generation 97 with a
-window built from the same commit. Register two patients, *A* and *B*, with different names. Launch as section 3.
+**Setup.** Section 19's setup (`nurse-a` and `dr-b` enrolled from the window), on a node at generation 98 with a window
+built from the same commit. Register two patients, *A* and *B*, with different names. Launch as section 3.
 
 The countersign in Measurement 3 runs at the CLI, which needs ONE person who is both a vault member (the
 countersigner right is granted to a staff ID, and the door reads it by the signer's key in `vault_member`) and the
@@ -5112,12 +5116,14 @@ chart, and *B* is in this sitting's charts.
 - [ ] Press *Move* with nothing picked: nothing happens, no dialog.
 - [ ] Pick *B*, type the strip's Staff ID and passphrase, press *Move*. Record the time from the press on *Move to
       the correct patient* until *B* is open and its notes show the note (budget ≤ 10 s): ____ s ×5.
-- [ ] On *A*, before opening *B*: the note is gone; beside the notes, *A note was moved to another patient's chart by
-      {dr-b's name}, {time}.*, then *Why: Filed in the wrong chart* and *Move:* a move id. Nothing on *A* names *B*'s
-      patient, except *Moved.* and *Open {B's name}* in the outcome line until the next read of the notes.
-- [ ] Press *Open {B's name}*. On *B* the note reads *Moved here from another patient's chart by {dr-b's name},
-      {time}.* and *Why: Filed in the wrong chart*. Nothing on *B* names *A*'s patient.
-- [ ] Re-open *A*: the slip is still there; the outcome line and *Open …* are gone.
+- [ ] On *A*, before opening *B*: the note is gone. The light stays as it was (a finished move asks for nothing).
+      Press it: under *What moved*, *A note was moved to another patient's chart by {dr-b's name}, recorded here
+      {time}.*, then *Why: Filed in the wrong chart* and *Move:* a move id. Nothing on *A* names *B*'s patient, except
+      *Moved.* and *Open {B's name}* in the outcome line until the next read of the notes.
+- [ ] Press *Open {B's name}*. On *B* the note reads like any other, with no mark and no tag. The light's panel says,
+      under *What moved*, *A note was moved here from another patient's chart by {dr-b's name}, recorded here {time}.*
+      and *Why: Filed in the wrong chart*. Nothing on *B* names *A*'s patient.
+- [ ] Re-open *A*: the panel still lists the move; the outcome line and *Open …* are gone.
 
 **Measurement 2 — with a search.** Leave *B* out of the sitting (let the idle re-lock run, or name a different
 person at who's here, which empties the list), then sign a note on *A* as in Measurement 1.
@@ -5131,19 +5137,23 @@ person's note needs a second signature).
 
 - [ ] The outcome reads *Not moved yet: it needs a second person's signature.* with the floor's reasons beneath,
       each after *Why:* (they name parts by event id, #1296). No *Open …* is offered.
-- [ ] On *A* the note is still there, marked *Waiting for a second signature before it moves to another patient's
-      chart. Filed by {dr-b's name}, {time}.*, with *Withdraw the move* in place of *Move to the correct patient*.
-- [ ] Open *B*: beside the notes, *A note is waiting to be moved here from another patient's chart. Filed by …*
-- [ ] Back on *A*, *Withdraw the move* with `dr-b`'s strip: *The move was withdrawn. The note stays on this chart.*;
-      the note offers *Move to the correct patient* again and *B*'s waiting line is gone.
-- [ ] File the move again, then at the console (the window shows no id for a waiting move): `cnode
-      reattribution-pending` prints the waiting move's id first on its line; then `cnode reattribution-countersign
-      --move <that id> --attester-key /tmp/rec-c.key`. Re-read *A* and *B*: the slip on *A*, the arrived mark on *B*
-      (until slice 5b, the window has no countersign).
-- [ ] At a second terminal (or a second window on another terminal id), as `nurse-a`, start *Add to this note* on a
-      note of *A* and leave the draft unsigned. At the first, *Move to the correct patient* on that note is refused in
-      the floor's words (*someone is still adding to this note; it can be moved once that addition is signed or
-      discarded*). Discard the draft at the second; the move goes through.
+- [ ] On *A* the note is still there, tagged *may be another patient's*, and offers no *Move to the correct patient*.
+      The light is red, 1. Press the tag: the panel opens at *A note is waiting for a second signature before it moves
+      to another patient's chart. Filed by {dr-b's name}, recorded here {time}.*, with *Withdraw the move*.
+- [ ] Open *B*: the light is amber, 1; its panel says *A note is waiting to be moved here from another patient's
+      chart. Filed by …* and where a countersigner finds it, with no *Why:* and no button.
+- [ ] Back on *A*, *Withdraw the move* in the panel, with `dr-b`'s strip: *The move was withdrawn. A note stays on
+      this chart.*; the tag is gone, the note offers *Move to the correct patient* again and *B*'s light is as it was
+      before the move.
+- [ ] File the move again, then at the console (the move's id is also in the light's panel, after *Move:*):
+      `cnode reattribution-pending` prints the waiting move's id first on its line; then
+      `cnode reattribution-countersign --move <that id> --attester-key /tmp/rec-c.key`. Re-read *A* and *B*: *What
+      moved* on each says who countersigned it (the tray of section 44 does the same from the window).
+- [ ] At a second terminal (or a second window on another terminal id), as `nurse-a`, start *Add to this note* on a note
+      of *A*, type a few words, wait two seconds (a save that works says nothing), and leave the draft unsigned. At the
+      first, *Move to the correct patient* on that note is refused in the floor's words (*someone is still adding to
+      this note; it can be moved once that addition is signed or discarded*). Discard the draft at the second; the move
+      goes through.
 
 **Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only):
 
@@ -5155,8 +5165,7 @@ person's note needs a second signature).
       Tab from it continues through the row.
 - [ ] After a move, the outcome line is read once (it is both the live region's text and focused: if it is read
       twice, add that to #1299), then *Open {name}* is reachable by Tab.
-- [ ] Each mark is read with its "Why:" line as a separate line, and a slip's *Move:* id after it. *Withdraw the
-      move* reads as "Withdraw the move: {the note's time}".
+- [ ] The light, its panel and *Withdraw the move* are section 47's.
 - [ ] No dialog appears at any point.
 
 **Chromium and WebKit.** The window is WebKit (Tauri on macOS). Compare each step above with the headless walks
@@ -5164,7 +5173,7 @@ person's note needs a second signature).
 
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The doors, the
 marks read and the open-addition refusal were run against throwaway databases by the slice's DB-gated tests, and the
-window's commands by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #905). The row, the marks, a reason
+window's commands by `cairn-gui-tauri`'s DB-gated tests (CI runs those too, #905). The row, the marks, a reason
 holding a newline or markup or 4 000 characters, *Open …* and the outcome's clearing on the next read were walked
 headlessly in Chromium and WebKit (Playwright, against a stubbed `invoke`; slice 5a, Task 6); the real Tauri window,
 its argument casing and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Move a misfiled note*).
@@ -5190,11 +5199,11 @@ window has no waiting moves, so the tray stays hidden. **Not yet run by a human;
 The window writes no timing row for these gestures (db/044's `gesture_kind` admits none, #1297): the stopwatch is the
 only figure. **A figure outside its budget, or an `M > N`, is the finding — file an issue; never adjust the budget.**
 
-**Setup.** Section 43's setup (`boss`, `nurse-a` and `dr-b` enrolled from the window; patients *A* and *B*; `rec-c`
-with a key file, for the CLI medication move below), on a node at generation 97 with a window built from the same
-commit. Also enrol `cs-d` (a senior clinician) from the window as section 17 does, so `cs-d` has a passphrase.
-Register *B* with a date of birth and sex at birth (section 8) and leave *A*'s unrecorded, so the tray shows both
-forms. Launch as section 3 with `--key-hold-seconds 900`, so `cs-d`'s key can be held by the strip.
+**Setup.** Section 43's setup (`boss`, `nurse-a` and `dr-b` enrolled from the window; patients *A* and *B*; `rec-c` with
+a key file, for the CLI medication move below), on a node at generation 98 with a window built from the same commit.
+Also enrol `cs-d` (a senior clinician) from the window as section 17 does, so `cs-d` has a passphrase. Register *B* with
+a date of birth and sex at birth (section 8) and leave *A*'s unrecorded, so the tray shows both forms. Launch as section
+3 with `--key-hold-seconds 900`, so `cs-d`'s key can be held by the strip.
 
 **Measurement 1 — the toggle.** As `boss` in the signer strip, open *Superuser: enrollers and keys*.
 
@@ -5211,13 +5220,13 @@ typed during the measurement; if the window asks for the passphrase at the press
 and say so in the notes.
 
 - [ ] At the front door, below the possible-duplicate tray: *Moves waiting for a second signature (1)*, closed.
-- [ ] Open it. The row reads *A note · moved by {dr-b's name} · filed {time}*, closed, with no button on it.
+- [ ] Open it. The row reads *A note · moved by {dr-b's name} · recorded here {time}*, closed, with no button on it.
 - [ ] Open the row. *From:* and *To:* each show the name, *Born:*, *Age:*, *Sex at birth:* and *Open*; *A*'s born and
       sex read *not recorded*; then *Basis: Filed in the wrong chart*, *Why:* and the reason, then the note's text
       with its time and *signed by …* byline, then *Countersign* and *Decline*.
 - [ ] Press *Countersign*. Record the time from the click that opened the tray until *Countersigned. It now reads on
       the "To" chart.* (budget ≤ 15 s): ____ s ×5. The tray hides (nothing else waits); the outcome stays.
-- [ ] Open *B*: the note reads there. Open *A*: the note is gone and the slip is there.
+- [ ] Open *B*: the note reads there. Open *A*: the note is gone, and the light's panel lists it under *What moved*.
 
 **Measurement 3 — decline, and the refusals.**
 
@@ -5226,18 +5235,18 @@ and say so in the notes.
       patient*.
 - [ ] File another. Put `dr-b` (the mover) in the strip and press *Countersign*: refused in the floor's words (*…the
       mover cannot countersign their own move; a second person must agree*); *Decline* as `dr-b` works.
-- [ ] File another. Open its row, then at a second terminal, as `dr-b`, withdraw it from the note on *A* (*Withdraw
-      the move*); press *Countersign* at the first: *This move no longer waits for a second signature.*, and the tray
-      is read again.
+- [ ] File another. Open its row, then at a second terminal, as `dr-b`, withdraw it on *A* (the light, *Withdraw the
+      move*); press *Countersign* at the first: *This move no longer waits for a second signature.*, and the tray is
+      read again.
 - [ ] File another. Open its row, then as `nurse-a` sign an addition to the note at a second terminal. Press
       *Countersign*: *This has changed since the move was filed, so it cannot be countersigned: Decline
       withdraws it, and the mover can file it again.*, said before any passphrase is asked for. Open the row
       afresh: the addition is drawn too, with the same sentence and only *Decline*.
-- [ ] File another, then as `nurse-a` start *Add to this note* at a second terminal and leave it unsigned. Open the
-      row: it can be countersigned (an unsigned draft is not part of the note). Press *Countersign*: refused in the
-      floor's words (*…someone is still adding to this note; once that addition is signed the move must be withdrawn
-      and filed again, and once it is discarded it can be countersigned*). Discard the draft; *Countersign* goes
-      through.
+- [ ] File another, then as `nurse-a` start *Add to this note* at a second terminal, type a few words, wait two seconds
+      (a save that works says nothing), and leave it unsigned. Open the row: it can be countersigned (an unsigned draft
+      is not part of the note). Press *Countersign*: refused in the floor's words (*…someone is still adding to this
+      note; once that addition is signed the move must be withdrawn and filed again, and once it is discarded it can be
+      countersigned*). Discard the draft; *Countersign* goes through.
 
 **Measurement 4 — a medication move: the dose line, Decline only.** As `dr-b` chart a stat dose on *A* and record it
 given (section 36). At the console, as `rec-c`, move the line to *B* (any event of the line, from `cnode
@@ -5269,8 +5278,8 @@ chart" --dose-received-by destination --attester-key /tmp/rec-c.key`. It waits.
 
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The floor's
 sentence and grants were run against throwaway databases by the slice's DB-gated tests, and the window's commands
-(the list, the detail, Countersign and Decline, the toggle) by `cairn-gui-tauri`'s DB-gated tests (CI never runs
-those, #905). The tray and the toggle were walked once headlessly with Playwright against a stubbed `invoke` (slice
+(the list, the detail, Countersign and Decline, the toggle) by `cairn-gui-tauri`'s DB-gated tests (CI runs
+those too, #905). The tray and the toggle were walked once headlessly with Playwright against a stubbed `invoke` (slice
 5b-1, Task 6): two rows, a 4 000-character reason drawn as one text node, a medication row with its dose line and
 only *Decline*, the outcome surviving the tray hiding; the real Tauri window, its argument casing, real focus and
 VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Countersign from the tray*).
@@ -5279,24 +5288,26 @@ VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Countersign fr
 
 **What this section is for.** After slice 5b-2 both charts of a move say who countersigned it and since when it
 has been in effect on this node, that a move was declined, that a countersigned move was withdrawn again, and
-that a move is in effect on this node with no countersignature that counts. This is the human pass the slice's
-paper-parity benchmark owes: each new mark read aloud with VoiceOver and reached by keyboard, on a note and
-beside the notes. Paper counterpart: the refiling slip, which carries both sets of initials and the date the
+that a move is in effect on this node with no countersignature that counts. Slice 5c-1 (ADR-0126) moved every one of
+these marks into the panel behind the light in the patient's name bar, and reworded them; the sentences below are
+the present ones. This is the human pass the slice's paper-parity benchmark owes: each mark read aloud with VoiceOver
+and reached by keyboard. Paper counterpart: the refiling slip, which carries both sets of initials and the date the
 sheet went; a slip the records officer refused is handed back to whoever wrote it; a sheet filed and then pulled
-back leaves a struck slip in the folder it visited. Paper *N* = 0 → forced *M* = 0 → window *K* = 0: every mark
-is read with the notes, and no gesture changes. **Live only**: a `--mock` window holds no notes and no moves.
+back leaves a struck slip in the folder it visited. Paper *N* = 0 → forced *M* = 0 → window *K* = 1 since slice 5c-1
+(press the light; it was 0), by the maintainer's ruling that administrative status leaves the clinical page; an entry
+that may still be another patient's keeps its tag, 0 acts. **Live only**: a `--mock` window holds no notes and no moves.
 **Not yet run by a human; every box below is open.**
 
 **Budgets (the slice plan's §1.2).**
 
 | Gesture | Start | Stop | Budget |
 |---|---|---|---|
-| Learn that a move was countersigned, declined, withdrawn after a countersign, or is in effect uncounted | — | — | **0 acts** (the mark is read with the notes) |
+| Learn that a move was countersigned, declined, withdrawn after a countersign, or is in effect uncounted | — | — | **1 press** (the light) |
 | Read one mark | — | — | **one sentence**, plus the mover's reason on its own line |
 
 **A mark missing, unreadable, or naming the other chart's patient is the finding — file an issue; never adjust
-the budget.** Every time a new mark shows is when *this node* recorded the event (*recorded here*, *since*),
-never when anyone signed: on two nodes the same move can show different times, and that is correct.
+the budget.** Every time a mark shows is when *this node* recorded the event (*recorded here*), never when anyone
+signed: on two nodes the same move can show different times, and that is correct.
 
 **Setup.** Section 44's setup (`boss`, `nurse-a`, `dr-b`; `cs-d` holding the countersigner right; patients *A*
 and *B*; `rec-c` with a key file), on a node at **generation 98** with a window built from the same commit.
@@ -5307,26 +5318,26 @@ is another person's.
 **Measurement 1 — a countersigned move names its countersigner.** File a waiting move; as `cs-d`, countersign it
 from the tray (section 44, Measurement 2).
 
-- [ ] Open *B*. The note reads *Moved here from another patient's chart by {dr-b's name}, filed {time};
-      countersigned by {cs-d's name}. On this chart since {time}.*, then *Why:* and the reason. Nothing on *B*
-      names *A*'s patient.
-- [ ] Open *A*. Beside the notes: *A note was moved to another patient's chart by {dr-b's name}, filed {time};
-      countersigned by {cs-d's name}. Gone from this chart since {time}.*, then *Why:*, then *Move:* and an id.
-- [ ] As `dr-b`, sign a note of `dr-b`'s own on *A* and move it to *B* (it needs no second signature). Its marks
-      are unchanged from section 43: *… by {dr-b's name}, {time}.*, with no *countersigned* and no *since*.
+- [ ] Open *B* and press the light. Under *What moved*: *A note was moved here from another patient's chart by {dr-b's
+      name}, recorded here {time}; countersigned by {cs-d's name}. Both signatures were recorded here by {time}.*,
+      then *Why:* and the reason, then *Move:* and an id. Nothing on *B* names *A*'s patient.
+- [ ] Open *A* and press the light. Under *What moved*: *A note was moved to another patient's chart by …*, and the
+      rest the same.
+- [ ] As `dr-b`, sign a note of `dr-b`'s own on *A* and move it to *B* (it needs no second signature). Its items end
+      at *… by {dr-b's name}, recorded here {time}.*, with no *countersigned* and no *Both signatures*.
 
-**Measurement 2 — a declined move, on the note and beside the notes.**
+**Measurement 2 — a declined move.**
 
-- [ ] File a waiting move; as `cs-d`, *Decline* it from the tray. On *A* the note is still there, marked *Not
-      moved to another patient's chart: the move was declined by {cs-d's name} (recorded here {time}). Filed by
-      {dr-b's name}, {time}.*, then *Why:* and the reason; *Move to the correct patient* is still offered. On
-      *B*: nothing.
-- [ ] File the same note again as `dr-b`: the declined mark is gone and the waiting mark stands. Now *Withdraw
-      the move* as `dr-b`: the note carries no mark at all (a mover's own withdrawal leaves none).
+- [ ] File a waiting move; as `cs-d`, *Decline* it from the tray. On *A* the note is still there, with no tag, and
+      offers *Move to the correct patient*. The light is amber; its panel says *A note was not moved to another
+      patient's chart: the move was declined by {cs-d's name} (recorded here {time}). Filed by {dr-b's name}, recorded
+      here {time}.*, then *Why:* and the reason, and *Go to the entry*. On *B*: nothing.
+- [ ] File the same note again as `dr-b`: the declined item is gone and the waiting one stands. Now *Withdraw the
+      move* as `dr-b`: the panel lists nothing of this note (a mover's own withdrawal leaves no mark).
 - [ ] As section 44's Measurement 4, have `rec-c` move a medication line from *A* to *B* at the console, and as
-      `cs-d` *Decline* it from the tray. On *A*, **beside the notes** (the notes pane draws no medication line):
-      *A medication line was not moved to another patient's chart: the move was declined by {cs-d's name}
-      (recorded here {time}). Filed by {rec-c's name}, {time}.*, then *Why:* and the reason, and no *Move:* id.
+      `cs-d` *Decline* it from the tray. On *A* the light's panel says *A medication line was not moved to another
+      patient's chart: the move was declined by {cs-d's name} (recorded here {time}). Filed by {rec-c's name},
+      recorded here {time}.*, then *Why:* and the reason, and no *Go to the entry* (until slice 5c-2).
 
 **Measurement 3 — countersigned, then withdrawn (needs two nodes).** This state arises only when a countersign
 and a withdraw are signed at two nodes that have not yet received each other's act: on one node, db/094 refuses
@@ -5337,19 +5348,18 @@ registry does not replicate). **This runbook has no recipe for such a pair yet: 
 Without a pair, mark these boxes *not run*.**
 
 - [ ] With both nodes synced, file a waiting move at node 1 and let it reach node 2. Stop the sync. At node 1,
-      as `cs-d`, countersign it from the tray. At node 2, as `dr-b`, *Withdraw the move* from the note on *A*.
+      as `cs-d`, countersign it from the tray. At node 2, as `dr-b`, *Withdraw the move* from *A*'s light.
       Start the sync again, both ways, and let it settle.
-- [ ] On each node, open *A*. The note is on *A*, marked *Not moved to another patient's chart: the move was
-      countersigned by {cs-d's name} (recorded here {time}) and withdrawn by {dr-b's name} (recorded here
-      {time}). A withdrawal overrides a countersignature. This note may have been readable on the other chart in
-      between. Filed by {dr-b's name}, {time}.*, then *Why:*. A name that node's vault does not hold reads
-      *someone not enrolled at this node*. The two nodes' times may differ; note both.
-- [ ] On each node, open *B*. Beside the notes: *A note moved here from another patient's chart is not on this
-      chart: the move was countersigned by … and withdrawn by …. A withdrawal overrides a countersignature. It
-      may have been readable here in between.* — with **no** *Why:* and **no** *Move:* id, and nothing naming
-      *A*'s patient or the note.
-- [ ] At node 1, move the note to *B* again (and countersign it): on *B* the taken-back line is gone and the
-      note reads there; on *A* the returned mark is gone.
+- [ ] On each node, open *A*. The note is on *A*; the light is amber and its panel says *A note was not moved to
+      another patient's chart: the move was countersigned by {cs-d's name} (recorded here {time}) and withdrawn by
+      {dr-b's name} (recorded here {time}). A withdrawal overrides a countersignature. It may have been readable on
+      the other chart in between. Filed by {dr-b's name}, recorded here {time}.*, then *Why:*. A name that node's
+      vault does not hold reads *someone not enrolled at this node*. The two nodes' times may differ; note both.
+- [ ] On each node, open *B*. The light is amber and its panel says *A move of a note to this chart was withdrawn: it
+      was countersigned by … and withdrawn by …. A withdrawal overrides a countersignature. It may have been readable
+      here in between.*, then *Move:* and an id, with **no** *Why:* and nothing naming *A*'s patient.
+- [ ] At node 1, move the note to *B* again (and countersign it): on *B* the withdrawn item is gone and the note reads
+      there; on *A* the returned item is gone.
 
 **Measurement 4 — a move in effect with no countersignature that counts (throwaway database only).** This
 build's doors cannot make one on demand. One kind (#1265) is a move a node at generation 91 applied at once; the
@@ -5376,35 +5386,33 @@ SELECT cairn_refold_charts(
 SQL
 ```
 
-- [ ] Open *B*. The note reads there, marked *Moved here from another patient's chart by {dr-b's name}, filed
-      {time}. This node holds no second signature that counts for this move, so it may be returned to the other
-      chart.*, then *Why:*. No line says a note is waiting to be moved here.
+- [ ] Open *B*. The note reads there, tagged *may be another patient's*. The light is red and its panel says *A note
+      was moved here from another patient's chart by {dr-b's name}, recorded here {time}. This node holds no second
+      signature that counts for this move, so it may be returned to the other chart.*, then *Why:*. Nothing says a
+      note is waiting to be moved here.
 - [ ] On that note on *B*, *Move to the correct patient* is **not** offered: the rule calls its move waiting, so
       the floor would refuse any new move of the note (ADR-0125). A Move button here is the finding.
-- [ ] Open *A*. Beside the notes: *A note was moved to another patient's chart by {dr-b's name}, filed {time}.
-      This node holds no second signature that counts for this move, so it may be returned to this chart.*, then
-      *Why:*, then *Move:* and the id. No waiting mark.
+- [ ] Open *A*. The light is red and its panel says *A note was moved to another patient's chart by {dr-b's name},
+      recorded here {time}. This node holds no second signature that counts for this move, so it may be returned to
+      this chart.*, then who may settle it and where, *Why:*, then *Move:* and the id. Nothing says it waits.
 - [ ] `cnode reattribution-pending` (it needs the owner's login, as `cnode` has): under the move's line, *IN
       EFFECT ON THIS NODE with no countersignature that counts*.
 - [ ] The tray still lists it. Opened, the row says *This has changed since the move was filed, so it cannot be
       countersigned: Decline withdraws it, and the mover can file it again.*, with only *Decline*. As `cs-d`,
       *Decline* it: the tray says *Declined. The move was withdrawn.* (never *…and moved nothing*: this decline
-      moved the note back); the note is back on *A*, marked declined as in Measurement 2; *B* shows nothing.
+      moved the note back); the note is back on *A*, whose panel lists the declined move as in Measurement 2; *B*'s
+      panel shows nothing of it. (Section 47 withdraws such a move from *B* instead.)
 - [ ] #1267's shape (*…, which does not count.*) cannot be made here; its words are pinned only by the window's
       tests (`exception_view_tests.rs`). Mark it *not run*.
 
-**Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only), for every mark above
+**Keyboard and screen reader, same pass as section 6** (VoiceOver on macOS, keyboard only), for every item above
 that was produced:
 
-- [ ] **On a note:** with VoiceOver's own navigation (VO-Right), each new mark is read as one sentence, and its
-      *Why:* line as a separate line after it. No new mark has a button, so Tab passes it by; *Move to the
-      correct patient* on the same note is still reached by Tab, except on a note that arrived uncounted,
-      which offers no Move (the box above).
-- [ ] **Beside the notes:** the list is read with its label, *Moves that are not in effect or not final*, and
-      its number of items; each line is read as its sentence, then *Why:* (absent on a taken-back line), then
-      *Move:* and the id (only on a line saying the move may be returned to this chart).
-- [ ] A reason holding a newline or markup is read as plain text, never as a second mark.
-- [ ] Opening another chart empties the list: no line from the chart before is read on the next.
+- [ ] In the panel, with VoiceOver's own navigation (VO-Right), each item is read as its sentence, then *Why:* as a
+      separate line (absent on a move withdrawn from this chart and on one waiting to arrive), then *Move:* and the
+      id. Section 47 has the rest of the panel's checks.
+- [ ] A reason holding a newline or markup is read as plain text, never as a second item.
+- [ ] Opening another chart closes the panel: nothing from the chart before is read on the next.
 - [ ] No dialog appears at any point.
 
 **Chromium and WebKit.** The window is WebKit (Tauri on macOS). Compare each step above with the headless walk
@@ -5413,11 +5421,9 @@ that was produced:
 **What could not be run here.** Every VoiceOver and keyboard check needs the real window. The floor's reads
 (db/093's functions, db/097's new keys, db/098's five kinds and their lifetimes) and the command line's flag
 were run against throwaway databases by the slice's DB-gated tests, and the window's read in the notes' snapshot
-by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #905). The webview was walked once headlessly in
-**Chromium only**, through the real `renderNotes` against a stubbed `invoke` (slice 5b-2, Task 6): all eight
-marks drawn and visible (computed display and visibility on the element and every ancestor), a reason holding a
-newline, markup and 4 000 characters set as one text node forging no element, no button on any new mark, the
-list emptied by `clearMoveMarks`. WebKit, the real Tauri window, its IPC and VoiceOver were not seen.
+by `cairn-gui-tauri`'s DB-gated tests (CI runs those too, #905). The webview was walked once headlessly in
+**Chromium only** (slice 5b-2, Task 6), as the marks were drawn then. Slice 5c-1 moved them into the panel; its walk,
+in Chromium and WebKit, is described in section 47. The real Tauri window, its IPC and VoiceOver were not seen.
 `TEMPLATE.md` carries a matching block (*What the charts' readers see*).
 
 ## 46. The window's frame: the note beside the tabs, the dashboard and its alerts (window-frame design, 2026-12-16)
@@ -5447,7 +5453,7 @@ into a tab opens that tab first:
 |---|---|
 | *Open chart for patient…* | the front door: find, register (and *Register a training patient instead…*), the possible-duplicate tray, the countersigner's tray |
 | *Medications* | the possible-duplicate banner (when there is a possible duplicate), *Warnings about this chart*, the medication pane (*Start medication*, *Already taking*, the unsigned list, *Sign ticked lines*), the medication table, the sign-off button |
-| *Past notes* | the signed notes, each read part by part ("{its writer}, {its time and date}", then the text) with its audit trail at its foot, and beside them the move slips and marks and the discarded drafts |
+| *Past notes* | the signed notes, each read part by part ("{its writer}, {its time and date}", then the text) with its audit trail at its foot, and beside them the discarded drafts (what moves left is in the record's status, section 47) |
 | *Allergies* | the full lists, the two "none known" buttons and the form (the strip stays in the dashboard, with *Show all*) |
 | *Identity* | how this record's charts are linked, the duplicate check's state (*Duplicate check*), *Same person as…*, and the two comparison panels |
 | *Staff* | *Enrol staff*, *Forgotten passphrase*, *Superuser: enrollers and keys*, *Supervision: who supervises whom*, *My supervisees*, *Change my passphrase* |
@@ -5713,3 +5719,145 @@ face, trouble under the first line, the trail at the foot). 77 steps in each eng
 its IPC and VoiceOver were not seen. Every entry reading *Open in list…* while a Sign is in flight is pinned by that
 walk (a stubbed Sign held open until released); by hand it lasts one round trip, so Measurement 4 asks only for a
 glimpse. `TEMPLATE.md` carries a matching block (*The window's frame*).
+
+## 47. The status light (reattribution slice 5c-1, ADR-0126)
+
+**What this section is for.** One small light beside the patient's name says whether anything administrative is
+outstanding on the chart: a move that waits or was undone, or a note whose signatures are not all well. A press lists
+each thing with what settles it. This is the measurement the slice's paper-parity benchmark owes. Paper counterpart:
+the ward clerk's coloured flag on the spine of the folder, with the slips and unsigned sheets behind it. Paper *N* = 2
+(see the flag, turn to the flagged sheet) → forced *M* = 1 (one read) → window *K* = 1 (press the light). **Live
+only**: a `--mock` window holds no notes and no moves, so its light is always green. **Not yet run by a human; every
+box below is open.**
+
+**Budgets (the slice plan's §1.2).**
+
+| Gesture | Start | Stop | Budget |
+|---|---|---|---|
+| Say what is outstanding on a chart | the press that opens the chart | the person has named it aloud | **≤ 5 s** |
+| Say that nothing is outstanding | the same press | said aloud, with no panel opened | **≤ 5 s**, nothing to read |
+| Withdraw a waiting move, passphrase typed | the press on the light | *The move was withdrawn. …* | stated |
+
+**A figure outside its budget, or a light that says less than the record holds, is the finding — file an issue; never
+adjust the budget.**
+
+**Setup.** Section 45's setup (`nurse-a`, `dr-b`; `cs-d` with the countersigner right; `rec-c` with a key file;
+patients *A* and *B*), on a node at generation 98 with a window built from this commit. Register a third patient *C*
+and sign one note on it: nothing is outstanding there. Launch as section 3, but **without** `--key-hold-seconds`, so
+that every act needs its passphrase typed. Then make three things outstanding:
+
+1. As `nurse-a` sign a short note on *A*; as `dr-b` move it to *B* (*Move to the correct patient*). It waits.
+2. As `nurse-a` record a drug allergy on *A* (section 29's Measurement 1). At the console, as `rec-c`, move it to *B*
+   with the two commands below. It waits.
+3. On a fourth patient, *D*, make a note with a part that went in unsigned (section 22, Measurement 2). Then put the
+   quarantine back: `cnode note-set-quarantine --default`. The setting is the node's: left low, an addition left
+   unsigned in Measurement 4 would go into the record by itself.
+
+```bash
+psql "$CONN" -Atc "SELECT event_id, term FROM clinical_allergy WHERE patient_id = '<A's id>'"
+cnode reattribute <that event_id> --to <B's id> --reason "Filed in the wrong chart" --attester-key /tmp/rec-c.key
+```
+
+**Measurement 1 — what is outstanding here? (≤ 5 s).** The person timed has not seen the setup. A second person picks
+the chart, in no fixed order, among *A*, *B*, *C* and *D*. Start the watch at the press that opens the chart; stop when
+the person has said what is outstanding, or *nothing*. Eight runs, each chart twice.
+
+- [ ] Record each figure, the chart, whether the answer was right, and whether the person pressed the light.
+- [ ] On *B* the person says, without being asked, that **an allergy** is on its way. Record whether they read it in the
+      dashboard's alerts or in the panel.
+- [ ] Ask afterwards what the green circle on *C* meant to them. If the answer is "everything on this chart is signed",
+      write it down: the light covers moves and note signatures only, not unsigned medication lines or drafts.
+
+**Measurement 2 — the light without colour.** Turn on greyscale (System Settings, Accessibility, Display, *Colour
+filters*, *Greyscale*).
+
+- [ ] *A* and *B* show a filled square with a number, *D* a filled triangle with a number, *C* a small open circle.
+      From a normal sitting distance, name each state without opening the panel.
+- [ ] Repeat with the system's dark appearance. Turn the filter off afterwards.
+- [ ] The *?* state, on a throwaway cluster only: stop the node's database with a chart open and press *Read this chart
+      again*. The light shows a filled square with *?*, no row keeps its tag, and the alerts say *Whether an entry here
+      may be another patient's could not be read.* Start the database again and re-read: the light is back. If the
+      window does something else first (locks, closes the chart), write down what.
+
+**Measurement 3 — the panel.**
+
+- [ ] On *A*, press the light. The panel opens below the patient's name and covers neither the name nor the band. It
+      lists two items under *Needs attention*, the newest first, each with *Why:*, *Move:* and an id, *Withdraw the
+      move* and *Go to the entry*.
+- [ ] *Go to the entry* on the allergy's item: *Allergies* opens with the focus on that line, and the panel closes. The
+      same on the note's item, in *Past notes*.
+- [ ] On *B*, both items say only what kind of thing is waiting, never what it is: no allergen, no text of the note, no
+      *Why:*, and nothing that names *A*'s patient.
+- [ ] Press somewhere else on the page: the panel stays. Press the light again: it closes.
+- [ ] Open the panel on *A*, then *Find another patient* and open *C*: the panel is closed and nothing of *A* is shown.
+
+**Measurement 4 — withdraw, with a typed passphrase.** On *A*, with the signer strip empty.
+
+- [ ] Press the light, then type `dr-b`'s Staff ID and passphrase in the signer strip. The panel is still open and the
+      passphrase still there. Press *Withdraw the move* on the note's item: ____ s from the press on the light to *The
+      move was withdrawn. A note stays on this chart.* The passphrase field is empty.
+- [ ] The count goes down by one, the note's tag is gone, and *Move to the correct patient* is offered on it again.
+- [ ] Press *Withdraw the move* on the allergy's item with `nurse-a` in the strip: refused in the floor's words, and the
+      item stays. (`rec-c` made the move, so `rec-c` or a countersigner may withdraw it; `cs-d` can.)
+- [ ] Start a note (*New note*) and open the panel: *Withdraw the move* is down while the editor holds a draft.
+
+An arrival with no second signature that counts is made with section 45's SQL (its Measurement 4), on this throwaway
+database only: as `dr-b`, move `nurse-a`'s note from *A* to *B* again, then run the SQL on that move.
+
+- [ ] On *B*, with nobody or `nurse-a` named in who's here, the item has no *Withdraw the move*. It reads *It can be
+      withdrawn by {dr-b's name}, when named under "Who's here?", or by somebody who may countersign, at the front door
+      under "Moves waiting for a second signature".* Name `dr-b` and open *B* again: the button is there.
+- [ ] As `nurse-a`, at a second terminal, start *Add to this note* on that note, type a few words, wait two seconds (a
+      save that works says nothing), and leave it unsigned. As `dr-b`, *Withdraw the move*: refused, *Someone is still
+      writing an addition to it on this chart. Withdrawing would leave that behind. Ask them to discard it: once it is
+      signed, the move cannot be withdrawn here.* It is refused before the passphrase is checked: a wrong one is refused
+      in the same words. Say whether the whole sentence can be read in the panel at 1000 × 720.
+- [ ] As `nurse-a`, discard that addition, then start another and sign it. As `dr-b`, *Withdraw the move* again:
+      refused, *Something was added to it on this chart since. Withdrawing would leave it behind. Ask whoever runs the
+      node.*
+- [ ] The same for a medication line. This needs the drug list (section 31's setup): choose atorvastatin from the pick
+      for both lines. Without a drug list, mark this box *not run*. As `dr-b`, chart atorvastatin 40 mg on *A*
+      (section 31); at the console, as `rec-c`, move the line to *B* as section 44's Measurement 4 does, without
+      `--dose-received-by`; run section 45's SQL on that move. On *B*, as `nurse-a`, type an atorvastatin 20 mg line
+      and press *Set aside* (section 33), and sign nothing. With `rec-c` named in who's here, *Withdraw the move* on
+      that item, with any passphrase: refused, *Someone is still writing a medication line that refers to it, on this
+      chart or one linked to it. Withdrawing would leave that behind. Ask them to remove it: once it is signed, the
+      move cannot be withdrawn here.* If who's here does not offer `rec-c`, mark this box *not run*.
+
+**Measurement 5 — the tag and the alert.** Measurement 4 left its note on *B* for good. Register two new patients, *E*
+and *F*, and repeat steps 1 and 2 of the Setup from *E* to *F*. In this measurement and in the keyboard pass, read *E*
+for *A* and *F* for *B*.
+
+- [ ] On *A*, the note and the allergy line in *Allergies* each carry *may be another patient's*, once. Say whether you
+      met it before reading the entry. The strip at the top of the dashboard names the allergy **without** a tag: write
+      down whether that misled anybody.
+- [ ] On *B* at the window's first size (1000 × 720): the alerts' first line reads *An allergy line is waiting to* and
+      is cut there. Record how much you could read without scrolling and whether it was enough; the order of the alerts
+      is the maintainer's to confirm.
+- [ ] Press that alert: the panel opens at the allergy's item. To see which allergy it is, close the chart and open the
+      row under *Moves waiting for a second signature* at the front door. ____ s from the alert to the allergen named.
+
+**Keyboard and screen reader** (VoiceOver on macOS, keyboard only):
+
+- [ ] **The light.** VoiceOver reads *Record status: 2 things need attention*, *Record status: nothing outstanding* on
+      *C*, and that it is collapsed or expanded. It never reads the square, the triangle or the circle.
+- [ ] **The panel.** From the light, VO-Right goes into the panel. Each item is read as its sentence, then *Why:* and
+      *Move:* as separate lines, then its buttons, each followed by the item's sentence. Escape closes the panel and the
+      focus is on the light.
+- [ ] **After a withdraw** (of the note's move) the outcome is heard. It is said in the panel and in the bottom line:
+      record whether you hear it twice, and whether that is a nuisance.
+- [ ] **The tag** is read *May be another patient's: see the record status*, before the entry's own words. Pressing it
+      moves the focus to the item in the panel.
+- [ ] **The alert.** Open *B*: *An allergy line is waiting to be moved here from another patient's chart.* is spoken
+      once, with no press. *Read this chart again*: nothing is spoken again.
+- [ ] **Plain Tab.** With macOS's *Keyboard navigation* setting as you found it, then turned on: record whether Tab (or
+      Option+Tab) reaches the light, each button in the panel, and a tag. A control no key reaches is the finding.
+- [ ] No dialog appears at any point.
+
+**What could not be run here.** Every stopwatch figure, VoiceOver, plain Tab under macOS's settings and the real window
+need a human. The states, the items and Withdraw were run against throwaway databases by `cairn-gui-tauri`'s DB-gated
+tests (CI runs those too, #905). The page was walked headlessly in Chromium and WebKit against a stubbed `invoke`, 24
+steps, all passing in both (the walk is scratch, not committed): every state in both themes and in greyscale, the panel
+at four window sizes, the passphrase typed while the panel is open, a chart left during a read, focus and Escape, the
+tags and the alerts. The walk did not draw the front door's tray. `TEMPLATE.md` carries a matching block (*The status
+light*).

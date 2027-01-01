@@ -3,6 +3,7 @@
 //! `cairn_note_staff_actor` under `cairn_window`.
 use super::*;
 use crate::notes::note_list_impl;
+use crate::record_status::record_status_impl;
 use crate::whos_here::Claim;
 
 /// The window's own login signs a note off: the pane offers it and names the claim's unsigned
@@ -136,6 +137,10 @@ async fn note_sign_off_impl_signs_off_under_the_window_login() {
         line.starts_with("Your signature also covers your earlier unsigned part of this note: "),
         "{line}"
     );
+    // The status light reads the same notes: an unsigned one is never green.
+    let status = record_status_impl(&state, &patient).await.unwrap();
+    assert_eq!((status.state, status.count), ("amber", 1), "{status:?}");
+    assert_eq!(status.attention[0].key, format!("note:{root}"));
 
     // No key is held: a malformed id is refused for what it is, never "enter your passphrase".
     let err = note_sign_off_impl(&state, &patient, &root, &["junk".into()], None)
@@ -177,4 +182,6 @@ async fn note_sign_off_impl_signs_off_under_the_window_login() {
         "{}",
         note.byline
     );
+    let status = record_status_impl(&state, &patient).await.unwrap();
+    assert_eq!((status.state, status.count), ("green", 0), "{status:?}");
 }

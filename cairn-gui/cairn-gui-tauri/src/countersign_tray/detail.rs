@@ -3,17 +3,18 @@
 //!
 //! On paper the records officer reads the misfiled sheet itself before initialling the slip, not
 //! a summary of it. Here the "sheet" is the statement the move names (a note with its additions
-//! and co-signatures, or an allergy line with its de-labels and withdrawals). Each part is drawn
-//! from the event BODIES, through the panes' own reads (`list_patient_notes` → `note_row_view`;
-//! the allergy reads → `allergy_pane::pane`), never from a legibility twin: twins are never
-//! checked against bodies (#1233), so a peer could forge one.
+//! and co-signatures, an allergy line with its de-labels and withdrawals, or a "none known"
+//! statement with its withdrawals). Each part is drawn from the event BODIES, through the panes'
+//! own reads (`list_patient_notes` → `note_row_view`; the allergy reads → `allergy_pane::pane`),
+//! never from a legibility twin: twins are never checked against bodies (#1233), so a peer could
+//! forge one.
 //!
 //! Flow of [`drawn_detail`] (`act::countersign_waiting_move_impl` calls it again before signing):
 //! 1. ONE snapshot (`in_snapshot`, ruling R1) reads whether the move still waits (`pending`),
 //!    the types of its events, the statement they belong to NOW and which of them this node can
-//!    open (db/097's `cairn_reattribution_statement`), and, for a note or an allergy line, the
-//!    pane's read of the `from` chart. The parts, the waiting check and the "still the same
-//!    statement" answer therefore come from one moment.
+//!    open (db/097's `cairn_reattribution_statement`), and, for a note, an allergy line or a
+//!    "none known" statement, the pane's read of the `from` chart. The parts, the waiting check
+//!    and the "still the same statement" answer therefore come from one moment.
 //! 2. Pure code keeps the rows the move names ([`note_drawing`] / [`allergy_drawing`]) and asks
 //!    [`drawable`] whether the whole statement was drawn and is still the one the move named.
 //!
@@ -28,8 +29,7 @@ use crate::reattribution::marks_view::mover_words;
 use crate::state::AppState;
 use crate::write_failure::chart_read_failed;
 use cairn_medication_view::ChartSet;
-use cairn_node::allergy::read::{AllergyRow, PatientAllergies};
-use cairn_node::allergy::thread::resolve;
+use cairn_node::allergy::read::PatientAllergies;
 use cairn_node::medication::snapshot::in_snapshot;
 use cairn_node::note::read::{list_patient_notes, PatientNoteList};
 use cairn_node::reattribution_followup::{pending, PendingMove};
@@ -70,7 +70,8 @@ pub struct MoveDetailView {
 
 /// May the move be countersigned from what was drawn? **Pure.** Checked in this order, the first
 /// failure wins:
-/// 1. the statement is a note or an allergy line (this window draws no other kind yet);
+/// 1. the statement is a note, an allergy line or a "none known" statement (this window draws no
+///    other kind yet);
 /// 2. every event the move names is held here and readable (else `NOT_READABLE`);
 /// 3. the statement those events belong to now is the move's set (order does not matter);
 /// 4. every event the move names was drawn, or shown through a drawn row (`covered`: a note
@@ -84,7 +85,8 @@ pub fn drawable(
     covered: &[Uuid],
     all_held_readable: bool,
 ) -> Result<(), &'static str> {
-    if !matches!(kind, StatementKind::Note | StatementKind::AllergyLine) {
+    use StatementKind::{AllergyLine, AllergyNone, Note};
+    if !matches!(kind, Note | AllergyLine | AllergyNone) {
         return Err(not_drawn(kind));
     }
     if !all_held_readable {
@@ -145,51 +147,6 @@ where
     d
 }
 
-/// What each item the allergy pane draws SHOWS, keyed by the item's own id (a line's head, or
-/// the struck event of an "Entered in error" line), from the same fold the pane is built on
-/// (`allergy::thread::resolve`). Only what the item's words name is listed: its older versions
-/// with the withdrawal or de-label its "Earlier:" line words, its own de-label or withdrawal. An
-/// overlay the pane does not count, or an older de-label a newer one replaced, is in no list.
-/// **Pure.**
-fn allergy_shows(a: &PatientAllergies) -> HashMap<Uuid, Vec<Uuid>> {
-    let r = resolve(a);
-    // An "Earlier:" line words its version and the withdrawal, else the de-label, naming it.
-    let older = |earlier: &[&AllergyRow]| -> Vec<Uuid> {
-        earlier
-            .iter()
-            .flat_map(|e| {
-                let overlay = r.withdrawals.get(&e.event_id).map(|w| w.event_id);
-                let overlay = overlay.or_else(|| r.de_labels.get(&e.event_id).map(|c| c.event_id));
-                std::iter::once(e.event_id).chain(overlay)
-            })
-            .collect()
-    };
-    let mut shows = HashMap::new();
-    for h in &r.live {
-        shows.insert(h.row.event_id, older(&h.earlier));
-    }
-    for h in &r.historical {
-        let mut ids = older(&h.earlier);
-        ids.push(h.challenge.event_id);
-        shows.insert(h.head.event_id, ids);
-    }
-    for w in &r.withdrawn {
-        let mut ids = older(&w.earlier);
-        ids.push(w.by.event_id);
-        // A de-labelled line struck in one act says its de-label too.
-        ids.extend(r.de_labels.get(&w.row.event_id).map(|c| c.event_id));
-        shows.insert(w.row.event_id, ids);
-    }
-    for w in &r.withdrawn_challenges {
-        shows.insert(w.row.event_id, vec![w.by.event_id]);
-    }
-    for n in &r.withdrawn_none {
-        let by = r.withdrawals.get(&n.event_id).map(|w| w.event_id);
-        shows.insert(n.event_id, by.into_iter().collect());
-    }
-    shows
-}
-
 /// An allergy line's byline, as the pane's "by …": who signed it (with the key's marker), or
 /// that this node cannot name them. **Pure.**
 fn signed_by(signer: Option<&str>) -> String {
@@ -197,16 +154,15 @@ fn signed_by(signer: Option<&str>) -> String {
 }
 
 /// The allergy pane's items the move names (lines, "none known" statements, "Entered in error"
-/// lines), each as the pane draws it; what each item's words show ([`allergy_shows`]) counts as
-/// covered. **Pure.**
-fn allergy_drawing(a: &PatientAllergies, view: &AllergyPane, events: &[Uuid]) -> Drawing {
+/// lines), each as the pane draws it; every event an item's words show (its `shown_ids`, the
+/// pane's own list) counts as covered. **Pure.**
+fn allergy_drawing(view: &AllergyPane, events: &[Uuid]) -> Drawing {
     let mut d = Drawing::default();
-    let shows = allergy_shows(a);
     let named = |id: &str| id.parse().ok().filter(|id| events.contains(id));
-    let mut draw = |id: Uuid, part: DrawnPart| {
+    let mut draw = |id: Uuid, shown: &[String], part: DrawnPart| {
         d.parts.push(part);
         d.drawn.push(id);
-        d.covered.extend(shows.get(&id).into_iter().flatten());
+        d.covered.extend(shown.iter().filter_map(|s| named(s)));
     };
     let lines = [
         &view.drug_allergies,
@@ -223,15 +179,15 @@ fn allergy_drawing(a: &PatientAllergies, view: &AllergyPane, events: &[Uuid]) ->
                 text: l.text.clone(),
                 earlier: l.earlier.clone(),
             };
-            draw(id, part);
+            draw(id, &l.shown_ids, part);
         }
     }
     // A "none known" line and an "Entered in error" line name when and by whom in their words.
     let worded = view.standing_none.iter().chain(&view.previously_none);
-    let worded = worded.map(|n| (&n.event_id, &n.text, &[][..]));
+    let worded = worded.map(|n| (&n.event_id, &n.shown_ids, &n.text, &[][..]));
     let struck = view.entered_in_error.iter();
-    let struck = struck.map(|e| (&e.event_id, &e.text, &e.earlier[..]));
-    for (id, text, earlier) in worded.chain(struck) {
+    let struck = struck.map(|e| (&e.event_id, &e.shown_ids, &e.text, &e.earlier[..]));
+    for (id, shown, text, earlier) in worded.chain(struck) {
         if let Some(id) = named(id) {
             let part = DrawnPart {
                 when: String::new(),
@@ -239,7 +195,7 @@ fn allergy_drawing(a: &PatientAllergies, view: &AllergyPane, events: &[Uuid]) ->
                 text: text.clone(),
                 earlier: earlier.to_vec(),
             };
-            draw(id, part);
+            draw(id, shown, part);
         }
     }
     d
@@ -347,7 +303,7 @@ pub async fn drawn_detail(
         let read = match kind {
             StatementKind::Note => PaneRead::Notes(list_patient_notes(tx, m.from).await?),
             // The pane's own read (`allergy_pane::read_list_in`), in this snapshot.
-            StatementKind::AllergyLine => {
+            StatementKind::AllergyLine | StatementKind::AllergyNone => {
                 let (set, a, groups) = read_list_in(tx, m.from).await?;
                 PaneRead::Allergies(set, a, groups)
             }
@@ -373,9 +329,7 @@ pub async fn drawn_detail(
             let today = chrono::Local::now().date_naive();
             note_drawing(&list, &m.events, &chrono::Local, today)
         }
-        PaneRead::Allergies(set, a, groups) => {
-            allergy_drawing(&a, &pane(&a, &set, &groups), &m.events)
-        }
+        PaneRead::Allergies(set, a, groups) => allergy_drawing(&pane(&a, &set, &groups), &m.events),
         PaneRead::Nothing => Drawing::default(),
     };
     let readable = m.events.iter().all(|e| snap.openable.contains(e));
@@ -433,4 +387,4 @@ mod tests;
 
 #[cfg(test)]
 #[path = "detail_db_tests.rs"]
-mod db_tests;
+pub(crate) mod db_tests;

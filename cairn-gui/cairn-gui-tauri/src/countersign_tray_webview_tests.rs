@@ -342,3 +342,16 @@ fn each_act_button_is_described_by_its_rows_summary() {
         "{button}"
     );
 }
+
+/// The time on a row is when THIS node recorded the move, which a node that was away may have done
+/// days after it was signed: it says "recorded here", never "filed" (#1311, ruling 1).
+#[test]
+fn a_row_says_when_the_move_was_recorded_here() {
+    let item = js_fn(TRAY_JS, "waitingMoveItem");
+    let summary = "\n  const summary = cell(\"summary\", row.kind_words + \" · moved by \" + row.mover + \" · recorded here \" + row.filed);";
+    assert!(item.contains(summary), "{item}");
+    assert!(
+        !TRAY_JS.contains(" · filed "),
+        "countersign_tray.js still says \" · filed \" somewhere"
+    );
+}

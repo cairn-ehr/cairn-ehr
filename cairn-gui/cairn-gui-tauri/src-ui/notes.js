@@ -42,10 +42,9 @@ const PARTLY_TYPED_TIME =
  * writer's earlier unsigned parts the editor's "also covers" line names (slice 3c-2; empty for a new
  * note), sent with every Sign as `alsoVouches`, so what the strip showed is what Sign vouches. A
  * draft kept as a new one (notes_save.js's `keepUnsavedText`) copies both: text typed as an
- * addendum stays one.
- * Two marks are added later:
- * `mayBeSigned`, once a Sign of it might have signed (a `spent` save then forks nothing), and
- * `keptOnScreen`, once its unsaved text has been kept as a new draft (notes_save.js).
+ * addendum stays one. Two marks are added later: `mayBeSigned`, once a Sign of it might have signed
+ * (a `spent` save then forks nothing), and `keptOnScreen`, once its unsaved text has been kept as a
+ * new draft (notes_save.js).
  * Read into a local named `held`, never `draft`: `draft` is a Rust `DraftView` here, and the
  * field-drift guard (notes_webview_tests.rs) reads every `draft.<field>` against it.
  */
@@ -59,12 +58,12 @@ let notesRevision = 0;
  * "sign-off-unknown" (notes_compound.js); or null when nothing was pressed. It never rejects. The idle re-lock and a switch of who's here wait for it.
  */
 let noteSigning = Promise.resolve(null);
-/** A Sign, Discard or sign-off was pressed and has not settled: a switch then says its outcome in
- * the picker. */
+/** A Sign, Discard or sign-off has not settled yet: a switch then says its outcome in the picker. */
 let noteSignInFlight = false;
 
 /** Read the note pane for `patient` (main.js's `refresh`, beside the medication list). */
 async function readNotes(patient) {
+  void readRecordStatus(patient); // record_status.js: the light, asked for after this chart's own reads
   const revision = ++notesRevision;
   try {
     const pane = await invoke("note_list", { patientId: patient });
@@ -95,15 +94,15 @@ function renderNotes(pane) {
   for (const draft of pane.drafts) {
     if (draft.here && noteDraft === null && readForThisClaim(claim)) openDraft(draft, claim.staff_id);
   }
-  // Drawn only now, as the drafts below are: a draft reopened just above holds the editor, and a
-  // note drawn before it would offer an "Add to this note" that does nothing.
+  // Only now: a draft reopened just above holds the editor, and no note may offer "Add" beside it.
   el("note-list").replaceChildren(...pane.notes.map(compoundItem)); // notes_compound.js
   setMessage(el("notes-withheld"), pane.withheld_sentence);
   const listed = pane.drafts.filter((draft) => !(noteDraft && noteDraft.draftId === draft.draft_id));
   el("note-drafts").replaceChildren(...listed.map(draftItem));
   renderDiscards(pane); // notes_discard.js: their own list, never among the notes
-  renderMoveMarks(pane); // notes_move.js: a move's slips and arriving lines, beside the notes
+  if (moveOutcomeRead !== null && notesRevision > moveOutcomeRead) clearMoveOutcome(); // notes_move.js
   focusMenuTarget(takeMenuFocus()); // person_menu.js: the note a menu row opened this chart for
+  tagRows(); // record_status.js
 }
 
 /**
@@ -293,7 +292,7 @@ async function continueHere(draft) {
       noteStatus("Could not continue this note here: " + failureText(failure));
     }
   }
-  await readNotes(patient);
+  if (patient === displayedPatient) await readNotes(patient);
 }
 
 /**
@@ -408,6 +407,7 @@ function showEditor(open) {
   el("note-editor").hidden = !open;
   el("new-note").hidden = open;
   for (const go of el("note-drafts").querySelectorAll(".continue-here")) go.hidden = open;
+  syncStatusButtons(); // record_status.js: Withdraw the move waits for the draft too
   setSigning(false);
 }
 
@@ -456,7 +456,7 @@ function clearNotes() {
   el("note-list").replaceChildren();
   el("note-drafts").replaceChildren();
   el("note-discards").replaceChildren();
-  clearMoveMarks(); // notes_move.js: another chart's slips must never stand under this one
+  clearMoveOutcome(); // notes_move.js: another chart's move must never be said under this one
   setMessage(el("notes-withheld"), "");
   setMessage(el("notes-error"), "");
   setMessage(el("notes-terminal"), "");

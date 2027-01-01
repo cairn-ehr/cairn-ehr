@@ -11,7 +11,8 @@ use crate::funnel::view::tests::sample_candidate;
 use crate::notes::review::db_tests::{credential, fixture_node_key};
 use crate::reattribution::marks_view::mover_words;
 use crate::reattribution::move_note::db_tests::{world, REASON};
-use crate::reattribution::move_note::{move_note_impl, withdraw_note_move_impl};
+use crate::reattribution::move_note::move_note_impl;
+use crate::reattribution::withdraw::withdraw_impl;
 use cairn_patient_search::{CandidateList, SearchQuery};
 use uuid::Uuid;
 
@@ -215,7 +216,7 @@ async fn a_withdrawn_move_does_not_list() {
     let move_id = countersign_tray_list_impl(&state).await.rows[0]
         .move_id
         .clone();
-    withdraw_note_move_impl(&state, &a.to_string(), &move_id, credential("sue"))
+    withdraw_impl(&state, &a.to_string(), &move_id, credential("sue"))
         .await
         .unwrap();
     nothing_waits(&state).await;

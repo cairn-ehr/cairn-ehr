@@ -216,6 +216,9 @@ fn nothing_opens_the_editor_while_a_press_is_in_flight() {
         go.starts_with("function continueHere(draft) {\n  if (signInFlight()) return;"),
         "{go}"
     );
+    // A read for a chart left meanwhile would outdate the read of the one on screen.
+    let reread = "\n  if (patient === displayedPatient) await readNotes(patient);";
+    assert!(go.contains(reread), "{go}");
 }
 
 /// Fix round 1: the editor's Sign and Discard refuse to START while another press is in flight

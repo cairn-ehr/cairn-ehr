@@ -327,7 +327,8 @@ fn every_credential_reader_is_placed() {
         ("notes.js", 1),
         ("notes_compound.js", 2),
         ("notes_discard.js", 1),
-        ("notes_move.js", 2),
+        ("notes_move.js", 1),
+        ("record_status.js", 1),
     ];
     // Not yet: link and unlink say a late answer through link.js's own `sayAnywhere` (#709, and
     // #1002's credential side for them); the rest are not chart acts (enrolment, re-key, the

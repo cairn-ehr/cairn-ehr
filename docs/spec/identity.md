@@ -84,23 +84,29 @@ Registrations created during a partition are tagged and go to the **head of the 
 > ([ADR-0120](decisions/0120-the-countersigner-capability-and-withdraw.md)). At the window a misfiled note is
 > moved in one act, *Move to the correct patient*: pick a chart opened at this terminal in this sitting, or
 > search, keep or edit the reason, sign. The chart it left shows a slip saying that a note was moved to another
-> patient's chart, by whom, when and why, never which chart or what it said; the chart it reached marks the note
-> as moved here from another patient's chart; a waiting move is marked on both. A note someone is still adding
-> to is not moved until that addition is signed or discarded
+> patient's chart, by whom, when and why, never which chart or what it said; the chart it reached says that a
+> note was moved here from another patient's chart; a waiting move is said on both. A note someone is still
+> adding to is not moved until that addition is signed or discarded
 > ([ADR-0123](decisions/0123-the-window-moves-a-note.md)). A move waiting for a second signature is listed at
 > the window's front door with both patients named (name, date of birth, age, sex at birth); the countersigner
 > opens it, reads what moves as its chart draws it from the signed bodies, and countersigns or declines it
-> there, and only a note or an allergy line it could draw whole and unchanged can be countersigned there; other
-> kinds are countersigned at the node's command line ([ADR-0124](decisions/0124-the-countersigners-tray.md)).
-> Both charts then say who countersigned a move and since when it has been in effect on this node (a time this
-> node recorded, never when anyone signed); a declined move is marked on the chart its statement stayed on; a
-> move countersigned and then withdrawn is marked there and, without saying which statement, on the chart it may
-> have been read on; and a move in effect on this node with no countersignature that counts is marked on both
-> charts and flagged at the command line
-> ([ADR-0125](decisions/0125-the-marks-say-who-countersigned-and-what-was-undone.md)). The "everyone who viewed
-> or acted on it" notification and the disclosure-scope query below are **not delivered** (nothing records
-> viewing, and no inbox exists); Tier 1's care-context condition is dropped until an encounter record exists; a
-> move across the synthetic line (ADR-0115) is always Tier 3.
+> there, and only a note, an allergy line or a "none known" allergy statement it could draw whole and unchanged
+> can be countersigned there; other kinds are countersigned at the node's command line
+> ([ADR-0124](decisions/0124-the-countersigners-tray.md)). Both charts then say who countersigned a move and by
+> when this node had recorded both signatures (never when anyone signed); a declined move is marked on the chart
+> its statement stayed on; a move countersigned and then withdrawn is marked there and, without saying which
+> statement, on the chart it may have been read on; and a move in effect on this node with no countersignature
+> that counts is marked on both charts and flagged at the command line
+> ([ADR-0125](decisions/0125-the-marks-say-who-countersigned-and-what-was-undone.md)). The window shows these
+> marks behind one small light per chart, never among the notes: the light says whether anything is outstanding
+> (a move, or a note whose signatures are not all well) and a press lists each thing with what settles it. Two
+> things stay visible without a press: a short tag, *may be another patient's*, on a note or an allergy line
+> that may be, and an alert while an allergy line waits to arrive, which does not name the allergen. A status
+> that could not be read never looks like a clear one
+> ([ADR-0126](decisions/0126-one-light-per-chart-says-what-is-outstanding.md)). The "everyone who viewed or
+> acted on it" notification and the disclosure-scope query below are **not delivered** (nothing records viewing,
+> and no inbox exists); Tier 1's care-context condition is dropped until an encounter record exists; a move
+> across the synthetic line (ADR-0115) is always Tier 3.
 
 The **reattribution event** — "event set E belongs to UUID-B, not UUID-A" — is an immutable overlay all projections respect (digital strike-through: originals stay in place, excluded from the source chart's projection, visible in its chart-history view). It is **event-granular** (a single note, observation set, or order can move). Granularity lives in the primitive; *risk control lives in the workflow tier*:
 

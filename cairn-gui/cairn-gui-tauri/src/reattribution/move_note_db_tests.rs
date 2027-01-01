@@ -19,7 +19,11 @@ use cairn_node::node_key::NodeKey;
 pub(crate) const REASON: &str = "Filed in the wrong chart";
 
 /// A John Doe chart registered by the fixture node.
-async fn john_doe(owner: &mut tokio_postgres::Client, state: &AppState, story: &str) -> Uuid {
+pub(crate) async fn john_doe(
+    owner: &mut tokio_postgres::Client,
+    state: &AppState,
+    story: &str,
+) -> Uuid {
     let node_sk = fixture_node_key();
     let node_kid = hex::encode(node_sk.verifying_key().to_bytes());
     cairn_node::john_doe::register_john_doe(
@@ -280,7 +284,11 @@ async fn a_blank_reason_is_refused_before_the_key() {
 }
 
 /// Bea signs a note on `chart` with her own key (owner's client, the fixture node's key).
-async fn bea_note(owner: &mut tokio_postgres::Client, state: &AppState, chart: Uuid) -> Uuid {
+pub(crate) async fn bea_note(
+    owner: &mut tokio_postgres::Client,
+    state: &AppState,
+    chart: Uuid,
+) -> Uuid {
     let (bea_sk, bea_kid) = state
         .signer_for_act(credential("bea"), Now::read())
         .await

@@ -110,6 +110,7 @@ function renderAllergies(pane, patient) {
   fillAllergyList("allergy-ignored", pane.ignored_overlays.map((text) => cell("li", text, { class: "allergy-quiet" })));
   suspendLostCorrection(pane);
   syncAllergyButtons();
+  tagRows(); // record_status.js
 }
 
 /** The strip's line, and whether it names an allergy (the red sticker: shown prominent). */
@@ -128,6 +129,7 @@ function lineItem(line) {
   const li = cell("li", line.text, { class: line.prominent ? "allergy-prominent" : "allergy-quiet" });
   if (line.doubted_chart) li.classList.add("allergy-doubted");
   li.dataset.event = line.event_id; // med_list_delabel.js finds the drawn line by it
+  li.dataset.shown = line.shown_ids.join(" "); // record_status.js finds it by any event it shows
   const by = line.signer ? " by " + line.signer : "";
   li.append(cell("span", " · recorded " + line.recorded + by, { class: "allergy-quiet" }));
   li.append(...lineActions(line));
@@ -135,9 +137,10 @@ function lineItem(line) {
   return li;
 }
 
-/** A "none known" line (`{event_id, text}`), quiet when it is history, with its button. */
+/** A "none known" line (`{event_id, shown_ids, text}`), quiet when it is history, with its button. */
 function noneItem(none, quiet) {
   const li = cell("li", none.text, quiet ? { class: "allergy-quiet" } : {});
+  li.dataset.shown = none.shown_ids.join(" ");
   li.append(...noneActions(none));
   return li;
 }
@@ -145,6 +148,7 @@ function noneItem(none, quiet) {
 /** An "Entered in error: …" line, with the older versions the withdrawn entry had replaced. */
 function withdrawnItem(withdrawn) {
   const li = cell("li", withdrawn.text, { class: "allergy-quiet" });
+  li.dataset.shown = withdrawn.shown_ids.join(" ");
   if (withdrawn.earlier.length > 0) li.append(quietList(withdrawn.earlier));
   return li;
 }
@@ -292,6 +296,7 @@ function afterSigned(answer, patient, wasEntry) {
   if (patient !== displayedPatient) return;
   allergyRevision += 1; // a read sent before this act cannot draw over its answer
   void readMedList(); // the medication check reads the allergies: redraw its tags (main.js)
+  void readRecordStatus(patient); // and so may the light have changed (record_status.js)
   if (wasEntry || allergyCorrecting !== null) resetAllergyForm();
   if (answer.pane === null) {
     allergyCharts = null;
@@ -387,6 +392,7 @@ async function pressOnce(act) {
     allergyCharts = null;
     allergyRevision += 1; // a read already in flight must not draw and re-enable Sign
     void readMedList(); // the write may have landed: the medication check's tags follow it (main.js)
+    void readRecordStatus(patient); // and so may the light (record_status.js)
     resetAllergyForm();
     // The write may have landed: nothing of the old list stays up (as afterSigned's pane-null
     // branch), and the fault is said once, where the list was.

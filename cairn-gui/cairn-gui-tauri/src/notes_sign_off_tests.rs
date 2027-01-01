@@ -86,7 +86,7 @@ fn nov3() -> NaiveDate {
 }
 
 pub(crate) fn view(c: &CompoundNote, actor: Option<&str>) -> CompoundView {
-    compound_view(c, id(OPENED), actor, &[], &[], &bne(), nov3())
+    compound_view(c, id(OPENED), actor, None, &bne(), nov3())
 }
 
 /// "Sign off this note" is offered exactly when the node's rule says the note still needs it —
@@ -246,8 +246,7 @@ fn the_covers_line_names_the_claims_own_unsigned_parts() {
         &Claim::NotAsked,
         Some("act-a"),
         &Default::default(),
-        &[],
-        &[],
+        None,
         utc("2026-11-03T00:00:00Z"),
         &bne(),
     );
@@ -309,8 +308,7 @@ fn no_covers_line_without_a_claim_or_without_parts() {
         &Claim::NotAsked,
         Some("act-a"),
         &Default::default(),
-        &[],
-        &[],
+        None,
         utc("2026-11-03T00:00:00Z"),
         &bne(),
     );

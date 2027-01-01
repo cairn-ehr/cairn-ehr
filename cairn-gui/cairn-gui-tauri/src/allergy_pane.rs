@@ -4,8 +4,8 @@
 //! commands there and in `allergy_overlays.rs` answer with it.
 use cairn_medication_view::ChartSet;
 use cairn_node::allergy::check::{note_unreviewed_groups, unreviewed_groups};
-use cairn_node::allergy::read::PatientAllergies;
-use cairn_node::allergy::thread::resolve;
+use cairn_node::allergy::read::{AllergyRow, PatientAllergies};
+use cairn_node::allergy::thread::{resolve, Resolved};
 use cairn_node::allergy::view::{build_view, EntryLine, ListStatus, NoneLine};
 use chrono::Offset;
 use std::collections::HashMap;
@@ -64,6 +64,8 @@ pub struct AllergyPane {
 #[derive(Debug, serde::Serialize)]
 pub struct AllergyLine {
     pub event_id: String,
+    /// Every event this line's words show, its own first ([`shown_ids`]).
+    pub shown_ids: Vec<String>,
     /// The line as the clinician reads it, doubt mark included.
     pub text: String,
     /// The red sticker: an allergy, not an adverse effect or a kind this node does not know.
@@ -105,6 +107,8 @@ pub struct LineWords {
 #[derive(Debug, serde::Serialize)]
 pub struct NoneLineView {
     pub event_id: String,
+    /// Its own id ([`shown_ids`]): its words show no other event.
+    pub shown_ids: Vec<String>,
     pub text: String,
     /// On a chart whose link to this one is in doubt: the window offers no act on it (review C1).
     pub doubted_chart: bool,
@@ -115,6 +119,8 @@ pub struct NoneLineView {
 pub struct EnteredInErrorLine {
     /// The event struck: the withdrawn entry, de-label or "none known" statement.
     pub event_id: String,
+    /// Every event this line's words show, the struck one first ([`shown_ids`]).
+    pub shown_ids: Vec<String>,
     pub text: String,
     pub earlier: Vec<String>,
 }
@@ -128,7 +134,9 @@ pub(crate) fn pane(
     set: &ChartSet,
     groups: &HashMap<Uuid, String>,
 ) -> AllergyPane {
-    let unreviewed = unreviewed_groups(&resolve(a), groups);
+    let resolved = resolve(a);
+    let shows = allergy_shows(&resolved);
+    let unreviewed = unreviewed_groups(&resolved, groups);
     let v = note_unreviewed_groups(
         build_view(a, chrono::Local::now().offset().fix()),
         a,
@@ -141,6 +149,7 @@ pub(crate) fn pane(
     };
     let line = |l: EntryLine, words: Option<LineWords>| AllergyLine {
         event_id: l.event_id.to_string(),
+        shown_ids: shown_ids(l.event_id, &shows),
         text: l.text,
         prominent: l.prominent,
         doubted_chart: l.doubted_chart,
@@ -164,6 +173,7 @@ pub(crate) fn pane(
         ls.into_iter()
             .map(|n| NoneLineView {
                 event_id: n.event_id.to_string(),
+                shown_ids: shown_ids(n.event_id, &shows),
                 text: n.text,
                 doubted_chart: n.doubted_chart,
             })
@@ -185,6 +195,7 @@ pub(crate) fn pane(
             .into_iter()
             .map(|e| EnteredInErrorLine {
                 event_id: e.event_id.to_string(),
+                shown_ids: shown_ids(e.event_id, &shows),
                 text: e.text,
                 earlier: e.earlier,
             })
@@ -192,6 +203,60 @@ pub(crate) fn pane(
         ignored_overlays: v.ignored_overlays,
         charts: set.members().iter().map(Uuid::to_string).collect(),
     }
+}
+
+/// The ids of every event the item `id` shows: itself first, then what its words name. A move's
+/// tag must sit on the line that shows ANY event of the moved statement (#1293), and the
+/// countersigner's tray may sign only for events it drew, so both read this one list. **Pure.**
+fn shown_ids(id: Uuid, shows: &HashMap<Uuid, Vec<Uuid>>) -> Vec<String> {
+    let named = shows.get(&id).into_iter().flatten();
+    std::iter::once(&id)
+        .chain(named)
+        .map(Uuid::to_string)
+        .collect()
+}
+
+/// What each item the pane draws SHOWS, keyed by the item's own id (a line's head, or the struck
+/// event of an "Entered in error" line), from the fold `r` the pane is built on. Only what the
+/// item's words name is listed: its older versions with the withdrawal or de-label its "Earlier:"
+/// line words, its own de-label or withdrawal. An overlay the pane does not count, or an older
+/// de-label a newer one replaced, is in no list. **Pure.**
+fn allergy_shows(r: &Resolved) -> HashMap<Uuid, Vec<Uuid>> {
+    // An "Earlier:" line words its version and the withdrawal, else the de-label, naming it.
+    let older = |earlier: &[&AllergyRow]| -> Vec<Uuid> {
+        earlier
+            .iter()
+            .flat_map(|e| {
+                let overlay = r.withdrawals.get(&e.event_id).map(|w| w.event_id);
+                let overlay = overlay.or_else(|| r.de_labels.get(&e.event_id).map(|c| c.event_id));
+                std::iter::once(e.event_id).chain(overlay)
+            })
+            .collect()
+    };
+    let mut shows = HashMap::new();
+    for h in &r.live {
+        shows.insert(h.row.event_id, older(&h.earlier));
+    }
+    for h in &r.historical {
+        let mut ids = older(&h.earlier);
+        ids.push(h.challenge.event_id);
+        shows.insert(h.head.event_id, ids);
+    }
+    for w in &r.withdrawn {
+        let mut ids = older(&w.earlier);
+        ids.push(w.by.event_id);
+        // A de-labelled line struck in one act says its de-label too.
+        ids.extend(r.de_labels.get(&w.row.event_id).map(|c| c.event_id));
+        shows.insert(w.row.event_id, ids);
+    }
+    for w in &r.withdrawn_challenges {
+        shows.insert(w.row.event_id, vec![w.by.event_id]);
+    }
+    for n in &r.withdrawn_none {
+        let by = r.withdrawals.get(&n.event_id).map(|w| w.event_id);
+        shows.insert(n.event_id, by.into_iter().collect());
+    }
+    shows
 }
 
 /// The recorded words of entry `event_id`, looked up among `a`'s rows (`None` if it is not one).

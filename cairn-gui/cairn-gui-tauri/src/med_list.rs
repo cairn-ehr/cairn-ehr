@@ -461,7 +461,7 @@ mod tests;
 
 #[cfg(test)]
 #[path = "med_list_db_tests.rs"]
-mod db_tests;
+pub(crate) mod db_tests;
 
 #[cfg(test)]
 #[path = "med_list_review_db_tests.rs"]
@@ -477,7 +477,7 @@ mod delabel_db_tests;
 
 #[cfg(test)]
 #[path = "med_list_versions_db_tests.rs"]
-mod versions_db_tests;
+pub(crate) mod versions_db_tests;
 
 #[cfg(test)]
 #[path = "med_list_source_db_tests.rs"]
@@ -489,7 +489,7 @@ mod versions_kept_db_tests;
 
 #[cfg(test)]
 #[path = "med_list_restore_db_tests.rs"]
-mod restore_db_tests;
+pub(crate) mod restore_db_tests;
 
 #[cfg(test)]
 #[path = "med_stat_db_tests.rs"]

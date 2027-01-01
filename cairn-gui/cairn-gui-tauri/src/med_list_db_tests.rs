@@ -36,7 +36,7 @@ pub(super) async fn bea_list() -> Option<(tokio_postgres::Client, Client, AppSta
 }
 
 /// A drugref moiety pick (no drug list is installed: the code alone is what the check reads).
-pub(super) fn pick(term: &str, code: u128) -> Vec<PartArg> {
+pub(crate) fn pick(term: &str, code: u128) -> Vec<PartArg> {
     vec![PartArg {
         term: term.into(),
         coding: Some(CodingArg {
@@ -49,7 +49,7 @@ pub(super) fn pick(term: &str, code: u128) -> Vec<PartArg> {
 }
 
 /// One finished Start line (`typed` + " " + `directions`), new, having seen no warning.
-pub(super) fn arg(
+pub(crate) fn arg(
     (typed, directions): (&str, &str),
     parts: Vec<PartArg>,
     hand_ticked: bool,
@@ -75,7 +75,7 @@ pub(super) fn arg(
 
 /// Save `line` under `writer` (as the webview sends the writer its list was read under); the
 /// door's word.
-pub(super) async fn save_as(
+pub(crate) async fn save_as(
     state: &AppState,
     chart: Uuid,
     line: LineArg,
@@ -128,7 +128,7 @@ pub(super) fn ticked(view: &MedListView) -> Vec<String> {
         .collect()
 }
 
-pub(super) async fn sign(
+pub(crate) async fn sign(
     state: &AppState,
     chart: Uuid,
     ticked: &[String],
@@ -205,7 +205,7 @@ pub(super) async fn amoxicillin_allergy(state: &AppState, chart: Uuid, moiety: u
     .unwrap();
 }
 
-pub(super) fn done(
+pub(crate) fn done(
     signed: MedListSigned,
 ) -> (String, usize, usize, Vec<(String, String)>, Vec<String>) {
     match signed {

@@ -12,7 +12,14 @@ fn id(n: u128) -> Uuid {
 #[test]
 fn each_kind_has_its_not_drawn_sentence() {
     use StatementKind::*;
-    for kind in [Note, AllergyLine, MedicationLine, DemographicEntry, Record] {
+    for kind in [
+        Note,
+        AllergyLine,
+        AllergyNone,
+        MedicationLine,
+        DemographicEntry,
+        Record,
+    ] {
         let expected = "This window cannot show {kind} yet, so it cannot be countersigned here. \
              Decline it, or countersign it at the node's command line."
             .replace("{kind}", &kind.words().to_lowercase());
@@ -127,6 +134,26 @@ fn an_allergy_line_with_a_delabel_covered_through_its_target_is_drawable() {
     );
 }
 
+/// A "none known" statement is drawn by the allergy pane's read, so it is judged as a line is.
+#[test]
+fn a_none_known_statement_is_judged_as_an_allergy_line_is() {
+    let ev = [id(5), id(9)];
+    type Case<'a> = (&'a [Uuid], &'a [Uuid], &'a [Uuid], bool);
+    let cases: [Case; 4] = [
+        (&ev, &ev[..1], &ev[1..], true),
+        (&ev, &ev[..1], &[], true),
+        (&ev[..1], &ev, &[], true),
+        (&ev, &ev, &[], false),
+    ];
+    for (now, drawn, covered, readable) in cases {
+        let judged = |kind| drawable(kind, &ev, now, drawn, covered, readable);
+        assert_eq!(
+            judged(StatementKind::AllergyNone),
+            judged(StatementKind::AllergyLine)
+        );
+    }
+}
+
 /// The sets are compared as sets: the node sorts the statement, the move keeps its own order.
 #[test]
 fn sets_are_compared_regardless_of_order() {
@@ -215,7 +242,7 @@ mod allergy_coverage {
     /// pane over `a` draws it.
     fn verdict(a: &PatientAllergies, events: &[Uuid]) -> Result<(), &'static str> {
         let view = pane(a, &ChartSet::single(id(CHART)), &HashMap::new());
-        let d = allergy_drawing(a, &view, events);
+        let d = allergy_drawing(&view, events);
         drawable(
             StatementKind::AllergyLine,
             events,

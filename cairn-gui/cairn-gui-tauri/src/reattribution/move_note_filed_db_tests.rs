@@ -8,10 +8,12 @@ use super::*;
 use crate::funnel::view::Retry;
 use crate::notes::note_list_impl;
 use crate::notes::review::db_tests::{credential, fixture_node_key};
+use crate::reattribution::withdraw::withdraw_impl;
+use crate::record_status::record_status_impl;
 use cairn_node::node_key::NodeKey;
 
-/// Bea moves her own note: it takes effect. A no longer lists it and carries one slip; B lists
-/// it, marked "moved here".
+/// Bea moves her own note: it takes effect. A no longer lists it and B does; each chart's status
+/// says so, and A's names neither B nor the note.
 #[tokio::test]
 async fn a_move_by_its_author_takes_effect() {
     let Some((_guard, _owner, state, a, note, b)) = world().await else {
@@ -27,33 +29,34 @@ async fn a_move_by_its_author_takes_effect() {
 
     let pane = note_list_impl(&state, &a_s).await.unwrap();
     assert!(pane.notes.is_empty(), "the note left A");
-    assert_eq!(pane.moves.slips.len(), 1);
-    let slip = &pane.moves.slips[0];
+    let status = record_status_impl(&state, &a_s).await.unwrap();
+    assert_eq!(status.moved.len(), 1);
+    let slip = &status.moved[0];
     assert!(
         slip.words
             .starts_with("A note was moved to another patient's chart by Dr Bea, "),
         "{}",
         slip.words
     );
-    assert_eq!(slip.reason, REASON);
-    let json = serde_json::to_string(&pane.moves).unwrap();
+    assert_eq!(slip.reason.as_deref(), Some(REASON));
+    let json = serde_json::to_string(&status).unwrap();
     assert!(!json.contains(&b_s) && !json.contains(&note_s), "{json}");
 
     open(&state, b).await;
     let pane = note_list_impl(&state, &b_s).await.unwrap();
-    let moved = pane.notes[0].moved_here.as_ref().expect("marked on B");
+    assert!(pane.notes[0].can_move, "the move is done, not holding it");
+    let status = record_status_impl(&state, &b_s).await.unwrap();
     assert!(
-        moved
+        status.moved[0]
             .words
-            .starts_with("Moved here from another patient's chart by Dr Bea, "),
+            .starts_with("A note was moved here from another patient's chart by Dr Bea, "),
         "{}",
-        moved.words
+        status.moved[0].words
     );
-    assert!(pane.notes[0].can_move);
 }
 
-/// Sue moves Bea's note: it waits for a second signature. A still lists it, marked waiting and
-/// without Move; B says one statement is waiting to arrive.
+/// Sue moves Bea's note: it waits for a second signature. A still lists it, without Move, and its
+/// status says it waits; B's status says one statement is waiting to arrive.
 #[tokio::test]
 async fn a_move_of_anothers_note_waits() {
     let Some((_guard, owner, state, a, note, b)) = world().await else {
@@ -80,24 +83,22 @@ async fn a_move_of_anothers_note_waits() {
     assert_eq!(moves(&owner).await, 1);
 
     let pane = note_list_impl(&state, &a_s).await.unwrap();
-    let waiting = pane.notes[0].move_waiting.as_ref().expect("waiting");
-    assert!(
-        waiting.words.contains("Filed by Dr Sue, "),
-        "{}",
-        waiting.words
-    );
     assert!(!pane.notes[0].can_move);
+    let status = record_status_impl(&state, &a_s).await.unwrap();
+    let waiting = &status.attention[0].words;
+    assert!(waiting.contains("Filed by Dr Sue, "), "{waiting}");
 
     open(&state, b).await;
     let pane = note_list_impl(&state, &b_s).await.unwrap();
     assert!(pane.notes.is_empty());
-    assert_eq!(pane.moves.arriving.len(), 1);
+    let status = record_status_impl(&state, &b_s).await.unwrap();
+    assert_eq!(status.attention.len(), 1);
+    let arriving = &status.attention[0].words;
     assert!(
-        pane.moves.arriving[0].starts_with("A note is waiting to be moved here"),
-        "{}",
-        pane.moves.arriving[0]
+        arriving.starts_with("A note is waiting to be moved here"),
+        "{arriving}"
     );
-    assert!(uuids_in(&pane.moves.arriving[0]).is_empty());
+    assert!(uuids_in(arriving).is_empty());
 }
 
 /// The filer withdraws the waiting move: Move is offered again. A second press names a move that
@@ -119,24 +120,29 @@ async fn the_filer_withdraws_a_waiting_move() {
     )
     .await
     .unwrap();
-    let pane = note_list_impl(&state, &a_s).await.unwrap();
-    let move_id = pane.notes[0].move_waiting.as_ref().unwrap().move_id.clone();
+    let status = record_status_impl(&state, &a_s).await.unwrap();
+    let move_id = status.attention[0].move_id.clone().unwrap();
 
-    let report = withdraw_note_move_impl(&state, &a_s, &move_id, credential("sue"))
+    let report = withdraw_impl(&state, &a_s, &move_id, credential("sue"))
         .await
         .unwrap();
     assert_eq!(
         report.text,
-        "The move was withdrawn. The note stays on this chart."
+        "The move was withdrawn. A note stays on this chart."
     );
     let withdraws = "identity.reattribute-withdraw.asserted";
     assert_eq!(count(&owner, withdraws).await, 1);
     let pane = note_list_impl(&state, &a_s).await.unwrap();
-    assert!(pane.notes[0].move_waiting.is_none());
     assert!(pane.notes[0].can_move);
+    let status = record_status_impl(&state, &a_s).await.unwrap();
+    assert!(
+        status.attention.iter().all(|i| !i.can_withdraw),
+        "nothing waits any more: {:?}",
+        status.attention
+    );
 
     for gone in [move_id, Uuid::now_v7().to_string()] {
-        let again = withdraw_note_move_impl(&state, &a_s, &gone, credential("sue"))
+        let again = withdraw_impl(&state, &a_s, &gone, credential("sue"))
             .await
             .unwrap_err();
         assert_eq!(

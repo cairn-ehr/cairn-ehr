@@ -7,7 +7,10 @@
   5b-1: [`plans/2026-12-05-reattribution-slice-5b1-countersign-tray.md`](../plans/2026-12-05-reattribution-slice-5b1-countersign-tray.md).
   5b-1 BUILT (PR #1304, ADR-0124); 5b-2 is #1305. Plan for 5b-2:
   [`plans/2026-12-06-reattribution-slice-5b2-marks.md`](../plans/2026-12-06-reattribution-slice-5b2-marks.md).
-  5b-2 BUILT (draft PR #1308, ADR-0125).
+  5b-2 BUILT (PR #1308, ADR-0125). **Section "Design — 5c"** (revised 2026-12-31, #1302, PR #1488): 5c-1 and
+  5c-2 APPROVED by the maintainer 2026-12-31; 5c-3 and 5c-4 are outlines. Plan for 5c-1:
+  [`plans/2026-12-31-reattribution-slice-5c1-status-light.md`](../plans/2026-12-31-reattribution-slice-5c1-status-light.md).
+  5c-1 BUILT (PR #1488, ADR-0126).
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -806,6 +809,404 @@ the time is when this node recorded the countersign, which for a peer's can be l
     at the build:* its decline sentence lost *and moved nothing*, false after declining a move that was in
     effect here uncounted (ADR-0125).
 
+## Design — 5c (revised 2026-12-31; issue #1302): a status light, one move sheet, one countersignature
+
+**Status: APPROVED by the maintainer 2026-12-31**, the 7 days of call 2 included. A builder check against the code was folded in on
+2026-12-31 (by reading; nothing was run). It replaces the per-line design of 2026-12-29 (git
+holds it), after the maintainer's rulings of 2026-12-31:
+
+1. **The unit is what the author entered, not the line.** Somebody who finds they were in the wrong chart moves
+   **all** they entered on it in that session to the correct patient with **one** signature, plus a
+   countersignature where one is needed. Every design minimises the human acts asked for.
+2. **#1311's ruling 7 reads *Both signatures were recorded here by WHEN₂.***
+3. **Administrative status leaves the clinical display.** A small, unobtrusive status light says that a signature
+   is missing or something else needs attention. Pressing it shows what is wrong and what resolves it.
+4. The shape below (the light, the sheet, the build order, and the two things that stay visible) was agreed in
+   conversation the same day.
+
+### Intent
+
+A wrong-chart error is found late, by a tired person, with several entries already made. On paper they pull their
+sheets out of the folder and put them in the right one. Today the window moves one note at a time and cannot move an
+allergy or a medication at all, and it spreads the moves' paperwork over the clinical page.
+
+### Approaches
+
+1. **One sheet and one light, for every kind of entry. Chosen.** One gesture, one order of checks, one place where
+   the paperwork is read.
+2. A Move row in each pane, and "move all" added later. The first PR is smaller, and the same thing is built twice.
+3. One new event that moves many statements. It would be one signed object, but it changes the wire and the floor
+   for something the clinician cannot see: one press can already sign several events (medication sign-off does).
+
+### Build order: four PRs
+
+| PR | What it brings |
+|---|---|
+| **5c-1** | The status light takes over every move message and the missing note signatures. |
+| **5c-2** | The move sheet: notes, allergies and medications, one signature. |
+| **5c-3** | The countersigner signs a whole set once, medication lines included. |
+| **5c-4** | Unsigned work (the note being written, unsigned medication lines) goes with the move. |
+
+5c-1 and 5c-2 are designed here. 5c-3 and 5c-4 are outlined, and each gets its own design section and approval.
+
+### What the tree says (checked 2026-12-29 and 2026-12-31)
+
+| # | Fact | Where |
+|---|---|---|
+| L1 | The floor moves a note, an allergy line, a "none known" statement and a medication line whole. The window's own commands move notes only. | db/095, db/096; `move_note.rs` |
+| L2 | `submit_move` runs inside its caller's transaction, so several moves can be filed all or none. One key release can sign them all. | `crates/cairn-node/src/reattribution.rs` |
+| L3 | A move needs no countersignature when the mover signed or vouched for every event of it, all were recorded in the last 24 h, no dose recorded as given stands, and it is not Tier 3. | db/094 `cairn_reattribution_needs` |
+| L4 | **A line somebody else began, which the mover only changed, is one statement.** Moving it takes the other person's work, and this patient's real medicine, with it. | db/095, db/096 |
+| L5 | The window remembers this sitting's charts, each with when it was last opened, by the terminal's clock. The idle re-lock and a change of person (*Don't know* after somebody included) end the sitting. It holds five charts. | `whos_here.rs` `Here::sitting` |
+| L6 | Who is at the keyboard is a claim, made before any key is released. | `whos_here.rs` |
+| L7 | The window reads statements and marks through definer functions. Nothing it may call answers "which statements on this chart did this person begin". | db/062, db/097 |
+| L8 | The marks and exception marks cover every kind of statement. Today they are drawn in and beside the notes; an "arrived" or "waiting" mark of any other kind is drawn nowhere (#1293). | `marks_view.rs`, `exception_view.rs` |
+| L9 | The dashboard mirrors a fixed list of warnings from the tabs, and does not mirror the moves' (#1402). | `dashboard.js` `ALERT_SOURCES` |
+| L10 | The allergy floor joins concurrent corrections into one statement, so one line can be more than one line on screen, possibly naming different allergens. | db/095; `allergy/thread.rs` |
+| L11 | A medication line reconciled with another cannot move; only the command line can separate them (#1282). | db/096 section 5 |
+| L12 | `recorded_at` is when **this node** recorded an event: a peer's entry arrives with today's time, however old it is. The node that made it is `node_origin`. Which terminal it was made at is recorded nowhere. | db/001 |
+| L13 | A note the quarantine timer committed is signed by the node, its writer named as `drafted`. A part one person wrote and another signed names the writer as `drafted`, the signer as `attested`. | `contributor.rs`; `note/commit.rs` |
+| L14 | **Withdrawing an uncounted arrival returns only the events the move named.** What was added on the second chart since (a dose given, a correction) stays there. A give apart from its order is shown on neither chart, and the first chart shows the order as still to be given. The door does not check for it. | db/093 section 6b; db/094 section 2; `stat_read.rs` |
+| L15 | The floor refuses to move a note while anybody has an addition to it open, at any terminal. | db/070 |
+
+---
+
+### 5c-1: the status light
+
+**BUILT 2027-01-01 (PR #1488), recorded in ADR-0126.** The corrections below say where the build differs.
+
+**Goals.** (1) One light per chart says whether anything administrative is outstanding. (2) Pressing it lists each
+item with the button that settles it. (3) The notes, allergies and medications lose every move message but one short
+tag. (4) What affects treatment stays visible without a press. (5) A status that could not be read never looks like
+"nothing outstanding".
+
+**Non-goals.** Moving the existing *Alerts and warnings* into the light (#1402 keeps that; the light is built so
+that a later slice can hand it items). Item-by-item acknowledgement. Any database change.
+
+**Where.** At the right-hand corner of the dashboard's pinned patient head, so it never scrolls away. It is a small
+button. Pressing it opens a panel below it, on the page, never a dialog; pressing again, or Escape, closes it.
+*Decided at the build:* the panel starts below the whole pinned head, so the patient's name stays in sight; a *Go to*
+closes it, because it covered the entry it led to; a press elsewhere does not, because the passphrase for Withdraw is
+typed outside it.
+
+**What it shows.** Never colour alone: shape, count and spoken name say the same thing.
+
+| State | Drawn | When |
+|---|---|---|
+| Red | a filled square, with the count | an entry here may be another patient's (a move waits, or arrived without a countersignature that counts); an entry left without a countersignature that counts; an allergy line, or something whose kind this node cannot tell, waits to arrive |
+| Red, *?* | a filled square, *?* | the status could not be read; or a link of this record is in doubt, so the linked charts' entries, still listed under Allergies, were not looked at |
+| Amber | a triangle, with the count | a note's signatures are not all well (`notes_face.rs`'s own test, `in_trouble`), or a note here cannot be read, so nobody can say; anything else waits to arrive; a move of an entry here was declined, or a move to or from here was countersigned and then withdrawn, and this node recorded that in the last 7 days, by its own clock |
+| Green | a small open circle, no count | nothing above |
+| Being read (*added at the build*) | a dotted circle, *…* | before the first answer; spoken *Record status: being read* |
+
+The spoken name is *Record status: 2 things need attention*, *…: nothing outstanding* or *…: could not be read*. The
+worst state wins, and the count is of red and amber items together.
+
+**The panel.** Items in two groups: *Needs attention* (red first), then *What moved* (the history, which never
+colours the light: what arrived, the slips of what left, and the declined and withdrawn moves older than 7 days that
+the node still marks; a move its own mover withdrew leaves no mark). Each item is its sentence, *Why:* and the
+mover's reason, the move's id, and what settles it. *Corrected at the build:* what waits to arrive shows no *Why:*
+(the reason is free text and could name the allergen or the other patient), nor does what was taken back (ADR-0125).
+
+| Item | Buttons |
+|---|---|
+| A move from this chart waits | **Withdraw the move** · **Go to the entry** |
+| An entry arrived without a countersignature that counts | **Withdraw the move**, for its mover only (#1311 ruling 3; below) · **Go to the entry** |
+| An entry left without one | none; it says who may settle it, and where (the front door's tray) |
+| Something waits to arrive | none; it says *Someone who may countersign finds it at the front door, under "Moves waiting for a second signature".* (5c-3 makes it a button) |
+| A note's signatures are not all well | **Go to the note**, where its own words say what is wrong and **Sign off this note** stands when that settles it |
+| A note here cannot be read | none; it says how many |
+| Declined, or countersigned and then withdrawn | **Go to the entry**, on the chart that holds it |
+
+*Go to the entry* opens its tab with focus on it. It is not offered when no row on screen holds the entry; the
+sentence then names its kind, so nothing is dropped (#1293). *Decided at the build:* rows are notes and allergy lines;
+a medication line has no *Go to* and no tag until 5c-2. A note is one item, named by the writer and time of its first
+part, however many of its parts are in trouble.
+
+**What stays on the page:**
+
+- **The tag.** An entry a move waits to take, or that arrived without a countersignature that counts, carries *may
+  be another patient's* on its row, in the notes and allergy lists (the medication list in 5c-2). It is a button that
+  opens the panel at that item.
+- **The alert.** While an allergy line waits to arrive, the dashboard's alerts say *An allergy line is waiting to be
+  moved here from another patient's chart.* The allergen is not named (ADR-0118). A waiting "none known" statement
+  raises no alert. *Corrected at the build:* ADR-0118 does not say this; ADR-0126 decision 5 does, with its reason:
+  what waits is another patient's until a second person agrees. Several waiting lines give one alert, which opens the
+  newest. The two alerts of this section stand first in the list.
+- **The failure.** When the status cannot be read, the alerts say *Whether an entry here may be another patient's
+  could not be read.* The notes and allergies are drawn as usual, with no tag. *Decided at the build:* when the notes
+  pane itself cannot read the marks, it still draws the notes, and offers Move on none.
+- A note's own byline, *went in unsigned* included: who stands behind the words is part of reading them.
+
+**One read.** One command reads the marks, the exception marks and the notes' owed signatures in one snapshot, over
+the charts the notes pane uses (while a link is in doubt, the opened chart alone). It answers the state, the items in
+words, and the ids of the events on this chart that carry the tag. It is read whenever the chart is read and after
+every act. The page puts tags on whichever rows hold those ids, again after any pane redraws itself. An allergy row
+holds its older versions', de-label's and withdrawal's ids too (`allergy_shows`, which moves from the tray to
+`allergy_pane.rs`). The slips, the marks and the exception lines leave the notes pane. *Corrected at the build:* not
+after every act. It is read whenever the notes are read, asked for after the notes, allergies and medications (the
+window has one connection, and clinical content comes first), and after an allergy act; a stat dose given or struck, a
+set-aside version settled and medication lines signed do not read it again when they succeed.
+
+**Withdraw** is today's command with three changes. It takes a waiting move from this chart, or an uncounted arrival
+on it, of any kind, and no other item. Its outcome says what happened: *The move was withdrawn. KIND stays on this
+chart.*, or for an uncounted arrival *The move was withdrawn. KIND has gone back to the other chart.* And for an
+uncounted arrival (L14):
+
+- the button is there only when *who's here* names the mover; anybody else reads *A, or somebody who may countersign,
+  can withdraw it*. *Reworded at the build:* *It can be withdrawn by A, when named under "Who's here?", or by
+  somebody who may countersign, at the front door under "Moves waiting for a second signature".* (a mover who had not
+  named themselves read their own name and saw no button; the middle words are left out when this node cannot name
+  A);
+- **if anything has been added since the move, it is refused before the key**, naming what was added: *A dose was
+  recorded on this chart since. Withdrawing would leave it behind.* The way out is a new move, not a withdrawal, and
+  an uncounted arrival cannot be moved until it is settled, so the sentence says to ask whoever runs the node.
+  *Decided at the build:* it refuses too when the node cannot read the statement, and so cannot tell whether it grew.
+  And it refuses while somebody's unsigned work on this chart, or on a chart linked to it, refers to it: *Someone is
+  still writing an addition to it, on this chart or one linked to it. Withdrawing would leave that behind. Ask them to
+  discard it: once it is signed, the move cannot be withdrawn here.* *Someone is still writing a medication line that
+  refers to it, on this chart or one linked to it. Withdrawing would leave that behind. Ask them to remove it: once it
+  is signed, the move cannot be withdrawn here.* A waiting move is never refused for unsigned work. *Known gaps*
+  (#1490): it does not see an addition this node holds but cannot open, a medication line reconciled with another
+  since, or anything recorded, or begun, between the check and the signature; the tray's Decline and the command line
+  make none of these checks. No check here, in the window or in the door, sees what was recorded or is being written
+  at another node and has not arrived, or words typed at a terminal that has not saved them yet.
+
+While a note is open in the editor, or another act is in flight, the panel's act buttons are down, as the notes' are
+today.
+
+**The words.** `KIND` is the statement's words. `StatementKind` gains *A "none known" allergy statement* (all types
+`clinical.allergy…`, one of them `clinical.allergy-none.asserted`, none `clinical.allergy.asserted`): "an allergy
+line was moved" says the opposite of what a "none known" was. The tray treats it as it treats an allergy line.
+
+| Item | Sentence |
+|---|---|
+| arrived | *KIND was moved here from another patient's chart by A, recorded here WHEN.* |
+| slip | *KIND was moved to another patient's chart by A, recorded here WHEN.* |
+| either, countersigned | *…by A, recorded here WHEN; countersigned by B. Both signatures were recorded here by WHEN₂.* |
+| waiting here | *KIND is waiting for a second signature before it moves to another patient's chart. Filed by A, recorded here WHEN.* |
+| waiting to arrive | *KIND is waiting to be moved here from another patient's chart. Filed by A, recorded here WHEN.* |
+| taken back | *A move of KIND to this chart was withdrawn: it was countersigned by B (recorded here WHEN) and withdrawn by C (recorded here WHEN). A withdrawal overrides a countersignature. It may have been readable here in between.* |
+| declined, returned, uncounted | today's sentences, with *recorded here WHEN* for *filed WHEN*, naming the kind for *this note* |
+
+The front-door tray's *filed WHEN* becomes *recorded here WHEN* too (#1311 ruling 1).
+
+**Paper-parity benchmark (§1.2) — 5c-1**
+
+- **Paper counterpart:** the ward clerk's coloured flag on the spine of the folder; the slips and unsigned sheets
+  are behind it.
+- **Steps:** paper N = 2 (see the flag, turn to the flagged sheet) → architecture M = 1 (a read) → window K = 1
+  (press the light).
+- **Time + cognitive load:** ≤ 5 s from opening the chart to naming what is outstanding; no reading needed when it is
+  green. RUNBOOK §47, run by a human.
+
+**Tests (what must be shown) — 5c-1**
+
+1. Each state from each kind of item, and the worst wins. A failed read, a doubted link, an unreadable note and a
+   waiting move of unknown kind are never green. Mutated once.
+2. Every mark and exception mark of every kind of statement gives exactly one item, and the light's payload for the
+   chart something left holds no event id of it and no chart id.
+3. The tag is on the right rows, on an older allergy version and on both current versions of one line included; it
+   survives an unrelated allergy write; a doubted chart's line has none.
+4. The alert: for an allergy line, not for "none known"; the failure sentence is in the alerts.
+5. Withdraw: refused before the key for a move that is not this chart's, and for a declined or arriving one;
+   accepted for an allergy line's and a medication line's. For an uncounted arrival: its own outcome sentence, no
+   button for anybody but the mover, and **a stat order given since it arrived is not withdrawn**.
+6. In the page, by computed visibility: nothing but the tag is left in the panes; keyboard and focus; a reason with
+   markup or a newline is drawn as text.
+7. Every sentence above; no *filed WHEN* left in a move sentence.
+
+---
+
+### 5c-2: the move sheet
+
+**Goals.** (1) One press of **Sign and move** moves everything the author entered while they had this chart open.
+(2) The same sheet moves a single entry of any kind. (3) Nothing that was on the chart before them is taken along by
+that press. (4) All of it is filed or none is. (5) The move says what else to look at on the right chart.
+
+**Non-goals.** Demographic entries and what a registration wrote (#1211). Reconciled lines (#1282). Undoing the
+author's changes to other people's entries. A basis other than `misfiled`. Unsigned work (5c-4).
+
+**Anti-goals.** *This patient's own medicine leaving with the mistake* (L4). *An allergy that vanishes silently.*
+*An entry left behind without a word.*
+
+**Two ways in, one sheet:**
+
+- **Wrong chart?**, a small button beside the patient's name. The sheet opens with the entries of one opening ticked (below).
+- **Move to the correct patient**, on a note, a live or de-labelled allergy line, a "none known" statement or a
+  medication line. The sheet opens with that entry ticked, whoever wrote it, and the author's others below, unticked.
+
+```
+Move to the correct patient                                          [Cancel]
+ To:  ( ) JONES, Marie   51 y   opened here 13:55      Another patient: [      ]
+ Entered by Dr A when this chart was open from 14:01
+  [x] Progress note 14:02 · Chest pain, onset 2 h …
+  [x] Allergy: penicillin, rash
+  [x] Amoxicillin 500 mg three times a day
+        also holds: dose recorded as given 14:10, Nurse B
+        Who received the dose recorded as given 14:10?
+        ( ) the patient on the other chart  ( ) this patient  ( ) not known
+ Entered by Dr A earlier                                        [Tick these]
+  [ ] Progress note 09:15 · …
+ Stays on this chart: put right here
+      Warfarin: you stopped it. It was here before.                  [Go to it]
+      Anything you changed under Identity stays too.
+ Why: [Filed in the wrong chart]   This reason is shown on both charts. Do not name the patient.
+ Everyone who can read the other chart will be able to read these.
+                                                              [Sign and move 3]
+```
+
+**What is listed.** The entries are the floor's statements, each on one line with a tick.
+
+- **By whom:** the person named under *who's here*. When nobody is named, *who's here* asks first, as it does for a
+  note. This only fills the list. Who signs is the strip's, and the floor judges the signature.
+- **Entered by them** means all of:
+  - they **wrote** the statement's beginning: named on it as `authored`, or as `drafted` when somebody else or the
+    timer signed it (L13). Signing for a nurse's words does not make them the doctor's entry;
+  - it **is** a beginning: a note that adds to nothing, an allergy that corrects nothing, a medication that restores
+    nothing. When the beginning is unreadable, or on another chart, the first event left may be the mover's own stop
+    or correction of somebody else's medicine, so the statement stays;
+  - it was recorded in the last 24 h (the floor's window) **and made at this node** (L12).
+- **What else it holds.** Every event in it by somebody else is named under it, by what, who and when. It moves too,
+  and the floor then asks for a countersignature.
+- **Ticked:** the entries of **one** opening of the chart, the latest in this sitting that holds any. A clinician who
+  wrote a correct note at 09:05 and came back by mistake at 09:30 gets the 09:30 entries ticked and the 09:05 note
+  not; and coming back again to put it right changes nothing. Each earlier opening is its own group with **Tick
+  these**. The sitting keeps each opening's start and end, on the node's clock, because the entries' times are the
+  node's. A chart the sitting no longer knows (L5) has one group, unticked.
+- **Stays on this chart:** any other statement holding something of theirs from the last 24 h. It says what they did
+  (*you stopped it*, *you added to it*, *you corrected it*) and offers *Go to it*.
+- **Cannot be moved,** in the same group with its reason: already waiting to move; arrived uncounted; reconciled with
+  another line (*separate them first, at the node's command line*); somebody is adding to it now (L15); a note part of
+  which cannot be read here. It is never ticked, so it never holds the others back.
+- When the chart holds allergy or medication events this node cannot read, one line says that part of what is moved
+  may stay behind.
+- An allergy entry that is several current lines (L10) lists each under the one tick.
+- A line with doses recorded as given names each and asks who received them, with nothing preselected (ADR-0122).
+  Any answer but *the patient on the other chart* unticks it and shows the floor's remedy.
+- A single entry opened by its own **Move** is ticked whoever began it, whenever, and wherever it was made.
+- An unsigned note or medication line of theirs is named: *Not signed yet, so it stays here. Sign it first and it can
+  move too.* (Until 5c-4.)
+- A last line says what the sheet never holds: *Anything you changed under Identity stays too.*
+
+**The destination** is as today: this sitting's other charts, or a search. Nothing is preselected; that is the safety.
+**Sign and move** is down until a destination is picked, something is ticked and every dose question is answered.
+
+**The press.** One command, in `move_note.rs`'s order: the chart on screen, a readable request and a reason, the
+destination, every entry, and only then the key. Each entry is sent with the events it was drawn from. If the
+floor's statement now differs, or an entry is no longer on this chart, nothing is filed, the key is not asked for,
+and the sheet is read again saying which changed. Then all the moves are signed and submitted in one transaction, in
+chart order so that two such sets cannot block each other. If the floor refuses one, none is filed and the refusal
+names the entry in words. A commit with no answer is *NOT known* for the whole set (#814).
+
+**The outcome** stands on the page with focus: *Moved 3 entries.*, or *Moved 2 entries. 1 waits for a second person's
+signature:* with that entry and the floor's reasons, and **Open NAME**. What needs no countersignature moves at once,
+so an allergy is not held up by a dose.
+
+**Medicines on the right chart.** A moved line skips the allergy check a newly written one meets. After the move the
+window runs the medication list's own allergy check on the destination and names each moved medicine it marks, and
+each medicine already there that a moved allergy marks: *Check on NAME's chart: amoxicillin, against their allergy to
+penicillin.* If the check could not be made, or not for one of them, it says so. **When an allergy of the set still
+waits, it says that the check did not include it.** It changes nothing and holds nothing up.
+
+**Database.** One new read for the window, in a new file `db/099`: for a set of charts, a person's key and a time,
+each statement on those charts holding an event that person signed or wrote since then, with its events, their types,
+writers, times and nodes, its medication threads, whether its beginning is held and is a real one, its standing given
+doses, and why it cannot move if it cannot. "Wrote it" is a new question; the floor's "signed or vouched for" (which
+decides the countersignature) is a different one and is not reused for it. Generation 99,
+window floor 99, `REVOKE` from `cairn_agent`. No new event type, no change to any door.
+
+**What replaces what.** The sheet replaces the Move row under each note; `notes_move.js` goes. The medication rows
+gain the tag of 5c-1.
+
+**Paper-parity benchmark (§1.2) — 5c-2**
+
+- **Paper counterpart:** taking one's sheets out of the wrong folder, putting them in the right one, and leaving a
+  signed line where they were.
+- **Steps:** paper N = 3, however many sheets → architecture M = 1 (one signature; each statement is its own signed
+  event, which costs no act) → window K = 1 (*Wrong chart?*: pick, sign, press). Each dose recorded as given adds one
+  answer, which paper needs too.
+- **Time + cognitive load:** ≤ 15 s from pressing *Wrong chart?* to three entries moved, with the destination in the
+  list and no typing but the passphrase. RUNBOOK §48, run by a human.
+
+**Tests (what must be shown) — 5c-2**
+
+1. As `cairn_window`: a note, an allergy with a correction and a medication line move with one signature; each has its
+   slip and arrival. One refused by the floor leaves all where they were. Mutated once.
+2. **A medicine somebody else began, stopped by the mover this sitting, is not tickable and does not move** by
+   *Wrong chart?*; nor when its beginning cannot be read here. A nurse's note the mover signed is not the mover's. The
+   mover's own timer-committed note is.
+3. A line the mover began and a nurse gave a dose of: ticked, names the nurse's dose, asks who received it, waits; the
+   rest move at once. A note a nurse is adding to is not ticked, and the rest move.
+4. Ticked by default: one opening; a correct note from an earlier opening of the same sitting is not; reopening to
+   put it right; a sitting that has forgotten the chart; a terminal whose clock is wrong; **a peer's old entry that
+   arrives while the chart is open is not listed**.
+5. Two current allergy lines of one statement are both named before the press. A statement changed since it was drawn
+   is refused before the key.
+6. The new read answers no chart outside those asked for, and is refused to `cairn_agent`.
+7. The clash sentence both ways, when the check fails, and when the allergy that would clash still waits.
+8. In the page, by computed visibility: no destination preselected; the button's count; *Cancel*, Escape and focus;
+   nothing else can be signed while it is in flight.
+
+---
+
+### Outline — 5c-3: one countersignature for the set
+
+- The tray groups waiting moves by mover, *From* and *To*. No wire change is needed. Opening the group draws every
+  entry, each ticked; **Countersign 3** or **Decline 3** acts on the ticked ones drawn, in one transaction. A move
+  that joined the group after it was drawn is not signed.
+- Medication lines are drawn there, with the mover's dose statement. **To settle:** the panes keep one winning row per
+  thread, so a line's superseded entries are in the move and on no screen.
+- The light's *waits to arrive* and *waits to leave* items gain a button that leaves the chart and opens the tray at
+  that group.
+- The tray's sentence for an uncounted move (#1311 ruling 6).
+- Until this is built, a move of a line with a dose recorded as given is countersigned at the command line.
+
+### Outline — 5c-4: unsigned work goes too
+
+The commonest moment to notice the wrong chart is while writing. The author's own unsigned note and medication lines
+appear on the sheet, ticked, and arrive on the right chart still unsigned. **To settle:** whether anything is left on
+the first chart (a discarded note leaves a signed marker, a deleted medication line leaves nothing); a note other
+people also wrote in; a draft already open on the destination.
+
+### Not guaranteed (5c-1 and 5c-2)
+
+- **What was done because of the wrong entry is not undone:** a drug withheld or given, a signed override reason
+  (#1283).
+- **The first chart may read "not yet asked" for allergies afterwards.** That is true, and somebody must ask.
+- **Until a waiting move takes effect, the right chart lacks the entry.** An allergy raises the alert, without its
+  name.
+- **An addition to somebody else's note cannot move alone;** nor can a note be retracted (#1226).
+- **Demographic entries made on the wrong chart are not on the sheet;** its last line says so (#1211).
+- **"This sitting" is one terminal's memory, and an entry does not say which terminal made it.** Entries the same
+  person makes at another terminal while the chart is open here are ticked with the rest. An entry older than 24 h, or
+  made at another node, moves only by its own *Move to the correct patient*.
+- **A dose recorded on the second chart in the moment between the check and the withdrawal** is still left behind
+  (L14). Only a check in the floor closes that, for the tray's Decline and the command line too:
+  #1490.
+- **Two medication lines the author reconciled or separated** stay so; that act is in no statement.
+- **A discarded note's marker stays where it is.**
+- **The tag and the row are two reads;** for a moment after a peer's event arrives they can disagree.
+- An entry this node cannot read stays behind (#1277, #1269).
+
+### Left to the builder
+
+File layout (every file under 500 lines), CSS, how the sheet reuses the panes' words for each entry, the names of the
+commands. Every string reaches the screen through `textContent`; every new command is registered and invoked.
+
+### Calls made here, for the maintainer to check
+
+1. **Red** is for what may mislead treatment and for "could not be read"; **amber** is for paperwork.
+2. **A declined move keeps the light amber for 7 days,** then becomes history. Without a limit it would never go out,
+   because nothing records that anybody has seen it.
+3. **A note that needs a signature lights amber;** the existing *Alerts and warnings* are left as they are.
+4. **"Mine" means the person who wrote the beginning of the line.** Anything else they touched is listed, not moved.
+   **Ticked** means one opening of the chart, the latest that holds any of their entries.
+5. **What can move at once does,** and only the rest waits.
+6. **The allergy check runs after the move, on the right chart,** and only informs.
+7. **Unsigned work is a fourth PR.** Until then a half-written note must be signed before it can move.
+8. ADR-0126 (spec v0.128) records 5c-1 and #1311's rulings 1, 2, 3 and 7; ADR-0127 (v0.129) records 5c-2.
+
 ## Outline — 5b and 5c (each gets its own design section and plan before it is built)
 
 **5b.** A tray at the front door, shaped as the possible-duplicate tray is, over
@@ -816,10 +1217,7 @@ of who received the dose, read by a new function beside the pending read (#1284)
 enroller's in the superuser panel. A move a late withdraw undid is marked on both charts (#1270). Owes the
 measurement *tray to a signed countersign ≤ 15 s*.
 
-**5c.** The gesture on an allergy line and a medication line. A line holding a standing given dose asks *Who
-received the dose recorded as given?* before it can be filed; only *the patient on the other chart* files, and
-the other two answers show the floor's remedy (ADR-0122). A moved line's allergy-override reason is marked as
-written about another patient's allergy.
+**5c.** Superseded by *Design — 5c* above (revised 2026-12-31).
 
 ## Not guaranteed (to be said in the ADR and HANDOVER)
 

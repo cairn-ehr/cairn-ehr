@@ -89,12 +89,14 @@ macro_rules! not_drawn {
     };
 }
 
-/// Why a move of `kind` cannot be countersigned at this window (only notes and allergy lines
-/// are drawn yet). Every kind has its sentence, so a caller never needs a fallback. **Pure.**
+/// Why a move of `kind` cannot be countersigned at this window (only notes, allergy lines and "none
+/// known" statements are drawn yet). Every kind has its sentence, so a caller never needs a
+/// fallback. **Pure.**
 pub fn not_drawn(kind: StatementKind) -> &'static str {
     match kind {
         StatementKind::Note => not_drawn!("a note"),
         StatementKind::AllergyLine => not_drawn!("an allergy line"),
+        StatementKind::AllergyNone => not_drawn!("a \"none known\" allergy statement"),
         StatementKind::MedicationLine => not_drawn!("a medication line"),
         StatementKind::DemographicEntry => not_drawn!("a demographic entry"),
         StatementKind::Record => not_drawn!("a record"),
@@ -140,7 +142,7 @@ pub struct WaitingMoveView {
     pub kind_words: String,
     /// Who filed the move, or that this node cannot name them.
     pub mover: String,
-    /// When it was filed, in the notes' own words (`instant`).
+    /// When this node recorded it, in the notes' own words (`instant`).
     pub filed: String,
     /// The node ranks these first (`cairn_reattribution_tier3`); the row is marked.
     pub tier3: bool,
@@ -255,9 +257,9 @@ pub fn chart_line_view(c: &Candidate, f: &ChartFacts) -> ChartLineView {
     }
 }
 
-/// When a move was filed, in the notes' words. `pending` gives Postgres's text form of the
-/// time (`2026-12-03 14:02:05.123456+00`); should it ever not parse, the node's own text is shown
-/// rather than nothing.
+/// When this node recorded a move, in the notes' words. `pending` gives Postgres's text form of
+/// the time (`2026-12-03 14:02:05.123456+00`); should it ever not parse, the node's own text is
+/// shown rather than nothing.
 fn filed<Tz: TimeZone>(recorded_at: &str, tz: &Tz, today: NaiveDate) -> String
 where
     Tz::Offset: std::fmt::Display,
