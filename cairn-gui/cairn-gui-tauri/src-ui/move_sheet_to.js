@@ -26,6 +26,8 @@
 
 /** What "Open …" says when a note is being written: one draft at a time, so it waits. */
 const OPEN_WAITS_FOR_DRAFT = "Sign or discard the note being written first, then open the chart.";
+/** The bottom line's word that the check of the right chart has something to say. */
+const CHECK_THE_OTHER_CHART = "Check the medicines on the other chart against its allergies.";
 /**
  * The note read an outcome on screen must outlive (the act's own re-read), or null when none is
  * shown. The rule: an outcome stays through the act's own re-read and goes with the first note pane
@@ -133,7 +135,7 @@ function signAndMove() {
         credential: signerCredential(),
       });
       clearSigner(true);
-      said = report.text; // worded in Rust: `reattribution::move_entries`
+      said = outcomeInShort(report);
       behind = report.behind_the_record;
     } catch (failure) {
       console.error(failure);
@@ -148,7 +150,7 @@ function signAndMove() {
       if (!behind) return said;
     } else {
       closeMoveSheet(false);
-      showMoveOutcome([cell("p", said), ...(report === null ? [] : outcomeLines(report, ticked, destination))]);
+      showMoveOutcome(report === null ? [cell("p", said)] : outcomeLines(report, ticked, destination));
     }
     await refresh(said, behind);
     return said; // for a switch of who's here, which takes the page's own words away
@@ -177,11 +179,25 @@ function wordsOf(li) {
 }
 
 /**
- * Under the outcome's sentence: each entry that waits with the floor's reasons, what to look at on
- * the right chart, and "Open …" once anything is there.
+ * The outcome for the bottom line, which is all that is left of it when the chart closes at once (a
+ * who's-here switch, the re-lock). It names no patient and no drug, so it only says that the other
+ * chart has to be looked at; `outcomeLines` says why, in the region that goes with the chart.
+ */
+function outcomeInShort(report) {
+  const { check } = report;
+  const words = [report.text.replace(/:$/, ".")]; // the list its colon leads is not here
+  if (check === null) return words[0];
+  if (check.found.length + check.unchecked.length > 0) words.push(CHECK_THE_OTHER_CHART);
+  return words.concat(check.notes).join(" ");
+}
+
+/**
+ * The outcome: Rust's sentence (`reattribution::move_entries`), each entry that waits with the
+ * floor's reasons, what to look at on the right chart, and "Open …" once anything is there.
  */
 function outcomeLines(report, ticked, destination) {
-  const lines = report.waits.flatMap((wait) => [wordsOf(ticked[wait.entry]), ...wait.reasons.map(whyLine)]);
+  const lines = [cell("p", report.text)];
+  for (const wait of report.waits) lines.push(wordsOf(ticked[wait.entry]), ...wait.reasons.map(whyLine));
   if (report.check !== null) lines.push(...checkLines(report.check, destination.name));
   if (report.moved) lines.push(openOffer(destination));
   return lines;

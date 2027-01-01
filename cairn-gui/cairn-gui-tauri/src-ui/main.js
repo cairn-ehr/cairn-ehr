@@ -203,7 +203,8 @@ function renderRow(row) {
 
     action.append(reason, stop);
   }
-  action.append(...holdControls(row), moveButton(row.threads[0], row.primary)); // holds.js, move_sheet.js
+  action.append(...holdControls(row)); // holds.js
+  if (row.can_move) action.append(moveButton(row.threads[0], row.primary)); // move_sheet.js
   tr.append(action);
 
   const rows = [tr];

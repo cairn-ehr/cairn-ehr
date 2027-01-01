@@ -17,6 +17,7 @@ fn held(event_type: &str, minutes: i64, begins: bool) -> Held {
         id: Uuid::now_v7(),
         event_type: format!("clinical.{event_type}.asserted"),
         at: at(minutes),
+        ended: None,
         fresh: true,
         begins,
         adds: false,
@@ -186,6 +187,77 @@ fn what_cannot_move_still_marks_the_opening() {
     // An opening holding nothing is passed over: the chart was opened again only to put it right.
     let v = sheet_view(&read(vec![note(5)], spans()), &Utc);
     assert!(v.groups[0].entries[0].ticked && !v.groups[0].tick_these);
+}
+
+/// The latest opening is the latest in which they did ANYTHING here. On that visit they may have
+/// touched only what was there before, by mistake; the correct note of the visit before must not be
+/// ticked for it.
+#[test]
+fn a_visit_that_only_changed_something_ticks_nothing_older() {
+    let only_signed = |event_type, minutes, begins| Held {
+        signed: true,
+        ..by_nurse(event_type, minutes, begins)
+    };
+    let of_nurse = |event| statement(vec![by_nurse("medication", 1, true), event]);
+    let mut added_to = note(5);
+    added_to.events.push(Held {
+        adds: true,
+        ..held("note", 32, false)
+    });
+    // Started on the first visit, signed on this one.
+    let mut signed_later = note(32);
+    signed_later.placed_at = at(5);
+    let cases = [
+        (
+            "stopped",
+            vec![note(5), of_nurse(held("medication-cessation", 32, false))],
+        ),
+        (
+            "signed a change",
+            vec![
+                note(5),
+                of_nurse(only_signed("medication-dose-change", 32, false)),
+            ],
+        ),
+        (
+            "signed a nurse's note",
+            vec![note(5), statement(vec![only_signed("note", 32, true)])],
+        ),
+        ("added to their own note", vec![added_to]),
+        ("signed the note begun before", vec![signed_later]),
+    ];
+    for (case, statements) in cases {
+        let v = sheet_view(
+            &read(statements, vec![span(30, None), span(0, Some(10))]),
+            &Utc,
+        );
+        assert_eq!(v.groups.len(), 1, "{case}");
+        assert!(!v.groups[0].entries[0].ticked, "{case}");
+        assert!(v.groups[0].tick_these, "{case}");
+    }
+
+    // Started on the first visit, typed in on this one, and committed by the timer much later.
+    let mut typed_later = note(100);
+    typed_later.placed_at = at(5);
+    typed_later.events[0].ended = Some(at(32));
+    let closed = vec![span(30, Some(40)), span(0, Some(10))];
+    let v = sheet_view(&read(vec![typed_later], closed), &Utc);
+    assert!(!v.groups[0].entries[0].ticked && v.groups[0].tick_these);
+
+    // What somebody else did meanwhile is not the person's visit, nor is what came from a peer.
+    for theirs in [
+        by_nurse("medication-given", 32, false),
+        Held {
+            fresh: false,
+            ..held("medication-cessation", 32, false)
+        },
+    ] {
+        let r = read(
+            vec![note(5), of_nurse(theirs)],
+            vec![span(30, None), span(0, Some(10))],
+        );
+        assert!(sheet_view(&r, &Utc).groups[0].entries[0].ticked);
+    }
 }
 
 /// *Move* on one entry ticks that one alone; the others are there to add.
@@ -363,7 +435,7 @@ fn a_note_shows_its_parts() {
 fn the_notices() {
     let mut r = read(vec![note(5)], vec![]);
     r.spans.some_untimed = true;
-    r.sheet.unread = 2;
+    r.sheet.unread = 1;
     assert_eq!(sheet_view(&r, &Utc).notices, [UNTIMED, UNREAD]);
     r.spans.known = vec![span(0, None)];
     assert_eq!(sheet_view(&r, &Utc).notices, [UNREAD]);

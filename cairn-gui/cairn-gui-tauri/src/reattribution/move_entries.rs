@@ -233,10 +233,15 @@ pub(crate) fn set_outcome(
             Some(event) => {
                 // One transaction: a lost answer is about all of them.
                 let (what, after) = match sent {
-                    1 => ("this entry was moved".to_string(), "it moved"),
+                    1 => (
+                        "this entry was moved".to_string(),
+                        "the move was filed: the entry has then left this chart, or waits for a \
+                         second signature",
+                    ),
                     n => (
                         format!("these {n} entries were moved"),
-                        "they moved: all of them, or none",
+                        "the moves were filed, all of them or none: each entry has then left this \
+                         chart, or waits for a second signature",
                     ),
                 };
                 Ok(SetReport {

@@ -13,7 +13,8 @@
 >   medication line, which today can be countersigned only at the command line) and **5c-4** (unsigned work moves too),
 >   each needing the maintainer's approval before it is built; then slice 6 (the wrong-mark repair, with #1282).
 > - **The maintainer should read "Calls made" in ADR-0126 and ADR-0127.** Above all: the order of the alerts; that the
->   sheet never ticks an earlier visit; that a note open in the editor no longer holds a move up.
+>   sheet never ticks an earlier visit, and so ticks nothing after a visit that only changed or signed something; that a
+>   note open in the editor no longer holds a move up.
 > - **A human owes RUNBOOK §47** (≤ 5 s to say what is outstanding) **and §48** (≤ 15 s from *Wrong chart?* to three
 >   entries moved), with VoiceOver, a typed passphrase and plain Tab.
 > - **#1490 is open and matters:** withdrawing a move can leave a dose given since on the other chart, so the order
@@ -377,6 +378,11 @@ session since 10-16 found HANDOVER stale on arrival** — house rule 8's check i
   nothing. **Two suites side by side on two databases still share the server:** a test that ends connections by role
   name ends the other suite's. **A raised floor has sentences pinned in two other crates:** run the whole workspace
   without fail-fast once, early.
+- **⇒ A rule about "what they did" needs a test in which they did the least** (only stopped something): the fresh review
+  found that such a visit ticked the correct note of the visit before, past green tests and walks. **A page read again
+  under the clinician's hands must not decide again for them.** **Have the FIXES reviewed too:** one was incomplete (a
+  few words typed into an older draft) and another had made the sheet's own advice a trap. Have the branch reviewed
+  BEFORE the documents are written: the findings changed five of them.
 
 ### 2026-12-31 → 2027-01-01 — reattribution slice 5c-1 (PR #1488)
 - **⇒ A citation in a design is a claim** (the design and the plan gave ADR-0118 for a rule no ADR held; ADR-0126 now

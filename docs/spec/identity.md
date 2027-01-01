@@ -105,9 +105,9 @@ Registrations created during a partition are tagged and go to the **head of the 
 > never looks like a clear one ([ADR-0126](decisions/0126-one-light-per-chart-says-what-is-outstanding.md)).
 > Everything a person entered on the wrong chart moves with one signature, all of it or none: *Wrong chart?*,
 > beside the patient's name, lists the notes, allergies and medications that person began there in the last 24
-> hours, ticks those of one visit to the chart, and says what stays and why. A medicine they only stopped or
-> changed is not theirs to take and stays. After the move the window checks the medicines and allergies on the
-> chart they arrived on against each other
+> hours, ticks those of the latest visit in which they did anything to the chart's notes, allergies or medications,
+> and says what stays and why. A medicine they only stopped or changed is not theirs to take and stays. After the
+> move the window checks the medicines and allergies on the chart they arrived on against each other
 > ([ADR-0127](decisions/0127-one-sheet-moves-what-was-entered-on-the-wrong-chart.md)). The "everyone who viewed
 > or acted on it" notification and the disclosure-scope query below are **not delivered** (nothing records
 > viewing, and no inbox exists); Tier 1's care-context condition is dropped until an encounter record exists; a

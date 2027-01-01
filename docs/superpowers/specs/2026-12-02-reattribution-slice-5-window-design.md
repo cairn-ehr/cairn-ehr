@@ -1023,9 +1023,10 @@ The front-door tray's *filed WHEN* becomes *recorded here WHEN* too (#1311 rulin
 ### 5c-2: the move sheet
 
 **BUILT 2027-01-02 (PR #1494), recorded in ADR-0127,** whose "Calls made" say what the build decided beyond this page.
-The build differs from it in three things: the sheet also names unsigned work among what *stays*; a note is placed in
-the opening it was started in; and an opening that cannot hold anything to tick still keeps an earlier one from being
-ticked.
+The build differs from it in four things: the sheet also names unsigned work among what *stays*; a note is placed in
+the opening it was started in; an opening in which the author did anything at all keeps an earlier one from being
+ticked, though it holds nothing to tick; and a sheet read again ticks nothing new, names what came unticked, and says
+*Sign it, then tick it here, and it can move too*.
 
 **Goals.** (1) One press of **Sign and move** moves everything the author entered while they had this chart open.
 (2) The same sheet moves a single entry of any kind. (3) Nothing that was on the chart before them is taken along by

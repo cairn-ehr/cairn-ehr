@@ -52,6 +52,19 @@ fn the_window_s_own_sentences_are_fixed() {
         js_const(SHEET_JS, "MOVE_REASON"),
         "Filed in the wrong chart"
     );
+    assert_eq!(
+        js_const(SHEET_JS, "ACT_IN_FLIGHT"),
+        "Something on this chart is still being signed or saved. Press again when that is done."
+    );
+    assert_eq!(
+        js_const(SHEET_JS, "NEW_HERE"),
+        "New on this sheet since you opened it, and not ticked: "
+    );
+    // Rust's own refusal of a blank reason, so the page and the press say one thing.
+    assert_eq!(
+        js_const(SHEET_JS, "NO_REASON"),
+        crate::reattribution::move_entries::NO_REASON
+    );
 }
 
 /// Principle 3: the sheet stands in the page, above the tabs, never in a dialog: the passphrase is
@@ -122,28 +135,30 @@ fn every_kind_of_entry_can_be_moved() {
             "moveButton(none.event_id, none.text)",
         ],
     );
-    assert!(js_fn(MAIN_JS, "renderRow").contains("moveButton(row.threads[0], row.primary)"));
+    assert!(js_fn(MAIN_JS, "renderRow")
+        .contains("\n  if (row.can_move) action.append(moveButton(row.threads[0], row.primary));"));
     // The accessible name says WHICH entry: a list is otherwise a list of identical buttons.
     assert!(js_fn(SHEET_JS, "moveButton")
         .contains("\"aria-label\": \"Move to the correct patient: \" + name,"));
 }
 
 /// The sheet lists what the person here entered, so who's here is asked first, and the sheet opens
-/// once it is answered. Nothing opens over an act in flight.
+/// once it is answered. Nothing opens over an act in flight, and the press says so.
 #[test]
 fn who_is_here_is_asked_first() {
     in_order(
         SHEET_JS,
         "openMoveSheet",
         &[
-            "\n  if (displayedPatient === null || signInFlight()) return;",
+            "\n  if (displayedPatient === null) return;",
+            "\n  if (signInFlight()) return say(ACT_IN_FLIGHT);",
             "\n  if (!claimAsked()) {",
             "\n    askWhosHere(() => openMoveSheet(entry, opener));",
             "\n    return;",
             "\n  closeMoveSheet(false);",
             "\n  clearMoveOutcome();",
             "\n  closeRecordStatus(false);",
-            "\n  moveSheet = { entry, opener };",
+            "\n  moveSheet = { entry, opener, seen: null };",
             "\n  el(\"move-reason\").value = MOVE_REASON;",
             "\n  el(\"move-sheet\").hidden = false;",
             "\n  el(\"move-sheet-heading\").focus();",
@@ -165,7 +180,8 @@ fn a_late_answer_draws_nothing() {
             "\n  const revision = ++moveSheetRevision;",
             "\n    if (revision !== moveSheetRevision) return;",
             "await invoke(\"move_sheet\", { patientId: patient, entry });",
-            "\n    if (revision === moveSheetRevision) drawMoveSheet(view);",
+            "\n    if (revision !== moveSheetRevision) return;",
+            "\n    drawMoveSheet(view);",
             "} catch (failure) {",
             "\n    if (revision !== moveSheetRevision) return;",
             "\n    drawMoveSheet({ groups: [], stays: [], notices: [failureText(failure)] });",
@@ -208,24 +224,66 @@ fn an_open_sheet_is_read_again_with_the_chart() {
     );
 }
 
-/// A sheet read again keeps the clinician's tick and answer on an entry that holds the same events,
-/// and takes the sheet's own for one that changed.
+/// A sheet read again never ticks anything for the clinician. The server's ticks stand for the
+/// first drawing only; after it an entry keeps what the clinician last had, though it grew or a
+/// failed read took it down meanwhile, and one that was not there before comes unticked. An answer
+/// about doses holds for the very same events only: one dose more is a new question.
+/// What came unticked is named beside the press until it is ticked: the sheet itself asks for a
+/// note to be signed first, and it must not then stay behind without a word.
 #[test]
-fn a_reread_keeps_the_ticks_of_unchanged_entries() {
+fn a_reread_ticks_nothing_for_the_clinician() {
     in_order(
         SHEET_JS,
         "drawMoveSheet",
         &[
-            "\n  const kept = new Map(sheetEntries().map((li) => [li.dataset.events, { ticked: tickOf(li).checked, dose: doseOf(li) }]));",
+            "\n  rememberTicks();",
             "\n  el(\"move-groups\").replaceChildren(",
             "\n  el(\"move-stays\").replaceChildren(",
         ],
     );
+    // Only a sheet that was read and drawn starts the memory: the "Reading…" and a failed read,
+    // both drawn with no entry, do not.
+    in_order(
+        SHEET_JS,
+        "readMoveSheet",
+        &[
+            "\n    drawMoveSheet(view);",
+            "\n    moveSheet.seen = moveSheet.seen || new Map();",
+            "} catch (failure) {",
+        ],
+    );
+    assert_eq!(SHEET_JS.matches("new Map(").count(), 1);
+    in_order(
+        SHEET_JS,
+        "rememberTicks",
+        &[
+            "\n  if (moveSheet.seen === null) return;",
+            "\n      events: li.dataset.events,",
+            "\n      ticked: tickOf(li).checked,",
+            "\n      dose: doseOf(li),",
+            "\n      arrived: li.dataset.arrived === \"true\",",
+            "for (const id of li.dataset.events.split(\" \")) moveSheet.seen.set(id, was);",
+        ],
+    );
+    in_order(
+        SHEET_JS,
+        "standingChoice",
+        &[
+            "\n  if (moveSheet.seen === null) return { ticked: entry.ticked, dose: null, arrived: false };",
+            "entry.events.map((id) => moveSheet.seen.get(id)).filter(Boolean);",
+            "\n  const same = was.find((one) => one.events === entry.events.join(\" \"));",
+            "ticked: was.length > 0 && was.every((one) => one.ticked),",
+            "dose: same ? same.dose : null,",
+            "arrived: was.every((one) => one.arrived),",
+        ],
+    );
     let item = js_fn(SHEET_JS, "entryItem");
     for line in [
+        "\n  const standing = standingChoice(entry);",
         "\n  li.dataset.events = entry.events.join(\" \");",
-        "\n  tick.checked = was ? was.ticked : entry.ticked;",
-        "doseQuestion(entry.doses, tick, was ? was.dose : null)",
+        "\n  li.dataset.arrived = String(standing.arrived);",
+        "\n  tick.checked = standing.ticked;",
+        "doseQuestion(entry.doses, tick, standing.dose)",
     ] {
         assert!(item.contains(line), "{line} in {item}");
     }
@@ -254,7 +312,8 @@ fn no_answer_to_a_dose_is_given_for_the_clinician() {
     assert!(!dose.contains("defaultChecked") && !dose.contains("setAttribute(\"checked\""));
 }
 
-/// The press waits, in the sheet's order, for a destination, a tick and every ticked line's dose;
+/// The press waits, in the sheet's order, for a destination, a tick, every ticked line's dose and
+/// a reason (Rust refuses a blank one, but by then the passphrase has been typed for nothing);
 /// and for a draft adding to a note, which the node may not know of yet. What it waits for is said
 /// beside it: a button that is down without a word is a dead end.
 #[test]
@@ -266,13 +325,16 @@ fn the_press_says_what_it_waits_for() {
             "\n  if (noteDraft !== null && noteDraft.addendumTo !== null) return ADDING_TO_A_NOTE;",
             "\n  if (pickedDestination() === null) return NO_DESTINATION;",
             "\n  if (ticked.length === 0) return NOTHING_TICKED;",
-            "\n  return ticked.some((li) => asked(li) && doseOf(li) === null) ? DOSE_UNANSWERED : null;",
+            "\n  if (ticked.some((li) => asked(li) && doseOf(li) === null)) return DOSE_UNANSWERED;",
+            "\n  return el(\"move-reason\").value.trim() === \"\" ? NO_REASON : null;",
         ],
     );
     let sync = js_fn(SHEET_JS, "syncMoveSheet");
     for line in [
         "\n  press.disabled = waits !== null || signInFlight();",
         "\n  setMessage(el(\"move-waits\"), waits);",
+        "\n  const left = sheetEntries().filter((li) => li.dataset.arrived === \"true\" && !tickOf(li).checked);",
+        "\n  setMessage(el(\"move-new\"), left.length === 0 ? \"\" : NEW_HERE + left.map(headOf).join(\"; \") + \".\");",
         // WebKit drops a click whose target's text is replaced between mouse down and mouse up,
         // and leaving the reason's field runs this in between.
         "\n  if (press.textContent !== words) press.textContent = words;",
@@ -281,9 +343,10 @@ fn the_press_says_what_it_waits_for() {
     }
     let button = tag_at(INDEX_HTML, "<button id=\"move-sign\"");
     assert!(
-        button.contains("aria-describedby=\"move-waits\" disabled"),
+        button.contains("aria-describedby=\"move-new move-waits\" disabled"),
         "{button}"
     );
+    assert!(SHEET_JS.contains("\nel(\"move-reason\").addEventListener(\"input\", syncMoveSheet);"));
     // Asked after every tick, answer and pick, and with the status light's own buttons: when the
     // editor opens or closes, the lists are drawn, or an act settles.
     assert!(SHEET_JS.contains("\nel(\"move-sheet\").addEventListener(\"change\", syncMoveSheet);"));

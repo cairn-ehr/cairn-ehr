@@ -112,7 +112,7 @@ fn the_row_draws_the_w_and_its_controls() {
     for part in [
         "statusCell(row),",
         "if (row.status_label === \"withheld\") tr.setAttribute(\"data-withheld\", \"true\");",
-        "action.append(...holdControls(row), moveButton(row.threads[0], row.primary));",
+        "action.append(...holdControls(row));",
     ] {
         assert!(row.contains(part), "{part} in {row}");
     }

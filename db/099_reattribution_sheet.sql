@@ -68,9 +68,11 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_sheet_hands(event_log, text[]) FR
 -- 3. One statement as the sheet needs it. `p_ids` is the whole statement, or, when `p_read` is
 --    false, the one event whose statement this node cannot read. Keys (final once released):
 --      chart      the chart it reads on now
---      events     each event, oldest first: `id`, `type`, `at` (recorded here), `fresh` (recorded
---                 since `p_since` AND made at the node `p_node`), `begins`, `adds` (a note that adds
---                 to another), and section 2's `wrote`, `signed`, `others`
+--      events     each event, oldest first: `id`, `type`, `at` (recorded here), `ended` (when a
+--                 note was last typed in, else null: the quarantine timer may commit it hours
+--                 later), `fresh` (recorded since `p_since` AND made at the node `p_node`),
+--                 `begins`, `adds` (a note that adds to another), and section 2's `wrote`,
+--                 `signed`, `others`
 --      placed_at  when its beginning was made: a note's when it was STARTED (a note begun on this
 --                 chart and signed after coming back belongs to the first visit), anything else's
 --                 when it was recorded; with no beginning, its oldest event
@@ -90,7 +92,7 @@ AS $$
     WITH ev AS MATERIALIZED (
         SELECT el.event_id AS id, el.event_type AS type, el.recorded_at AS at, c.chart,
                el.recorded_at >= p_since AND el.node_origin = p_node AS fresh,
-               n.recording_started, h.wrote, h.signed, h.others,
+               n.recording_started, n.recording_ended, h.wrote, h.signed, h.others,
                cairn_medication_event_thread(el.event_type, cairn_clear_payload(el), c.chart) AS thread,
                CASE el.event_type
                    WHEN 'clinical.note.asserted' THEN
@@ -115,8 +117,9 @@ AS $$
     SELECT jsonb_build_object(
         'chart', min(ev.chart::text),
         'events', jsonb_agg(jsonb_build_object(
-            'id', ev.id, 'type', ev.type, 'at', ev.at, 'fresh', ev.fresh, 'begins', ev.begins,
-            'adds', ev.adds, 'wrote', ev.wrote, 'signed', ev.signed, 'others', ev.others)
+            'id', ev.id, 'type', ev.type, 'at', ev.at, 'ended', ev.recording_ended,
+            'fresh', ev.fresh, 'begins', ev.begins, 'adds', ev.adds, 'wrote', ev.wrote,
+            'signed', ev.signed, 'others', ev.others)
             ORDER BY ev.at, ev.id),
         'placed_at', COALESCE(min(ev.recording_started) FILTER (WHERE ev.begins),
                               min(ev.at) FILTER (WHERE ev.begins), min(ev.at)),
@@ -154,9 +157,10 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_sheet_statement(uuid[], boolean, 
 --    medication row names its thread and no event, a medication_id. Its statement is answered
 --    whoever made it and whenever, if it reads on one of p_charts; otherwise nothing is said of it.
 --
---    Keys: `now` (this node's clock), `statements` (section 3, each with `named`), `gone` (when each
---    thing this person wrote here in the window was made, if it reads on another chart now: a time
---    and nothing else, because a reader of this chart must not learn what moved where), `unread`
+--    Keys: `now` (this node's clock), `statements` (section 3, each with `named`), `gone` (every
+--    time this person worked here in the window on what reads on another chart now, a note's start
+--    and last keystroke included: times and nothing else, because a reader of this chart must not
+--    learn what moved where), `unread`
 --    (the allergy and medication events on these charts this node cannot read, so part of a moved
 --    statement may stay behind).
 --
@@ -231,14 +235,15 @@ BEGIN
             || jsonb_build_object('named', r.id IS NOT DISTINCT FROM v_named));
     END LOOP;
 
-    SELECT COALESCE(jsonb_agg(g.at ORDER BY g.at), '[]') INTO v_gone FROM (
-        SELECT COALESCE(n.recording_started, el.recorded_at) AS at
-          FROM event_log el
-         CROSS JOIN LATERAL cairn_reattribution_sheet_hands(el, v_keys) h
-          LEFT JOIN clinical_note n ON n.event_id = el.event_id
-         WHERE el.patient_id = ANY (p_charts) AND cairn_reattribution_sheet_kind(el.event_type)
-           AND el.recorded_at >= v_since AND el.node_origin = p_node AND h.wrote
-           AND NOT cairn_chart_of(el.event_id, el.patient_id) = ANY (p_charts)) g;
+    SELECT COALESCE(jsonb_agg(t.at ORDER BY t.at), '[]') INTO v_gone
+      FROM event_log el
+     CROSS JOIN LATERAL cairn_reattribution_sheet_hands(el, v_keys) h
+      LEFT JOIN clinical_note n ON n.event_id = el.event_id
+     CROSS JOIN LATERAL unnest(ARRAY[n.recording_started, n.recording_ended, el.recorded_at]) AS t(at)
+     WHERE el.patient_id = ANY (p_charts) AND cairn_reattribution_sheet_kind(el.event_type)
+       AND el.recorded_at >= v_since AND el.node_origin = p_node AND (h.wrote OR h.signed)
+       AND NOT cairn_chart_of(el.event_id, el.patient_id) = ANY (p_charts)
+       AND t.at IS NOT NULL;
 
     RETURN jsonb_build_object(
         'now', v_now, 'statements', v_out, 'gone', v_gone,

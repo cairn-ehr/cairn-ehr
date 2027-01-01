@@ -253,7 +253,9 @@ async fn a_lost_commit_is_not_known() {
         "{}",
         report.text
     );
-    assert!(report.text.ends_with("The chart shows whether it moved."));
+    assert!(report
+        .text
+        .contains("whether the move was filed: the entry has then left this chart, or waits"));
     assert_eq!(report.behind_the_record, Some(Recorded::Unknown));
     assert!(!report.text.contains("Not moved"));
 }

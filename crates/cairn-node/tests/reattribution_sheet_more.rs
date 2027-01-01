@@ -39,7 +39,7 @@ use cairn_node::note::draft::save_part;
 use cairn_node::reattribution_sheet::Cannot;
 use countersign_kit::{admit, case, peer_move, withdraw};
 use medication_line_kit::{given, line, reconcile, separate, strike};
-use reattribution_kit::{mv, signed, world};
+use reattribution_kit::{compound, mv, signed, world};
 use sheet_kit::{
     aged, hands_of, holding, ids, read, rewritten, unreadable, ALLERGIES, MEDS, NOTES,
 };
@@ -220,6 +220,25 @@ db_test!(what_has_left_is_a_time_and_nothing_else, |owner, window| {
     assert!(holding(&there, goes).begun_by_them());
 });
 
+// Every time they were at work here is remembered, or the sheet would tick an earlier, correct
+// entry: when each note was started, last typed in and committed, and when they signed one.
+db_test!(
+    what_left_marks_every_time_they_worked_on_it,
+    |owner, window| {
+        let w = world(&owner).await;
+        // A note the timer committed, their signature of it, and their addendum.
+        let (root, ..) = compound(&mut owner, &w, w.a).await;
+        let sheet = read(&window, &[w.a], NOTES, None).await;
+        let st = holding(&sheet, root);
+        let worked: Vec<_> = st.events.iter().map(|e| e.at).collect();
+        mv(&mut owner, &w, root, w.b).await.unwrap();
+        let gone = read(&window, &[w.a], NOTES, None).await.gone;
+        assert_eq!((worked.len(), gone.len()), (3, 7), "{gone:?}");
+        assert!(worked.iter().all(|at| gone.contains(at)), "{gone:?}");
+        assert!(gone.contains(&st.placed_at), "{gone:?}");
+    }
+);
+
 // A note belongs to when it was STARTED: begun on this chart, signed after coming back to it.
 db_test!(a_note_is_placed_by_its_start, |owner, window| {
     let w = world(&owner).await;
@@ -228,6 +247,11 @@ db_test!(a_note_is_placed_by_its_start, |owner, window| {
     let st = holding(&s, started);
     let waited = st.events[0].at - st.placed_at;
     assert_eq!(waited.num_minutes(), 181, "{st:#?}");
+    // And its last keystroke is told apart from the timer's commit.
+    let typed = st.events[0]
+        .ended
+        .expect("a note says when it was last typed in");
+    assert!(typed >= st.placed_at && typed < st.events[0].at, "{st:#?}");
 });
 
 // A key they have replaced since still wrote what it wrote.

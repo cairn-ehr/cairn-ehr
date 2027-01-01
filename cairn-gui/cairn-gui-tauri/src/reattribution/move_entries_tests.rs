@@ -137,8 +137,9 @@ fn a_lost_commit_is_not_known() {
         report.text,
         format!(
             "Whether these 3 entries were moved is NOT known: no ordinary answer came back while \
-             saving it (event {}: connection closed). The chart shows whether they moved: all of \
-             them, or none.",
+             saving it (event {}: connection closed). The chart shows whether the moves were \
+             filed, all of them or none: each entry has then left this chart, or waits for a \
+             second signature.",
             id(9)
         )
     );
@@ -146,7 +147,9 @@ fn a_lost_commit_is_not_known() {
     assert!(report.waits.is_empty() && !report.moved);
     let one = set_outcome(lost(), 1).unwrap().text;
     assert!(one.starts_with("Whether this entry was moved is NOT known"));
-    assert!(one.ends_with("The chart shows whether it moved."), "{one}");
+    let after = "The chart shows whether the move was filed: the entry has then left this chart, \
+                 or waits for a second signature.";
+    assert!(one.ends_with(after), "{one}");
 }
 
 /// A refusal reaches the clinician in the floor's own words, led by what it means for the move,

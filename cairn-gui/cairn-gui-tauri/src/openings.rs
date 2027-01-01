@@ -210,6 +210,7 @@ mod tests {
         // told as the latest.
         let mut o = Openings::default();
         o.open(a, t);
+        o.close(t.plus(MINUTE));
         o.open(a, t.plus(MINUTE).slept(10 * MINUTE));
         let s = o.spans(&ChartSet::single(a), t.plus(2 * MINUTE), Utc::now());
         assert_eq!((s.known.len(), s.some_untimed), (0, true));

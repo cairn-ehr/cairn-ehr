@@ -146,6 +146,41 @@ async fn what_the_sheet_refuses() {
     assert_eq!(refusal.unwrap_err().text, "not an entry's id");
 }
 
+/// A draft counts when it was last typed in, not when it was started: opening the chart puts it
+/// back in the editor, so a mistaken visit may hold nothing but a few more words in it.
+#[test]
+fn an_unsigned_note_counts_when_it_was_last_typed_in() {
+    let t = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+    let (started, typed) = (t("2027-01-01T09:05:00Z"), t("2027-01-01T09:32:00Z"));
+    let part = |writer: &str, narrative: &str| cairn_node::note::draft::DraftPart {
+        seq: 1,
+        writer: Some(writer.into()),
+        writer_name: None,
+        narrative: narrative.into(),
+        stated_time: None,
+        recording_started: started,
+        last_keystroke: typed,
+    };
+    let draft = NoteDraft {
+        draft_id: Uuid::nil(),
+        terminal_id: "t".into(),
+        recording_started: started,
+        last_keystroke: typed,
+        parts: vec![
+            part("bea", "chest"),
+            part("sue", "theirs"),
+            part("bea", " "),
+        ],
+        addendum_to: None,
+        due: typed,
+        overdue: false,
+        stuck: false,
+    };
+    let mine = unsigned_notes(&[draft], "bea");
+    let read: Vec<_> = mine.iter().map(|u| (u.at, u.text.as_str())).collect();
+    assert_eq!(read, [(typed, "chest")]);
+}
+
 /// The database writes a draft line's time in its own words; a zone with minutes reads too.
 #[test]
 fn a_saved_time_is_read() {

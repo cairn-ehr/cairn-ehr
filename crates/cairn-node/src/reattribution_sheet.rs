@@ -24,8 +24,8 @@ pub struct Sheet {
     #[serde(deserialize_with = "time")]
     pub now: DateTime<Utc>,
     pub statements: Vec<Statement>,
-    /// When each thing the person made here in the last 24 h was made, if it reads on another
-    /// chart now. Nothing says what or where.
+    /// Every time the person worked here in the last 24 h on something that reads on another chart
+    /// now: several for one note. Nothing says what or where.
     #[serde(deserialize_with = "times")]
     pub gone: Vec<DateTime<Utc>>,
     /// How many allergy and medication events on these charts this node cannot read.
@@ -61,6 +61,9 @@ pub struct Held {
     /// When this node recorded it.
     #[serde(deserialize_with = "time")]
     pub at: DateTime<Utc>,
+    /// When a note was last typed in, `None` for anything else: the timer may commit it much later.
+    #[serde(deserialize_with = "time_or_none")]
+    pub ended: Option<DateTime<Utc>>,
     /// Recorded in the last 24 h, and made at this node.
     pub fresh: bool,
     /// It begins a statement: it adds to, corrects and restores nothing.
@@ -95,6 +98,13 @@ pub enum Cannot {
 fn time<'de, D: Deserializer<'de>>(d: D) -> Result<DateTime<Utc>, D::Error> {
     let s = String::deserialize(d)?;
     parsed(&s).map_err(serde::de::Error::custom)
+}
+
+/// One that may be null; a missing key is still an error.
+fn time_or_none<'de, D: Deserializer<'de>>(d: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+    let s = Option::<String>::deserialize(d)?;
+    s.map(|s| parsed(&s).map_err(serde::de::Error::custom))
+        .transpose()
 }
 
 /// A list of them.

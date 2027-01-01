@@ -276,5 +276,6 @@ Words: *Moved 3 entries.*; *Moved 2 entries. 1 waits for a second person's signa
 
 - [x] ADR-0127 (checked sentence by sentence against the SQL), spec v0.129 (`index.md`, `identity.md` §5.5, ADR README,
   `mkdocs.yml`), RUNBOOK §48 and its TEMPLATE, a durable-rules block, HANDOVER, ROADMAP.
-- [ ] A fresh whole-branch review; fix or file every finding.
+- [x] A fresh whole-branch review; fix or file every finding (nine, then six on the fixes; all
+  fixed).
 - [ ] Every gate CI runs, after the last edit, in both workspaces; push; PR to `main` linked to #1302.

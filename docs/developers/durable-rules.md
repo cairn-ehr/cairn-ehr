@@ -19,10 +19,20 @@ in `cairn-gui-tauri/src`.
   `crates/cairn-node/tests/reattribution_sheet.rs`, `a_medicine_they_only_stopped_is_not_theirs`,
   `a_correction_of_an_unreadable_entry_is_not_theirs`, `what_they_wrote_is_theirs_and_what_they_signed_is_not`;
   `reattribution/sheet_view_tests.rs::somebody_elses_statement_stays`.
-- **The sheet never falls back to an earlier opening.** The one ticked is the latest that holds anything of theirs, what
-  cannot move, is unsigned or has already moved included. **Tempting wrong fix:** skip an opening with nothing to tick
-  "so the button does something": a second press would tick the correct note written earlier. Pins:
-  `reattribution/sheet_view_tests.rs::only_the_latest_opening_is_ticked`, `what_cannot_move_still_marks_the_opening`.
+- **The sheet never falls back to an earlier opening.** The one ticked is the latest in which they did ANYTHING to the
+  chart's notes, allergies or medications: what cannot move, is unsigned or has already moved counts, and so does a mere
+  stop, addition or signature on what was there before, or a word typed into an older draft. **Tempting wrong fix:** skip
+  an opening with nothing to tick "so the button does something", count only what they began, or time a draft by its
+  start: the correct entries of the visit before are then ticked. Pins:
+  `reattribution/sheet_view_tests.rs::only_the_latest_opening_is_ticked`, `what_cannot_move_still_marks_the_opening`,
+  `a_visit_that_only_changed_something_ticks_nothing_older`;
+  `reattribution/sheet_db_tests.rs::an_unsigned_note_counts_when_it_was_last_typed_in`;
+  `crates/cairn-node/tests/reattribution_sheet_more.rs::what_left_marks_every_time_they_worked_on_it`.
+- **After its first drawing the sheet ticks nothing for the clinician** (`move_sheet.js`, `standingChoice`). It is read
+  again under their hands. **Tempting wrong fix:** keep a tick only for an entry that is unchanged, or read the ticks
+  off the page: an entry they unticked comes back ticked once it has grown or a read has failed, and a note written here
+  for this patient meanwhile goes along. What came unticked is named beside the press, or it stays behind unseen. Pin:
+  `move_sheet_webview_tests.rs::a_reread_ticks_nothing_for_the_clinician`.
 - **An opening is measured on a steady clock and placed by the node's own "now"** (`openings.rs`). **Tempting wrong
   fix:** `Utc::now()` when a chart opens: the workstation's clock may be hours off, and the wrong entries are then
   ticked. An opening that cannot be timed hides every older one too. Pins:

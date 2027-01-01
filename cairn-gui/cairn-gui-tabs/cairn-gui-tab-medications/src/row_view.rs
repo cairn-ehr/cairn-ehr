@@ -62,6 +62,10 @@ pub struct MedListRowView {
     /// hazard line with no thread on the opened chart there is nothing Stop could write, and
     /// only the Tauri `chart_pane`, which knows the opened chart, can tell.
     pub can_cease: bool,
+    /// False while the record's links are in doubt and the line is not recorded only on the opened
+    /// chart: what can be moved is then read from that chart alone (cairn-node's
+    /// `notes_pane_charts`).
+    pub can_move: bool,
     /// Advisory worklist labels (duplicate suspicion, anchor conflict, wrong-chart hazard).
     pub flags: Vec<String>,
     /// Which chart(s) this drug was recorded on — "chart B", "charts A, B" — and `Some` ONLY
@@ -209,6 +213,7 @@ pub(crate) fn build_row(
             .iter()
             .any(|m| targets.contains(&m.medication_id)),
         can_cease: row.status == MedicationStatus::Active,
+        can_move: !row.wrong_chart.doubted_link,
         flags: flags(row),
         source: charts
             .is_linked()

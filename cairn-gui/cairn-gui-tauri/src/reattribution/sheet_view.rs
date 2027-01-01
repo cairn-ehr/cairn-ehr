@@ -6,10 +6,11 @@
 //!
 //! - **Offered** is a statement the person BEGAN in the last 24 h at this node
 //!   (`Statement::begun_by_them`), and the one entry *Move* was pressed on, whoever began it.
-//! - **Ticked** are the entries of ONE opening of the chart: the latest that holds anything they
-//!   began, whether it can move, cannot, is not signed yet, or has already moved. Were any of those
-//!   skipped, *Wrong chart?* would tick the correct note written before the mistake. An entry
-//!   pressed by name is ticked alone.
+//! - **Ticked** are the entries of ONE opening of the chart: the latest in which they did anything
+//!   here, whether or not it left something that can move. They may only have stopped what somebody
+//!   else began, or signed it, or what they wrote may be unsigned or moved already. Were any of
+//!   those skipped, *Wrong chart?* would tick the correct note written before the mistake. An
+//!   entry pressed by name is ticked alone.
 //! - **Stays** is everything else of theirs, each with its reason: nothing is left behind without
 //!   a word.
 //!
@@ -40,7 +41,8 @@ pub struct SheetRead {
     pub unsigned: Vec<Unsigned>,
 }
 
-/// Work the person has written here and not signed: what it is, when, and its words.
+/// Work the person has written here and not signed: what it is, when they last worked on it, and
+/// its words.
 pub struct Unsigned {
     pub what: &'static str,
     pub at: DateTime<Utc>,
@@ -105,7 +107,8 @@ pub struct StayView {
     pub go_to: Vec<String>,
 }
 
-pub const NOT_SIGNED: &str = "Not signed yet, so it stays here. Sign it first and it can move too.";
+pub const NOT_SIGNED: &str =
+    "Not signed yet, so it stays here. Sign it, then tick it here, and it can move too.";
 pub const NOBODY: &str = "Nobody is named at this terminal, so what you entered cannot be \
      listed. An entry's own Move button still moves that entry.";
 pub const NOT_ON_IT: &str = "The entry you chose is not on this chart now.";
@@ -267,12 +270,21 @@ fn known_by(st: &Statement) -> Vec<String> {
     ids.map(Uuid::to_string).collect()
 }
 
-/// The opening whose entries are ticked: the latest that holds anything they began, unsigned or
-/// moved on included. `None` when no opening known here holds any.
+/// The opening whose entries are ticked: the latest in which they did anything here (module doc).
+/// `None` when they did nothing in any opening known here.
+///
+/// A note they started counts when it was started (`placed_at`), when it was last typed in and when
+/// it was signed: on the later visit they were at work here too, and nothing of that visit is
+/// theirs to take, so nothing is ticked. Opening a chart puts this terminal's draft back in the
+/// editor, so the later visit may hold nothing but a few more words in it.
 fn latest_used(read: &SheetRead) -> Option<&Span> {
-    let begun = read.sheet.statements.iter().filter(|s| s.begun_by_them());
+    let statements = &read.sheet.statements;
+    let begun = statements.iter().filter(|s| s.begun_by_them());
+    let acts = statements.iter().flat_map(|s| &s.events);
+    let acts = acts.filter(|e| e.fresh && (e.wrote || e.signed));
     let times: Vec<DateTime<Utc>> = begun
         .map(|s| s.placed_at)
+        .chain(acts.flat_map(|e| [Some(e.at), e.ended]).flatten())
         .chain(read.sheet.gone.iter().copied())
         .chain(read.unsigned.iter().map(|u| u.at))
         .collect();

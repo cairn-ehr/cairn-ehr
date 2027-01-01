@@ -5913,8 +5913,13 @@ opening of *A*: stop that medicine, write a note and sign it.
       wrong one. *Wrong chart?*: only the later note is ticked; the earlier one is in a group of its own with *Tick
       these*.
 - [ ] Move the later note, then press *Wrong chart?* again: the earlier, correct note is NOT ticked.
+- [ ] Open *B*, open *A* again and only stop one of its medicines. *Wrong chart?*: nothing is ticked, and the earlier
+      note has its *Tick these*. Say whether it was clear why.
+- [ ] With the sheet open, untick an entry, then add to it and sign. The sheet is read again: the entry is still
+      unticked, and its new part is on it.
 - [ ] Start a note and leave it unsigned in the editor. *Wrong chart?* names it under *Stays* as *Not signed yet, so it
-      stays here. Sign it first and it can move too.*
+      stays here. Sign it, then tick it here, and it can move too.* Sign it with the sheet open: it comes onto the list
+      unticked, and the line beside *Sign and move* names it. Say whether you would have missed it.
 
 **Measurement 3 — a dose, and a second signature.** As `dr-b` chart a stat order on *A* (section 35), as `nurse-a`
 record it as given, and as `dr-b` write a note.
@@ -5956,6 +5961,6 @@ on *A* and move it to *B*.
 
 **What could not be run here.** Every stopwatch figure, VoiceOver and the real window need a human. The read, the set
 move and the check after it were run against throwaway databases by DB-gated tests, as the window's own login. The page
-was walked headlessly in Chromium and WebKit against a stubbed `invoke`, twelve walks, all passing in both (scratch, not
-committed): what is ticked, what is sent, kept ticks after a re-read, refusals, an unknown outcome, focus, Escape and
-late answers. `TEMPLATE.md` carries a matching block (*The move sheet*).
+was walked headlessly in Chromium and WebKit against a stubbed `invoke`, fourteen walks, all passing in both (scratch,
+not committed): what is ticked, what is sent, ticks after a re-read and after a failed one, a blank reason, refusals, an
+unknown outcome, focus, Escape and late answers. `TEMPLATE.md` carries a matching block (*The move sheet*).

@@ -305,8 +305,9 @@
             <input id="move-reason" type="text" autocomplete="off" aria-describedby="move-reason-hint" />
             <p id="move-reason-hint">This reason is shown on both charts. Do not name the patient.</p>
             <p>Everyone who can read the other chart will be able to read these.</p>
+            <p id="move-new" hidden></p>
             <p id="move-waits" hidden></p>
-            <button id="move-sign" type="button" aria-describedby="move-waits" disabled>Sign and move</button>
+            <button id="move-sign" type="button" aria-describedby="move-new move-waits" disabled>Sign and move</button>
           </section>
           <div id="tabs" role="tablist" aria-label="Sections">
             <button role="tab" id="tab-open-chart" data-tab="open-chart" aria-controls="panel-open-chart"

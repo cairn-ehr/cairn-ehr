@@ -1356,8 +1356,9 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | Nothing preselected; *Sign and move* down and saying what it waits for; no dialog | | |
 | The patient's own medicine, stopped by the mover: not ticked, listed under *Stays* with why | | |
 | Understood without being told that the stop must be put right by hand | | |
-| A correct earlier note: not ticked, nor after the later one has moved | | |
-| An unsigned note named under *Stays* | | |
+| A correct earlier note: not ticked, nor after the later one has moved, nor after a visit that only stopped something | | |
+| An entry unticked, then added to: still unticked | | |
+| An unsigned note named under *Stays*; signed with the sheet open, it is named beside the press, unticked | | |
 | A dose given: asked about, no answer chosen; *this patient* unticks the line and says why | | |
 | One moves, one waits: the outcome says which and why; the tag on the medication row | | |
 | The waiting medicine countersigned at the command line: time taken; should the outcome have said so? | | |

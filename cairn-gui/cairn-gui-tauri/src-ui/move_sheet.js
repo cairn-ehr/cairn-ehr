@@ -14,7 +14,8 @@
 //    the signer strip, outside it.
 //  - No answer to "who received the dose?" is given for the clinician, and any answer but "the
 //    patient on the other chart" takes the line off the move and says why.
-//  - A sheet read again keeps the clinician's ticks and answers on entries that did not change.
+//  - Once the sheet has been read, the ticks are the clinician's: reading it again ticks nothing
+//    for them, whatever has changed.
 //  - A person's text (an entry's words, a name) is drawn as text in an element of its own.
 //
 // Classic script, loaded right after notes_discard.js, sharing main.js's `el`, `cell`,
@@ -36,11 +37,17 @@ const ADDING_TO_A_NOTE = "First sign or discard what you are adding to a note on
 const NO_DESTINATION = "Pick the patient it belongs to.";
 const NOTHING_TICKED = "Tick what is to be moved.";
 const DOSE_UNANSWERED = "Say who received each dose recorded as given.";
+const NO_REASON = "Say why it is being moved.";
+/** Leads the names of entries that came onto the open sheet and are not ticked. */
+const NEW_HERE = "New on this sheet since you opened it, and not ticked: ";
+/** Why pressing "Wrong chart?" or a Move opened nothing. */
+const ACT_IN_FLIGHT = "Something on this chart is still being signed or saved. Press again when that is done.";
 
 /**
  * The open sheet, or null: `entry`, the event or medication thread whose Move was pressed (null for
- * "Wrong chart?"), and `opener`, the button pressed. Replaced on each opening, so a late answer
- * knows its sheet is gone.
+ * "Wrong chart?"); `opener`, the button pressed; and `seen`, null until the sheet has been read,
+ * then what the clinician last had for each event drawn (`rememberTicks`). Replaced on each
+ * opening, so a late answer knows its sheet is gone.
  */
 let moveSheet = null;
 /** The newest read of the sheet started; an older answer is dropped. */
@@ -64,10 +71,12 @@ function moveButton(entry, name) {
 /**
  * Open the sheet for `entry`, or for "Wrong chart?" (`null`), replacing one already open. It lists
  * what the person here entered, so somebody must have said who is here: if nobody has, the picker
- * asks first. Nothing opens while an act is in flight: its outcome would be taken down.
+ * asks first. Nothing opens while an act is in flight, and it says so: opening would take down the
+ * outcome of a move just pressed.
  */
 function openMoveSheet(entry, opener) {
-  if (displayedPatient === null || signInFlight()) return;
+  if (displayedPatient === null) return;
+  if (signInFlight()) return say(ACT_IN_FLIGHT);
   if (!claimAsked()) {
     askWhosHere(() => openMoveSheet(entry, opener));
     return;
@@ -75,7 +84,7 @@ function openMoveSheet(entry, opener) {
   closeMoveSheet(false);
   clearMoveOutcome(); // move_sheet_to.js
   closeRecordStatus(false); // its panel lies over the page, and would hide the sheet
-  moveSheet = { entry, opener };
+  moveSheet = { entry, opener, seen: null };
   el("move-reason").value = MOVE_REASON;
   el("move-sheet").hidden = false;
   drawMoveSheet({ groups: [], stays: [], notices: [SHEET_READING] });
@@ -119,7 +128,9 @@ async function readMoveSheet() {
     await medListSaved();
     if (revision !== moveSheetRevision) return;
     const view = await invoke("move_sheet", { patientId: patient, entry });
-    if (revision === moveSheetRevision) drawMoveSheet(view);
+    if (revision !== moveSheetRevision) return;
+    drawMoveSheet(view);
+    moveSheet.seen = moveSheet.seen || new Map(); // from here on the ticks are the clinician's
   } catch (failure) {
     console.error(failure);
     if (revision !== moveSheetRevision) return;
@@ -128,26 +139,62 @@ async function readMoveSheet() {
 }
 
 /**
+ * Keep what the clinician has for each entry on the sheet, before it is drawn again. By event, and
+ * outside the page: an entry may come back with one event more, or after a read that failed, or
+ * once somebody has finished adding to it.
+ */
+function rememberTicks() {
+  if (moveSheet.seen === null) return;
+  for (const li of sheetEntries()) {
+    const was = {
+      events: li.dataset.events,
+      ticked: tickOf(li).checked,
+      dose: doseOf(li),
+      arrived: li.dataset.arrived === "true",
+    };
+    for (const id of li.dataset.events.split(" ")) moveSheet.seen.set(id, was);
+  }
+}
+
+/**
+ * The tick and the answer about doses that `entry` is drawn with. Rust's tick stands on the first
+ * drawing only. After that nothing is ticked for the clinician: an entry keeps what they last had,
+ * and one that was not there before (`arrived`) comes unticked, because they have looked the sheet
+ * over and it would leave unseen with the rest (a note signed here meanwhile may well be this
+ * patient's). `syncMoveSheet` names it until it is ticked. An answer holds for the very same
+ * events only: one dose more is a new question.
+ */
+function standingChoice(entry) {
+  if (moveSheet.seen === null) return { ticked: entry.ticked, dose: null, arrived: false };
+  const was = entry.events.map((id) => moveSheet.seen.get(id)).filter(Boolean);
+  const same = was.find((one) => one.events === entry.events.join(" "));
+  return {
+    ticked: was.length > 0 && was.every((one) => one.ticked),
+    dose: same ? same.dose : null,
+    arrived: was.every((one) => one.arrived), // true of none at all: nothing of it was here before
+  };
+}
+
+/**
  * Draw a `move_sheet` answer (Rust's `SheetView`). The destination and the reason are not part of
- * it and stay as they are; an entry that holds the same events as before keeps the clinician's
- * tick and answer. Focus that was on something this re-makes goes to the heading, never to the
- * top of the page.
+ * it and stay as they are. Focus that was on something this re-makes goes to the heading, never to
+ * the top of the page.
  */
 function drawMoveSheet(view) {
-  const kept = new Map(sheetEntries().map((li) => [li.dataset.events, { ticked: tickOf(li).checked, dose: doseOf(li) }]));
+  rememberTicks();
   const focusedIn = el("move-sheet").contains(document.activeElement);
   el("move-notices").replaceChildren(...view.notices.map((text) => cell("p", text)));
-  el("move-groups").replaceChildren(...view.groups.map((group) => groupBlock(group, kept)));
+  el("move-groups").replaceChildren(...view.groups.map(groupBlock));
   el("move-stays").replaceChildren(...view.stays.map(stayItem));
   if (focusedIn && !el("move-sheet").contains(document.activeElement)) el("move-sheet-heading").focus();
   syncStatusButtons(); // record_status.js: each "Go to it" that leads somewhere, and the press
 }
 
 /** One group of entries (an opening of the chart, or the entry chosen), with "Tick these". */
-function groupBlock(group, kept) {
+function groupBlock(group) {
   const block = document.createElement("section");
   const list = document.createElement("ul");
-  list.append(...group.entries.map((entry) => entryItem(entry, kept.get(entry.events.join(" ")))));
+  list.append(...group.entries.map(entryItem));
   block.append(cell("h3", group.heading));
   if (group.tick_these) {
     const tick = cell("button", "Tick these", { type: "button", "aria-label": "Tick these: " + group.heading });
@@ -163,14 +210,15 @@ function groupBlock(group, kept) {
 
 /**
  * One entry: its tick, labelled with what it is and its words, then what somebody else put into it
- * (which moves too), then the question its given doses ask. `was`: the clinician's own tick and
- * answer, when this very entry was on the sheet before.
+ * (which moves too), then the question its given doses ask.
  */
-function entryItem(entry, was) {
+function entryItem(entry) {
+  const standing = standingChoice(entry);
   const li = cell("li", "", { class: "move-entry" });
   li.dataset.events = entry.events.join(" ");
   const tick = cell("input", "", { type: "checkbox", class: "move-tick" });
-  tick.checked = was ? was.ticked : entry.ticked;
+  li.dataset.arrived = String(standing.arrived);
+  tick.checked = standing.ticked;
   const label = document.createElement("label");
   label.append(tick, cell("span", entry.head, { class: "move-head" }));
   label.append(...entry.lines.map((line) => cell("span", line, { class: "move-line" })));
@@ -180,7 +228,7 @@ function entryItem(entry, was) {
     line.append(cell("span", "Also holds: "), cell("span", text));
     li.append(line);
   }
-  if (entry.doses !== null) li.append(doseQuestion(entry.doses, tick, was ? was.dose : null));
+  if (entry.doses !== null) li.append(doseQuestion(entry.doses, tick, standing.dose));
   return li;
 }
 
@@ -251,6 +299,11 @@ function doseOf(li) {
   return answer === null ? null : answer.value;
 }
 
+/** "Note 14:02": what an entry is, in Rust's words, none of them a person's text. */
+function headOf(li) {
+  return li.querySelector(".move-head").textContent;
+}
+
 /** The entries to be moved. */
 function tickedEntries() {
   return sheetEntries().filter((li) => tickOf(li).checked);
@@ -268,11 +321,13 @@ function moveWaitsFor() {
   const ticked = tickedEntries();
   if (ticked.length === 0) return NOTHING_TICKED;
   const asked = (li) => li.querySelector(".move-dose") !== null;
-  return ticked.some((li) => asked(li) && doseOf(li) === null) ? DOSE_UNANSWERED : null;
+  if (ticked.some((li) => asked(li) && doseOf(li) === null)) return DOSE_UNANSWERED;
+  return el("move-reason").value.trim() === "" ? NO_REASON : null;
 }
 
 /**
- * Make the button say how many entries it moves, and the line above it what it waits for. Its words
+ * Make the button say how many entries it moves, and the lines above it what came onto the sheet
+ * unticked (or it would stay behind without a word) and what the press waits for. The button's words
  * are written only when they change: a press straight after typing the reason runs this between the
  * mouse going down and coming up, and WebKit drops the click when the text under it is replaced.
  */
@@ -285,6 +340,8 @@ function syncMoveSheet() {
   if (press.textContent !== words) press.textContent = words;
   press.disabled = waits !== null || signInFlight();
   setMessage(el("move-waits"), waits);
+  const left = sheetEntries().filter((li) => li.dataset.arrived === "true" && !tickOf(li).checked);
+  setMessage(el("move-new"), left.length === 0 ? "" : NEW_HERE + left.map(headOf).join("; ") + ".");
 }
 
 el("wrong-chart").addEventListener("click", () => openMoveSheet(null, el("wrong-chart")));
@@ -299,3 +356,4 @@ el("move-sheet").addEventListener("keydown", (event) => {
 });
 // Every tick, answer and destination: each control's own listener has run by then.
 el("move-sheet").addEventListener("change", syncMoveSheet);
+el("move-reason").addEventListener("input", syncMoveSheet);

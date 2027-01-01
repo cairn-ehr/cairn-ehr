@@ -83,7 +83,7 @@ fn a_person_s_text_is_drawn_in_an_element_of_its_own() {
     );
     let lines = js_fn(TO_JS, "outcomeLines");
     assert!(
-        lines.contains("[wordsOf(ticked[wait.entry]), ...wait.reasons.map(whyLine)]"),
+        lines.contains("lines.push(wordsOf(ticked[wait.entry]), ...wait.reasons.map(whyLine))"),
         "{lines}"
     );
     assert!(js_fn(TO_JS, "checkLines").contains("said.append(cell(\"span\", name));"));
@@ -133,6 +133,7 @@ fn a_refusal_keeps_the_sheet_and_everything_else_closes_it() {
         TO_JS,
         "signAndMove",
         &[
+            "\n      said = outcomeInShort(report);",
             "\n      behind = report.behind_the_record;",
             "\n      behind = behindTheRecord(failure);",
             "\n      about = ticked[failure && failure.entry] || null;",
@@ -141,7 +142,7 @@ fn a_refusal_keeps_the_sheet_and_everything_else_closes_it() {
             "\n      if (!behind) return said;",
             "\n    } else {",
             "\n      closeMoveSheet(false);",
-            "\n      showMoveOutcome(",
+            "\n      showMoveOutcome(report === null ? [cell(\"p\", said)] : outcomeLines(report, ticked, destination));",
             "\n    await refresh(said, behind);",
             "\n    return said;",
         ],
@@ -159,6 +160,33 @@ fn a_refusal_keeps_the_sheet_and_everything_else_closes_it() {
     for focused in ["<div id=\"move-said\"", "<div id=\"move-outcome\""] {
         assert!(tag_at(INDEX_HTML, focused).contains("tabindex=\"-1\" hidden"));
     }
+}
+
+/// A chart that closes at once (a who's-here switch, the re-lock) takes the outcome's region with
+/// it, and the bottom line is all that is left. So that line says that the check found something,
+/// without a name or a drug; what it found is in the region.
+#[test]
+fn the_bottom_line_says_that_the_check_found_something() {
+    assert_eq!(
+        js_const(TO_JS, "CHECK_THE_OTHER_CHART"),
+        "Check the medicines on the other chart against its allergies."
+    );
+    in_order(
+        TO_JS,
+        "outcomeInShort",
+        &[
+            "const { check } = report;",
+            "\n  const words = [report.text.replace(/:$/, \".\")];",
+            "\n  if (check === null) return words[0];",
+            "\n  if (check.found.length + check.unchecked.length > 0) words.push(CHECK_THE_OTHER_CHART);",
+            "\n  return words.concat(check.notes).join(\" \");",
+        ],
+    );
+    let lines = js_fn(TO_JS, "outcomeLines");
+    assert!(
+        lines.contains("const lines = [cell(\"p\", report.text)];"),
+        "{lines}"
+    );
 }
 
 /// An outcome's sentence ("Not moved yet…", "Moved…" with "Open …") is true when it is said and may

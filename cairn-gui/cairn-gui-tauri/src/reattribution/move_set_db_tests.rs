@@ -233,12 +233,15 @@ async fn the_right_chart_is_checked_after() {
     // No drug list here: metformin cannot be told from the allergen, and silence would say so.
     assert_eq!(check.unchecked, ["metformin"]);
 
-    // The allergies there cannot be read: said, and nothing else (the move is in the record).
+    // The allergies there cannot be read: said, with what waits (the move is in the record).
     window_without(&owner, &mut state, "clinical_allergy").await;
     let check = check_after(&state, b, &[allergy], &[note]).await;
+    // Nothing moved, so nothing there is to be looked at.
+    let only_waits = check_after(&state, b, &[], &[allergy]).await;
     // A note warns of nothing, whatever can be read.
     let of_a_note = check_after(&state, b, &[note], &[]).await;
     drop_minus(&owner).await;
-    assert_eq!(check.unwrap().notes, [COULD_NOT]);
+    assert_eq!(check.unwrap().notes, [COULD_NOT, WAITS_OUT]);
+    assert_eq!(only_waits.unwrap().notes, [WAITS_OUT]);
     assert_eq!(of_a_note, None);
 }

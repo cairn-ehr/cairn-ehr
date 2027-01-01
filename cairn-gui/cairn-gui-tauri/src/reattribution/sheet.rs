@@ -33,7 +33,7 @@ fn unsigned_notes(drafts: &[NoteDraft], staff: &str) -> Vec<Unsigned> {
         .filter(|p| p.writer.as_deref() == Some(staff) && !p.narrative.trim().is_empty())
         .map(|p| Unsigned {
             what: "Note",
-            at: p.recording_started,
+            at: p.last_keystroke,
             text: p.narrative.clone(),
         })
         .collect()
@@ -91,8 +91,10 @@ pub async fn move_sheet_impl(
                 text: l.line_text,
             }));
         }
-        // Below the watchdog's 15 s (`NodeConnection::ANSWER_WITHIN`): a slow read is refused in
-        // words, never by cutting the connection.
+        // The question that grows with the node's moves (db/099's shortcut note) gets a limit below
+        // the watchdog's 15 s (`NodeConnection::ANSWER_WITHIN`, which times this whole hold), so
+        // that alone it is refused in words. The reads before it have only the watchdog, which
+        // cuts the connection.
         tx.batch_execute("SET LOCAL statement_timeout = '8s'")
             .await
             .map_err(|e| LocalDbFault::new("limiting the read of what can move", e))?;

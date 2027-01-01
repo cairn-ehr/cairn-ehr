@@ -24,9 +24,10 @@ use uuid::Uuid;
 
 /// The check failed: the two lists must be read by eye.
 pub const COULD_NOT: &str = "What was moved could not be checked against the allergies and \
-     medicines on that chart. Look at both there.";
-/// A move that waits has put nothing there yet.
-pub const WAITS_OUT: &str = "What still waits was not part of this check.";
+     medicines on the other chart. Look at both there.";
+/// A move that waits has put nothing there yet. Said alone when nothing else was checked.
+pub const WAITS_OUT: &str = "What waits has not been checked against the allergies and medicines \
+     on the other chart.";
 
 /// What the check found on the right chart; absent when it has nothing to say.
 #[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -166,14 +167,11 @@ pub(super) async fn check_after(
             "the check after a move was not made: {}",
             operator_chain(&e)
         );
-        let notes = vec![COULD_NOT];
-        (
-            CheckView {
-                notes,
-                ..Default::default()
-            },
-            false,
-        )
+        let mut view = CheckView::default();
+        if !moved.is_empty() {
+            view.notes.push(COULD_NOT); // else nothing has arrived there to be looked at
+        }
+        (view, !waiting.is_empty()) // what it is was not read either
     });
     if left_out {
         view.notes.push(WAITS_OUT);
