@@ -65,13 +65,18 @@ fn the_panel_is_never_a_dialog() {
 #[test]
 fn a_late_answer_is_dropped_and_a_failure_is_shown() {
     let read = js_fn(STATUS_JS, "readRecordStatus");
-    let revision = position(read, "const revision = ++statusRevision;");
+    // Asked first: a read for a chart already left would outdate the read of the one on screen.
+    let left = position(read, "\n  if (patient !== displayedPatient) return;");
+    let revision = position(read, "\n  const revision = ++statusRevision;");
     let sent = position(
         read,
         "await invoke(\"record_status\", { patientId: patient })",
     );
     let caught = position(read, "} catch (failure) {");
-    assert!(revision < sent && sent < caught, "{read}");
+    assert!(
+        left < revision && revision < sent && sent < caught,
+        "{read}"
+    );
     let gate = "if (patient === displayedPatient && revision === statusRevision) ";
     assert!(
         read[sent..caught].contains(&format!("{gate}showRecordStatus(view);")),
@@ -243,35 +248,40 @@ fn withdraw_is_down_while_it_could_do_nothing() {
         sync.contains("if (signInFlight()) void signsSettled().then(syncStatusButtons);"),
         "{sync}"
     );
-    assert!(js_fn(STATUS_JS, "drawPanel").contains("syncStatusButtons();"));
-    assert!(js_fn(NOTES_JS, "showEditor").contains("syncStatusButtons();"));
+    for (script, caller) in [(STATUS_JS, "drawPanel"), (NOTES_JS, "showEditor")] {
+        assert!(
+            js_fn(script, caller).contains("\n  syncStatusButtons();"),
+            "{caller} asks again"
+        );
+    }
 }
 
 /// The chart changed: nothing of the last one's status is on screen, or can still arrive.
 #[test]
 fn a_chart_change_takes_the_status_down() {
-    assert!(js_fn(MAIN_JS, "clearChart").contains("clearRecordStatus();"));
+    assert!(js_fn(MAIN_JS, "clearChart").contains("\n  clearRecordStatus();"));
     let clear = js_fn(STATUS_JS, "clearRecordStatus");
     for step in [
-        "statusRevision += 1;",
-        "closeRecordStatus(false);",
-        "showRecordStatus(null);",
+        "\n  statusRevision += 1;",
+        "\n  closeRecordStatus(false);",
+        "\n  showRecordStatus(null);",
     ] {
         assert!(clear.contains(step), "{clear}");
     }
     let close = js_fn(STATUS_JS, "closeRecordStatus");
     assert!(
-        close.contains("el(\"record-status-panel\").hidden = true;"),
+        close.contains("\n  el(\"record-status-panel\").hidden = true;"),
         "{close}"
     );
     assert!(
-        close.contains("setMessage(el(\"record-status-said\"), \"\");"),
+        close.contains("\n  setMessage(el(\"record-status-said\"), \"\");"),
         "an outcome goes with the panel: {close}"
     );
 }
 
 /// Every chart read and every note act reads the status (`refresh` calls `readNotes`), and so does
-/// a signed allergy, which re-reads only its own list. The last answer stays while it is read.
+/// an allergy act that signed, or that failed in this window and may have: those re-read only their
+/// own list. The last answer stays while it is read.
 #[test]
 fn the_status_is_read_with_the_chart_and_after_every_act() {
     let notes = js_fn(NOTES_JS, "readNotes");
@@ -280,12 +290,12 @@ fn the_status_is_read_with_the_chart_and_after_every_act() {
         first.trim().starts_with("void readRecordStatus(patient);"),
         "{notes}"
     );
-    let signed = js_fn(ALLERGIES_JS, "afterSigned");
-    assert!(
-        position(signed, "if (patient !== displayedPatient) return;")
-            < position(signed, "void readRecordStatus(patient);"),
-        "{signed}"
-    );
+    for (caller, indent) in [("afterSigned", "\n  "), ("pressOnce", "\n    ")] {
+        let act = js_fn(ALLERGIES_JS, caller);
+        let gate = format!("{indent}if (patient !== displayedPatient) return;");
+        let read = format!("{indent}void readRecordStatus(patient);");
+        assert!(position(act, &gate) < position(act, &read), "{act}");
+    }
     let read = js_fn(STATUS_JS, "readRecordStatus");
     assert!(!read.contains("recordStatus = null"), "{read}");
 }
@@ -311,6 +321,46 @@ fn focus_is_never_lost_to_the_page() {
     );
     assert!(escape.contains("closeRecordStatus(true);"), "{escape}");
     assert!(!STATUS_JS.contains("document.addEventListener(\"keydown\""));
+}
+
+/// A button that had focus and can keep it no longer (Withdraw down while its act runs, a "Go to"
+/// whose entry left the screen) hands it to its item: Escape must still close the panel from there.
+#[test]
+fn a_button_that_goes_down_hands_its_focus_to_its_item() {
+    let sync = js_fn(STATUS_JS, "syncStatusButtons");
+    let had = position(
+        sync,
+        "\n    const focused = document.activeElement === button;",
+    );
+    let down = position(sync, "button.disabled = ");
+    let hidden = position(sync, "button.hidden = ");
+    let rescued = position(
+        sync,
+        "\n    if (focused && (button.disabled || button.hidden)) button.closest(\"li\").focus();",
+    );
+    assert!(had < down && down < hidden && hidden < rescued, "{sync}");
+}
+
+/// The light says aloud whether its panel is open.
+#[test]
+fn the_light_says_whether_its_panel_is_open() {
+    for (name, open) in [("openRecordStatus", "true"), ("closeRecordStatus", "false")] {
+        let says =
+            format!("\n  el(\"record-status\").setAttribute(\"aria-expanded\", \"{open}\");");
+        assert!(js_fn(STATUS_JS, name).contains(&says), "{name}");
+    }
+}
+
+/// "Go to the entry": the row is looked up at the press (every read re-makes the rows), then the
+/// panel closes, because it lies over the lists, and only then does the entry's tab open on it.
+#[test]
+fn go_to_looks_up_closes_and_then_opens_the_tab() {
+    let go = js_fn(STATUS_JS, "goToEntry");
+    let row = position(go, "\n  const row = rowHolding(item.go_to);");
+    let none = position(go, "\n  if (row === null) return;");
+    let close = position(go, "\n  closeRecordStatus(false);");
+    let open = position(go, "\n  focusInTab(row);");
+    assert!(row < none && none < close && close < open, "{go}");
 }
 
 /// The dashboard clips what overflows it, and its lowest height is measured from the heads

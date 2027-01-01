@@ -45,11 +45,12 @@ let statusRevision = 0;
 
 /**
  * Read the status of `patient`. The last answer stays up meanwhile, so the light does not blink on
- * every act. An answer for a chart the clinician has left is dropped, as is one a newer read has
- * overtaken. A fault drawing the answer is said as a failure too: a light nobody could draw must
- * not stay green.
+ * every act. A read for a chart the clinician has left is not started (it would outdate the read of
+ * the one on screen), and its answer is dropped, as is one a newer read has overtaken. A fault
+ * drawing the answer is said as a failure too: a light nobody could draw must not stay green.
  */
 async function readRecordStatus(patient) {
+  if (patient !== displayedPatient) return;
   const revision = ++statusRevision;
   try {
     const view = await invoke("record_status", { patientId: patient });
@@ -158,14 +159,12 @@ function itemButton(item, act, text, press) {
  * that act's own re-read is drawn before it does, and would leave Withdraw down.
  */
 function syncStatusButtons() {
-  const panel = el("record-status-panel");
-  for (const button of panel.querySelectorAll('[data-act="withdraw"]')) {
-    button.disabled = noteDraft !== null || signInFlight();
-  }
-  for (const button of panel.querySelectorAll('[data-act="go-to"]')) {
+  for (const button of el("record-status-panel").querySelectorAll("[data-act]")) {
     const focused = document.activeElement === button;
-    button.hidden = rowHolding(button.dataset.ids.split(" ")) === null;
-    if (focused && button.hidden) button.closest("li").focus(); // never lost to the page
+    if (button.dataset.act === "withdraw") button.disabled = noteDraft !== null || signInFlight();
+    else button.hidden = rowHolding(button.dataset.ids.split(" ")) === null;
+    // Never lost to the page: Escape must still close the panel.
+    if (focused && (button.disabled || button.hidden)) button.closest("li").focus();
   }
   if (signInFlight()) void signsSettled().then(syncStatusButtons);
 }
