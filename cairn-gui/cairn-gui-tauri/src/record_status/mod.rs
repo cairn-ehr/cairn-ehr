@@ -3,7 +3,6 @@
 //! coloured flag on the spine of the folder, with the slips and unsigned sheets behind it.
 //!
 //! This file reads the record; `view.rs` grades and words what the read gave, and is pure.
-#![allow(dead_code)] // Task 5 registers the command
 use crate::funnel::view::ErrorView;
 use crate::link::judgement_view::refused;
 use crate::state::AppState;

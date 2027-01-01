@@ -292,6 +292,7 @@ function afterSigned(answer, patient, wasEntry) {
   if (patient !== displayedPatient) return;
   allergyRevision += 1; // a read sent before this act cannot draw over its answer
   void readMedList(); // the medication check reads the allergies: redraw its tags (main.js)
+  void readRecordStatus(patient); // and so may the light have changed (record_status.js)
   if (wasEntry || allergyCorrecting !== null) resetAllergyForm();
   if (answer.pane === null) {
     allergyCharts = null;

@@ -25,6 +25,8 @@
   --warn-bg: #fdf3e3;
   --warn-fg: #6b3f05;
   --warn-line: #b8791a;
+  --red: #b3261e;
+  --green: #1d6b34;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -37,6 +39,8 @@
     --warn-bg: #2c2317;
     --warn-fg: #f0d5a8;
     --warn-line: #c08b34;
+    --red: #f2938c;
+    --green: #86cf9b;
   }
 }
 
@@ -910,6 +914,87 @@ main {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+
+/* The status light (reattribution slice 5c-1) floats in the right-hand corner of the patient's head:
+   the name wraps beside it and has the section's full width below it. A column of its own broke a
+   name in the middle of a word on a narrow window, and the name is the wrong-chart affordance. The
+   band, a box with a border, starts below it.
+   Colour is the second channel: the shape, the count and the spoken name say the state. */
+#dash-patient #kind-band {
+  clear: right;
+}
+
+#record-status {
+  float: right;
+  margin: 0 0 0.25rem 0.5rem;
+  display: flex;
+  gap: 0.3rem;
+  padding: 0.1rem 0.5rem;
+  border-color: currentColor;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+#record-status[data-state="red"],
+#record-status[data-state="unknown"] {
+  color: var(--red);
+}
+
+#record-status[data-state="amber"] {
+  color: var(--warn-fg);
+}
+
+#record-status[data-state="green"] {
+  color: var(--green);
+}
+
+/* The panel lies over the page, under the light: record_status.js sets its place and its greatest
+   height. Out of the flow, because the dashboard clips what overflows it and its lowest height is
+   its tallest head (frame.js). Below who's here (z-index 9) and the lock. */
+#record-status-panel {
+  position: fixed;
+  z-index: 2;
+  box-sizing: border-box;
+  width: min(30rem, calc(100vw - 1rem));
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--fg);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+#record-status-panel h3 {
+  font-size: 1rem;
+  margin: 0.75rem 0 0;
+}
+
+#record-status-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#record-status-panel li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+#record-status-panel li:last-child {
+  border-bottom: none;
+}
+
+#record-status-panel p {
+  margin: 0.2rem 0;
+}
+
+#record-status-panel li button {
+  margin: 0.2rem 0.4rem 0 0;
+}
+
+#record-status-said {
+  font-weight: 600;
 }
 
 /* The alerts (design §6): each line a button that opens the warning's tab. It reads as a line of

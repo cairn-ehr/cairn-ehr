@@ -342,9 +342,8 @@ function clearDrawnList() {
 /**
  * Empty the chart view: no rows, no warnings, and a sign-off button that cannot fire. Called
  * whenever the chart changes, so one patient's list is never on screen under another patient's
- * header — not even for the moment a read is in flight, and not after a read that failed. Every
- * read still in flight is outdated too (#800): the fresh floor fails both `mayDraw` and
- * `isLatestRead` for any of them.
+ * header, not even while a read is in flight or after one that failed. Every read still in flight
+ * is outdated too (#800): the fresh floor fails both `mayDraw` and `isLatestRead` for it.
  */
 function clearChart() {
   drawnRevision = ++chartReadRevision;
@@ -353,6 +352,7 @@ function clearChart() {
   holdCharts(null);
   clearDuplicates(); // duplicates.js loads right after this file, before funnel.js's boot
   clearNotes(); // the note pane and its editor (notes.js)
+  clearRecordStatus(); // the light and its panel (record_status.js)
   clearAllergies(); // the allergy strip, its lists and its form (allergies.js)
   clearMedList(); // its unsigned medication lines, their pending saves queued (med_list.js)
   clearMedChart(); // the medication line editor (med_chart.js)

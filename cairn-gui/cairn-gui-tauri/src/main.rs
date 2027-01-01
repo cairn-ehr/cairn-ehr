@@ -122,6 +122,8 @@ mod person_menu_webview_tests;
 mod read_again_webview_tests;
 mod reattribution;
 mod record_status;
+#[cfg(test)]
+mod record_status_webview_tests;
 mod rekey;
 mod release_fetch;
 #[cfg(test)]
@@ -316,6 +318,8 @@ fn main() -> anyhow::Result<()> {
             reattribution::destinations::move_destinations,
             reattribution::move_note::move_note,
             reattribution::move_note::withdraw_note_move,
+            reattribution::withdraw::withdraw_reattribution,
+            record_status::record_status,
             whos_here::whos_here_directory,
             whos_here::whos_here_pick,
             whos_here::relock,

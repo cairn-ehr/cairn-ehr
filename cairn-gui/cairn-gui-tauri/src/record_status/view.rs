@@ -163,6 +163,7 @@ fn holding<'a>(
 
 /// The entries a move holds: named by a waiting move from here, or by an arrival that does not
 /// count. The floor refuses a new move of any of them until that one is settled. Pure.
+#[allow(dead_code)] // Task 6: the notes pane offers no Move on an entry a move holds
 pub(crate) fn held_by_moves(marks: &[Mark], exceptions: &[ExceptionMark]) -> HashSet<Uuid> {
     holding(marks, exceptions)
         .flat_map(|(_, events)| events.iter().copied())

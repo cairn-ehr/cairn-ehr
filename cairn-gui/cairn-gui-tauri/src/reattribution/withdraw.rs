@@ -27,7 +27,6 @@
 //! The steps are `withdraw_note_move_impl`'s, every verdict before the key is asked for: the chart
 //! on screen, fixture mode, a readable id, [`withdrawable`], the key, the act. WHO may withdraw is
 //! the database door's decision (db/094), not this file's.
-#![allow(dead_code)] // Task 5 registers the command
 use super::move_note::{led, not_known, read_failed, FIXTURE, NOT_WAITING, NOT_WITHDRAWN};
 use crate::countersign_tray::event_types;
 use crate::funnel::view::{ErrorView, Recorded};

@@ -106,6 +106,23 @@
           <header id="identity" aria-label="Patient on this chart">
             <section id="dash-patient" class="dash-section" aria-label="Patient">
               <div class="dash-head">
+                <!-- The status light (reattribution slice 5c-1) and the panel it opens: is anything
+                     administrative outstanding on this record? In the pinned head, so it never
+                     scrolls away. The panel is not a dialog: the passphrase for "Withdraw the move"
+                     is typed in the signer strip while it is open. It lies over the page, so opening
+                     it moves nothing. record_status.js draws both; every sentence about the record is
+                     Rust's (`record_status/`). -->
+                <button id="record-status" type="button" aria-expanded="false" aria-controls="record-status-panel"></button>
+                <div id="record-status-panel" role="region" aria-labelledby="record-status-heading" hidden>
+                  <h2 id="record-status-heading" tabindex="-1">Record status</h2>
+                  <p id="record-status-said" tabindex="-1" hidden></p>
+                  <p id="record-status-doubt" hidden></p>
+                  <p id="record-status-none" hidden>Nothing outstanding</p>
+                  <h3 id="record-status-attention-heading" hidden>Needs attention</h3>
+                  <ul id="record-status-attention" aria-labelledby="record-status-attention-heading"></ul>
+                  <h3 id="record-status-moved-heading" hidden>What moved</h3>
+                  <ul id="record-status-moved" aria-labelledby="record-status-moved-heading"></ul>
+                </div>
                 <!-- What KIND of chart this is, when it is not known to be a real person's (ADR-0115):
                      a synthetic (training) patient, or a chart whose registration this node does not
                      hold. First in the header, above the name it qualifies, and there for as long as
@@ -855,6 +872,7 @@
     <script src="notes.js"></script>
     <script src="notes_discard.js"></script>
     <script src="notes_move.js"></script>
+    <script src="record_status.js"></script>
     <script src="delabel_pick.js"></script>
     <script src="allergy_overlays.js"></script>
     <script src="drug_pick.js"></script>

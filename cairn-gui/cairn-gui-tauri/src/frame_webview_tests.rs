@@ -47,6 +47,16 @@ const REGIONS: [(&str, &[&str]); 15] = [
     (
         "<section id=\"dash-patient\"",
         &[
+            "record-status",
+            "record-status-panel",
+            "record-status-heading",
+            "record-status-said",
+            "record-status-doubt",
+            "record-status-none",
+            "record-status-attention-heading",
+            "record-status-attention",
+            "record-status-moved-heading",
+            "record-status-moved",
             "kind-band",
             "patient-heading",
             "identity-born",

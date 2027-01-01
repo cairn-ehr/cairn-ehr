@@ -42,10 +42,9 @@ const PARTLY_TYPED_TIME =
  * writer's earlier unsigned parts the editor's "also covers" line names (slice 3c-2; empty for a new
  * note), sent with every Sign as `alsoVouches`, so what the strip showed is what Sign vouches. A
  * draft kept as a new one (notes_save.js's `keepUnsavedText`) copies both: text typed as an
- * addendum stays one.
- * Two marks are added later:
- * `mayBeSigned`, once a Sign of it might have signed (a `spent` save then forks nothing), and
- * `keptOnScreen`, once its unsaved text has been kept as a new draft (notes_save.js).
+ * addendum stays one. Two marks are added later: `mayBeSigned`, once a Sign of it might have signed
+ * (a `spent` save then forks nothing), and `keptOnScreen`, once its unsaved text has been kept as a
+ * new draft (notes_save.js).
  * Read into a local named `held`, never `draft`: `draft` is a Rust `DraftView` here, and the
  * field-drift guard (notes_webview_tests.rs) reads every `draft.<field>` against it.
  */
@@ -59,12 +58,12 @@ let notesRevision = 0;
  * "sign-off-unknown" (notes_compound.js); or null when nothing was pressed. It never rejects. The idle re-lock and a switch of who's here wait for it.
  */
 let noteSigning = Promise.resolve(null);
-/** A Sign, Discard or sign-off was pressed and has not settled: a switch then says its outcome in
- * the picker. */
+/** A Sign, Discard or sign-off has not settled yet: a switch then says its outcome in the picker. */
 let noteSignInFlight = false;
 
 /** Read the note pane for `patient` (main.js's `refresh`, beside the medication list). */
 async function readNotes(patient) {
+  void readRecordStatus(patient); // record_status.js: every chart read and note act moves the light
   const revision = ++notesRevision;
   try {
     const pane = await invoke("note_list", { patientId: patient });
@@ -408,6 +407,7 @@ function showEditor(open) {
   el("note-editor").hidden = !open;
   el("new-note").hidden = open;
   for (const go of el("note-drafts").querySelectorAll(".continue-here")) go.hidden = open;
+  syncStatusButtons(); // record_status.js: Withdraw the move waits for the draft too
   setSigning(false);
 }
 

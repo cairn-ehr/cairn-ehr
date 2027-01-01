@@ -1,0 +1,325 @@
+// The status light (reattribution slice 5c-1, #1302): one small button at the right-hand corner of
+// the pinned patient head, saying whether anything administrative is outstanding on this record,
+// and the panel it opens, listing each thing with the button that settles it. On paper: the ward
+// clerk's coloured flag on the spine of the folder, with the slips and unsigned sheets behind it.
+//
+// What is decided elsewhere, not in this file: the state, the count, the spoken name, every
+// sentence, which item may be withdrawn and by whom (cairn-gui-tauri's `record_status/`), and what a
+// withdraw did (`reattribution/withdraw.rs`). What IS decided here, each pinned in
+// record_status_webview_tests.rs:
+//  - What was not read is never green. No answer yet is "…"; a read that failed, or one that could
+//    not look everywhere, is "?". A failure replaces the last answer rather than leaving it up.
+//  - The panel is not a dialog, and a press elsewhere does not close it: the passphrase for
+//    "Withdraw the move" is typed in the signer strip, outside it. The light again, Escape in it,
+//    a "Go to" and leaving the chart close it.
+//  - A peer's text (the mover's reason) is drawn as text in an element of its own (`whyLine`).
+//
+// Classic script, loaded right after notes_move.js, sharing main.js's `el`, `cell`, `setMessage`,
+// `invoke`, `refresh`, `say` and `displayedPatient`; notes_move.js's `whyLine` and `moveIdLine`;
+// notes.js's `noteDraft`, `signInFlight` and `signsSettled`; signer.js's credential helpers;
+// dashboard.js's `focusInTab`; funnel.js's `failureText`; chart_stale.js's `behindTheRecord` and
+// leave_chart.js's `chartAct`: all read only when a chart is read or a key pressed, long after every
+// script has loaded. notes.js's `readNotes` and allergies.js's `afterSigned` call
+// `readRecordStatus`; main.js's `clearChart` calls `clearRecordStatus`.
+"use strict";
+
+/** The light's name before the first answer, and when the read failed. Every other is Rust's. */
+const BEING_READ = "Record status: being read";
+const NOT_READ = "Record status: could not be read";
+
+/** Each state's shape: with the count beside it, the state is told without the colour. */
+const LIGHT_SHAPES = { red: "■", unknown: "■", amber: "▲", green: "○", reading: "◌" };
+
+/** The space kept between the panel and the window's edges (px). */
+const PANEL_GAP = 8;
+/** However low on the page the head is, at least this much of the panel shows (px). */
+const PANEL_LEAST = 200;
+
+/**
+ * The status of the chart on screen: the last answer (Rust's `RecordStatusView`), or
+ * `{ failed: text }` when the read failed, or null while the first is being read.
+ */
+let recordStatus = null;
+/** The newest status read started; an older answer is dropped. */
+let statusRevision = 0;
+
+/**
+ * Read the status of `patient`. The last answer stays up meanwhile, so the light does not blink on
+ * every act. An answer for a chart the clinician has left is dropped, as is one a newer read has
+ * overtaken. A fault drawing the answer is said as a failure too: a light nobody could draw must
+ * not stay green.
+ */
+async function readRecordStatus(patient) {
+  const revision = ++statusRevision;
+  try {
+    const view = await invoke("record_status", { patientId: patient });
+    if (patient === displayedPatient && revision === statusRevision) showRecordStatus(view);
+  } catch (failure) {
+    if (patient === displayedPatient && revision === statusRevision) showRecordStatus({ failed: failureText(failure) });
+  }
+}
+
+/** Hold `answer` as the status of the chart on screen, and draw it. */
+function showRecordStatus(answer) {
+  recordStatus = answer;
+  drawLight();
+  drawPanel();
+}
+
+/** The answer when it is a status, or null: nothing read yet, or the read failed. */
+function statusRead() {
+  return recordStatus !== null && !recordStatus.failed ? recordStatus : null;
+}
+
+/**
+ * Draw the light: a shape, and the count, "?" (not read, or not everywhere) or "…" (being read).
+ * Both are hidden from a screen reader, which hears the name instead.
+ */
+function drawLight() {
+  const view = statusRead();
+  let light = { state: "reading", mark: "…", name: BEING_READ };
+  if (view !== null) {
+    const mark = view.state === "unknown" ? "?" : view.count > 0 ? String(view.count) : "";
+    light = { state: view.state, mark, name: view.spoken };
+  } else if (recordStatus !== null) {
+    light = { state: "unknown", mark: "?", name: NOT_READ };
+  }
+  const button = el("record-status");
+  button.dataset.state = light.state;
+  button.setAttribute("aria-label", light.name);
+  button.replaceChildren(
+    cell("span", LIGHT_SHAPES[light.state], { "aria-hidden": "true" }),
+    cell("span", light.mark, { "aria-hidden": "true" }),
+  );
+}
+
+/**
+ * Draw what the panel lists, open or not. Focus that was on an item goes back to it: a re-read
+ * re-makes every item, and a keyboard user must not be thrown to the top of the page by one. Focus
+ * anywhere else is left alone.
+ */
+function drawPanel() {
+  const view = statusRead();
+  const panel = el("record-status-panel");
+  const active = document.activeElement;
+  const from = panel.contains(active) ? active.closest("li") : null;
+  const unread = recordStatus === null ? BEING_READ : recordStatus.failed;
+  setMessage(el("record-status-doubt"), view ? view.doubt : unread);
+  el("record-status-none").hidden = !(view && view.state === "green");
+  drawItems("attention", view ? view.attention : []);
+  drawItems("moved", view ? view.moved : []);
+  syncStatusButtons();
+  placePanel();
+  if (from !== null) focusItem(from.dataset.item, active.dataset.act);
+}
+
+/** Draw one of the two lists, `group` ("attention" or "moved"); an empty one has no heading. */
+function drawItems(group, items) {
+  el("record-status-" + group).replaceChildren(...items.map(statusItem));
+  el("record-status-" + group + "-heading").hidden = items.length === 0;
+}
+
+/**
+ * One item (Rust's `ItemView`): its sentence, who may settle it when no button here does, the
+ * mover's reason, the move's id (how a clerk finds it at the CLI), then its buttons.
+ */
+function statusItem(item) {
+  const li = document.createElement("li");
+  li.dataset.item = item.key;
+  li.tabIndex = -1; // it can take focus: a tag opens the panel at its item
+  li.append(cell("p", item.words));
+  if (item.settle !== null) li.append(cell("p", item.settle));
+  if (item.reason !== null) li.append(whyLine(item.reason));
+  if (item.move_id !== null) li.append(moveIdLine(item.move_id));
+  if (item.can_withdraw) {
+    li.append(itemButton(item, "withdraw", "Withdraw the move", () => withdrawMoveOf(item)));
+  }
+  if (item.go_to.length > 0) {
+    const go = itemButton(item, "go-to", item.go_to_label, () => goToEntry(item));
+    go.dataset.ids = item.go_to.join(" ");
+    li.append(go);
+  }
+  return li;
+}
+
+/** A button on `item`, known by `act` across redraws; its accessible name says which item. */
+function itemButton(item, act, text, press) {
+  const button = cell("button", text, { type: "button", "aria-label": text + ": " + item.words });
+  button.dataset.act = act;
+  button.addEventListener("click", press);
+  return button;
+}
+
+/**
+ * Which of the panel's buttons lead anywhere now. Withdraw is down while the editor holds a draft
+ * or an act is in flight (one strip credential serves one act), and "Go to" is not offered while
+ * no row on screen holds the entry. Asked on every draw, when the editor opens or closes
+ * (notes.js's `showEditor`), when the lists are drawn again, and once the act in flight settles:
+ * that act's own re-read is drawn before it does, and would leave Withdraw down.
+ */
+function syncStatusButtons() {
+  const panel = el("record-status-panel");
+  for (const button of panel.querySelectorAll('[data-act="withdraw"]')) {
+    button.disabled = noteDraft !== null || signInFlight();
+  }
+  for (const button of panel.querySelectorAll('[data-act="go-to"]')) {
+    const focused = document.activeElement === button;
+    button.hidden = rowHolding(button.dataset.ids.split(" ")) === null;
+    if (focused && button.hidden) button.closest("li").focus(); // never lost to the page
+  }
+  if (signInFlight()) void signsSettled().then(syncStatusButtons);
+}
+
+/** Focus the item `key`: its button `act` when that can take focus, else the item, else the heading. */
+function focusItem(key, act) {
+  const items = [...el("record-status-panel").querySelectorAll("li")];
+  const li = items.find((other) => other.dataset.item === key) || null;
+  const button = li && act ? li.querySelector('[data-act="' + act + '"]') : null;
+  for (const node of [button, li, el("record-status-heading")]) {
+    if (node === null) continue;
+    node.focus();
+    if (document.activeElement === node) return; // a button that is down or hidden takes no focus
+  }
+}
+
+/**
+ * Open the panel. From the light (no `itemKey`) focus stays on the light: WebKit gives a clicked
+ * button none, and Escape must work there. From anywhere else it goes to the item `itemKey`, or
+ * to the heading when there is no such item.
+ */
+function openRecordStatus(itemKey) {
+  el("record-status-panel").hidden = false;
+  el("record-status").setAttribute("aria-expanded", "true");
+  drawPanel();
+  if (itemKey === undefined) el("record-status").focus();
+  else focusItem(itemKey);
+}
+
+/** Close the panel; what was said in it goes too. `toLight`: focus returns to the light. */
+function closeRecordStatus(toLight) {
+  el("record-status-panel").hidden = true;
+  el("record-status").setAttribute("aria-expanded", "false");
+  setMessage(el("record-status-said"), "");
+  if (toLight) el("record-status").focus();
+}
+
+/** The chart changed (main.js's `clearChart`): the last one's status goes, and cannot come back. */
+function clearRecordStatus() {
+  statusRevision += 1;
+  closeRecordStatus(false);
+  showRecordStatus(null);
+}
+
+/**
+ * Put the open panel under the light, inside the window: the light's own section is narrow and the
+ * dashboard clips what overflows it, so the panel lies over the page (`position: fixed`) at a place
+ * only a script can work out. It starts below the whole pinned head the light stands in, so the
+ * patient's name and band stay in sight while a button of it is pressed. A panel too long for the
+ * window scrolls, and is then a Tab stop, so the keyboard can scroll it.
+ */
+function placePanel() {
+  const panel = el("record-status-panel");
+  if (panel.hidden) return;
+  const light = el("record-status");
+  const under = light.closest(".dash-head").getBoundingClientRect().bottom;
+  const { clientWidth, clientHeight } = document.documentElement;
+  const top = Math.max(PANEL_GAP, Math.min(under, clientHeight - PANEL_LEAST));
+  const left = Math.max(PANEL_GAP, Math.min(light.getBoundingClientRect().left, clientWidth - PANEL_GAP - panel.offsetWidth));
+  panel.style.top = top + "px";
+  panel.style.left = left + "px";
+  panel.style.maxHeight = clientHeight - top - PANEL_GAP + "px";
+  panel.tabIndex = panel.scrollHeight > panel.clientHeight ? 0 : -1;
+}
+
+/**
+ * The row on screen that holds one of the events `ids`: a note (notes_compound.js marks it with its
+ * parts' ids), else an allergy line; null when none does. Rust's `go_to` holds only ids of this
+ * chart's own events.
+ */
+function rowHolding(ids) {
+  const holds = (held) => (held || "").split(" ").some((id) => ids.includes(id));
+  const notes = [...document.querySelectorAll("#note-list > li")];
+  const allergies = [...document.querySelectorAll("#allergy-details li")];
+  return (
+    notes.find((li) => holds(li.dataset.parts)) || allergies.find((li) => holds(li.dataset.shown)) || null
+  );
+}
+
+/**
+ * "Go to the entry" / "Go to the note": its tab opens with focus on it. The row is looked up at the
+ * press, because every read re-makes the rows. The panel closes first: it lies over the lists, and
+ * would hide the entry it leads to.
+ */
+function goToEntry(item) {
+  const row = rowHolding(item.go_to);
+  if (row === null) return;
+  closeRecordStatus(false);
+  focusInTab(row);
+}
+
+/**
+ * A press of "Withdraw the move" (the slip torn up), as notes_move.js's `withdrawMove`: one act in
+ * flight, the strip's credential, the strip cleared both ways, Rust's words said, and the chart
+ * read again on every path, so the light and the lists show what the record now holds.
+ */
+function withdrawMoveOf(item) {
+  if (noteDraft !== null || signInFlight()) return;
+  const patient = displayedPatient;
+  void chartAct(async () => {
+    setMessage(el("record-status-said"), "");
+    let said;
+    let behind = null;
+    try {
+      const report = await invoke("withdraw_reattribution", {
+        patientId: patient,
+        moveId: item.move_id,
+        credential: signerCredential(),
+      });
+      clearSigner(true);
+      said = report.text;
+      behind = report.behind_the_record;
+    } catch (failure) {
+      clearSigner();
+      said = failureText(failure);
+      behind = behindTheRecord(failure);
+    }
+    sayInPanel(said);
+    say(said); // in the bottom line too, which outlives the panel
+    await refresh(said, behind);
+    return said; // for a switch of who's here, should the panel have been closed meanwhile
+  }, "record-status-said");
+  syncStatusButtons(); // down at once, and back when it settles
+}
+
+/** Say an act's outcome in the panel, with focus on it; not when it was closed meanwhile. */
+function sayInPanel(text) {
+  if (el("record-status-panel").hidden) return;
+  setMessage(el("record-status-said"), text);
+  el("record-status-said").focus();
+}
+
+/** Escape in the panel or on the light closes the panel, unless something in it took the key. */
+function onStatusKey(event) {
+  if (event.key !== "Escape" || event.defaultPrevented || el("record-status-panel").hidden) return;
+  event.preventDefault();
+  closeRecordStatus(true);
+}
+
+el("record-status").addEventListener("click", () => {
+  if (el("record-status-panel").hidden) openRecordStatus();
+  else closeRecordStatus(true);
+});
+for (const id of ["record-status", "record-status-panel"]) el(id).addEventListener("keydown", onStatusKey);
+
+// The panel follows the light: when the window or the title bar changes size (a hint under the
+// signer strip pushes the page down), and when a page too tall for its window scrolls.
+for (const type of ["resize", "scroll"]) window.addEventListener(type, placePanel);
+const statusPlace = new ResizeObserver(placePanel);
+for (const id of ["title-bar", "workspace"]) statusPlace.observe(el(id));
+
+// The notes and the allergies are read on their own and may be drawn after the status is.
+const goToRows = new MutationObserver(syncStatusButtons);
+goToRows.observe(el("note-list"), { childList: true });
+goToRows.observe(el("allergy-details"), { childList: true, subtree: true });
+
+drawLight();
