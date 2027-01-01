@@ -805,6 +805,8 @@ const MARKED_COMMIT_SITES: &[&str] = &[
     "crates/cairn-node/src/reattribution.rs",
     // reattribution_followup.rs (#1219): `follow_up` submits a countersign or withdraw and commits once.
     "crates/cairn-node/src/reattribution_followup.rs",
+    // reattribution_set.rs (#1302): `move_set` submits every move of the set and commits once.
+    "crates/cairn-node/src/reattribution_set.rs",
     "crates/cairn-node/src/patient/register.rs",
     "crates/cairn-node/src/medication/signoff.rs",
     "crates/cairn-node/src/medication/sealed_submit.rs",

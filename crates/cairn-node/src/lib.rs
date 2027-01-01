@@ -31,6 +31,8 @@ pub mod reattribution;
 pub mod reattribution_exception_marks;
 pub mod reattribution_followup;
 pub mod reattribution_marks;
+pub mod reattribution_set;
+pub mod reattribution_sheet;
 pub mod release_intake;
 pub mod replay_wait;
 pub mod restore;

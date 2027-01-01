@@ -100,18 +100,18 @@ section "5c-2: the move sheet" (approved 2026-12-31), facts L1–L15, and "Not g
 
 ```sql
 cairn_reattribution_sheet(p_charts uuid[], p_staff text, p_node text, p_named uuid) RETURNS jsonb
--- { now, unread, gone: [time], statements: [ { chart, named, whole, placed_at, threads: [uuid], cannot, doses: [..],
+-- { now, unread, gone: [time], statements: [ { chart, named, placed_at, threads: [uuid], cannot, doses: [..],
 --   events: [ { id, type, at, fresh, begins, adds, wrote, signed, others: [name|null] } ] } ] }
 ```
 
 ```rust
 pub struct Sheet { pub now: DateTime<Utc>, pub unread: i64, pub gone: Vec<DateTime<Utc>>, pub statements: Vec<Statement> }
-pub struct Statement { pub chart: Uuid, pub named: bool, pub whole: bool, pub placed_at: DateTime<Utc>,
+pub struct Statement { pub chart: Uuid, pub named: bool, pub placed_at: DateTime<Utc>,
     pub threads: Vec<Uuid>, pub cannot: Option<Cannot>, pub doses: Vec<Uuid>, pub events: Vec<Held> }
 pub struct Held { pub id: Uuid, pub event_type: String, pub at: DateTime<Utc>, pub fresh: bool, pub begins: bool,
     pub adds: bool, pub wrote: bool, pub signed: bool, pub others: Vec<Option<String>> }
 pub enum Cannot { Waiting, Uncounted, Reconciled, Adding, Unreadable }
-impl Statement { pub fn begun_by_them(&self) -> bool }   // whole, and every `begins` event is wrote && fresh
+impl Statement { pub fn begun_by_them(&self) -> bool }   // something begins it, and every `begins` event is wrote && fresh
 pub async fn sheet(tx, charts: &ChartSet, staff: Option<&str>, node_origin: &str, named: Option<Uuid>) -> anyhow::Result<Sheet>
 ```
 
@@ -125,8 +125,7 @@ Rules the SQL fixes, each with a test:
   theirs but `recorded`, or the signer key. **others** = the distinct names of every other contributor but `recorded`.
 - **begins** = a note that adds to nothing; an allergy entry that corrects nothing; a "none known"; a medication entry
   with no row in `medication_restore`. **adds** = a note that adds to another.
-- **whole** = the beginning is held and real: at least one `begins`; every target an allergy entry corrects is in the
-  statement; every thread of a medication line has its entry in the statement.
+- A statement nothing begins (its beginning is unreadable, or on another chart) is not begun by them.
 - **placed_at** = the note root's `recording_started`, else the earliest `begins` (else the earliest event) recorded.
 - **cannot**, first that holds: an empty `cairn_statement_of` → `unreadable`; a pending move names it → `waiting`; an
   uncounted arrival holds it → `uncounted`; `cairn_reattribution_medication_refusal` with the dose statement the line
@@ -143,8 +142,8 @@ Rules the SQL fixes, each with a test:
   thread, somebody else's, and on another chart (nothing); `gone` after a move, with no id; `placed_at` of a note;
   `unread`; a malformed `contributors` from a peer raises nothing.
 - [ ] Run both: they fail (the function does not exist).
-- [ ] Write the SQL, the Rust read and the registrations; run until green; mutate `fresh` and `whole` once each and see
-  the named test fail.
+- [ ] Write the SQL, the Rust read and the registrations; run until green; mutate `fresh`, `wrote` and the chart test once
+  each and see the named test fail.
 - [ ] Run the root guards `window_door_surface`, `event_chart_readers`, `schema_generation*`; commit.
 
 ### Task 2: a set of moves in one transaction

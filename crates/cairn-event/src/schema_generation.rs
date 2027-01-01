@@ -39,17 +39,17 @@
 //! crate both loaders already depend on.
 
 /// The numeric prefix of the newest migration in `db/`
-/// (`db/098_reattribution_exception_marks.sql` → 98).
+/// (`db/099_reattribution_sheet.sql` → 99).
 ///
 /// Bump this in the same commit that adds a `db/*.sql` file; the guard test enforces it.
-pub const SCHEMA_GENERATION: i32 = 98;
+pub const SCHEMA_GENERATION: i32 = 99;
 
 /// The oldest schema generation an older reference-UI window may run against (#909 slice C1).
 ///
 /// A window built at generation G keeps working against a database stamped at any generation
 /// whose floor is <= G. Raise it ONLY when a change would make an old window misbehave, and
 /// record the raise in [`WINDOW_FLOOR_LEDGER`] in the same commit (the tests enforce this).
-pub const WINDOW_FLOOR_GENERATION: i32 = 98;
+pub const WINDOW_FLOOR_GENERATION: i32 = 99;
 
 /// One row of the floor ledger: at `generation`, the floor stood at `floor`, and why.
 pub struct FloorEntry {
@@ -182,6 +182,17 @@ pub const WINDOW_FLOOR_LEDGER: &[FloorEntry] = &[
             "who countersigned a move and since when it has been in effect, that a move was \
              declined or taken back, and that a move is in effect with no countersignature that \
              counts",
+        ),
+    },
+    FloorEntry {
+        generation: 99,
+        floor: 99,
+        why: "raised: the window's move sheet reads db/099, and a window calls no door older than \
+              its floor. A window older than 99 moves one note at a time and cannot move an \
+              allergy or a medication line at all",
+        old_window_misses: Some(
+            "moving allergies and medications entered on the wrong chart, and moving several \
+             entries with one signature",
         ),
     },
 ];
