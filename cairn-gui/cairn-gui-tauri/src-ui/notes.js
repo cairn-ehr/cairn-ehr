@@ -63,7 +63,7 @@ let noteSignInFlight = false;
 
 /** Read the note pane for `patient` (main.js's `refresh`, beside the medication list). */
 async function readNotes(patient) {
-  void readRecordStatus(patient); // record_status.js: every chart read and note act moves the light
+  void readRecordStatus(patient); // record_status.js: the light, asked for after this chart's own reads
   const revision = ++notesRevision;
   try {
     const pane = await invoke("note_list", { patientId: patient });

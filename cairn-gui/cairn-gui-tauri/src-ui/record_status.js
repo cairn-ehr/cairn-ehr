@@ -58,8 +58,14 @@ let statusRevision = 0;
  * every act. A read for a chart the clinician has left is not started (it would outdate the read of
  * the one on screen), and its answer is dropped, as is one a newer read has overtaken. A fault
  * drawing the answer is said as a failure too: a light nobody could draw must not stay green.
+ *
+ * It gives way first. The window has one connection to its node, which answers in the order it was
+ * asked, and the notes, allergies and medications must not wait for the light. What calls this
+ * sends those reads in the same turn, so giving up one turn puts this read after them; it does not
+ * wait for their answers.
  */
 async function readRecordStatus(patient) {
+  await null;
   if (patient !== displayedPatient) return;
   const revision = ++statusRevision;
   try {

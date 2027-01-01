@@ -326,6 +326,41 @@ fn the_status_is_read_with_the_chart_and_after_every_act() {
     assert!(!read.contains("recordStatus = null"), "{read}");
 }
 
+/// The window has one connection to its node, and the node answers in the order it was asked: the
+/// light never stands in front of the notes, the allergies or the medications. It gives way once,
+/// and the three clinical reads of a chart are all sent before anything is waited for, so it is
+/// sent after them and waits for no answer of theirs.
+#[test]
+fn the_status_is_asked_for_after_the_clinical_reads() {
+    let read = js_fn(STATUS_JS, "readRecordStatus");
+    let gives_way = position(read, "\n  await null;");
+    assert!(
+        gives_way < position(read, "if (patient !== displayedPatient) return;"),
+        "a chart left meanwhile is not read: {read}"
+    );
+    let refresh = js_fn(MAIN_JS, "refresh");
+    assert_eq!(refresh.matches("await ").count(), 1, "{refresh}");
+    let list = position(refresh, "\n  await readMedList(");
+    for other in [
+        "\n  void readNotes(patient);",
+        "\n  void drawAllergies(patient);",
+    ] {
+        assert!(position(refresh, other) < list, "{refresh}");
+    }
+    for (src, reader, command) in [
+        (NOTES_JS, "readNotes", "note_list"),
+        (ALLERGIES_JS, "drawAllergies", "allergy_list"),
+        (MAIN_JS, "readMedList", "med_list"),
+    ] {
+        let body = js_fn(src, reader);
+        let sent = position(body, &format!("await invoke(\"{command}\""));
+        assert!(
+            !body[..sent].contains("await "),
+            "{reader} waits for something before it is sent: {body}"
+        );
+    }
+}
+
 /// Review Focus 5: a redraw keeps focus on the same button of the same item, else that item, else
 /// the heading, and touches focus only when it was on an item. Escape closes only from inside.
 #[test]
