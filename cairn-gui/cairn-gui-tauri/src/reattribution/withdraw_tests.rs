@@ -36,6 +36,15 @@ fn the_refusals_are_fixed() {
          whoever runs the node."
     );
     assert_eq!(
+        BEING_ADDED_TO,
+        "Someone is still writing an addition to it on this chart. Sign or discard that first."
+    );
+    assert_eq!(
+        LINE_REFERS,
+        "Someone is still writing a medication line that refers to it on this chart. Sign or \
+         remove that first."
+    );
+    assert_eq!(
         CANNOT_TELL,
         "Whether anything was added to it since cannot be read here, so the move was not \
          withdrawn. Ask whoever runs the node."

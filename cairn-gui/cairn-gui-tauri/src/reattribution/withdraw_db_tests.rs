@@ -22,12 +22,12 @@ use cairn_node::medication::stat_read::read_stat_orders;
 use cairn_node::note::read::list_patient_notes;
 use tokio_postgres::Client;
 
-async fn withdraws(owner: &Client) -> i64 {
+pub(super) async fn withdraws(owner: &Client) -> i64 {
     count(owner, "identity.reattribute-withdraw.asserted").await
 }
 
 /// Opens `chart` and withdraws `the_move` there with Sue's key: what the clinician reads.
-async fn sue_withdraws(state: &AppState, chart: Uuid, the_move: Uuid) -> String {
+pub(super) async fn sue_withdraws(state: &AppState, chart: Uuid, the_move: Uuid) -> String {
     open(state, chart).await;
     let (chart, the_move) = (chart.to_string(), the_move.to_string());
     withdraw_impl(state, &chart, &the_move, credential("sue"))
@@ -38,7 +38,7 @@ async fn sue_withdraws(state: &AppState, chart: Uuid, the_move: Uuid) -> String 
 
 /// Opens `chart` and presses Withdraw on `the_move` there with no key: the refusal. The key a walk
 /// signed with before is forgotten first, or it would be used here.
-async fn refused_there(state: &AppState, chart: Uuid, the_move: Uuid) -> ErrorView {
+pub(super) async fn refused_there(state: &AppState, chart: Uuid, the_move: Uuid) -> ErrorView {
     open(state, chart).await;
     state.forget_held_key().await;
     withdraw_impl(state, &chart.to_string(), &the_move.to_string(), None)
@@ -46,7 +46,7 @@ async fn refused_there(state: &AppState, chart: Uuid, the_move: Uuid) -> ErrorVi
         .unwrap_err()
 }
 
-async fn notes_on(owner: &Client, chart: Uuid) -> usize {
+pub(super) async fn notes_on(owner: &Client, chart: Uuid) -> usize {
     list_patient_notes(owner, chart).await.unwrap().notes.len()
 }
 

@@ -37,7 +37,7 @@ pub(super) async fn allergies_known(state: &AppState, chart: Uuid) {
 /// Chart metoprolol 50mg bd on `chart` beside a set-aside version per dose in `doses` (each as a
 /// GP letter reported it): one Sign. Answers the companion's thread and the versions' ids, in
 /// `doses`' order.
-pub(super) async fn charted_with_versions(
+pub(crate) async fn charted_with_versions(
     state: &AppState,
     owner: &Client,
     chart: Uuid,
@@ -87,7 +87,7 @@ pub(super) async fn charted_with_versions(
 }
 
 /// Press "Use this version instead" on `version`, as the webview sends it.
-pub(super) async fn restore(
+pub(crate) async fn restore(
     state: &AppState,
     chart: Uuid,
     charts: &[Uuid],

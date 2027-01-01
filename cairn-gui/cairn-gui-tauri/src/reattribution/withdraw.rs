@@ -11,18 +11,27 @@
 //! named (db/093). Whatever was added on this chart since was signed here and would stay: a stat
 //! dose given since would be parted from its order, the order would read as still to be given on
 //! the other chart, and the patient could be given the dose twice (#1490). So an arrival that has
-//! grown is refused ([`grown`]), and so is one whose statement cannot be read here.
+//! grown is refused ([`grown`]), and so is one whose statement cannot be read here. It is refused too
+//! while somebody is still writing an addition to it, or a medication line that refers to it: left
+//! behind, neither could be signed ([`being_written`]).
 //!
-//! KNOWN GAPS. In these three cases the withdraw still goes ahead. The check that would close them
-//! belongs in the database door, which makes none today, for every client (#1490):
+//! KNOWN GAPS. In these cases the withdraw still goes ahead, and something stays behind (#1490). A
+//! check in the database door would close the first three for every client. The door makes none
+//! today, so a withdraw that does not come through this file (Decline in the front door's tray, the
+//! command line) is refused for none of what this file checks either:
 //!
 //! - an addition this node HOLDS but cannot open: db/095 and db/096 leave it out of the statement,
-//!   so nothing seems to have been added. It stays behind; if it is a dose, the order goes back
-//!   alone;
+//!   so nothing seems to have been added. If it is a dose, the order goes back alone;
 //! - a medication line reconciled with another line since it arrived: that adds no event to the
 //!   line, and the line goes back alone, so one "same drug" group then spans two patients' charts;
-//! - anything recorded between the check and the act, which are two transactions because the key is
-//!   asked for in between: it stays behind, a dose without its order.
+//! - anything recorded, or begun and not signed, between the check and the act, which are two
+//!   transactions because the key is asked for in between;
+//!
+//! and two that no check in this node's door can see:
+//!
+//! - what was recorded, or is being written, on this chart at ANOTHER node and has not reached this
+//!   one. A recorded event arrives later and stays on this chart; unsigned work never travels;
+//! - words typed at a terminal that has not saved them here yet.
 //!
 //! The steps, every verdict before the key is asked for (pinned by `the_order_of_steps`): the chart
 //! on screen, fixture mode, a readable id, [`withdrawable`], the key, the act. WHO may withdraw is
@@ -38,10 +47,14 @@ use crate::write_failure::{key_locked, node_cannot_write};
 use cairn_event::medication::given::GIVEN_EVENT_TYPE;
 use cairn_node::chart_link::Reviewer;
 use cairn_node::db_diagnosis::{commit_outcome_unknown_event, LocalDbFault};
+use cairn_node::medication::draft::{read_draft_lines, writer_drafts};
 use cairn_node::medication::snapshot::in_snapshot;
+use cairn_node::note::draft::open_drafts;
 use cairn_node::reattribution_exception_marks::{exception_marks, ExceptionKind};
 use cairn_node::reattribution_followup::withdraw_move;
-use cairn_node::reattribution_marks::{marks, statement_kind, MarkKind, StatementKind};
+use cairn_node::reattribution_marks::{
+    marks, notes_pane_charts, statement_kind, MarkKind, StatementKind,
+};
 use tokio_postgres::Transaction;
 use uuid::Uuid;
 
@@ -56,6 +69,13 @@ pub const DOSE_SINCE: &str = "A dose was recorded on this chart since. Withdrawi
 /// Anything else was added to it here since.
 pub const ADDED_SINCE: &str = "Something was added to it on this chart since. Withdrawing would \
                                leave it behind. Ask whoever runs the node.";
+/// Somebody's addition to the note is open on this chart, not signed.
+pub const BEING_ADDED_TO: &str = "Someone is still writing an addition to it on this chart. Sign \
+                                  or discard that first.";
+/// A medication line on this chart, not signed yet, is a version of the arrived line or restores
+/// one of its versions. ("Remove" is the list's own word for taking a line off it.)
+pub const LINE_REFERS: &str = "Someone is still writing a medication line that refers to it on \
+                               this chart. Sign or remove that first.";
 /// The statement cannot be read whole here, so nobody can say whether it grew.
 pub const CANNOT_TELL: &str = "Whether anything was added to it since cannot be read here, so the \
                                move was not withdrawn. Ask whoever runs the node.";
@@ -132,10 +152,65 @@ async fn grown(tx: &Transaction<'_>, events: &[Uuid]) -> anyhow::Result<Option<&
     }))
 }
 
+/// Why the uncounted arrival of `events` may not be withdrawn yet: work nobody has signed, on one of
+/// the charts read for `patient`, refers to it. Such work keeps the chart it was begun on, so it
+/// would be left there referring to something on another patient's chart, and could not be signed.
+/// The move door refuses a move for an open addition in the same way (db/070).
+///
+/// Only work the node has SAVED, in the two stores it has for it: note drafts (db/065) and the
+/// medication list (db/078). One discarded, signed or put in the record by the timer is in neither.
+async fn being_written(
+    tx: &Transaction<'_>,
+    patient: Uuid,
+    events: &[Uuid],
+) -> anyhow::Result<Option<&'static str>> {
+    let ids: Vec<String> = events.iter().map(Uuid::to_string).collect();
+    // The two ways an unsigned medication line names a charted one: set aside beside it
+    // ("med:<thread>"), or restoring one of its set-aside versions.
+    let named = tx
+        .query_one(
+            "SELECT ARRAY(SELECT 'med:' || m.medication_id \
+                            FROM medication_statement m \
+                            JOIN event_log e ON e.content_address = m.content_address \
+                           WHERE e.event_id = ANY($1::text[]::uuid[])), \
+                    ARRAY(SELECT version_id::text FROM medication_set_aside \
+                           WHERE event_id = ANY($1::text[]::uuid[]))",
+            &[&ids],
+        )
+        .await
+        .map_err(|e| LocalDbFault::new("reading what an unsigned line may refer to", e))?;
+    let (lines, versions): (Vec<String>, Vec<String>) = (named.get(0), named.get(1));
+    let writers = writer_drafts(tx).await?;
+    let charts = notes_pane_charts(tx, patient).await?;
+    for &chart in charts.members() {
+        let drafts = open_drafts(tx, chart).await?;
+        if drafts
+            .iter()
+            .any(|d| d.addendum_to.is_some_and(|to| events.contains(&to)))
+        {
+            return Ok(Some(BEING_ADDED_TO));
+        }
+        // A list is one writer's; the lines of a writer not known are a list of their own.
+        let named_writers = writers.iter().filter(|(_, on, ..)| *on == chart);
+        let named_writers = named_writers.map(|(writer, ..)| Some(writer.as_str()));
+        for writer in named_writers.chain([None]) {
+            let refers = read_draft_lines(tx, chart, writer).await?.iter().any(|l| {
+                l.set_aside_of.as_ref().is_some_and(|m| lines.contains(m))
+                    || l.restores
+                        .is_some_and(|v| versions.contains(&v.to_string()))
+            });
+            if refers {
+                return Ok(Some(LINE_REFERS));
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// The move `move_id`, when it may be withdrawn from `patient`'s chart now; otherwise the refusal.
 /// The id comes from the webview, so it must be one of this chart's own marks.
 ///
-/// The marks and what was added since are read in ONE snapshot. The act is a second transaction
+/// The marks, what was added since and what is being written are read in ONE snapshot. The act is a second transaction
 /// (the module doc's KNOWN GAPS).
 async fn withdrawable(state: &AppState, patient: Uuid, move_id: Uuid) -> Result<Found, ErrorView> {
     let mut db = state
@@ -162,7 +237,12 @@ async fn withdrawable(state: &AppState, patient: Uuid, move_id: Uuid) -> Result<
         else {
             return Ok(Err(stale(NOT_WAITING)));
         };
-        Ok(match grown(tx, &m.events).await? {
+        // What was added is asked first: no signature or discard mends that.
+        let why = match grown(tx, &m.events).await? {
+            Some(why) => Some(why),
+            None => being_written(tx, patient, &m.events).await?,
+        };
+        Ok(match why {
             Some(why) => Err(refused(why)),
             None => Ok(Found {
                 kind: statement_kind(&m.event_types),
@@ -228,3 +308,7 @@ mod tests;
 #[cfg(test)]
 #[path = "withdraw_db_tests.rs"]
 mod db_tests;
+
+#[cfg(test)]
+#[path = "withdraw_unsigned_db_tests.rs"]
+mod unsigned_db_tests;
