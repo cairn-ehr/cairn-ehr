@@ -459,8 +459,10 @@ fn an_allergy_line_waiting_to_arrive_raises_the_alert_and_a_none_known_does_not(
         for (statement, types) in statements() {
             let raised =
                 mark == MarkKind::WaitingToArrive && statement == StatementKind::AllergyLine;
-            let expected =
-                "An allergy line is waiting to be moved here from another patient's chart.";
+            let expected = AlertView {
+                text: "An allergy line is waiting to be moved here from another patient's chart.",
+                item: format!("{}:waiting-to-arrive", id(90)),
+            };
             assert_eq!(
                 view(&one_mark(mark, types)).allergy_alert,
                 raised.then_some(expected),
@@ -468,4 +470,27 @@ fn an_allergy_line_waiting_to_arrive_raises_the_alert_and_a_none_known_does_not(
             );
         }
     }
+}
+
+/// Of several, the alert opens the newest: the first of them in the panel, whatever stands above
+/// it there.
+#[test]
+fn the_allergy_alert_opens_the_first_waiting_allergy_in_the_panel() {
+    let [_, (_, allergy), _, _, _, (_, unknown)] = statements();
+    let mark = |n, types: &Vec<String>, hh_mm| Mark {
+        recorded_at: ex::bne_at(hh_mm),
+        event_types: types.clone(),
+        ..mv::mark(MarkKind::WaitingToArrive, n, &[])
+    };
+    let v = view(&with_marks(vec![
+        mark(80, &allergy, "03:00"),
+        mark(81, &allergy, "03:30"),
+        mark(82, &unknown, "03:40"),
+        mark(83, &allergy, "03:10"),
+    ]));
+    let first = |i: &&ItemView| i.words.starts_with("An allergy line");
+    let first = &v.attention.iter().find(first).unwrap().key;
+    assert_eq!(*first, format!("{}:waiting-to-arrive", id(81)));
+    assert_eq!(v.allergy_alert.unwrap().item, *first);
+    assert!(v.attention[0].key.starts_with(&id(82).to_string()));
 }

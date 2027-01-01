@@ -207,10 +207,11 @@
             </section>
             <!-- Every chart-level warning that lives in a tab, mirrored (design §6), so none is
                  visible only in a tab that is not showing. Each line opens its tab at the warning.
-                 dashboard.js draws it from the warnings themselves; the list makes no sound, and
-                 the hidden line under it says a warning raised in a tab that is not showing. The
-                 heading is pinned and carries the count ("Alerts and warnings (3)"; bare when none),
-                 so a dashboard dragged short still says that warnings are listed below it. -->
+                 Above them, what the record's status says that affects treatment; such a line opens
+                 the status panel. dashboard.js draws it all; the list makes no sound, and the
+                 hidden line under it says a warning that is not in the tab on screen. The heading
+                 is pinned and carries the count ("Alerts and warnings (3)"; bare when none), so a
+                 dashboard dragged short still says that warnings are listed below it. -->
             <section id="dash-alerts" class="dash-section" aria-labelledby="dash-alerts-heading">
               <div class="dash-head">
                 <h2 id="dash-alerts-heading">Alerts and warnings<span id="dash-alerts-count"></span></h2>

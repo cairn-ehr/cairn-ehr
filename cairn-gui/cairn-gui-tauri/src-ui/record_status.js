@@ -15,11 +15,13 @@
 //  - A peer's text (the mover's reason) is drawn as text in an element of its own (`whyLine`).
 //  - The panes keep ONE short tag of a move (`tagRows`): an entry that may be another patient's must
 //    say so where it is read. Everything more is in the panel, which the tag opens.
+//  - What affects treatment is among the dashboard's alerts too (`recordAlertLines`), so that it is
+//    seen without a press: an allergy line waiting to arrive, and a status that could not be read.
 //
 // Classic script, loaded right after notes_move.js, sharing main.js's `el`, `cell`, `setMessage`,
 // `invoke`, `refresh`, `say` and `displayedPatient`; notes_move.js's `whyLine` and `moveIdLine`;
 // notes.js's `noteDraft`, `signInFlight` and `signsSettled`; signer.js's credential helpers;
-// dashboard.js's `focusInTab`; funnel.js's `failureText`; chart_stale.js's `behindTheRecord` and
+// dashboard.js's `focusInTab` and `queueDashRedraw`; funnel.js's `failureText`; chart_stale.js's `behindTheRecord` and
 // leave_chart.js's `chartAct`: all read only when a chart is read or a key pressed, long after every
 // script has loaded. notes.js's `readNotes` and allergies.js's `afterSigned` call
 // `readRecordStatus`; main.js's `clearChart` calls `clearRecordStatus`; notes.js's `renderNotes` and
@@ -29,6 +31,8 @@
 /** The light's name before the first answer, and when the read failed. Every other is Rust's. */
 const BEING_READ = "Record status: being read";
 const NOT_READ = "Record status: could not be read";
+/** What the dashboard's alerts say when the read failed: what nobody can tell from this screen. */
+const NOT_READ_ALERT = "Whether an entry here may be another patient's could not be read.";
 
 /** Each state's shape: with the count beside it, the state is told without the colour. */
 const LIGHT_SHAPES = { red: "■", unknown: "■", amber: "▲", green: "○", reading: "◌" };
@@ -66,9 +70,13 @@ async function readRecordStatus(patient) {
   }
 }
 
-/** Hold `answer` as the status of the chart on screen, and draw it. */
+/**
+ * Hold `answer` as the status of the chart on screen, and draw it. The dashboard's alerts are asked
+ * for first, so they follow even an answer that cannot be drawn.
+ */
 function showRecordStatus(answer) {
   recordStatus = answer;
+  queueDashRedraw();
   drawLight();
   drawPanel();
   tagRows();
@@ -77,6 +85,28 @@ function showRecordStatus(answer) {
 /** The answer when it is a status, or null: nothing read yet, or the read failed. */
 function statusRead() {
   return recordStatus !== null && !recordStatus.failed ? recordStatus : null;
+}
+
+/**
+ * The lines this record's status puts among the dashboard's alerts (dashboard.js's `alertLines`):
+ * an allergy line waiting to arrive, in Rust's words, or a status that could not be read. None
+ * while the first answer is awaited: nothing has failed yet. Nor for "unknown", a link in doubt,
+ * which has its own warning on the page. Each is known by what it opens, so the same answer read
+ * again is no new warning and another waiting allergy is one. A press opens the panel at that item,
+ * or at its heading, under which the failure's own words stand.
+ */
+function recordAlertLines() {
+  if (recordStatus === null) return [];
+  const source = el("record-status");
+  const view = statusRead();
+  if (view === null) {
+    const open = () => openRecordStatus(null);
+    return [{ key: "record-status:not-read", text: NOT_READ_ALERT, source, ambient: false, open }];
+  }
+  const waiting = view.allergy_alert;
+  if (waiting === null) return [];
+  const open = () => openRecordStatus(waiting.item);
+  return [{ key: "record-status:" + waiting.item, text: waiting.text, source, ambient: false, open }];
 }
 
 /**
@@ -191,7 +221,7 @@ function focusItem(key, act) {
 /**
  * Open the panel. From the light (no `itemKey`) focus stays on the light: WebKit gives a clicked
  * button none, and Escape must work there. From anywhere else it goes to the item `itemKey`, or
- * to the heading when there is no such item.
+ * to the heading when there is no such item (or `null`: the panel itself is what is opened).
  */
 function openRecordStatus(itemKey) {
   el("record-status-panel").hidden = false;

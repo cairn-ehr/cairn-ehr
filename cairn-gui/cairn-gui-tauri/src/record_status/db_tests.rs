@@ -226,7 +226,10 @@ async fn a_waiting_allergy_line_and_a_waiting_medication_line_are_items_here() {
     let v = status_of(&state, b).await;
     assert_eq!((v.state, v.count), ("red", 2), "{v:?}");
     assert!(v.tags.is_empty());
-    assert!(v.allergy_alert.is_some());
+    let alert = v.allergy_alert.as_ref().expect("said among the alerts");
+    let opens = v.attention.iter().find(|i| i.key == alert.item);
+    let words = &opens.expect("it opens an item of the panel").words;
+    assert!(words.starts_with("An allergy line"), "{words}");
     let json = serde_json::to_string(&v).unwrap();
     assert!(!json.contains("penicillin"), "not named: {json}");
 }

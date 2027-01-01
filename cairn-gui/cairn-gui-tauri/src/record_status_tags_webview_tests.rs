@@ -1,6 +1,7 @@
 //! Reattribution slice 5c-1 (#1302): what the status answer draws from its lists, as source guards
 //! (`record_status_webview_tests.rs` holds the rest, and says why they read the source): both lists
-//! of the panel, and the one tag an entry keeps in the panes.
+//! of the panel, the one tag an entry keeps in the panes, and the two lines said among the
+//! dashboard's alerts without a press.
 //!
 //! Every line a clinician's warning depends on is matched with its newline and indent, so the same
 //! line commented out does not satisfy its guard.
@@ -8,6 +9,7 @@ use crate::source_guard::{js_const, js_fn, position};
 
 const STATUS_JS: &str = include_str!("../src-ui/record_status.js");
 const NOTES_JS: &str = include_str!("../src-ui/notes.js");
+const DASHBOARD_JS: &str = include_str!("../src-ui/dashboard.js");
 const ALLERGIES_JS: &str = include_str!("../src-ui/allergies.js");
 const OVERLAYS_JS: &str = include_str!("../src-ui/allergy_overlays.js");
 
@@ -129,4 +131,109 @@ fn the_tags_are_drawn_last_after_every_redraw() {
         let shown = format!("\n  li.dataset.shown = {line}.shown_ids.join(\" \");");
         assert!(item.contains(&shown), "{item}");
     }
+}
+
+/// Each of `steps` stands in function `name` of `script`, in this order.
+fn in_order(script: &str, name: &str, steps: &[&str]) {
+    let body = js_fn(script, name);
+    let mut from = 0;
+    for step in steps {
+        from += position(&body[from..], step) + step.len();
+    }
+}
+
+/// What affects treatment is seen without a press (the design's "What stays on the page"): an
+/// allergy line waiting to arrive, in Rust's words, and a status that could not be read. Nothing
+/// has failed before the first answer, nor when Rust answered "unknown" (a doubted link, which has
+/// its own warning on the page): only a failed read raises the second line.
+#[test]
+fn a_waiting_allergy_and_an_unread_status_are_in_the_alerts() {
+    assert_eq!(
+        js_const(STATUS_JS, "NOT_READ_ALERT"),
+        "Whether an entry here may be another patient's could not be read."
+    );
+    in_order(
+        STATUS_JS,
+        "recordAlertLines",
+        &[
+            "\n  if (recordStatus === null) return [];",
+            "\n  const source = el(\"record-status\");",
+            "\n  const view = statusRead();",
+            "\n  if (view === null) {",
+            "\n    const open = () => openRecordStatus(null);",
+            "\n    return [{ key: \"record-status:not-read\", text: NOT_READ_ALERT, source, ambient: false, open }];",
+            "\n  const waiting = view.allergy_alert;",
+            "\n  if (waiting === null) return [];",
+            "\n  const open = () => openRecordStatus(waiting.item);",
+            "\n  return [{ key: \"record-status:\" + waiting.item, text: waiting.text, source, ambient: false, open }];",
+        ],
+    );
+    in_order(
+        DASHBOARD_JS,
+        "alertLines",
+        &[
+            "\n  const lines = [];",
+            "\n  lines.push(...recordAlertLines());",
+            "\n  return lines;",
+        ],
+    );
+}
+
+/// The alerts follow the status: every answer, and the chart being left (`showRecordStatus(null)`),
+/// draws them again. Asked for before anything is drawn from the answer, so an answer nobody could
+/// draw still takes the last one's alerts down. Queued, never run: the tags are drawn after it.
+#[test]
+fn every_status_answer_redraws_the_alerts() {
+    in_order(
+        STATUS_JS,
+        "showRecordStatus",
+        &[
+            "\n  recordStatus = answer;",
+            "\n  queueDashRedraw();",
+            "\n  drawLight();",
+        ],
+    );
+    assert!(!STATUS_JS.contains("redrawDash("));
+}
+
+/// Pressed, a line that is not in a tab opens what it says to open, as it stands now: the line is
+/// looked up again by its key, so the press never acts on an answer that has been replaced.
+#[test]
+fn an_alert_outside_the_tabs_opens_the_panel() {
+    in_order(
+        DASHBOARD_JS,
+        "alertItem",
+        &[
+            "\n  button.addEventListener(\"click\", () => {",
+            "\n    const now = alertLines().find((other) => other.key === line.key);",
+            "\n    if (now && now.open) now.open();",
+            "\n    else if (now) focusInTab(now.source);",
+        ],
+    );
+}
+
+/// A warning in no tab panel is never on screen in its tab, so it is said, once: `closest` finds no
+/// panel for it, and reading `.hidden` of none would stop the whole dashboard's redraw.
+#[test]
+fn an_alert_outside_the_tabs_is_said() {
+    in_order(
+        DASHBOARD_JS,
+        "inShowingTab",
+        &[
+            "\n  const panel = source.closest('[role=\"tabpanel\"]');",
+            "\n  return panel !== null && !panel.hidden;",
+        ],
+    );
+    let say = js_fn(DASHBOARD_JS, "announceAlerts");
+    assert!(
+        say.contains(
+            "\n    (line) => !before.has(line.key) && !line.ambient && !inShowingTab(line.source),"
+        ),
+        "{say}"
+    );
+    // A second allergy on its way has the first one's words. Chromium changes nothing when a node's
+    // text is set to what it already is, so nothing would be spoken: each is a new element.
+    let fresh =
+        "\n    say.replaceChildren(cell(\"span\", fresh.map((line) => line.text).join(\" \")));";
+    assert!(say.contains(fresh), "{say}");
 }

@@ -423,7 +423,7 @@ fn the_panel_lies_over_the_page() {
 #[test]
 fn record_status_js_reads_no_field_the_backend_does_not_send() {
     use crate::notes::NoteSignReport;
-    use crate::record_status::view::{ItemView, RecordStatusView, TagView};
+    use crate::record_status::view::{AlertView, ItemView, RecordStatusView, TagView};
     let view = serde_json::to_value(RecordStatusView {
         state: "red",
         count: 1,
@@ -445,7 +445,10 @@ fn record_status_js_reads_no_field_the_backend_does_not_send() {
             event_id: "e".into(),
             item: "k".into(),
         }],
-        allergy_alert: None,
+        allergy_alert: Some(AlertView {
+            text: "t",
+            item: "k".into(),
+        }),
     })
     .unwrap();
     let report = serde_json::to_value(NoteSignReport {
@@ -458,6 +461,7 @@ fn record_status_js_reads_no_field_the_backend_does_not_send() {
         ("item", &view["attention"][0]),
         ("report", &report),
         ("tag", &view["tags"][0]),
+        ("waiting", &view["allergy_alert"]),
     ] {
         let available = sent.as_object().expect("an object");
         let read = fields_read_in(STATUS_JS, binding);

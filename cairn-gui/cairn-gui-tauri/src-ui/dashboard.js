@@ -5,22 +5,25 @@
 //   queued here with every other, and the alerts below read its rows (`dashMedRows`).
 // - The alerts: every chart-level warning that lives in a tab, mirrored, and every warning on a
 //   medication line, so that no warning is visible only in a tab that is not showing (the
-//   design's first anti-goal).
+//   design's first anti-goal). Two lines come from no tab: what the record's status says that
+//   affects treatment (`recordAlertLines`), which would otherwise need a press on the light.
 //
 // - Both are drawn from what the tabs show THEMSELVES, by one observer on the tab pane: no script
 //   that raises a warning has to know the dashboard exists, and a future one cannot forget to
-//   tell it. (The rows are the one hand-off: the table is re-made on every read.)
-// - Each alert is a button that opens the warning's tab and moves focus to the warning.
+//   tell it. (The rows and the record's status are the two hand-offs: the table is re-made on
+//   every read, and the status is outside the tab pane. Each script calls `queueDashRedraw`.)
+// - Each alert is a button that opens the warning's tab and moves focus to the warning; a line
+//   from the record's status opens the status panel (its own `open`).
 // - The alerts list makes no sound. A warning raised in a tab that is not showing would otherwise
 //   never be spoken, so the hidden polite line `#dash-alerts-say` says it, once. An ambient
 //   warning (the duplicate banner, and the duplicate check's state in Identity) is never said: it
 //   takes no focus and makes no sound by specification.
 //
 // Reads main.js's `el` and `cell`, frame.js's `revealInTab`, med_list.js's `medLines` and
-// `drugWords`, and dash_meds.js's `dashMedRows` and its four drawing functions. The last two
-// files load AFTER this one, so they are read inside functions only, and the first draw waits for
-// DOMContentLoaded. Loads after frame.js and before funnel.js, whose boot can open a chart; it
-// decides nothing clinical and reads nothing from the node.
+// `drugWords`, dash_meds.js's `dashMedRows` and its four drawing functions, and record_status.js's
+// `recordAlertLines`. The last three files load AFTER this one, so they are read inside functions
+// only, and the first draw waits for DOMContentLoaded. Loads after frame.js and before funnel.js,
+// whose boot can open a chart; it decides nothing clinical and reads nothing from the node.
 "use strict";
 
 /**
@@ -188,12 +191,15 @@ function medAlertLines() {
 }
 
 /**
- * The alerts as they stand: one `{ key, text, source, ambient }` per source that is shown in its
- * tab, in document order, each element once (a source may match both selectors); then each
- * medication line's own warnings. It reads the page and changes nothing on it.
+ * The alerts as they stand: first what the record's status says that affects treatment, whose lines
+ * carry `open`, what a press does instead of going to `source`; then one
+ * `{ key, text, source, ambient }` per source that is shown in its tab, in document order, each
+ * element once (a source may match both selectors); then each medication line's own warnings. It
+ * reads the page and changes nothing on it.
  */
 function alertLines() {
   const lines = [];
+  lines.push(...recordAlertLines());
   for (const source of document.querySelectorAll(ALERT_SOURCES + ", " + ALERT_ROLES)) {
     const text = source.matches("#possible-duplicates") ? duplicatesText() : alertText(source);
     if (!shownInTab(source, text)) continue;
@@ -229,15 +235,16 @@ function focusHeading(id) {
 }
 
 /**
- * One line of the list: a button with the warning's words, which opens it in its tab. The source
- * is looked up again when it is pressed: a line's table row is re-made on every read, and the
- * list is not redrawn for that (its key is the same).
+ * One line of the list: a button with the warning's words, which opens it in its tab, or as the
+ * line itself says (`open`). The line is looked up again when it is pressed: a line's table row is
+ * re-made on every read, and the list is not redrawn for that (its key is the same).
  */
 function alertItem(line) {
   const button = cell("button", line.text, { type: "button" });
   button.addEventListener("click", () => {
     const now = alertLines().find((other) => other.key === line.key);
-    if (now) focusInTab(now.source);
+    if (now && now.open) now.open();
+    else if (now) focusInTab(now.source);
   });
   const li = document.createElement("li");
   li.append(button);
@@ -269,9 +276,15 @@ function drawAlertList(lines) {
   el("dash-alerts-count").textContent = lines.length > 0 ? " (" + lines.length + ")" : "";
 }
 
+/** Whether `source` is in the tab on screen. One that is in no tab (the record's status) never is. */
+function inShowingTab(source) {
+  const panel = source.closest('[role="tabpanel"]');
+  return panel !== null && !panel.hidden;
+}
+
 /**
  * Say, once, a warning the clinician would not otherwise hear: one new since the last redraw,
- * not ambient, raised in a tab that is not showing (one in the tab on screen is read there).
+ * not ambient, and not raised in the tab that is showing (one there is read there).
  * The announcer keeps its words while every warning it said is still listed, so a redraw with
  * nothing new is no change at all, and nothing is said twice. Once any of them is no longer
  * listed, it is emptied: it never holds a resolved warning's words. A removal is not spoken, and
@@ -281,11 +294,13 @@ function announceAlerts(lines) {
   const before = new Set(drawnAlerts.map((line) => line.key));
   const listed = new Set(lines.map((line) => line.key));
   const fresh = lines.filter(
-    (line) => !before.has(line.key) && !line.ambient && line.source.closest('[role="tabpanel"]').hidden,
+    (line) => !before.has(line.key) && !line.ambient && !inShowingTab(line.source),
   );
   const say = el("dash-alerts-say");
   if (fresh.length > 0) {
-    say.textContent = fresh.map((line) => line.text).join(" ");
+    // A new element each time: a second warning may have the same words as the first, and setting a
+    // node's text to what it already is can be no change, so nothing would be spoken.
+    say.replaceChildren(cell("span", fresh.map((line) => line.text).join(" ")));
     saidAlerts = fresh.map((line) => line.key);
   } else if (saidAlerts.some((key) => !listed.has(key))) {
     say.textContent = "";

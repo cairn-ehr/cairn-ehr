@@ -78,7 +78,7 @@ pub struct RecordStatusView {
     pub moved: Vec<ItemView>,
     pub tags: Vec<TagView>,
     /// Said among the dashboard's alerts, without a press: it affects treatment.
-    pub allergy_alert: Option<&'static str>,
+    pub allergy_alert: Option<AlertView>,
 }
 
 /// One thing in the panel.
@@ -107,6 +107,14 @@ pub struct ItemView {
 #[derive(Debug, serde::Serialize)]
 pub struct TagView {
     pub event_id: String,
+    /// That item's `key`.
+    pub item: String,
+}
+
+/// A line among the dashboard's alerts, and the item it opens.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct AlertView {
+    pub text: &'static str,
     /// That item's `key`.
     pub item: String,
 }
@@ -368,14 +376,19 @@ where
                 })
             })
             .collect(),
+        // Of several, the newest: the first of them in the panel.
         allergy_alert: read
             .marks
             .iter()
-            .any(|m| {
+            .filter(|m| {
                 m.kind == MarkKind::WaitingToArrive
                     && statement_kind(&m.event_types) == StatementKind::AllergyLine
             })
-            .then_some("An allergy line is waiting to be moved here from another patient's chart."),
+            .min_by_key(|m| Reverse(m.recorded_at))
+            .map(|m| AlertView {
+                text: "An allergy line is waiting to be moved here from another patient's chart.",
+                item: mark_key(m),
+            }),
     }
 }
 
