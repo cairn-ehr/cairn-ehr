@@ -22,6 +22,10 @@ const KINDS: [(StatementKind, &str); 6] = [
 #[test]
 fn the_refusals_are_fixed() {
     assert_eq!(
+        NOT_WAITING,
+        "That move is not waiting on this chart now. The list has been read again."
+    );
+    assert_eq!(
         DOSE_SINCE,
         "A dose was recorded on this chart since. Withdrawing would leave it behind. Ask whoever \
          runs the node."
@@ -76,6 +80,8 @@ fn a_lost_commit_is_not_known_and_a_refusal_is_led_by_not_withdrawn() {
             )
         );
         assert_eq!(unknown.behind_the_record, Some(Recorded::Unknown));
+        let unread = read_failed(NOT_WITHDRAWN, anyhow::anyhow!("connection reset"));
+        assert_eq!(unread.text, "Not withdrawn: connection reset");
         let floor = anyhow::anyhow!("reattribution withdraw: the floor's sentence");
         assert_eq!(
             outcome(Err(floor), found).unwrap_err().text,

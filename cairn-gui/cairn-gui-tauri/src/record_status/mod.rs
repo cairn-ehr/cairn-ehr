@@ -19,7 +19,7 @@ use chrono::Utc;
 use std::collections::HashSet;
 use tokio_postgres::Transaction;
 use uuid::Uuid;
-use view::{status_view, RecordStatusView, StatusRead};
+use view::{held_by_moves, status_view, RecordStatusView, StatusRead};
 pub mod view;
 
 /// The status of the chart on screen: the light, and what its panel lists.
@@ -70,6 +70,18 @@ pub async fn record_status_impl(
     .await
     .map_err(|e| chart_read_failed(db.explain(e)))?;
     Ok(status_view(&read, &chrono::Local))
+}
+
+/// The events a move holds on `patient`'s record ([`held_by_moves`]), read in the caller's snapshot:
+/// what the notes pane offers Move by, decided where the tags are.
+pub(crate) async fn held_events(
+    tx: &Transaction<'_>,
+    patient: Uuid,
+) -> anyhow::Result<HashSet<Uuid>> {
+    Ok(held_by_moves(
+        &marks(tx, patient).await?,
+        &exception_marks(tx, patient).await?,
+    ))
 }
 
 /// Of the uncounted arrivals in `exceptions`, the moves the staff member `staff_id` made: only

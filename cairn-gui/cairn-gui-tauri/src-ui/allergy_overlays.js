@@ -216,11 +216,11 @@ function rowInput(row, name) {
 
 /**
  * Close the open overlay row, signing nothing. With `li` (Cancel, Escape), focus goes back to
- * the line's first button, so a keyboard user is where they were.
+ * the line's first button of its own (not a move's tag), so a keyboard user is where they were.
  */
 function closeOverlayRow(li) {
   for (const row of document.querySelectorAll(".allergy-overlay-row")) row.remove();
-  const back = li && li.querySelector("button");
+  const back = li && li.querySelector("button:not(.move-tag)");
   if (back) back.focus();
 }
 

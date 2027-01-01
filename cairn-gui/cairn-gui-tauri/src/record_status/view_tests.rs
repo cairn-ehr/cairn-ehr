@@ -1,7 +1,7 @@
 //! Tests for `view.rs`: what each kind of item does to the light, the count and the spoken name,
 //! the 7 days of an undone move, one item for every mark, what no payload may hold, who is offered
 //! Withdraw, the tags, and the allergy alert. The sentences of the marks are pinned beside their
-//! functions (`reattribution/marks_view_tests.rs`, `exception_words_tests.rs`). Pure: a fixed zone
+//! functions (`reattribution/marks_view_tests.rs`, `exception_view_tests.rs`). Pure: a fixed zone
 //! and clock.
 use super::*;
 use crate::notes::compound::tests::{note, signed};

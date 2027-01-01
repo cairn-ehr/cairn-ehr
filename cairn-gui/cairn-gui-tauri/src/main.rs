@@ -103,8 +103,6 @@ mod notes_discard_webview_tests;
 #[cfg(test)]
 mod notes_fork_webview_tests;
 #[cfg(test)]
-mod notes_move_exceptions_webview_tests;
-#[cfg(test)]
 mod notes_move_webview_tests;
 #[cfg(test)]
 mod notes_sign_off_webview_tests;
@@ -317,7 +315,6 @@ fn main() -> anyhow::Result<()> {
             notes::note_draft_take,
             reattribution::destinations::move_destinations,
             reattribution::move_note::move_note,
-            reattribution::move_note::withdraw_note_move,
             reattribution::withdraw::withdraw_reattribution,
             record_status::record_status,
             whos_here::whos_here_directory,

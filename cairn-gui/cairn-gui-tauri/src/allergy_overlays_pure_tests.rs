@@ -4,7 +4,7 @@
 //! in doubt may be named (review C1). Split from the DB walks to keep both files short.
 use super::*;
 use crate::allergies::{sign_failure, written, Act};
-use crate::allergy_pane::{AllergyPane, EnteredInErrorLine};
+use crate::allergy_pane::{AllergyLine, AllergyPane, EnteredInErrorLine};
 use crate::funnel::view::{Recorded, Retry};
 use cairn_event::allergy::{AllergyEntry, NoneScope};
 use cairn_event::allergy_overlay::{AllergyChallenge, AllergyRetraction};
@@ -26,6 +26,7 @@ fn full_pane() -> AllergyPane {
         historical: vec![],
         entered_in_error: vec![EnteredInErrorLine {
             event_id: String::new(),
+            shown_ids: vec![],
             text: "Entered in error: de-label — tolerated amoxicillin (withdrawn 9 Nov 2026)"
                 .into(),
             earlier: vec![],
@@ -231,6 +232,53 @@ fn overlay_fixture(doubted_charts: Vec<Uuid>) -> (PatientAllergies, AllergyView)
     };
     let v = build_view(&a, chrono::FixedOffset::east_opt(0).unwrap());
     (a, v)
+}
+
+/// #1293: each item names every event its words show, its own first, so a move's tag finds the
+/// line whichever of the statement's events it names.
+#[test]
+fn a_line_names_every_event_its_words_show_its_own_first() {
+    use cairn_node::allergy::read::{KeyState, RetractionRow};
+    let (mut a, _) = overlay_fixture(vec![]);
+    // 12 and 13 each correct the penicillin line 10: two current versions of one line. 31 strikes
+    // a second "none known" statement (21), so there is an "Entered in error" line too.
+    for n in [12, 13] {
+        let mut version = a.entries[0].clone();
+        version.event_id = Uuid::from_u128(n);
+        version.corrects = Some(Uuid::from_u128(10));
+        a.entries.push(version);
+    }
+    let mut struck = a.none[0].clone();
+    struck.event_id = Uuid::from_u128(21);
+    a.retractions = vec![RetractionRow {
+        event_id: Uuid::from_u128(31),
+        chart: struck.chart,
+        target: struck.event_id,
+        text: None,
+        recorded_at: struck.recorded_at,
+        hlc: (struck.hlc.0, 31),
+        signer: None,
+        key: KeyState::Standing,
+    }];
+    a.none.push(struck);
+    let set = cairn_medication_view::ChartSet::single(Uuid::from_u128(1));
+    let p = crate::allergy_pane::pane(&a, &set, &Default::default());
+    let ids = |ns: &[u128]| -> Vec<String> {
+        ns.iter().map(|n| Uuid::from_u128(*n).to_string()).collect()
+    };
+    let of = |lines: &[AllergyLine], n: u128| {
+        let id = Uuid::from_u128(n).to_string();
+        let line = lines.iter().find(|l| l.event_id == id);
+        line.expect("the line is drawn").shown_ids.clone()
+    };
+    assert_eq!(of(&p.drug_allergies, 12), ids(&[12, 10]), "a correction");
+    assert_eq!(of(&p.drug_allergies, 13), ids(&[13, 10]), "the other one");
+    assert_eq!(of(&p.historical, 11), ids(&[11, 30]), "a de-labelled line");
+    assert_eq!(p.entered_in_error[0].shown_ids, ids(&[21, 31]), "struck");
+    // The one "none known" statement left, wherever the pane lists it.
+    let none = p.standing_none.iter().chain(&p.previously_none);
+    let none: Vec<_> = none.map(|n| n.shown_ids.clone()).collect();
+    assert_eq!(none, [ids(&[20])], "a none-known statement");
 }
 
 const DOUBTED: &str =

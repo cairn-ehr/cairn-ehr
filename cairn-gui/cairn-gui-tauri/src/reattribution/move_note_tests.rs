@@ -30,14 +30,6 @@ fn the_sentences_are_fixed() {
         "Not moved yet: it needs a second person's signature."
     );
     assert_eq!(
-        WITHDRAWN,
-        "The move was withdrawn. The note stays on this chart."
-    );
-    assert_eq!(
-        NOT_WAITING,
-        "That move is not waiting on this chart now. The list has been read again."
-    );
-    assert_eq!(
         NOT_REGISTERED,
         "That chart is not registered on this node, so nothing can be moved to it here."
     );
@@ -134,36 +126,9 @@ fn a_refusal_is_led_by_not_moved() {
     );
 }
 
-#[test]
-fn a_withdraw_and_its_failures() {
-    assert_eq!(
-        withdraw_outcome(Ok(id(9))).unwrap().text,
-        "The move was withdrawn. The note stays on this chart."
-    );
-    let lost = cairn_node::db_diagnosis::commit_outcome_unknown(
-        id(9),
-        anyhow::anyhow!("connection closed"),
-    );
-    let unknown = withdraw_outcome(Err(lost)).unwrap();
-    assert_eq!(
-        unknown.text,
-        format!(
-            "Whether the move was withdrawn is NOT known: no ordinary answer came back while \
-             saving it (event {}: connection closed). The chart shows whether it still waits.",
-            id(9)
-        )
-    );
-    assert_eq!(unknown.behind_the_record, Some(Recorded::Unknown));
-    let floor = anyhow::anyhow!("reattribution withdraw: the floor's sentence");
-    assert_eq!(
-        withdraw_outcome(Err(floor)).unwrap_err().text,
-        "Not withdrawn: reattribution withdraw: the floor's sentence"
-    );
-}
-
-/// A move and a withdraw act only on the chart on screen, and fixture mode files nothing.
+/// A move acts only on the chart on screen, and fixture mode files nothing.
 #[tokio::test]
-async fn both_are_bound_to_the_chart_on_screen() {
+async fn it_is_bound_to_the_chart_on_screen() {
     let state = AppState::mock(Some(id(1)));
     let (on_screen, other) = (id(1).to_string(), id(2).to_string());
     let note = id(3).to_string();
@@ -184,14 +149,6 @@ async fn both_are_bound_to_the_chart_on_screen() {
         fixture.text,
         "fixture mode: this window is showing mock data and cannot write"
     );
-    let elsewhere = withdraw_note_move_impl(&state, &other, &note, None)
-        .await
-        .unwrap_err();
-    assert!(!elsewhere.text.contains("fixture"), "{}", elsewhere.text);
-    let fixture = withdraw_note_move_impl(&state, &on_screen, &note, None)
-        .await
-        .unwrap_err();
-    assert!(fixture.text.starts_with("fixture mode"), "{}", fixture.text);
 }
 
 /// `needles` appear in `body` in this order.
@@ -226,34 +183,29 @@ fn the_order_of_steps() {
             "move_statement(",
         ],
     );
-    in_order(
-        rust_fn(src, "withdraw_note_move_impl"),
-        &[
-            "displayed_patient(",
-            "is_mock()",
-            "parse::<Uuid>()",
-            "waiting_here(",
-            "signer_for_act(",
-            "withdraw_move(",
-        ],
-    );
 }
 
-/// The marks are read in the notes' own snapshot, after the notes: a note and its "moved here"
-/// mark must not come from two moments (a move landing between two reads would show a note with
-/// no mark, or a mark on a note not shown).
+/// What moves hold is read in the notes' own snapshot, so Move is offered on a note as it was read
+/// (a move landing between two reads would leave Move on a note it holds). And it is read LAST: a
+/// refused statement ends the transaction, so anything read after it would fail the whole pane
+/// (`exception_db_tests.rs` walks the refusal; this pins what a later edit could slip behind it).
 #[test]
-fn the_marks_are_read_in_the_notes_snapshot() {
+fn what_moves_hold_is_read_last_in_the_notes_snapshot() {
     let body = rust_fn(include_str!("../notes.rs"), "note_list_impl");
     in_order(
         body,
         &[
             "in_snapshot(",
             "list_patient_notes(",
-            "reattribution_marks::marks(",
-            "Ok((list, marks",
+            "SELECT now()",
+            "SELECT cairn_note_staff_actor(",
+            "held_events(tx, patient)",
+            "Ok((list, ",
         ],
     );
+    let after = &body[position(body, "held_events(tx, patient)")..];
+    let after = &after["held_events(tx, patient)".len()..position(after, "Ok((list, ")];
+    assert!(!after.contains("tx"), "nothing is read after it: {after}");
 }
 
 /// A pre-check read that failed says nothing was filed, keeping its own cause and retry.
@@ -262,6 +214,4 @@ fn a_failed_read_says_nothing_was_filed() {
     let moved = read_failed(NOT_MOVED, anyhow::anyhow!("connection reset"));
     assert_eq!(moved.text, "Not moved: connection reset");
     assert_eq!(moved.retry, Retry::Now);
-    let withdrawn = read_failed(NOT_WITHDRAWN, anyhow::anyhow!("connection reset"));
-    assert_eq!(withdrawn.text, "Not withdrawn: connection reset");
 }

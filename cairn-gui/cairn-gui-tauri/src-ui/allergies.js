@@ -110,6 +110,7 @@ function renderAllergies(pane, patient) {
   fillAllergyList("allergy-ignored", pane.ignored_overlays.map((text) => cell("li", text, { class: "allergy-quiet" })));
   suspendLostCorrection(pane);
   syncAllergyButtons();
+  tagRows(); // record_status.js
 }
 
 /** The strip's line, and whether it names an allergy (the red sticker: shown prominent). */
@@ -128,6 +129,7 @@ function lineItem(line) {
   const li = cell("li", line.text, { class: line.prominent ? "allergy-prominent" : "allergy-quiet" });
   if (line.doubted_chart) li.classList.add("allergy-doubted");
   li.dataset.event = line.event_id; // med_list_delabel.js finds the drawn line by it
+  li.dataset.shown = line.shown_ids.join(" "); // record_status.js finds it by any event it shows
   const by = line.signer ? " by " + line.signer : "";
   li.append(cell("span", " · recorded " + line.recorded + by, { class: "allergy-quiet" }));
   li.append(...lineActions(line));
@@ -135,9 +137,10 @@ function lineItem(line) {
   return li;
 }
 
-/** A "none known" line (`{event_id, text}`), quiet when it is history, with its button. */
+/** A "none known" line (`{event_id, shown_ids, text}`), quiet when it is history, with its button. */
 function noneItem(none, quiet) {
   const li = cell("li", none.text, quiet ? { class: "allergy-quiet" } : {});
+  li.dataset.shown = none.shown_ids.join(" ");
   li.append(...noneActions(none));
   return li;
 }
@@ -145,6 +148,7 @@ function noneItem(none, quiet) {
 /** An "Entered in error: …" line, with the older versions the withdrawn entry had replaced. */
 function withdrawnItem(withdrawn) {
   const li = cell("li", withdrawn.text, { class: "allergy-quiet" });
+  li.dataset.shown = withdrawn.shown_ids.join(" ");
   if (withdrawn.earlier.length > 0) li.append(quietList(withdrawn.earlier));
   return li;
 }

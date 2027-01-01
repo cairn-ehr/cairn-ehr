@@ -481,9 +481,7 @@ h1:focus-visible {
   padding: 0;
 }
 
-.move-row ul,
-#note-slips,
-#note-move-exceptions {
+.move-row ul {
   list-style: none;
   padding: 0;
 }
@@ -500,9 +498,6 @@ h1:focus-visible {
 
 .move-why,
 .move-row,
-#note-slips,
-#note-move-exceptions,
-#note-arriving,
 #note-move-outcome {
   overflow-wrap: anywhere;
 }
@@ -587,6 +582,17 @@ li > button.allergy-write {
   border: 1px solid var(--warn-line);
   font-weight: 700;
   padding: 0 0.35rem;
+}
+
+/* The one sign of a move in the panes: a small button on the row, before its words, which opens the
+   record's status at the reason. Its words say it; the colour is a second channel only. */
+.move-tag {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border: 1px solid var(--warn-line);
+  margin-right: 0.4rem;
+  padding: 0 0.35rem;
+  font-size: 0.85em;
 }
 
 .allergy-unchecked-tag {

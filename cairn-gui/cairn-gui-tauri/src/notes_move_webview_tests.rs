@@ -1,5 +1,6 @@
-//! Reattribution slice 5a, Task 6 (#1219): the webview's "Move to the correct patient" row,
-//! "Withdraw the move", and the marks a move leaves on both charts (`notes_move.js`).
+//! Reattribution slice 5a, Task 6 (#1219): the webview's "Move to the correct patient" row
+//! (`notes_move.js`). What a move leaves behind, and "Withdraw the move", are the status panel's
+//! since slice 5c-1 (`record_status_webview_tests.rs`).
 //!
 //! The window's scripts have no test rig (no npm or bundler, by design), so, like
 //! `notes_discard_webview_tests.rs`, each guard reads the script's source
@@ -14,10 +15,9 @@ const INDEX_HTML: &str = include_str!("../src-ui/index.html");
 const STYLE_CSS: &str = include_str!("../src-ui/style.css");
 
 /// The sentences this script words itself, copied verbatim from the slice's design. Every other
-/// word on the row and the marks is Rust's.
+/// word on the row is Rust's.
 const FIXED: &[&str] = &[
     "Move to the correct patient",
-    "Withdraw the move",
     "Filed in the wrong chart",
     "Everyone who can read the other chart will be able to read this note.",
     "This reason is shown on both charts. Do not name the patient.",
@@ -112,51 +112,32 @@ fn move_does_nothing_until_a_destination_is_checked() {
     );
 }
 
-/// The strip's credential goes with each act and is cleared on both paths out (a typed
-/// passphrase never stays on screen for the next person).
+/// The strip's credential goes with the act and is cleared on both paths out (a typed passphrase
+/// never stays on screen for the next person).
 #[test]
 fn the_strip_is_cleared_on_both_paths() {
-    for (name, call) in [
-        ("pressMove", "sendMove("),
-        ("withdrawMove", "sendWithdraw("),
-    ] {
-        let body = js_fn(MOVE_JS, name);
-        assert!(body.contains("credential: signerCredential(),"), "{body}");
-        let sent = position(body, call);
-        let caught = position(body, "} catch (failure) {");
-        let signed = position(body, "clearSigner(true);");
-        assert!(sent < signed && signed < caught, "{body}");
-        assert!(body[caught..].contains("clearSigner();"), "{body}");
-    }
+    let body = js_fn(MOVE_JS, "pressMove");
+    assert!(body.contains("credential: signerCredential(),"), "{body}");
+    let sent = position(body, "sendMove(");
+    let caught = position(body, "} catch (failure) {");
+    let signed = position(body, "clearSigner(true);");
+    assert!(sent < signed && signed < caught, "{body}");
+    assert!(body[caught..].contains("clearSigner();"), "{body}");
 }
 
-/// A peer's text is never joined into a window sentence: the mover's reason (and each of the
-/// floor's reasons) goes into an element of its own, as text, after a label the window wrote.
+/// A peer's text is never joined into a window sentence: each of the floor's reasons (and, in the
+/// status panel, the mover's) goes into an element of its own, as text, after a label the window
+/// wrote.
 #[test]
 fn a_reason_is_drawn_in_an_element_of_its_own() {
     let why = js_fn(MOVE_JS, "whyLine");
     let label = position(why, "cell(\"span\", \"Why: \")");
     let text = position(why, "cell(\"span\", text, { class: \"note-text\" })");
     assert!(label < text, "{why}");
-    for joined in [
-        "+ mark.reason",
-        "+ slip.reason",
-        "+ waiting.reason",
-        "+ reason",
-        "reason +",
-        "+ report.reasons",
-        "reasons.join",
-    ] {
+    for joined in ["+ reason", "reason +", "+ report.reasons", "reasons.join"] {
         assert!(!MOVE_JS.contains(joined), "notes_move.js joins {joined}");
     }
-    for drawn in [
-        "whyLine(slip.reason)",
-        "whyLine(mark.reason)",
-        "whyLine(waiting.reason)",
-        "report.reasons.map(whyLine)",
-    ] {
-        assert!(MOVE_JS.contains(drawn), "notes_move.js draws {drawn}");
-    }
+    assert!(MOVE_JS.contains("report.reasons.map(whyLine)"));
 }
 
 /// A peer's reason (the mover's, the floor's) honours no line break: `"x\nA note is waiting to be
@@ -172,60 +153,45 @@ fn a_reason_draws_no_line_of_its_own() {
     assert!(rule.contains("\n  white-space: pre-wrap;"), "{rule}");
 }
 
-/// A slip names its move (how a clerk finds it at the CLI), after the reason, as text in an
-/// element of its own after a label the window wrote. It is the move's id, never a chart's or a
-/// moved event's (`marks_view.rs`).
+/// The move's id (how a clerk finds it at the CLI), as text in an element of its own after a label
+/// the window wrote.
 #[test]
-fn a_slip_draws_its_move_id() {
+fn a_move_id_is_drawn_as_text_after_its_label() {
     let line = js_fn(MOVE_JS, "moveIdLine");
     let label = position(line, "cell(\"span\", \"Move: \")");
     let id = position(line, "cell(\"span\", id, { class: \"move-id\" })");
     assert!(label < id, "{line}");
-    let slip = js_fn(MOVE_JS, "slipItem");
-    let why = position(slip, "whyLine(slip.reason)");
-    let id = position(slip, "moveIdLine(slip.move_id)");
-    assert!(why < id, "{slip}");
 }
 
-/// Every accessible name says WHICH note: a list of notes is otherwise a list of identical
-/// buttons.
+/// The accessible name says WHICH note: a list of notes is otherwise a list of identical buttons.
 #[test]
-fn each_button_names_its_note() {
-    for label in [
-        "\"aria-label\": \"Move to the correct patient: \" + compound.when",
-        "\"aria-label\": \"Withdraw the move: \" + compound.when",
-    ] {
-        assert!(MOVE_JS.contains(label), "notes_move.js labels {label}");
-    }
+fn the_button_names_its_note() {
+    assert!(MOVE_JS.contains("\"aria-label\": \"Move to the correct patient: \" + compound.when"));
 }
 
-/// `Retry::AfterReread` and an outcome NOT known: the move's and the withdraw's refusals say
-/// "The list has been read again.", true only if the chart is then read again; an unknown
-/// outcome is read again too, never said as "not moved".
+/// `Retry::AfterReread` and an outcome NOT known: the move's refusals say "The list has been read
+/// again.", true only if the chart is then read again; an unknown outcome is read again too, never
+/// said as "not moved".
 ///
-/// The move's ONE early return is a refusal that keeps the row: no report AND not behind the
-/// record (neither a stale refusal nor an unknown commit). It is the only `return;` in the act,
-/// and every other path reaches `showMoveOutcome` then `await refresh`. The withdraw has no
-/// early return in its act at all.
+/// The ONE early return is a refusal that keeps the row: no report AND not behind the record
+/// (neither a stale refusal nor an unknown commit). It is the only `return;` in the act, and every
+/// other path reaches `showMoveOutcome` then `await refresh`.
 #[test]
 fn a_reread_refusal_or_an_unknown_outcome_reads_the_chart_again() {
-    for name in ["pressMove", "withdrawMove"] {
-        let body = js_fn(MOVE_JS, name);
-        let caught = &body[position(body, "} catch (failure) {")..];
-        assert!(
-            caught.contains("behind = behindTheRecord(failure);"),
-            "{body}"
-        );
-        assert!(
-            body.contains("behind = report.behind_the_record;"),
-            "{body}"
-        );
-        assert!(
-            position(body, "showMoveOutcome(") < position(body, "await refresh(said, behind);"),
-            "{body}"
-        );
-    }
     let press = js_fn(MOVE_JS, "pressMove");
+    let caught = &press[position(press, "} catch (failure) {")..];
+    assert!(
+        caught.contains("behind = behindTheRecord(failure);"),
+        "{press}"
+    );
+    assert!(
+        press.contains("behind = report.behind_the_record;"),
+        "{press}"
+    );
+    assert!(
+        position(press, "showMoveOutcome(") < position(press, "await refresh(said, behind);"),
+        "{press}"
+    );
     let act = &press[position(press, "void chartAct(async () => {")..];
     let kept = position(act, "if (report === null && !behind) {");
     assert_eq!(act.matches("return;").count(), 1, "{act}");
@@ -234,9 +200,6 @@ fn a_reread_refusal_or_an_unknown_outcome_reads_the_chart_again() {
         kept < early && early < position(act, "showMoveOutcome("),
         "{act}"
     );
-    let withdraw = js_fn(MOVE_JS, "withdrawMove");
-    let act = &withdraw[position(withdraw, "void chartAct(async () => {")..];
-    assert!(!act.contains("return"), "{act}");
 }
 
 /// An outcome's sentence ("Not moved yet…", "Moved." with "Open …") is true when it is said and
@@ -250,15 +213,15 @@ fn a_move_s_outcome_clears_on_the_next_read() {
         show.contains("moveOutcomeRead = notesRevision + 1;"),
         "{show}"
     );
-    let render = js_fn(MOVE_JS, "renderMoveMarks");
+    let render = js_fn(NOTES_JS, "renderNotes");
     assert!(
         render.contains(
-            "if (moveOutcomeRead !== null && notesRevision > moveOutcomeRead) clearMoveOutcome();"
+            "\n  if (moveOutcomeRead !== null && notesRevision > moveOutcomeRead) clearMoveOutcome();"
         ),
         "{render}"
     );
     assert!(js_fn(MOVE_JS, "clearMoveOutcome").contains("moveOutcomeRead = null;"));
-    assert!(js_fn(MOVE_JS, "clearMoveMarks").contains("clearMoveOutcome();"));
+    assert!(js_fn(NOTES_JS, "clearNotes").contains("\n  clearMoveOutcome();"));
     // `renderNotes` draws only the newest read (`revision === notesRevision`), so at the draw
     // `notesRevision` IS the drawn read: the comparison above is about the pane on screen.
     assert!(
@@ -345,16 +308,14 @@ fn a_refusal_is_said_first_in_the_row() {
     );
 }
 
-/// Each press runs as one act in flight on the chart on screen (`chartAct`), so a close, a
-/// switch or another press waits for it, and its words land in the notes' live region.
+/// The press runs as one act in flight on the chart on screen (`chartAct`), so a close, a switch or
+/// another press waits for it, and its words land in the notes' live region.
 #[test]
-fn each_press_runs_as_an_act_in_flight() {
-    for name in ["pressMove", "withdrawMove"] {
-        let body = js_fn(MOVE_JS, name);
-        assert!(body.contains("void chartAct(async () => {"), "{body}");
-        assert!(body.contains("}, \"note-status\");"), "{body}");
-        assert!(body.contains("noteStatus(said);"), "{body}");
-    }
+fn the_press_runs_as_an_act_in_flight() {
+    let body = js_fn(MOVE_JS, "pressMove");
+    assert!(body.contains("void chartAct(async () => {"), "{body}");
+    assert!(body.contains("}, \"note-status\");"), "{body}");
+    assert!(body.contains("noteStatus(said);"), "{body}");
 }
 
 /// The "Another patient" search is the link panel's own (`link_search`, which admits its rows to
@@ -370,34 +331,47 @@ fn another_patient_is_found_by_the_link_panel_s_search() {
     assert!(search.contains("person.members[0]"), "{search}");
 }
 
-/// Wiring: every compound note gets its controls; the pane draws the marks beside the notes.
+/// Wiring: every compound note gets its Move button, when Rust offers it and no draft is open;
+/// the act's outcome has its place beside the notes.
 #[test]
-fn the_controls_and_the_marks_are_wired() {
+fn the_move_button_is_wired() {
     let buttons = js_fn(COMPOUND_JS, "withButtons");
     assert!(
-        buttons.contains("li.append(...moveControls(compound));"),
+        buttons.contains("\n  li.append(...moveControls(compound));"),
         "{buttons}"
     );
-    let render = js_fn(NOTES_JS, "renderNotes");
+    let controls = js_fn(MOVE_JS, "moveControls");
     assert!(
-        position(render, "el(\"note-list\").replaceChildren(")
-            < position(render, "renderMoveMarks(pane);"),
-        "{render}"
+        controls.contains(
+            "return compound.can_move && noteDraft === null ? [moveButton(compound)] : [];"
+        ),
+        "{controls}"
     );
-    assert!(js_fn(NOTES_JS, "clearNotes").contains("clearMoveMarks();"));
     let script = position(INDEX_HTML, "<script src=\"notes_move.js\"></script>");
     assert!(position(INDEX_HTML, "<script src=\"notes_compound.js\"></script>") < script);
-    for region in [
-        "<ul id=\"note-slips\" aria-label=\"Moved to another patient's chart\"></ul>",
-        "<div id=\"note-arriving\"></div>",
-        "<div id=\"note-move-outcome\" hidden></div>",
-    ] {
-        assert!(INDEX_HTML.contains(region), "index.html has {region}");
+    assert!(INDEX_HTML.contains("<div id=\"note-move-outcome\" hidden></div>"));
+}
+
+/// Slice 5c-1: every message about a move but the tag is in the status panel. The notes pane holds
+/// no place for one, and draws none.
+#[test]
+fn the_notes_pane_holds_no_message_about_a_move() {
+    for gone in ["note-slips", "note-move-exceptions", "note-arriving"] {
+        for (file, text) in [
+            ("index.html", INDEX_HTML),
+            ("style.css", STYLE_CSS),
+            ("notes_move.js", MOVE_JS),
+        ] {
+            assert!(!text.contains(gone), "{file} still has {gone}");
+        }
+    }
+    for gone in [".reason)", "withdraw_note_move", "Withdraw the move\""] {
+        assert!(!MOVE_JS.contains(gone), "notes_move.js still has {gone}");
     }
 }
 
 /// The drift guard (`commands::tests::fields_read_in`): every field notes_move.js reads off a
-/// compound, a mark, a slip or a report is one the Rust views send. A renamed `can_move` would
+/// compound, a destination or a report is one the Rust views send. A renamed `can_move` would
 /// otherwise read `undefined`, and no note could ever be moved.
 #[test]
 fn notes_move_js_reads_no_field_the_backend_does_not_send() {
@@ -407,27 +381,8 @@ fn notes_move_js_reads_no_field_the_backend_does_not_send() {
     use crate::funnel::view::CandidateView;
     use crate::notes::compound::CompoundView;
     use crate::reattribution::destinations::{DestinationView, DestinationsView};
-    use crate::reattribution::marks_view::{MovedHereView, SlipView, WaitingView};
     use crate::reattribution::move_note::MoveReport;
-    let compound = serde_json::to_value(CompoundView {
-        moved_here: Some(MovedHereView {
-            words: "w".into(),
-            reason: "r".into(),
-        }),
-        move_waiting: Some(WaitingView {
-            words: "w".into(),
-            reason: "r".into(),
-            move_id: "m".into(),
-        }),
-        ..Default::default()
-    })
-    .unwrap();
-    let slip = serde_json::to_value(SlipView {
-        words: "w".into(),
-        reason: "r".into(),
-        move_id: "m".into(),
-    })
-    .unwrap();
+    let compound = serde_json::to_value(CompoundView::default()).unwrap();
     let candidate = CandidateView {
         patient_id: "p".into(),
         name: "n".into(),
@@ -461,9 +416,6 @@ fn notes_move_js_reads_no_field_the_backend_does_not_send() {
     .unwrap();
     for (binding, sent) in [
         ("compound", &compound),
-        ("mark", &compound["moved_here"]),
-        ("waiting", &compound["move_waiting"]),
-        ("slip", &slip),
         ("report", &report),
         ("view", &view),
         ("dest", &view["rows"][0]),

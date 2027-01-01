@@ -13,6 +13,7 @@ const STATUS_JS: &str = include_str!("../src-ui/record_status.js");
 const NOTES_JS: &str = include_str!("../src-ui/notes.js");
 const MAIN_JS: &str = include_str!("../src-ui/main.js");
 const ALLERGIES_JS: &str = include_str!("../src-ui/allergies.js");
+const OVERLAYS_JS: &str = include_str!("../src-ui/allergy_overlays.js");
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
 const STYLE_CSS: &str = include_str!("../src-ui/style.css");
 
@@ -153,8 +154,8 @@ fn a_reason_and_an_id_are_drawn_as_text() {
     let item = js_fn(STATUS_JS, "statusItem");
     let words = position(item, "cell(\"p\", item.words)");
     let settle = position(item, "cell(\"p\", item.settle)");
-    let why = position(item, "whyLine(item.reason)");
-    let id = position(item, "moveIdLine(item.move_id)");
+    let why = position(item, "if (item.reason !== null) li.append(whyLine(");
+    let id = position(item, "if (item.move_id !== null) li.append(moveIdLine(");
     assert!(words < settle && settle < why && why < id, "{item}");
     assert_eq!(STATUS_JS.matches("item.reason").count(), 2, "{item}");
     for markup in [
@@ -187,11 +188,6 @@ fn each_button_names_its_item_and_leads_somewhere() {
         sync.contains("rowHolding(") && sync.contains(".hidden = "),
         "{sync}"
     );
-    let row = js_fn(STATUS_JS, "rowHolding");
-    let note = position(row, "#note-list > li");
-    let allergy = position(row, "#allergy-details li");
-    assert!(note < allergy, "{row}");
-    assert!(row.contains("dataset.parts") && row.contains("dataset.shown"));
     for list in ["note-list", "allergy-details"] {
         assert!(
             STATUS_JS.contains(&format!("goToRows.observe(el(\"{list}\")")),
@@ -200,7 +196,65 @@ fn each_button_names_its_item_and_leads_somewhere() {
     }
 }
 
-/// Withdraw is `withdrawMove`'s shape (notes_move.js): nothing while a draft is open or an act is
+/// The one tag an entry keeps in the panes: on the row of any event the status names, in the notes
+/// and the allergies, at most one on a row, the last one's gone first; and none while the status
+/// was not read. Its press opens the panel at the item that says why.
+#[test]
+fn a_row_that_holds_a_tagged_event_carries_one_tag_which_opens_its_item() {
+    let words = js_const(STATUS_JS, "MAYBE_ANOTHERS");
+    assert_eq!(words, "may be another patient's");
+    let rows = "#note-list > li[data-parts], #allergy-details li[data-shown]";
+    for (script, name, needle) in [
+        (STATUS_JS, "entryRows", rows),
+        (STATUS_JS, "idsOf", "row.dataset.parts || row.dataset.shown"),
+        // Cancel gives focus back to the line's own first button, never to the tag before it.
+        (OVERLAYS_JS, "closeOverlayRow", "\"button:not(.move-tag)\""),
+    ] {
+        assert!(js_fn(script, name).contains(needle), "{name}: {needle}");
+    }
+    let tags = js_fn(STATUS_JS, "tagRows");
+    let old_gone = position(tags, "querySelectorAll(\".move-tag\")) old.remove();");
+    let unread = position(tags, "\n  if (view === null) return;");
+    let each = position(tags, "\n  for (const row of entryRows()) {");
+    let one = position(tags, "view.tags.find((other) => ");
+    let none = position(tags, "if (!tag) continue;");
+    let drawn = position(tags, "cell(\"button\", MAYBE_ANOTHERS, {");
+    assert!(old_gone < unread && unread < each && each < one, "{tags}");
+    assert!(one < none && none < drawn, "{tags}");
+    assert_eq!(tags.matches("row.prepend(").count(), 1, "{tags}");
+    for needle in [
+        "const view = statusRead();",
+        "\"aria-label\": \"May be another patient's: see the record status\"",
+        "addEventListener(\"click\", () => openRecordStatus(tag.item));",
+    ] {
+        assert!(tags.contains(needle), "{tags}");
+    }
+}
+
+/// The tags are put on again after whatever makes rows or brings an answer, as its last step: a
+/// write of some other allergy re-makes every row, and must not take a tag away.
+#[test]
+fn the_tags_are_drawn_last_after_every_redraw() {
+    for (script, name) in [
+        (NOTES_JS, "renderNotes"),
+        (ALLERGIES_JS, "renderAllergies"),
+        (STATUS_JS, "showRecordStatus"),
+    ] {
+        let last = js_fn(script, name).lines().last().expect("a last line");
+        assert!(last.starts_with("  tagRows();"), "{name} ends in {last}");
+    }
+    for (name, line) in [
+        ("lineItem", "line"),
+        ("noneItem", "none"),
+        ("withdrawnItem", "withdrawn"),
+    ] {
+        let item = js_fn(ALLERGIES_JS, name);
+        let shown = format!("\n  li.dataset.shown = {line}.shown_ids.join(\" \");");
+        assert!(item.contains(&shown), "{item}");
+    }
+}
+
+/// Withdraw has the shape every act of this window has: nothing while a draft is open or an act is
 /// in flight; the strip's credential, cleared on both ways out; what happened said in the panel;
 /// and in the bottom line (`refresh` says its lead only when it has something to add to it); then
 /// the chart read again on every path, an outcome NOT known (#814) included.
@@ -423,18 +477,15 @@ fn record_status_js_reads_no_field_the_backend_does_not_send() {
         behind_the_record: None,
     })
     .unwrap();
-    for (binding, sent, must_read) in [
-        ("view", &view, true),
-        ("item", &view["attention"][0], true),
-        ("report", &report, true),
-        ("tag", &view["tags"][0], false),
+    for (binding, sent) in [
+        ("view", &view),
+        ("item", &view["attention"][0]),
+        ("report", &report),
+        ("tag", &view["tags"][0]),
     ] {
         let available = sent.as_object().expect("an object");
         let read = fields_read_in(STATUS_JS, binding);
-        assert!(
-            !must_read || !read.is_empty(),
-            "record_status.js reads `{binding}`"
-        );
+        assert!(!read.is_empty(), "record_status.js reads `{binding}`");
         for field in read {
             assert!(
                 available.contains_key(&field),

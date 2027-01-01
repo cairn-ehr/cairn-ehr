@@ -1,5 +1,5 @@
-//! "Move to the correct patient" and "Withdraw the move" (reattribution slice 5a, #1219): the
-//! window's two commands over `cairn_node::reattribution`.
+//! "Move to the correct patient" (reattribution slice 5a, #1219): the window's command over
+//! `cairn_node::reattribution`. Withdrawing a move is `withdraw.rs`.
 //!
 //! On paper: a sheet filed in the wrong folder is taken out and filed in the right one, with a
 //! slip left behind; when a second person must agree, it waits, clipped to a "to be moved" slip,
@@ -27,16 +27,11 @@
 //!    never parsed). The destination check (3) keeps the WHOLE record, doubted links included;
 //! 5. the key (`signer_for_act`), then `move_statement` with `Basis::Misfiled`.
 //!
-//! `withdraw_note_move_impl` has the same shape: the move id comes from the webview, so before
-//! the key it must be one of the moves WAITING on this chart now ([`waiting_here`]); no command
-//! acts on, or resolves, a move that is not on the open chart.
-//!
-//! No gesture-timing row: db/044's `gesture_kind` CHECK admits neither act, and the runbook's
+//! No gesture-timing row: db/044's `gesture_kind` CHECK does not admit the act, and the runbook's
 //! stopwatch measures this gesture (§1.2).
 use crate::funnel::view::{ErrorView, Recorded};
 use crate::link::chart_set_of;
 use crate::link::judgement_view::{refused, stale};
-use crate::notes::NoteSignReport;
 use crate::signer::Credential;
 use crate::state::{AppState, Now};
 use crate::write_failure::{chart_read_failed, key_locked, node_cannot_write, retry_for};
@@ -44,10 +39,7 @@ use cairn_event::reattribution::Basis;
 use cairn_node::chart_link::Reviewer;
 use cairn_node::db_diagnosis::{commit_outcome_unknown_event, operator_chain, LocalDbFault};
 use cairn_node::reattribution::{move_statement, Moved, StatementMove};
-use cairn_node::reattribution_followup::withdraw_move;
-use cairn_node::reattribution_marks::{
-    marks, notes_pane_charts, statement_kind, MarkKind, StatementKind,
-};
+use cairn_node::reattribution_marks::{notes_pane_charts, statement_kind, StatementKind};
 use cairn_patient_search::PatientKind;
 use uuid::Uuid;
 
@@ -63,11 +55,6 @@ pub const NOT_HERE: &str = "This note is not on this chart now. The list has bee
 pub const MOVED: &str = "Moved.";
 /// The move was filed and waits for a countersignature: nothing has moved.
 pub const WAITS: &str = "Not moved yet: it needs a second person's signature.";
-/// The waiting move was withdrawn.
-pub const WITHDRAWN: &str = "The move was withdrawn. The note stays on this chart.";
-/// The move id the webview sent is not a move waiting on this chart now.
-pub const NOT_WAITING: &str =
-    "That move is not waiting on this chart now. The list has been read again.";
 /// The destination is a chart this node holds no registration for (`PatientKind::Unknown`, drawn
 /// `[unregistered here]`): the floor refuses every move to it (db/091 check (b)), in words
 /// carrying its id, so the window refuses first, before the key.
@@ -80,8 +67,6 @@ pub const CANNOT_MOVE: &str =
     "This note cannot be moved: part of it cannot be read on this node yet.";
 /// The lead of a failure that filed nothing.
 const NOT_MOVED: &str = "Not moved: ";
-/// … of a withdraw that filed nothing.
-pub(super) const NOT_WITHDRAWN: &str = "Not withdrawn: ";
 /// Fixture mode's refusal, worded as every other write's.
 pub(crate) const FIXTURE: &str = "fixture mode: this window is showing mock data and cannot write";
 
@@ -160,23 +145,6 @@ pub(crate) fn move_outcome(result: anyhow::Result<Moved>) -> Result<MoveReport, 
     }
 }
 
-/// The withdraw's outcome in the clinician's words. Pure.
-pub(crate) fn withdraw_outcome(result: anyhow::Result<Uuid>) -> Result<NoteSignReport, ErrorView> {
-    match result {
-        Ok(_) => Ok(NoteSignReport {
-            text: WITHDRAWN.into(),
-            behind_the_record: None,
-        }),
-        Err(e) => match commit_outcome_unknown_event(&e) {
-            Some(event) => Ok(NoteSignReport {
-                text: not_known("the move was withdrawn", "it still waits", &e, event),
-                behind_the_record: Some(Recorded::Unknown),
-            }),
-            None => Err(led(NOT_WITHDRAWN, &e)),
-        },
-    }
-}
-
 /// A pre-check read that failed, led so it says nothing was filed (`lead`); its own cause and
 /// retry class are kept.
 pub(super) fn read_failed(lead: &str, e: anyhow::Error) -> ErrorView {
@@ -236,27 +204,6 @@ async fn on_this_chart(state: &AppState, patient: Uuid, event: Uuid) -> Result<(
     Ok(())
 }
 
-/// Refused unless `move_id` is a move from this record waiting for a second signature now.
-async fn waiting_here(state: &AppState, patient: Uuid, move_id: Uuid) -> Result<(), ErrorView> {
-    let db = state
-        .db
-        .as_ref()
-        .ok_or_else(|| node_cannot_write("no database connection"))?
-        .lock()
-        .await?;
-    let marks = marks(&*db, patient)
-        .await
-        .map_err(|e| read_failed(NOT_WITHDRAWN, db.explain(e)))?;
-    if marks
-        .iter()
-        .any(|m| m.kind == MarkKind::WaitingHere && m.move_id == move_id)
-    {
-        Ok(())
-    } else {
-        Err(stale(NOT_WAITING))
-    }
-}
-
 /// Move the note `event_id` (any part of it names it) from the chart on screen to `to`, for
 /// `reason`, signed with the strip's key. See the module doc for the order of steps.
 pub async fn move_note_impl(
@@ -307,39 +254,6 @@ pub async fn move_note_impl(
     move_outcome(result.map_err(|e| db.explain(e)))
 }
 
-/// Withdraw the move `move_id`, waiting on the chart on screen, signed with the strip's key.
-pub async fn withdraw_note_move_impl(
-    state: &AppState,
-    patient_id: &str,
-    move_id: &str,
-    credential: Option<Credential>,
-) -> Result<NoteSignReport, ErrorView> {
-    let patient = state.displayed_patient(patient_id).await.map_err(refused)?;
-    if state.is_mock() {
-        return Err(refused(FIXTURE));
-    }
-    let move_id = move_id
-        .parse::<Uuid>()
-        .map_err(|_| refused("not a move id"))?;
-    waiting_here(state, patient, move_id).await?;
-    let (human_sk, human_kid) = state
-        .signer_for_act(credential, Now::read())
-        .await
-        .map_err(|r| key_locked(&r))?;
-    let mut db = state
-        .db
-        .as_ref()
-        .ok_or_else(|| node_cannot_write("no database connection"))?
-        .lock()
-        .await?;
-    let signer = Reviewer {
-        human_sk: &human_sk,
-        human_kid: &human_kid,
-    };
-    let result = withdraw_move(&mut db, &signer, &state.node_origin, move_id).await;
-    withdraw_outcome(result.map_err(|e| db.explain(e)))
-}
-
 /// "Move" on the row, for the webview (`notes_move.js`'s `sendMove`). JS keys: `patientId,
 /// eventId, to, reason, credential`.
 #[tauri::command]
@@ -352,18 +266,6 @@ pub async fn move_note(
     credential: Option<Credential>,
 ) -> Result<MoveReport, ErrorView> {
     move_note_impl(&state, &patient_id, &event_id, &to, &reason, credential).await
-}
-
-/// "Withdraw the move", for the webview (`notes_move.js`'s `sendWithdraw`). JS keys:
-/// `patientId, moveId, credential`.
-#[tauri::command]
-pub async fn withdraw_note_move(
-    state: tauri::State<'_, AppState>,
-    patient_id: String,
-    move_id: String,
-    credential: Option<Credential>,
-) -> Result<NoteSignReport, ErrorView> {
-    withdraw_note_move_impl(&state, &patient_id, &move_id, credential).await
 }
 
 #[cfg(test)]

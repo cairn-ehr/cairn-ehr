@@ -60,17 +60,19 @@ db/093, db/097 in place; ADR-0125) — do not undo.**
   `uncounted_is_overlay_rows_without_effect`, `none_of_the_three_is_window_facing`;
   `reattribution_marks_countersigner.rs::an_uncounted_move_is_not_waiting`;
   `reattribution_cli.rs::reattribution_pending_flags_an_uncounted_move`.
-- **Every time of a follow-up a new mark shows says *recorded here* or *since*, never when someone signed.**
+- **Every time a mark shows says *recorded here*, never when someone signed.**
   `event_log.recorded_at` is this node's arrival time; a move and its follow-ups carry no `t_effective`, and a
-  peer's countersign can arrive days after it was signed. So a countersigned move reads *countersigned by B. On
-  this chart since WHEN₂* (or *Gone from this chart since*), `WHEN₂` being `in_effect_at`, the LATER of the
-  move's and the countersign's `recorded_at`; and a decline, a withdrawal or a countersign in an exception mark
-  reads *(recorded here WHEN)*. **Tempting wrong fixes:** #1295's own example, *countersigned by B, 18:30*,
-  which states a signing time the node cannot know; or take `in_effect_at` from the countersign alone, which is
-  false when the move arrives after its countersign. 5a's *Filed by A, WHEN* keeps its words (ADR-0123 ruling
-  8). Pins: `reattribution_marks_countersigner.rs::in_effect_at_is_the_later_arrival` (both arrival orders);
-  `cairn-gui-tauri` `marks_view_tests.rs::a_countersigned_move_names_its_countersigner_and_since_when`,
-  `exception_view_tests.rs::declined_on_the_note`, `returned_on_the_note`, `taken_back`.
+  peer's countersign can arrive days after it was signed. So a countersigned move reads *countersigned by B. Both
+  signatures were recorded here by WHEN₂*, `WHEN₂` being `in_effect_at`, the LATER of the move's and the
+  countersign's `recorded_at`; the move itself *by A, recorded here WHEN* (slice 5c-1; 5a's *Filed by A, WHEN* is
+  gone); and a decline, a withdrawal or a countersign in an exception mark reads *(recorded here WHEN)*.
+  **Tempting wrong fixes:** #1295's own example, *countersigned by B, 18:30*, which states a signing time the
+  node cannot know; or take `in_effect_at` from the countersign alone, which is false when the move arrives after
+  its countersign. Pins: `reattribution_marks_countersigner.rs::in_effect_at_is_the_later_arrival` (both arrival
+  orders); `cairn-gui-tauri`
+  `marks_view_tests.rs::a_countersigned_move_says_when_both_signatures_were_recorded`,
+  `exception_view_tests.rs::no_sentence_holds_the_reason_or_a_time_nobody_can_vouch_for`, `declined`, `returned`,
+  `taken_back`.
 - **`taken-back` follows the slip's rule, not "the newest move".** `declined` and `returned` last while their
   move is the newest move naming any of the statement's events (the maintainer's lifetime choice); `taken-back`,
   on the chart the statement may have been read on, lasts while none of the move's events held here reads on
@@ -91,23 +93,26 @@ db/093, db/097 in place; ADR-0125) — do not undo.**
   *declined* or nothing. The uncounted marks' *It was countersigned with a key of the mover's own …, which does
   not count.* is added only when the countersign does not count; on a counting one it would be false. Pins:
   `reattribution_exception_marks.rs::a_countersign_that_does_not_count_still_marks_the_undo`; `cairn-gui-tauri`
-  `exception_view_tests.rs::returned_beside_the_notes_with_a_countersign_that_does_not_count`,
+  `exception_view_tests.rs::returned`, `taken_back`,
   `a_counting_countersign_on_an_uncounted_mark_adds_no_clause`.
-- **The exception marks are read inside the notes' snapshot, after the marks** (`note_list_impl`), and a failed
-  read fails the pane, never notes drawn without their marks. No exception mark carries a chart id; `taken-back`
-  and `left-uncounted` carry no id of an event of the statement (each carries `move`, the move's own id); and
-  db/098 sends `taken-back` no `reason` and no `basis`, so no window on the door can show the reader of a chart a
-  statement was taken back from the mover's reason (a statement that reads on chart B still carries it). Pins:
-  `cairn-gui-tauri`
-  `reattribution/exception_db_tests.rs::the_pane_reads_notes_marks_and_exceptions_in_one_snapshot`,
-  `an_exception_read_that_fails_fails_the_pane`;
+- **The notes pane reads the marks and the exception marks LAST in its snapshot, and a failed read costs the pane
+  only its Move** (`note_list_impl`; slice 5c-1 reversed 5b-2's rule that it fails the pane). The marks are said by
+  the record's status, which has its own read and says *could not be read*; the notes must be readable whatever
+  else breaks. **Tempting wrong fix:** read something after them: a refused statement ends the transaction, and
+  the whole pane would fail with it. Pins: `cairn-gui-tauri`
+  `reattribution/exception_db_tests.rs::notes_whose_marks_cannot_be_read_are_drawn_and_offer_no_move`,
+  `move_note_tests.rs::what_moves_hold_is_read_last_in_the_notes_snapshot`.
+- **No exception mark carries a chart id; `taken-back` and `left-uncounted` carry no id of an event of the
+  statement** (each carries `move`, the move's own id); and db/098 sends `taken-back` no `reason` and no `basis`, so
+  no window on the door can show the reader of a chart a statement was taken back from the mover's reason (a
+  statement that reads on chart B still carries it). Pin:
   `reattribution_exception_marks.rs::countersigned_then_withdrawn_marks_both_charts`.
 - **A note that arrived uncounted offers no Move, and the tray's decline says only *Declined. The move was
   withdrawn.*** The rule calls an uncounted move pending, so db/091 check (e) refuses any new move of its
   statement; and declining it undoes it, moving the statement back. **Tempting wrong fixes:** give Move back
   "since an exception mark never takes it away" (the door would refuse it every time), or restore 5b-1's *…and
   moved nothing* (false after such a decline). Pins: `cairn-gui-tauri`
-  `notes_compound_tests.rs::the_pane_places_each_exception_mark`,
+  `notes_compound_tests.rs::move_is_offered_only_on_a_note_known_to_be_held_by_no_move`,
   `countersign_tray/act_tests.rs::the_sentences_are_fixed`.
 
 **⇒ #1219 / #1226 / #1301 — REATTRIBUTION SLICE 5b-1: THE COUNTERSIGNER'S TRAY (db/070, db/092, db/094 in place;
@@ -179,16 +184,14 @@ ADR-0123) — do not undo.**
   in every view the window builds (only the move's own id). **Tempting wrong fix:** add `events` to `left` "so the
   window can say which note left". Chart A's readers would then hold the ids of events that read on B, and the
   window's login can ask where they are. Pins: `reattribution_marks.rs::a_slip_carries_no_event_and_no_chart`;
-  `cairn-gui-tauri` `marks_view_tests.rs::a_slip_and_an_arriving_line_carry_no_uuid_but_the_move`.
-- **The marks are read inside the notes' snapshot, after the notes** (`note_list_impl`), so a note is never drawn
-  from one moment and its mark from another. Pin:
-  `move_note_tests.rs::the_marks_are_read_in_the_notes_snapshot`.
-- **`move_note` and `withdraw_note_move` say every verdict before they ask for the key, in a pinned order,** and the
-  note check reads `cairn_reattribution_statement` first so the floor's "reads under chart X, not Y" (a chart id)
+  `cairn-gui-tauri` `record_status/view_tests.rs::what_left_or_waits_to_arrive_carries_no_event_id`.
+- **`move_note` and `withdraw_reattribution` say every verdict before they ask for the key, in a pinned order,** and
+  the note check reads `cairn_reattribution_statement` first so the floor's "reads under chart X, not Y" (a chart id)
   is never the common refusal. A withdraw first requires the move to be a `waiting-here` mark of the pane's
-  charts: no move id from the webview is resolved against another chart. Pin:
-  `move_note_tests.rs::the_order_of_steps`. **"The pane's charts" has two homes** (ADR-0123 ruling 12):
-  `notes_pane_charts` and `list_patient_notes`' own two reads. Change the doubted-link rule in both.
+  charts, or one that arrived there uncounted: no move id from the webview is resolved against another chart. Pins:
+  `move_note_tests.rs::the_order_of_steps`, `withdraw_tests.rs::the_order_of_steps`. **"The pane's charts" has two
+  homes** (ADR-0123 ruling 12): `notes_pane_charts` and `list_patient_notes`' own two reads. Change the
+  doubted-link rule in both.
 - **A note someone is still adding to is refused at this node's move door AND its countersign door** (db/070:
   `cairn_reattribution_open_addition_refusal`, folded into the medication refusal's `COALESCE` in db/091; since slice
   5b-1 the countersign door raises its own sentence, see that block); db/070's header door takes the chart lock SHARED

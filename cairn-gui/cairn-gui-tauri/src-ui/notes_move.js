@@ -1,5 +1,6 @@
 // Move a misfiled note to the right chart (reattribution slice 5a, #1219): the "Move to the correct
-// patient" row under each note, "Withdraw the move", and the marks a move leaves on both charts.
+// patient" row under each note, and what a move pressed here did. Everything else about moves is in
+// the record's status (record_status.js): what each one left on this chart, and its Withdraw.
 //
 // On paper: a sheet filed in the wrong folder is taken out and filed in the right one, with a slip
 // left behind; when a second person must agree, it waits, clipped to a "to be moved" slip, until
@@ -8,10 +9,9 @@
 // `reattribution/move_note.rs`, which words every outcome).
 //
 // What is decided elsewhere, not in this file: which charts are offered (this terminal's charts
-// opened in this sitting, without the open record's own: `reattribution/destinations.rs`), every
-// sentence of every mark (`reattribution/marks_view.rs`, and `exception_view.rs` for a move
-// declined, taken back or uncounted: chart A never names chart B, nor B A), and every outcome and
-// refusal. What IS decided here, each pinned in notes_move_webview_tests.rs:
+// opened in this sitting, without the open record's own: `reattribution/destinations.rs`), whether a
+// note offers Move at all (`can_move`), and every outcome and refusal. What IS decided here, each
+// pinned in notes_move_webview_tests.rs:
 //  - No destination is preselected, and Move does nothing until one is picked. That is the safety,
 //    not a confirmation dialog (principle 3: a dialog is a step paper never charges).
 //  - A peer's text (the mover's reason, the floor's reasons) is never joined into a sentence: it is
@@ -25,8 +25,9 @@
 // chart opener; chart_stale.js's `behindTheRecord`; leave_chart.js's `chartAct` and `closing`; person_menu.js's
 // `refreshMenuCount`; and the save queues' waits (notes_save.js, med_list.js), all read only when a
 // chart is read or a button pressed, long after every script has loaded. notes_compound.js's
-// `withButtons` appends `moveControls`; notes.js's `renderNotes` calls `renderMoveMarks` and its
-// `clearNotes` calls `clearMoveMarks`.
+// `withButtons` appends `moveControls`; notes.js's `renderNotes` and `clearNotes` take an outcome
+// down (`clearMoveOutcome`); record_status.js draws a move's reason and id with `whyLine` and
+// `moveIdLine`.
 "use strict";
 
 /** Counts the rows opened, so each row's radios form their own group and its ids are unique. */
@@ -37,7 +38,8 @@ const OPEN_WAITS_FOR_DRAFT = "Sign or discard the note being written first, then
  * The note read an outcome on screen must outlive (the act's own re-read), or null when none is
  * shown. The rule: an outcome stays through the act's own re-read and goes with the first note pane
  * drawn from a read sent after it, because that read shows the record as it is now, and the
- * outcome ("Not moved yet…", "Moved.") may no longer be true.
+ * outcome ("Not moved yet…", "Moved.") may no longer be true. notes.js's `renderNotes` applies it:
+ * it draws only the newest read sent, so `notesRevision` is then the read being drawn.
  */
 let moveOutcomeRead = null;
 
@@ -59,49 +61,13 @@ async function sendMove(args) {
 }
 
 /**
- * Withdraw a move waiting on this chart: `args` is `{ patientId, moveId, credential }`. Answers
- * `{ text, behind_the_record }`, or rejects with an ErrorView.
- */
-async function sendWithdraw(args) {
-  return invoke("withdraw_note_move", args);
-}
-
-/**
- * What one compound note shows of moves, appended after its other buttons (notes_compound.js's
- * `withButtons`): a note that arrived here says so, with the mover's reason; a note whose move
- * waits says so, with its reason and "Withdraw the move"; any other note offers "Move to the
- * correct patient". The buttons follow the other notes' buttons' rule: none while the editor holds
- * a draft (one strip credential serves one act). A draft is never given these: it is not an event.
+ * "Move to the correct patient" under one compound note, appended after its other buttons
+ * (notes_compound.js's `withButtons`), when Rust offers it (`can_move`: no move holds the note). The
+ * other buttons' rule: none while the editor holds a draft (one strip credential serves one act).
+ * A draft is never given it: it is not an event.
  */
 function moveControls(compound) {
-  const nodes = [];
-  if (compound.moved_here) {
-    const mark = compound.moved_here;
-    nodes.push(cell("p", mark.words), whyLine(mark.reason));
-  }
-  nodes.push(...noteMoveMarks(compound));
-  if (compound.move_waiting) {
-    const waiting = compound.move_waiting;
-    nodes.push(cell("p", waiting.words), whyLine(waiting.reason));
-    if (noteDraft === null) nodes.push(withdrawButton(compound));
-  } else if (compound.can_move && noteDraft === null) {
-    nodes.push(moveButton(compound));
-  }
-  return nodes;
-}
-
-/**
- * The three marks a move can leave on a note without being an act (Rust words each, with the
- * mover's reason): declined, countersigned then withdrawn ("returned"), and arrived with no
- * countersignature that counts. Same shape as `moved_here`: the sentence, then "Why: " and the
- * reason in its own element. No button: there is nothing to press.
- */
-function noteMoveMarks(compound) {
-  const nodes = [];
-  for (const mark of [compound.move_declined, compound.move_returned, compound.moved_here_uncounted]) {
-    if (mark) nodes.push(cell("p", mark.words), whyLine(mark.reason));
-  }
-  return nodes;
+  return compound.can_move && noteDraft === null ? [moveButton(compound)] : [];
 }
 
 /** "Why: " and a peer's text, the text set as text in an element of its own. */
@@ -249,7 +215,7 @@ async function searchAnother(row) {
  * credential, the strip cleared both ways out, Rust's words said in the notes' live region. A
  * refusal that filed nothing and leaves the screen true keeps the row open, its words in the row,
  * for another pick. Every other answer (moved, waiting, NOT known, or a refusal saying the list
- * is read again) is said beside the slips, with the floor's reasons when it waits and "Open …"
+ * is read again) is said under the notes, with the floor's reasons when it waits and "Open …"
  * when it moved, and the chart is read again: that read shows where the note now is.
  */
 function pressMove(compound, row) {
@@ -297,48 +263,6 @@ function pressMove(compound, row) {
   }, "note-status");
 }
 
-/** The "Withdraw the move" button; its accessible name says which note, as Move's does. */
-function withdrawButton(compound) {
-  const button = cell("button", "Withdraw the move", {
-    type: "button",
-    "aria-label": "Withdraw the move: " + compound.when,
-  });
-  button.addEventListener("click", () => withdrawMove(compound.move_waiting));
-  return button;
-}
-
-/**
- * A press of "Withdraw the move" (the slip torn up): one act in flight, the strip's credential,
- * the strip cleared both ways, Rust's words said, and the chart read again on every path, so the
- * note shows Move again, or what the record now holds.
- */
-function withdrawMove(waiting) {
-  if (noteDraft !== null || signInFlight()) return;
-  const patient = displayedPatient;
-  void chartAct(async () => {
-    clearMoveOutcome();
-    let said;
-    let behind = null;
-    try {
-      const report = await sendWithdraw({
-        patientId: patient,
-        moveId: waiting.move_id,
-        credential: signerCredential(),
-      });
-      clearSigner(true);
-      said = report.text;
-      behind = report.behind_the_record;
-    } catch (failure) {
-      clearSigner();
-      said = failureText(failure);
-      behind = behindTheRecord(failure);
-    }
-    noteStatus(said);
-    showMoveOutcome([cell("p", said)]);
-    await refresh(said, behind);
-  }, "note-status");
-}
-
 /**
  * "Open {name}" after a move took effect: the destination, opened as any shown chart is (it was
  * admitted to the list on screen by the row that offered it). Not through `closeChart`, whose
@@ -372,7 +296,7 @@ function openDestination(destination) {
 }
 
 /**
- * Show an act's outcome beside the slips and move focus to its first line. Called right BEFORE
+ * Show a move's outcome under the notes and move focus to its first line. Called right BEFORE
  * the act's `refresh`, whose note read is therefore `notesRevision + 1`: the outcome outlives that
  * read's drawing and no other (`moveOutcomeRead`).
  */
@@ -389,44 +313,4 @@ function clearMoveOutcome() {
   el("note-move-outcome").replaceChildren();
   el("note-move-outcome").hidden = true;
   moveOutcomeRead = null;
-}
-
-/**
- * Draw the marks that sit beside the notes rather than on one (Rust's `NotePane.moves`): a slip
- * for each statement moved away, with the mover's reason, and one line for each note waiting to
- * be moved here. An outcome on screen goes once a read sent after the act's own is drawn.
- */
-function renderMoveMarks(pane) {
-  // `renderNotes` draws only the newest read sent, so `notesRevision` is the read being drawn.
-  if (moveOutcomeRead !== null && notesRevision > moveOutcomeRead) clearMoveOutcome();
-  el("note-slips").replaceChildren(...pane.moves.slips.map(slipItem));
-  el("note-arriving").replaceChildren(...pane.moves.arriving.map((line) => cell("p", line)));
-  el("note-move-exceptions").replaceChildren(...pane.moves.exceptions.map(exceptionItem));
-}
-
-/**
- * One line of what a move left that is neither a slip nor an arrival (Rust's `exceptions`): the
- * sentence, then "Why: " and the reason and "Move: " and the id, each only when there is one (a
- * taken-back line has neither). Text only; no button.
- */
-function exceptionItem(line) {
-  const li = document.createElement("li");
-  li.append(cell("p", line.words));
-  if (line.reason !== null) li.append(whyLine(line.reason));
-  if (line.move_id !== null) li.append(moveIdLine(line.move_id));
-  return li;
-}
-
-function slipItem(slip) {
-  const li = document.createElement("li");
-  li.append(cell("p", slip.words), whyLine(slip.reason), moveIdLine(slip.move_id));
-  return li;
-}
-
-/** Take the marks and the last outcome down with the chart (notes.js's `clearNotes`). */
-function clearMoveMarks() {
-  el("note-slips").replaceChildren();
-  el("note-arriving").replaceChildren();
-  el("note-move-exceptions").replaceChildren();
-  clearMoveOutcome();
 }

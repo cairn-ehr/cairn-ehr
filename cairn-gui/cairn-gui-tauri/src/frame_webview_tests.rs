@@ -124,9 +124,6 @@ const REGIONS: [(&str, &[&str]); 15] = [
         &[
             "notes-withheld",
             "note-list",
-            "note-slips",
-            "note-move-exceptions",
-            "note-arriving",
             "note-move-outcome",
             "note-discards",
         ],

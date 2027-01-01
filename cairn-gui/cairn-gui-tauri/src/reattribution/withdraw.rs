@@ -1,5 +1,5 @@
 //! "Withdraw the move" on a record's status (reattribution slice 5c-1, #1302), for a statement of
-//! any kind: `move_note.rs`'s withdraw, widened from notes.
+//! any kind.
 //!
 //! On paper: the person who clipped a "to be moved" slip on a sheet tears it up. Two moves can be
 //! withdrawn from the chart on screen, and no other ([`withdrawable`]):
@@ -24,10 +24,10 @@
 //! - anything recorded between the check and the act, which are two transactions because the key is
 //!   asked for in between: it stays behind, a dose without its order.
 //!
-//! The steps are `withdraw_note_move_impl`'s, every verdict before the key is asked for: the chart
+//! The steps, every verdict before the key is asked for (pinned by `the_order_of_steps`): the chart
 //! on screen, fixture mode, a readable id, [`withdrawable`], the key, the act. WHO may withdraw is
 //! the database door's decision (db/094), not this file's.
-use super::move_note::{led, not_known, read_failed, FIXTURE, NOT_WAITING, NOT_WITHDRAWN};
+use super::move_note::{led, not_known, read_failed, FIXTURE};
 use crate::countersign_tray::event_types;
 use crate::funnel::view::{ErrorView, Recorded};
 use crate::link::judgement_view::{refused, stale};
@@ -45,6 +45,11 @@ use cairn_node::reattribution_marks::{marks, statement_kind, MarkKind, Statement
 use tokio_postgres::Transaction;
 use uuid::Uuid;
 
+/// The move id the webview sent is not a move this chart can withdraw now.
+pub const NOT_WAITING: &str =
+    "That move is not waiting on this chart now. The list has been read again.";
+/// The lead of a withdraw that filed nothing.
+const NOT_WITHDRAWN: &str = "Not withdrawn: ";
 /// A dose was given on this chart since the statement arrived.
 pub const DOSE_SINCE: &str = "A dose was recorded on this chart since. Withdrawing would leave it \
                               behind. Ask whoever runs the node.";

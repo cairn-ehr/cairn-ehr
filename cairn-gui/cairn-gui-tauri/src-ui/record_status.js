@@ -13,6 +13,8 @@
 //    "Withdraw the move" is typed in the signer strip, outside it. The light again, Escape in it,
 //    a "Go to" and leaving the chart close it.
 //  - A peer's text (the mover's reason) is drawn as text in an element of its own (`whyLine`).
+//  - The panes keep ONE short tag of a move (`tagRows`): an entry that may be another patient's must
+//    say so where it is read. Everything more is in the panel, which the tag opens.
 //
 // Classic script, loaded right after notes_move.js, sharing main.js's `el`, `cell`, `setMessage`,
 // `invoke`, `refresh`, `say` and `displayedPatient`; notes_move.js's `whyLine` and `moveIdLine`;
@@ -20,7 +22,8 @@
 // dashboard.js's `focusInTab`; funnel.js's `failureText`; chart_stale.js's `behindTheRecord` and
 // leave_chart.js's `chartAct`: all read only when a chart is read or a key pressed, long after every
 // script has loaded. notes.js's `readNotes` and allergies.js's `afterSigned` call
-// `readRecordStatus`; main.js's `clearChart` calls `clearRecordStatus`.
+// `readRecordStatus`; main.js's `clearChart` calls `clearRecordStatus`; notes.js's `renderNotes` and
+// allergies.js's `renderAllergies` call `tagRows`.
 "use strict";
 
 /** The light's name before the first answer, and when the read failed. Every other is Rust's. */
@@ -29,6 +32,9 @@ const NOT_READ = "Record status: could not be read";
 
 /** Each state's shape: with the count beside it, the state is told without the colour. */
 const LIGHT_SHAPES = { red: "■", unknown: "■", amber: "▲", green: "○", reading: "◌" };
+
+/** What a row that may be another patient's says, in full: the reason is a press away. */
+const MAYBE_ANOTHERS = "may be another patient's";
 
 /** The space kept between the panel and the window's edges (px). */
 const PANEL_GAP = 8;
@@ -65,6 +71,7 @@ function showRecordStatus(answer) {
   recordStatus = answer;
   drawLight();
   drawPanel();
+  tagRows();
 }
 
 /** The answer when it is a status, or null: nothing read yet, or the read failed. */
@@ -230,18 +237,43 @@ function placePanel() {
   panel.tabIndex = panel.scrollHeight > panel.clientHeight ? 0 : -1;
 }
 
-/**
- * The row on screen that holds one of the events `ids`: a note (notes_compound.js marks it with its
- * parts' ids), else an allergy line; null when none does. Rust's `go_to` holds only ids of this
- * chart's own events.
- */
+/** Every row on screen that shows events of this chart: the notes, then the allergy lines. */
+function entryRows() {
+  return [...document.querySelectorAll("#note-list > li[data-parts], #allergy-details li[data-shown]")];
+}
+
+/** The ids of every event `row` shows, as Rust sent them (`shown_parts`, `shown_ids`). */
+function idsOf(row) {
+  return (row.dataset.parts || row.dataset.shown).split(" ");
+}
+
+/** The row that shows one of the events `ids`, or null. Rust's `go_to` holds only this chart's own. */
 function rowHolding(ids) {
-  const holds = (held) => (held || "").split(" ").some((id) => ids.includes(id));
-  const notes = [...document.querySelectorAll("#note-list > li")];
-  const allergies = [...document.querySelectorAll("#allergy-details li")];
-  return (
-    notes.find((li) => holds(li.dataset.parts)) || allergies.find((li) => holds(li.dataset.shown)) || null
-  );
+  return entryRows().find((row) => idsOf(row).some((id) => ids.includes(id))) || null;
+}
+
+/**
+ * Put the tag on every row that shows an event which may be another patient's, and take every other
+ * one off; a row gets one, whatever it shows. Called after each draw of the notes, the allergies
+ * and the status: they are read on their own, and whichever is drawn last must leave the tags
+ * right. A status that failed or was not read tags nothing; the light says "?" then.
+ */
+function tagRows() {
+  for (const old of document.querySelectorAll(".move-tag")) old.remove();
+  const view = statusRead();
+  if (view === null) return;
+  for (const row of entryRows()) {
+    const ids = idsOf(row);
+    const tag = view.tags.find((other) => ids.includes(other.event_id));
+    if (!tag) continue;
+    const button = cell("button", MAYBE_ANOTHERS, {
+      type: "button",
+      class: "move-tag",
+      "aria-label": "May be another patient's: see the record status",
+    });
+    button.addEventListener("click", () => openRecordStatus(tag.item));
+    row.prepend(button);
+  }
 }
 
 /**
@@ -257,7 +289,7 @@ function goToEntry(item) {
 }
 
 /**
- * A press of "Withdraw the move" (the slip torn up), as notes_move.js's `withdrawMove`: one act in
+ * A press of "Withdraw the move" (the slip torn up), as notes_move.js's `pressMove`: one act in
  * flight, the strip's credential, the strip cleared both ways, Rust's words said, and the chart
  * read again on every path, so the light and the lists show what the record now holds.
  */

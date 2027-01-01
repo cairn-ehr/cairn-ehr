@@ -489,16 +489,19 @@ fn every_nested_field_the_scripts_read_is_one_rust_sends() {
     };
     let none = NoneLineView {
         event_id: String::new(),
+        shown_ids: vec![],
         text: String::new(),
         doubted_chart: false,
     };
     let withdrawn = EnteredInErrorLine {
         event_id: String::new(),
+        shown_ids: vec![],
         text: String::new(),
         earlier: vec![],
     };
     let line = AllergyLine {
         event_id: String::new(),
+        shown_ids: vec![],
         text: String::new(),
         prominent: false,
         doubted_chart: false,

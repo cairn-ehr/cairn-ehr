@@ -346,6 +346,7 @@ fn a_behind_the_record_refusal_is_said_once_as_the_rereads_lead() {
 fn every_field_allergies_js_reads_is_one_rust_sends() {
     let line = AllergyLine {
         event_id: String::new(),
+        shown_ids: vec![],
         text: String::new(),
         prominent: true,
         doubted_chart: false,

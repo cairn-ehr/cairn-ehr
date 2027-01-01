@@ -242,7 +242,7 @@ mod allergy_coverage {
     /// pane over `a` draws it.
     fn verdict(a: &PatientAllergies, events: &[Uuid]) -> Result<(), &'static str> {
         let view = pane(a, &ChartSet::single(id(CHART)), &HashMap::new());
-        let d = allergy_drawing(a, &view, events);
+        let d = allergy_drawing(&view, events);
         drawable(
             StatementKind::AllergyLine,
             events,

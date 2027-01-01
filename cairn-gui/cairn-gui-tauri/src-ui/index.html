@@ -481,14 +481,8 @@
           <div id="panel-past-notes" role="tabpanel" aria-labelledby="tab-past-notes" class="chart-only" hidden>
             <p id="notes-withheld" hidden></p>
             <ol id="note-list"></ol>
-            <!-- What a move left here (reattribution slice 5a): a slip for each note moved away, a line
-                 for each move declined, taken back or in effect uncounted that no note here shows
-                 (slice 5b-2), a line for each note waiting to be moved here, and the last Move's or
-                 Withdraw's outcome, with "Open …" once a note moved. Rust words every mark
-                 (notes_move.js). -->
-            <ul id="note-slips" aria-label="Moved to another patient's chart"></ul>
-            <ul id="note-move-exceptions" aria-label="Moves that are not in effect or not final"></ul>
-            <div id="note-arriving"></div>
+            <!-- What the last Move pressed here did, with "Open …" once a note moved (notes_move.js).
+                 What moves left on this chart is in the record's status (record_status.js). -->
             <div id="note-move-outcome" hidden></div>
             <!-- Discarded drafts (slice 3b-2b): one closed line each, never a note (notes_discard.js). -->
             <ul id="note-discards" aria-label="Discarded drafts"></ul>

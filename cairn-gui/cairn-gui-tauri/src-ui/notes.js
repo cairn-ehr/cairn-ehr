@@ -94,15 +94,15 @@ function renderNotes(pane) {
   for (const draft of pane.drafts) {
     if (draft.here && noteDraft === null && readForThisClaim(claim)) openDraft(draft, claim.staff_id);
   }
-  // Drawn only now, as the drafts below are: a draft reopened just above holds the editor, and a
-  // note drawn before it would offer an "Add to this note" that does nothing.
+  // Only now: a draft reopened just above holds the editor, and no note may offer "Add" beside it.
   el("note-list").replaceChildren(...pane.notes.map(compoundItem)); // notes_compound.js
   setMessage(el("notes-withheld"), pane.withheld_sentence);
   const listed = pane.drafts.filter((draft) => !(noteDraft && noteDraft.draftId === draft.draft_id));
   el("note-drafts").replaceChildren(...listed.map(draftItem));
   renderDiscards(pane); // notes_discard.js: their own list, never among the notes
-  renderMoveMarks(pane); // notes_move.js: a move's slips and arriving lines, beside the notes
+  if (moveOutcomeRead !== null && notesRevision > moveOutcomeRead) clearMoveOutcome(); // notes_move.js
   focusMenuTarget(takeMenuFocus()); // person_menu.js: the note a menu row opened this chart for
+  tagRows(); // record_status.js
 }
 
 /**
@@ -456,7 +456,7 @@ function clearNotes() {
   el("note-list").replaceChildren();
   el("note-drafts").replaceChildren();
   el("note-discards").replaceChildren();
-  clearMoveMarks(); // notes_move.js: another chart's slips must never stand under this one
+  clearMoveOutcome(); // notes_move.js: another chart's move must never be said under this one
   setMessage(el("notes-withheld"), "");
   setMessage(el("notes-error"), "");
   setMessage(el("notes-terminal"), "");
