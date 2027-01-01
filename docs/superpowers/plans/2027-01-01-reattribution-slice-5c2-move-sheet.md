@@ -278,4 +278,4 @@ Words: *Moved 3 entries.*; *Moved 2 entries. 1 waits for a second person's signa
   `mkdocs.yml`), RUNBOOK §48 and its TEMPLATE, a durable-rules block, HANDOVER, ROADMAP.
 - [x] A fresh whole-branch review; fix or file every finding (nine, then six on the fixes; all
   fixed).
-- [ ] Every gate CI runs, after the last edit, in both workspaces; push; PR to `main` linked to #1302.
+- [x] Every gate CI runs, after the last edit, in both workspaces; push; PR to `main` linked to #1302.
