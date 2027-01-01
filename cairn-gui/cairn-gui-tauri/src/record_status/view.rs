@@ -220,6 +220,17 @@ fn exception_at(m: &ExceptionMark) -> DateTime<Utc> {
         .map_or(m.recorded_at, |w| w.recorded_at)
 }
 
+/// Who may withdraw an uncounted arrival, and where, for a reader who is offered no button. A mover
+/// this node cannot name cannot be picked in who's here on it either, so that way is not told. Pure.
+fn uncounted_settle(mover: Option<&str>) -> String {
+    let here = mover.map_or("", |_| ", when named under \"Who's here?\"");
+    format!(
+        "It can be withdrawn by {}{here}, or by somebody who may countersign, at the front door \
+         under \"Moves waiting for a second signature\".",
+        mover_words(mover)
+    )
+}
+
 /// Exception mark `m` as an item, at the node's clock `now`; `is_mover`: the person named in who's
 /// here made the move. Only they are offered Withdraw on an uncounted arrival (#1311 ruling 3).
 /// Pure.
@@ -242,14 +253,9 @@ where
             (undone, false, None)
         }
         ExceptionKind::ArrivedUncounted if is_mover => (RED, true, None),
-        ExceptionKind::ArrivedUncounted => (
-            RED,
-            false,
-            Some(format!(
-                "It can be withdrawn by {}, or by somebody who may countersign.",
-                mover_words(m.mover_name.as_deref())
-            )),
-        ),
+        ExceptionKind::ArrivedUncounted => {
+            (RED, false, Some(uncounted_settle(m.mover_name.as_deref())))
+        }
         ExceptionKind::LeftUncounted => (
             RED,
             false,

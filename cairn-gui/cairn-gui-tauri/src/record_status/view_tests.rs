@@ -307,14 +307,17 @@ fn only_the_mover_is_offered_withdraw_on_an_uncounted_arrival() {
     assert!(!other.can_withdraw);
     assert_eq!(
         other.settle.as_deref(),
-        Some("It can be withdrawn by Dr Bea, or by somebody who may countersign.")
+        Some(
+            "It can be withdrawn by Dr Bea, when named under \"Who's here?\", or by somebody who \
+             may countersign, at the front door under \"Moves waiting for a second signature\"."
+        )
     );
     read.exceptions[0].mover_name = None;
     assert_eq!(
         only(view(&read)).settle.as_deref(),
         Some(
             "It can be withdrawn by someone not enrolled at this node, or by somebody who may \
-             countersign."
+             countersign, at the front door under \"Moves waiting for a second signature\"."
         )
     );
     read.claims_moves.insert(id(90));

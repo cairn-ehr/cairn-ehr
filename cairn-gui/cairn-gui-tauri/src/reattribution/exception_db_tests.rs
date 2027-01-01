@@ -9,6 +9,7 @@
 //! given the countersigner right, declines it from the tray (another person than the mover).
 use crate::allergy_check::db_tests::{drop_minus, window_without};
 use crate::countersign_tray::act::decline_waiting_move_impl;
+use crate::countersign_tray::countersign_tray_list_impl;
 use crate::notes::note_list_impl;
 use crate::notes::review::db_tests::credential;
 use crate::reattribution::move_note::db_tests::{open, world, REASON};
@@ -128,6 +129,11 @@ async fn an_uncounted_move_is_said_offers_no_move_and_a_decline_returns_it() {
     );
     assert_eq!(arrived.reason.as_deref(), Some(REASON));
 
+    let tray = countersign_tray_list_impl(&state).await;
+    assert!(
+        tray.rows.iter().any(|r| r.move_id == move_id),
+        "the front door lists it, as the item says: {tray:?}"
+    );
     decline_waiting_move_impl(&state, &move_id, credential("zed"))
         .await
         .unwrap();
