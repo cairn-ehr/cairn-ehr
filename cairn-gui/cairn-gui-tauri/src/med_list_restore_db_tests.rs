@@ -21,7 +21,7 @@ mod check_db_tests;
 mod chain_db_tests;
 
 /// Bea's "None known" for every allergy kind, so a complete coded line can take the default tick.
-pub(super) async fn allergies_known(state: &AppState, chart: Uuid) {
+pub(crate) async fn allergies_known(state: &AppState, chart: Uuid) {
     let patient = chart.to_string();
     allergy_none_impl(
         state,

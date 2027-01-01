@@ -128,7 +128,7 @@ pub(super) fn ticked(view: &MedListView) -> Vec<String> {
         .collect()
 }
 
-pub(super) async fn sign(
+pub(crate) async fn sign(
     state: &AppState,
     chart: Uuid,
     ticked: &[String],
@@ -205,7 +205,7 @@ pub(super) async fn amoxicillin_allergy(state: &AppState, chart: Uuid, moiety: u
     .unwrap();
 }
 
-pub(super) fn done(
+pub(crate) fn done(
     signed: MedListSigned,
 ) -> (String, usize, usize, Vec<(String, String)>, Vec<String>) {
     match signed {

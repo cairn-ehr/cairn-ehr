@@ -8,9 +8,10 @@ use super::*;
 use crate::allergy_check::db_tests::{drop_minus, window_without};
 use crate::countersign_tray::detail::db_tests::{bea_adds_to, sue_moves};
 use crate::funnel::view::Retry;
-use crate::med_list::db_tests::{arg, pick, save_as};
+use crate::med_list::db_tests::{arg, done, pick, save_as, sign};
 use crate::med_list::med_list_delete_impl;
-use crate::med_list::restore_db_tests::{charted_with_versions, restore};
+use crate::med_list::restore_db_tests::{allergies_known, charted_with_versions, restore};
+use crate::med_list::versions_db_tests::METOPROLOL;
 use crate::notes::discard::note_discard_impl;
 use crate::notes::review::db_tests::{credential, here_as};
 use crate::notes::terminal_of;
@@ -224,6 +225,56 @@ async fn an_unsigned_medication_line_that_refers_to_it_refuses_until_it_is_remov
         sue_withdraws(&state, b, moved).await,
         "The move was withdrawn. A medication line has gone back to the other chart."
     );
+}
+
+/// The refusals say that once the work is signed the move cannot be withdrawn here: it is then part
+/// of the statement ([`grown`]). Each case the check refuses; for an addition to the note itself,
+/// `an_addition_since_it_arrived_refuses_before_the_key` shows it.
+#[tokio::test]
+async fn once_it_is_signed_the_move_cannot_be_withdrawn_here() {
+    for case in ["an addition to its addition", "a version", "a restore"] {
+        let Some((_guard, mut owner, state, a, note, b)) = world().await else {
+            eprintln!("skipped: set CAIRN_TEST_PG");
+            return;
+        };
+        let moved = if case == "an addition to its addition" {
+            bea_adds_to(&mut owner, &state, a, note).await;
+            let (moved, parts) = sue_moves_uncounted(&mut owner, &state, note, b).await;
+            let addition = parts.into_iter().find(|p| *p != note).unwrap();
+            bea_adds_to(&mut owner, &state, b, addition).await;
+            moved
+        } else {
+            owner
+                .batch_execute("TRUNCATE medication_draft_line_deleted, medication_draft_from")
+                .await
+                .unwrap();
+            here_as(&state, "bea", "Dr Bea").await;
+            let (thread, versions) =
+                charted_with_versions(&state, &owner, a, &["25mg tab bd"]).await;
+            let event = charted_by(&owner, thread).await;
+            let moved = uncounted_arrival(&mut owner, &state, event, b).await;
+            open(&state, b).await;
+            allergies_known(&state, b).await;
+            // A version beside a charted line signs with no tick of its own.
+            let mut ticked = vec![];
+            if case == "a restore" {
+                let opened = restore(&state, b, &[b], versions[0]).await.unwrap();
+                ticked.push(opened.line_id);
+            } else {
+                let drug = pick("metoprolol", METOPROLOL);
+                let mut version = arg(("metoprolol", "100mg bd"), drug, false);
+                version.set_aside_of = Some(format!("med:{thread}"));
+                assert_eq!(save_as(&state, b, version, Some("bea")).await, "saved");
+            }
+            assert_eq!(refused_there(&state, b, moved).await.text, LINE_REFERS);
+            let signed = done(sign(&state, b, &ticked, credential("bea")).await.unwrap());
+            assert!(signed.3.is_empty() && signed.4.is_empty(), "{}", signed.0);
+            moved
+        };
+        let refusal = refused_there(&state, b, moved).await;
+        assert_eq!(refusal.text, ADDED_SINCE, "{case}");
+        assert_eq!(withdraws(&owner).await, 0, "{case}");
+    }
 }
 
 /// Withdrawing a move that only waits moves nothing, so nothing is stranded: the unsigned work and

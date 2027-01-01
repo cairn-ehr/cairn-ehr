@@ -477,7 +477,7 @@ mod delabel_db_tests;
 
 #[cfg(test)]
 #[path = "med_list_versions_db_tests.rs"]
-mod versions_db_tests;
+pub(crate) mod versions_db_tests;
 
 #[cfg(test)]
 #[path = "med_list_source_db_tests.rs"]

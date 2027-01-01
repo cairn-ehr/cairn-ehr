@@ -69,13 +69,17 @@ pub const DOSE_SINCE: &str = "A dose was recorded on this chart since. Withdrawi
 /// Anything else was added to it here since.
 pub const ADDED_SINCE: &str = "Something was added to it on this chart since. Withdrawing would \
                                leave it behind. Ask whoever runs the node.";
-/// Somebody's addition to the note is open on this chart, not signed.
-pub const BEING_ADDED_TO: &str = "Someone is still writing an addition to it on this chart. Sign \
-                                  or discard that first.";
+/// Somebody's addition to the note is open on this chart, not signed. Only a discard helps: signed,
+/// it is part of the statement, and the refusal is [`ADDED_SINCE`].
+pub const BEING_ADDED_TO: &str = "Someone is still writing an addition to it on this chart. \
+                                  Withdrawing would leave that behind. Ask them to discard it: \
+                                  once it is signed, the move cannot be withdrawn here.";
 /// A medication line on this chart, not signed yet, is a version of the arrived line or restores
-/// one of its versions. ("Remove" is the list's own word for taking a line off it.)
+/// one of its versions. Only taking it off the list helps, as for an addition. ("Remove" is the
+/// list's own word for that.)
 pub const LINE_REFERS: &str = "Someone is still writing a medication line that refers to it on \
-                               this chart. Sign or remove that first.";
+                               this chart. Withdrawing would leave that behind. Ask them to \
+                               remove it: once it is signed, the move cannot be withdrawn here.";
 /// The statement cannot be read whole here, so nobody can say whether it grew.
 pub const CANNOT_TELL: &str = "Whether anything was added to it since cannot be read here, so the \
                                move was not withdrawn. Ask whoever runs the node.";
