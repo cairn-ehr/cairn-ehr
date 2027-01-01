@@ -34,6 +34,7 @@ mod chart_stat;
 mod chart_versions;
 #[cfg(test)]
 mod chart_view_webview_tests;
+mod clock;
 #[cfg(test)]
 mod command_registry_tests;
 mod commands;
@@ -108,6 +109,7 @@ mod notes_move_webview_tests;
 mod notes_sign_off_webview_tests;
 #[cfg(test)]
 mod notes_webview_tests;
+mod openings;
 #[cfg(test)]
 mod passphrase_clear_webview_tests;
 #[cfg(test)]

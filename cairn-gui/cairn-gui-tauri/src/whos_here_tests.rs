@@ -344,10 +344,27 @@ fn at(minute: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::from_timestamp(1_800_000_000 + minute * 60, 0).expect("a valid instant")
 }
 
-/// The sitting's charts, newest first, without their times.
+/// The sitting's charts, newest first, without their times. Their openings are kept and forgotten
+/// with them, whatever the test does.
 async fn sitting_of(state: &AppState) -> Vec<uuid::Uuid> {
     let here = state.whos_here.lock().await;
-    here.sitting().iter().map(|(c, _)| *c).collect()
+    let charts: Vec<_> = here.sitting().iter().map(|(c, _)| *c).collect();
+    assert_eq!(here.openings().charts(), charts);
+    charts
+}
+
+/// Closing the chart ends its opening: an entry made later is not "while this chart was open".
+#[tokio::test]
+async fn closing_the_chart_ends_its_opening() {
+    let state = AppState::mock(None);
+    let mut here = state.whos_here.lock().await;
+    here.opened(chart(1), at(1));
+    let (one, now) = (cairn_medication_view::ChartSet::single(chart(1)), at(9));
+    let ends = |h: &Here| h.openings().spans(&one, Now::read(), now).known[0].to;
+    assert_eq!(ends(&here), None);
+    drop(here);
+    crate::funnel::commands::close_chart_impl(&state).await;
+    assert!(ends(&*state.whos_here.lock().await).is_some());
 }
 
 #[test]

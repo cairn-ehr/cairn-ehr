@@ -30,9 +30,10 @@
 //! accessor is what made the timeout unreachable in the first review of this slice: the
 //! idle clock was reset by the window rather than by the clinician, and the key never
 //! re-locked at all. Hence the two accessors below — `key_status` reads, `signer_for_act` uses.
+pub use crate::clock::Now;
 use crate::signer::{decide, from_release_noting, Credential, HeldDecision, KeyRefusal};
 use cairn_node::vault::Purpose;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::Duration;
 use zeroize::Zeroizing;
 
 /// The LONGEST a held signing key may survive without activity: the cap on
@@ -41,67 +42,6 @@ use zeroize::Zeroizing;
 /// A named constant with a test pinning it, so this is a reviewable clinical decision
 /// rather than a number buried in a timer.
 pub const IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
-
-/// One reading of BOTH clocks, taken together.
-///
-/// Two clocks, because neither alone bounds an unattended workstation honestly:
-///
-/// - `Instant` is monotonic and immune to a clock step, but on macOS (and every other
-///   `CLOCK_UPTIME_RAW`-backed platform) it does **not advance while the machine sleeps**.
-///   A laptop closed at 17:00 and opened at 08:00 has an `Instant` that barely moved — and
-///   a lid-closed laptop in a ward corridor is exactly the scenario the timeout is for.
-/// - `SystemTime` counts that sleep, but can be stepped by NTP or by hand.
-///
-/// So expiry is the OR of the two, and a wall clock that has gone BACKWARDS expires the key
-/// rather than extending it. The bias is deliberate and one-directional: this pair can make
-/// a key re-lock earlier than 15 minutes, and can never make it fail to re-lock. An early
-/// re-lock costs one passphrase entry; a missed one costs a signed medication chart.
-#[derive(Debug, Clone, Copy)]
-pub struct Now {
-    monotonic: Instant,
-    wall: SystemTime,
-}
-
-impl Now {
-    /// Read both clocks. The only constructor outside tests: sampling them together is what
-    /// makes comparing them to a stored pair meaningful.
-    pub fn read() -> Self {
-        Self {
-            monotonic: Instant::now(),
-            wall: SystemTime::now(),
-        }
-    }
-
-    /// This reading, advanced on both clocks — the normal passage of time, for tests that
-    /// need to cross a 15-minute boundary without waiting 15 minutes.
-    #[cfg(test)]
-    pub(crate) fn plus(self, elapsed: Duration) -> Self {
-        Self {
-            monotonic: self.monotonic + elapsed,
-            wall: self.wall + elapsed,
-        }
-    }
-
-    /// This reading with the WALL clock alone advanced: what a machine that slept looks
-    /// like, since the monotonic clock does not count suspended time.
-    #[cfg(test)]
-    pub(crate) fn slept(self, elapsed: Duration) -> Self {
-        Self {
-            monotonic: self.monotonic,
-            wall: self.wall + elapsed,
-        }
-    }
-
-    /// This reading with the wall clock stepped BACKWARDS — NTP correcting a bad RTC, or a
-    /// hand-set clock.
-    #[cfg(test)]
-    fn wall_stepped_back(self, by: Duration) -> Self {
-        Self {
-            monotonic: self.monotonic,
-            wall: self.wall - by,
-        }
-    }
-}
 
 /// A clinician's released signing key, held between acts on a terminal with a key hold.
 pub struct SessionKey {

@@ -390,7 +390,7 @@ pub async fn open_chart_impl(
 pub async fn close_chart_impl(state: &AppState) {
     *state.chart.lock().await = None;
     state.shown.lock().await.clear();
-    state.whos_here.lock().await.hide_offer();
+    state.whos_here.lock().await.closed();
     state.funnel.lock().await.discard();
 }
 
