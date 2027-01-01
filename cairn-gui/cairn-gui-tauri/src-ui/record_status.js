@@ -6,7 +6,7 @@
 // What is decided elsewhere, not in this file: the state, the count, the spoken name, every
 // sentence, which item may be withdrawn and by whom (cairn-gui-tauri's `record_status/`), and what a
 // withdraw did (`reattribution/withdraw.rs`). What IS decided here, each pinned in
-// record_status_webview_tests.rs:
+// record_status_webview_tests.rs or record_status_tags_webview_tests.rs:
 //  - What was not read is never green. No answer yet is "…"; a read that failed, or one that could
 //    not look everywhere, is "?". A failure replaces the last answer rather than leaving it up.
 //  - The panel is not a dialog, and a press elsewhere does not close it: the passphrase for

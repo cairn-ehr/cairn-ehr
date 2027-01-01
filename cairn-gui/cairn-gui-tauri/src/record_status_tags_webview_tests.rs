@@ -43,6 +43,34 @@ fn an_answer_draws_the_light_and_both_lists() {
     }
 }
 
+/// A peer's text is never joined into a window sentence nor parsed: a reason goes through
+/// `whyLine` and a move's id through `moveIdLine` (notes_move.js), each an element of its own.
+#[test]
+fn a_reason_and_an_id_are_drawn_as_text() {
+    let item = js_fn(STATUS_JS, "statusItem");
+    let words = position(item, "\n  li.append(cell(\"p\", item.words));");
+    let settle = position(
+        item,
+        "\n  if (item.settle !== null) li.append(cell(\"p\", item.settle));",
+    );
+    let why = position(item, "\n  if (item.reason !== null) li.append(whyLine(");
+    let id = position(item, "\n  if (item.move_id !== null) li.append(moveIdLine(");
+    assert!(words < settle && settle < why && why < id, "{item}");
+    assert_eq!(STATUS_JS.matches("item.reason").count(), 2, "{item}");
+    for markup in [
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "${",
+    ] {
+        assert!(
+            !STATUS_JS.contains(markup),
+            "record_status.js uses {markup}"
+        );
+    }
+}
+
 /// The one tag an entry keeps in the panes: on the row of any event the status names, in the notes
 /// and the allergies, at most one on a row, the last one's gone first; and none while the status
 /// was not read. Its press opens the panel at the item that says why.
