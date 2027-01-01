@@ -15,6 +15,7 @@ use crate::notes::review::db_tests::{credential, here_as};
 use crate::reattribution::move_note::db_tests::{bea_note, john_doe, open, world, REASON};
 use crate::reattribution::move_note::move_note_impl;
 use crate::signer::Credential;
+use crate::source_guard::rust_fn;
 use crate::state::Now;
 use crate::whos_here::Claim;
 use cairn_node::chart_link::{link_charts, unlink_charts, JudgedFrom, Reviewer};
@@ -371,6 +372,34 @@ async fn a_node_that_refuses_the_marks_is_an_error_never_green() {
         );
         assert_eq!(why.retry, Retry::Now, "nothing was decided");
     }
+}
+
+/// A read made beside the snapshot, on the connection itself, could miss a move that took effect
+/// between the two, and the light would be green. No walk can time that, so the source is read: every
+/// wait in the closure is for a call on `tx`, and outside it only the chart on screen, who's here,
+/// the connection and the snapshot itself are waited for.
+#[test]
+fn every_read_of_the_status_is_in_its_one_snapshot() {
+    let body: String = rust_fn(include_str!("mod.rs"), "record_status_impl")
+        .split_whitespace()
+        .collect();
+    let (before, rest) = body
+        .split_once("in_snapshot(&mutdb,async|tx|{")
+        .expect("one snapshot");
+    let (inside, after) = rest.split_once("})}).await").expect("the closure ends");
+    let waits = |part: &str| part.matches(".await").count();
+    let on_tx = inside.matches("(tx,").count() + inside.matches("tx.query").count();
+    assert!(on_tx > 0, "{inside}");
+    assert_eq!(waits(inside), on_tx, "a read not on the snapshot: {inside}");
+    for waited in [
+        "state.displayed_patient(patient_id).await",
+        "state.whos_here.lock().await",
+        "db.lock().await",
+    ] {
+        assert_eq!(before.matches(waited).count(), 1, "{waited}: {before}");
+    }
+    assert_eq!(waits(before), 3, "a read before the snapshot: {before}");
+    assert_eq!(waits(after), 0, "a read after the snapshot: {after}");
 }
 
 /// Fixture mode has no node to ask: nothing is outstanding on sample data. Another chart's id is

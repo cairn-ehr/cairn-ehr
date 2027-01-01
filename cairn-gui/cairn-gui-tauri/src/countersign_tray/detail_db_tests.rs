@@ -384,7 +384,10 @@ async fn a_waiting_none_known_move_draws_its_statement() {
     assert!(detail.can_countersign);
     assert_eq!(detail.parts.len(), 1, "{:?}", detail.parts);
     let text = &detail.parts[0].text;
-    assert!(text.contains("Dr Bea"), "{text}");
+    assert!(
+        text.starts_with("No known allergies") && text.contains("Dr Bea"),
+        "what it says, and who asked: {text}"
+    );
 }
 
 /// A medication line whose stat dose was given, moved by Sue stating the "To" patient received
