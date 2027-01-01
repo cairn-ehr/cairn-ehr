@@ -28,6 +28,10 @@ use uuid::Uuid;
 pub struct MedListRowView {
     /// Stable id for the DOM and for the cease, withhold and release commands.
     pub group_id: String,
+    /// The medication threads this line stands for, first the one a command that takes one thread
+    /// may name: several on a reconciled line. What ties the row to the statements the record
+    /// moves (reattribution slice 5c-2).
+    pub threads: Vec<String>,
     /// The drug's coded name when it has one, else the term exactly as asserted.
     pub primary: String,
     /// Dose as "500 mg", or an explicit statement that none was recorded.
@@ -181,6 +185,11 @@ pub(crate) fn build_row(
     };
     MedListRowView {
         group_id: row.group_id.to_string(),
+        threads: row
+            .members
+            .iter()
+            .map(|m| m.medication_id.to_string())
+            .collect(),
         // Generic first, the signed term in brackets when it is another word (#1073).
         primary: row.shown_name(),
         dose_cell: dose_cell(dose.as_deref(), row.sig.as_deref().unwrap_or_default()),

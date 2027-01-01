@@ -114,7 +114,12 @@ impl Openings {
             match (from, to) {
                 (Some(from), None) => out.known.push(Span { from, to: None }),
                 (Some(from), Some(Some(to))) => out.known.push(Span { from, to: Some(to) }),
-                _ => out.some_untimed = true,
+                // Nothing older is claimed either: an older opening must never pass for the
+                // latest one.
+                _ => {
+                    out.some_untimed = true;
+                    break;
+                }
             }
         }
         out
@@ -201,6 +206,13 @@ mod tests {
         o.open(a, woke);
         let s = o.spans(&ChartSet::single(a), woke.plus(MINUTE), Utc::now());
         assert_eq!((s.known.len(), s.some_untimed), (1, true));
+        // A clock set forward and back again: the older opening alone looks sound, and is not
+        // told as the latest.
+        let mut o = Openings::default();
+        o.open(a, t);
+        o.open(a, t.plus(MINUTE).slept(10 * MINUTE));
+        let s = o.spans(&ChartSet::single(a), t.plus(2 * MINUTE), Utc::now());
+        assert_eq!((s.known.len(), s.some_untimed), (0, true));
     }
 
     #[test]

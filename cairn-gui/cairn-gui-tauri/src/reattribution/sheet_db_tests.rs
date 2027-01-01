@@ -1,0 +1,162 @@
+//! The move sheet read for real, on `CAIRN_TEST_PG` under the window's own login (CI's `test` job
+//! runs these, #905; locally, run them with `--nocapture` and read that no `skipped:` line shows).
+//!
+//! What the pure tests cannot show: that a real pane's lines are found for a real statement, and
+//! that this sitting's openings meet the node's times. The fixture is 5a's (`world`): Dr Bea's
+//! signed note on chart A, and chart B.
+use super::*;
+use crate::countersign_tray::detail::db_tests::bea_records;
+use crate::funnel::commands::close_chart_impl;
+use crate::med_list::stat_db_tests::give;
+use crate::notes::review::db_tests::here_as;
+use crate::reattribution::move_note::db_tests::{open, world};
+use crate::reattribution::sheet_view::{EntryView, NOBODY, NOT_ON_IT, NOT_SIGNED};
+use crate::record_status::db_tests::bea_orders;
+
+fn heads(entries: &[EntryView]) -> Vec<&str> {
+    // The kind, without the time it was made.
+    let kind = |e: &'static str, head: &str| head.starts_with(e).then_some(e);
+    let kinds = ["Note", "Allergy list entry", "Medication"];
+    entries
+        .iter()
+        .map(|e| kinds.iter().find_map(|k| kind(k, &e.head)).unwrap())
+        .collect()
+}
+
+/// Bea wrote a note, came back to the chart by mistake, and charted an allergy and a medicine and
+/// gave its dose: those two are ticked in the panes' own words, the note is listed unticked, and
+/// her unsigned line is named as staying.
+#[tokio::test]
+async fn the_sheet_ticks_what_was_entered_in_the_last_opening() {
+    let Some((_guard, owner, state, a, note, _b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    here_as(&state, "bea", "Dr Bea").await;
+    open(&state, a).await;
+    let allergy = bea_records(&owner, &state, a, None).await;
+    let (order, ordered) = bea_orders(&owner, &state, a).await;
+    give(&state, a, &[a], order.medication_id, None)
+        .await
+        .unwrap();
+    let draft = cairn_node::note::draft::save_part(
+        &owner,
+        Uuid::now_v7(),
+        a,
+        "fixture-terminal",
+        Some("bea"),
+        "chest clear",
+        None,
+        None,
+    );
+    draft.await.unwrap();
+
+    let v = move_sheet_impl(&state, &a.to_string(), None).await.unwrap();
+    assert_eq!(v.groups.len(), 2, "{v:#?}");
+    let latest = &v.groups[0];
+    let lead = "Entered by Dr Bea when this chart was open from ";
+    assert!(latest.heading.starts_with(lead), "{}", latest.heading);
+    assert_eq!(heads(&latest.entries), ["Allergy list entry", "Medication"]);
+    assert!(latest
+        .entries
+        .iter()
+        .all(|e| e.ticked && !latest.tick_these));
+    let [line, drug] = &latest.entries[..] else {
+        unreachable!()
+    };
+    assert_eq!(line.events, [allergy.to_string()]);
+    assert!(line.lines[0].contains("penicillin"), "{line:?}");
+    assert!(line.doses.is_none() && line.also.is_empty(), "{line:?}");
+    assert!(drug.lines[0].starts_with("ceftriaxone"), "{drug:?}");
+    assert!(drug.events.contains(&ordered.to_string()), "{drug:?}");
+    let asked = &drug
+        .doses
+        .as_ref()
+        .expect("its dose is asked about")
+        .question;
+    assert!(asked.starts_with("Who received the dose recorded as given "));
+
+    let earlier = &v.groups[1];
+    assert_eq!(heads(&earlier.entries), ["Note"]);
+    assert_eq!(earlier.entries[0].events, [note.to_string()]);
+    assert_eq!(earlier.entries[0].lines, ["obs stable"]);
+    assert!(!earlier.entries[0].ticked);
+    assert_eq!(v.stays.len(), 1, "{:?}", v.stays);
+    assert_eq!(v.stays[0].lines, ["chest clear"]);
+    assert_eq!(v.stays[0].why, NOT_SIGNED);
+    assert!(v.notices.is_empty(), "{:?}", v.notices);
+
+    // Closed and opened again: the chart was opened now only to put it right.
+    close_chart_impl(&state).await;
+    open(&state, a).await;
+    let v = move_sheet_impl(&state, &a.to_string(), None).await.unwrap();
+    assert!(v.groups[0].entries.iter().all(|e| e.ticked), "{v:#?}");
+    assert_eq!(
+        heads(&v.groups[0].entries),
+        ["Allergy list entry", "Medication"]
+    );
+
+    // Somebody else at the keyboard has entered nothing here, and these are not their openings.
+    here_as(&state, "zed", "Dr Zed").await;
+    let v = move_sheet_impl(&state, &a.to_string(), None).await.unwrap();
+    assert!(v.groups.is_empty() && v.stays.is_empty(), "{v:#?}");
+}
+
+/// *Move* on one entry: a medication row is pressed by its thread, and moves whoever is named. It
+/// leads the sheet, ticked alone. An entry no longer on the chart is said.
+#[tokio::test]
+async fn the_entry_pressed_leads_the_sheet() {
+    let Some((_guard, owner, state, a, _note, _b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let (order, ordered) = bea_orders(&owner, &state, a).await;
+    state.whos_here.lock().await.pick(Claim::Unknown);
+    open(&state, a).await;
+    let (a, thread) = (a.to_string(), order.medication_id.to_string());
+    let v = move_sheet_impl(&state, &a, Some(&thread)).await.unwrap();
+    assert_eq!(v.groups.len(), 1, "{v:#?}");
+    assert_eq!(v.groups[0].heading, "The entry you chose");
+    let e = &v.groups[0].entries[0];
+    assert!(e.ticked && e.events.contains(&ordered.to_string()), "{e:?}");
+    assert!(e.also[0].starts_with("the entry itself ") && e.also[0].ends_with(", Dr Bea"));
+    assert_eq!(v.notices, [NOBODY]);
+
+    let gone = Uuid::now_v7().to_string();
+    let v = move_sheet_impl(&state, &a, Some(&gone)).await.unwrap();
+    assert!(v.groups.is_empty());
+    assert_eq!(v.notices, [NOT_ON_IT, NOBODY]);
+}
+
+/// The refusals before any read.
+#[tokio::test]
+async fn what_the_sheet_refuses() {
+    let chart = Uuid::now_v7();
+    let state = AppState::mock(Some(chart));
+    let refusal = move_sheet_impl(&state, &chart.to_string(), None).await;
+    assert_eq!(refusal.unwrap_err().text, FIXTURE);
+    let elsewhere = Uuid::now_v7().to_string();
+    assert!(move_sheet_impl(&state, &elsewhere, None).await.is_err());
+
+    let Some((_guard, _owner, state, a, _note, _b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let refusal = move_sheet_impl(&state, &a.to_string(), Some("x")).await;
+    assert_eq!(refusal.unwrap_err().text, "not an entry's id");
+}
+
+/// The database writes a draft line's time in its own words; a zone with minutes reads too.
+#[test]
+fn a_saved_time_is_read() {
+    let t = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+    assert_eq!(
+        saved("2027-01-01 10:00:00.25+10"),
+        t("2027-01-01T00:00:00.250Z")
+    );
+    assert_eq!(
+        saved("2027-01-01 09:30:00+09:30"),
+        t("2027-01-01T00:00:00Z")
+    );
+    assert!((Utc::now() - saved("yesterday")).num_seconds() < 5);
+}

@@ -31,6 +31,7 @@ pub(crate) async fn read_list_in(
 /// The allergy section as the webview reads it: `cairn_node`'s `AllergyView`, mapped onto plain
 /// strings the way every other pane here is (the node's types carry no `Serialize`).
 #[derive(Debug, serde::Serialize)]
+#[cfg_attr(test, derive(Default))]
 pub struct AllergyPane {
     /// The one-line header strip.
     pub strip: String,

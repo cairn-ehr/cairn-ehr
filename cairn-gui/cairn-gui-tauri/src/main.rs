@@ -319,6 +319,7 @@ fn main() -> anyhow::Result<()> {
             notes::note_draft_take,
             reattribution::destinations::move_destinations,
             reattribution::move_note::move_note,
+            reattribution::sheet::move_sheet,
             reattribution::withdraw::withdraw_reattribution,
             record_status::record_status,
             whos_here::whos_here_directory,
