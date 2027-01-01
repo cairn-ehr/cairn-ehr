@@ -141,7 +141,7 @@ pub struct WaitingMoveView {
     pub kind_words: String,
     /// Who filed the move, or that this node cannot name them.
     pub mover: String,
-    /// When it was filed, in the notes' own words (`instant`).
+    /// When this node recorded it, in the notes' own words (`instant`).
     pub filed: String,
     /// The node ranks these first (`cairn_reattribution_tier3`); the row is marked.
     pub tier3: bool,
@@ -256,9 +256,9 @@ pub fn chart_line_view(c: &Candidate, f: &ChartFacts) -> ChartLineView {
     }
 }
 
-/// When a move was filed, in the notes' words. `pending` gives Postgres's text form of the
-/// time (`2026-12-03 14:02:05.123456+00`); should it ever not parse, the node's own text is shown
-/// rather than nothing.
+/// When this node recorded a move, in the notes' words. `pending` gives Postgres's text form of
+/// the time (`2026-12-03 14:02:05.123456+00`); should it ever not parse, the node's own text is
+/// shown rather than nothing.
 fn filed<Tz: TimeZone>(recorded_at: &str, tz: &Tz, today: NaiveDate) -> String
 where
     Tz::Offset: std::fmt::Display,

@@ -350,5 +350,8 @@ fn a_row_says_when_the_move_was_recorded_here() {
     let item = js_fn(TRAY_JS, "waitingMoveItem");
     let summary = "\n  const summary = cell(\"summary\", row.kind_words + \" · moved by \" + row.mover + \" · recorded here \" + row.filed);";
     assert!(item.contains(summary), "{item}");
-    assert!(!TRAY_JS.contains(" · filed "), "{item}");
+    assert!(
+        !TRAY_JS.contains(" · filed "),
+        "countersign_tray.js still says \" · filed \" somewhere"
+    );
 }
