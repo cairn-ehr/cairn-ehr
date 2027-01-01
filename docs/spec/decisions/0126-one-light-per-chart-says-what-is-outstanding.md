@@ -219,6 +219,8 @@ ruling. The entry that may still be another patient's keeps its tag and takes no
     has not saved them yet, and no check in this node's door could. If what is left behind is a dose, the order goes
     back alone, reads as not given, and could be given again. A countersigner's *Decline* in the tray and the
     command line make none of *Withdraw*'s checks, and the panel sends people to that tray.
+  - **A sensitivity grade given to a medication thread does not go with the line (#1492).** It stays on the chart it
+    was signed on, so a line that is moved, or withdrawn back, can lose that protection on the other chart.
   - **Medication lines have no tag, and their items no *Go to*, until 5c-2.** Their moves are listed and counted. A
     reader of the medication list alone is not told that a line may be another patient's, except by the light.
   - ***Withdraw the move* can look live and do nothing.** While an act started elsewhere in the window is in flight,

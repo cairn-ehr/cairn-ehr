@@ -1,6 +1,6 @@
-//! DB-gated tests for `read_in_one_snapshot` (#710 item 5), on `CAIRN_TEST_PG` (run locally —
-//! #905: CI never runs these). They reuse `supervised_note`'s fixture, which holds one John Doe
-//! chart on the window's own login.
+//! DB-gated tests for `read_in_one_snapshot` (#710 item 5), on `CAIRN_TEST_PG` (CI runs these
+//! too, #905). They reuse `supervised_note`'s fixture, which holds one John Doe chart on the window's
+//! own login.
 use super::*;
 use crate::notes::review::db_tests::supervised_note;
 

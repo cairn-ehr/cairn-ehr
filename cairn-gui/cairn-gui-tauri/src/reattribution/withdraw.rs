@@ -33,6 +33,9 @@
 //!   one. A recorded event arrives later and stays on this chart; unsigned work never travels;
 //! - words typed at a terminal that has not saved them here yet.
 //!
+//! Nor does a sensitivity grade given to a medication THREAD go back with its line: it is a statement
+//! about the chart it was signed on. Any move has this gap, not only a withdraw (#1492).
+//!
 //! The steps, every verdict before the key is asked for (pinned by `the_order_of_steps`): the chart
 //! on screen, fixture mode, a readable id, [`withdrawable`], the key, the act. WHO may withdraw is
 //! the database door's decision (db/094), not this file's.

@@ -135,7 +135,7 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
     [ADR-0126](spec/decisions/0126-one-light-per-chart-says-what-is-outstanding.md), spec v0.128): one small light per
     chart says whether a move or a note's signature is outstanding, and a press lists each with what settles it; the
     marks left the notes pane; #1311's rulings 1, 2, 3 and 7 built, #1293's missing marks listed, and the moves' part of
-    #1402 met; filed #1490, #1491.
+    #1402 met; filed #1490, #1491, #1492.
   - RUNBOOK §43 (≤ 10 s), §44 (≤ 15 s), §45 and §47 (≤ 5 s) are owed by a human. Rules: `developers/durable-rules.md`.
     This answers the misfiled-entry half of **#1226** (Critical), at the window for notes only; a note wrong for every
     patient still cannot be retracted.

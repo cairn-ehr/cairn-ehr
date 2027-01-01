@@ -155,7 +155,7 @@
 > - **From 5b-2 and 5c-1: #1311** (rulings 1, 2, 3 and 7 are built by 5c-1; **4, 5 and 6 and its sections 2 to 4 are
 >   not**: *not moved* after an older build's move, *no second signature that counts* in a state no door reaches, the
 >   tray's *has changed*) · **#1310** · **#1309** (ruled 2026-12-06: a slice that ENDS the uncounted state instead of
->   marking it: #1265's heal, a re-ask on an actor link for #1267, the undo record; needs its own ADR) · #1402 · **#1490** · #1491.
+>   marking it: #1265's heal, a re-ask on an actor link for #1267, the undo record; needs its own ADR) · #1402 · **#1490** · #1491 · #1492 (a moved line loses its thread's grade).
 > - **From 5b-1:** #1301 · #1305 · #1307 (the final review's residuals). **From 5a:** **#1292** (a partition can leave a
 >   chart with no slip) · #1293 (5c-1 lists every mark and gives a stale waiting move its Withdraw; the words on that
 >   one can still be false) · #1294 · #1295 · #1296 (waiting reasons show event ids) · #1297 (no gesture-timing row) ·

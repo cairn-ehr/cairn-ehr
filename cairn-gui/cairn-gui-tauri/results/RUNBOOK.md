@@ -1285,7 +1285,7 @@ cnode vault-rekey-superuser --staff-id boss --display-name "Site Admin" --email 
 - [ ] A double press on *Confirm* sends one act (the row's buttons are disabled while it is in flight).
 - [ ] Nothing takes focus on its own when the worklist redraws.
 
-**The window's DB-gated tests (owed by a human — CI never runs them,
+**The window's DB-gated tests (CI runs them too,
 [#905](https://github.com/cairn-ehr/cairn-ehr/issues/905)).** With the dev cluster (`CAIRN_TEST_PG` as in
 `docs/developers/getting-started.md`), from `cairn-gui/`:
 
@@ -1642,7 +1642,7 @@ two ticks.
 
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The commit door,
 the race, the stuck case and the grade were run against throwaway databases by the slice's DB-gated tests, and the
-pre-read commit by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #905). The committed fork was walked
+pre-read commit by `cairn-gui-tauri`'s DB-gated tests (CI runs those too, #905). The committed fork was walked
 headlessly in Chromium only, against a stubbed `invoke` (sign-in slice 3b-2a, Task 4); WebKit, a hidden or
 minimised window's tick over a real minute, and Tauri's runtime spawning the tick were not seen. `TEMPLATE.md`
 carries a matching block (*A draft left untouched goes in unsigned*).
@@ -1737,7 +1737,7 @@ read-only editor during the discard.
 
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The door, the
 rule, the race with a Sign, the commit-time refusal and the marker read were run against throwaway databases by the
-slice's DB-gated tests, and the window's discard by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #905).
+slice's DB-gated tests, and the window's discard by `cairn-gui-tauri`'s DB-gated tests (CI runs those too, #905).
 The button, the marker, a refusal, the debounce and a switch during a discard were walked headlessly in Chromium and
 WebKit (Playwright, against a stubbed `invoke`; sign-in slice 3b-2b, Task 6); the real Tauri window, its argument
 casing and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Throw away your own draft*).
@@ -1828,7 +1828,7 @@ button drawn before the editor opened is still on screen (it does nothing, #994)
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The doors, the
 floor rule, the header-sourced target, the timer's addendum, two addenda signed at once and #948's penned refusal were
 run against throwaway databases by the slice's DB-gated tests, and the window's commands by `cairn-gui-tauri`'s
-DB-gated tests (CI never runs those, #905). The compound, "Add to this note", the "Adding to …" line, a reopened
+DB-gated tests (CI runs those too, #905). The compound, "Add to this note", the "Adding to …" line, a reopened
 addendum draft and the target on every save and Sign were walked headlessly in Chromium and WebKit (Playwright,
 against a stubbed `invoke`; sign-in slice 3c-1, Task 6), and the heading-above-the-text order and the seam lines
 again in the final fix wave; the face of 2026-12-18 (each part's line over its text, trouble under the first line, the
@@ -1941,7 +1941,7 @@ still on screen (it does nothing, #994, now *Sign off this note* too); a forked 
 were run against throwaway databases by the slice's DB-gated tests: the floor at both doors, the projection, the
 read's two checks, the sign-off as shown, two sign-offs at once, an unplaceable signer's part, a shredded part, and
 the addendum's vouch with key and claim differing. The window's commands were run by `cairn-gui-tauri`'s DB-gated
-tests (CI never runs those, #905). The button, the gate, the in-flight guards, the covers line and `alsoVouches` on
+tests (CI runs those too, #905). The button, the gate, the in-flight guards, the covers line and `alsoVouches` on
 Sign were walked headlessly in Chromium only (Playwright, against a stubbed `invoke`; sign-in slice 3c-2, Task 6).
 WebKit, the real Tauri window, its argument casing (`shownParts`, `alsoVouches`) and VoiceOver were not seen.
 `TEMPLATE.md` carries a matching block (*Sign off a note*).
@@ -2157,7 +2157,7 @@ re-read until reopened, ADR-0094 (g)).
 against throwaway databases by `supervision_doors.rs`, `supervision_doors_approver.rs`, `supervision_admin_lib.rs` and
 `restore_actor_registry_supervision.rs`; the record's effect on the chart by `note_supervision.rs`; the review by
 `note_review_cosign.rs`. The window's commands were run by `cairn-gui-tauri`'s DB-gated tests (`notes_review_db_tests.rs`,
-`supervision_panel_tests.rs`; CI never runs those, #905). The webview was checked by source guards only. The real
+`supervision_panel_tests.rs`; CI runs those too, #905). The webview was checked by source guards only. The real
 window, WebKit, Chromium and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Supervision and the
 mandatory co-sign*).
 
@@ -2300,7 +2300,7 @@ pulls the focus out of an open menu (it should not: that tick skips an open menu
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The doors were run
 against throwaway databases by `note_menu_doors.rs`; the cross-chart read by `note_parts_by_keys.rs`; the groups and
 counts by `note_person_menu.rs`. The window's commands were run by `cairn-gui-tauri`'s DB-gated
-`person_menu_db_tests.rs` (CI never runs those, #905). The webview was checked by source guards
+`person_menu_db_tests.rs` (CI runs those too, #905). The webview was checked by source guards
 (`person_menu_webview_tests.rs`) and a Chromium walk with a stubbed `invoke`. The real window, WebKit, the real Tauri
 IPC and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*The person menu*).
 
@@ -2451,7 +2451,7 @@ particular the toggles' `aria-pressed` reading and *Show all* opening the *Aller
 WebKit need the window and a human. The floor was run by `db/tests/074_clinical_allergy_test.sql` and
 `allergy_floor.rs`; the signing and the read by `allergy_sign.rs`, `allergy_read.rs` and `window_role_grants.rs`; the
 strip's wording by `allergy/view_tests.rs`. The window's commands were run by `cairn-gui-tauri`'s DB-gated
-`allergies_tests.rs` (CI never runs those, #905); the webview by source guards (`allergies_webview_tests.rs`) and
+`allergies_tests.rs` (CI runs those too, #905); the webview by source guards (`allergies_webview_tests.rs`) and
 the stubbed walk. An outcome that is not known (#814) and a re-read that fails after a sign cannot be produced by
 hand here; they are pinned by `allergies_tests.rs`'s `an_interrupted_sign_is_not_known_and_never_retried` and
 `a_landed_sign_is_an_ok_with_or_without_its_pane`. `TEMPLATE.md` carries a matching block (*The allergy list*).
@@ -2640,7 +2640,7 @@ checks and the real window's WebKit need the window and a human. The floor was r
 `db/tests/075_allergy_overlays_test.sql` and `allergy_overlay_floor.rs`; signing and reading by `allergy_overlays.rs`
 and `window_role_grants.rs`; the fold and its words by `allergy/thread_tests.rs`, `allergy/view_overlay_tests.rs` and
 `allergy/view_history_tests.rs`. The window's commands were run by `cairn-gui-tauri`'s DB-gated
-`allergy_overlays_tests.rs` (CI never runs those, #905), the target rule also by the pure
+`allergy_overlays_tests.rs` (CI runs those too, #905), the target rule also by the pure
 `allergy_overlays_pure_tests.rs`; the webview by source guards (`allergy_overlays_webview_tests.rs`) and the stubbed
 walk. An outcome that is not known (#814) is pinned by `allergy_overlays_pure_tests.rs`'s
 `an_interrupted_overlay_is_not_known_and_never_retried`.
@@ -2882,7 +2882,7 @@ follows:
   `drug_read_door_shape.rs` and `drug_answers_read.rs`. That includes `the_window_role_can_call_the_doors`.
 - **The check:** `allergy/check_tests.rs` and `check_unverified_tests.rs`.
 - **The window's commands:** `cairn-gui-tauri`'s DB-gated `allergy_check_db_tests.rs`, on the stub and on a
-  rolled-back transaction (CI never runs those, #905).
+  rolled-back transaction (CI runs those too, #905).
 - **The webview:** source guards (`drug_pick_webview_tests.rs`) and the stubbed walks (Chromium; the pick's labels and
   "Coded as" line in Chromium and WebKit).
 
@@ -3062,7 +3062,7 @@ WebKit need the window and a human. The rest was run as follows:
 - **The parser and the check:** `medication/line_tests.rs`, `allergy/check_combination_tests.rs`.
 - **The window's commands:** `cairn-gui-tauri`'s `med_chart_tests.rs` and `med_chart_rows_tests.rs` (pure) and
   `med_chart_db_tests.rs` (the check) and `med_list_signed_db_tests.rs` (what the list's Sign signs), DB-gated; CI
-  never runs those, #905.
+  runs those too, #905.
 - **The webview:** source guards (`med_chart_webview_tests.rs`, `med_chart_line_webview_tests.rs`).
 
 `TEMPLATE.md` carries a matching block (*Charting a medication*).
@@ -3180,7 +3180,7 @@ WebKit need the window and a human. The rest was run as follows:
 - **The tick rules:** `medication/draft_tick_tests.rs`.
 - **The one-line sign and its spend:** `medication_draft_line_sign.rs` (DB-gated).
 - **The window's commands:** `cairn-gui-tauri`'s `med_list_tests.rs` (pure) and `med_list_db_tests.rs`,
-  `med_list_held_db_tests.rs`, `med_list_review_db_tests.rs` (DB-gated; CI never runs those, #905).
+  `med_list_held_db_tests.rs`, `med_list_review_db_tests.rs` (DB-gated; CI runs those too, #905).
 - **The webview:** `med_list_webview_tests.rs`, `med_list_review_webview_tests.rs`, `med_list_claim_webview_tests.rs`.
 
 `TEMPLATE.md` carries a matching block (*Charting a medication list*).
@@ -3276,7 +3276,7 @@ WebKit need the window and a human. The rest was run as follows:
 - **The door:** `crates/cairn-node/tests/allergy_overlay_floor.rs` and `db/tests/075_allergy_overlays_test.sql`
   (DB-gated).
 - **The window's commands:** `cairn-gui-tauri`'s `med_list_delabel_tests.rs` (pure), `med_list_delabel_db_tests.rs`
-  and `allergy_overlays_coded_tests.rs` (DB-gated; CI never runs those, #905).
+  and `allergy_overlays_coded_tests.rs` (DB-gated; CI runs those too, #905).
 - **The webview:** `delabel_webview_tests.rs`.
 
 `TEMPLATE.md` carries a matching block (*The same-drug de-label offer*).
@@ -3415,7 +3415,7 @@ WebKit need the window and a human. The rest was run as follows:
 - **The draft store and the signing:** `medication_draft_list_versions_store.rs`, `medication_set_aside_sign.rs`
   (DB-gated); `medication/draft_versions_tests.rs` (pure).
 - **The window's commands:** `cairn-gui-tauri`'s `med_list_versions_tests.rs` (pure) and `med_list_versions_db_tests.rs`,
-  `med_list_versions_kept_db_tests.rs`, `med_list_source_db_tests.rs` (DB-gated; CI never runs those, #905).
+  `med_list_versions_kept_db_tests.rs`, `med_list_source_db_tests.rs` (DB-gated; CI runs those too, #905).
 - **The webview:** `med_list_versions_webview_tests.rs`, `med_list_source_webview_tests.rs`.
 
 `TEMPLATE.md` carries a matching block (*"From:", the why, and a set-aside version*).
@@ -3553,7 +3553,7 @@ WebKit need the window and a human. The rest was run as follows:
 - **The draft store and the signing:** `medication_draft_list_restore_store.rs`, `medication_version_settle.rs`
   (DB-gated).
 - **The window's commands:** `cairn-gui-tauri`'s `med_list_restore_tests.rs` (pure) and `med_list_restore_db_tests.rs`,
-  `med_list_restore_chain_db_tests.rs`, `med_version_check_db_tests.rs` (DB-gated; CI never runs those, #905).
+  `med_list_restore_chain_db_tests.rs`, `med_version_check_db_tests.rs` (DB-gated; CI runs those too, #905).
 - **The webview:** `med_versions_settle_webview_tests.rs`.
 
 `TEMPLATE.md` carries a matching block (*Settling a set-aside version*).
@@ -3627,7 +3627,7 @@ Reset with `cnode medication-set-warning-threshold --default`.
 - **The policy row:** `db/tests/081_medication_warning_policy_test.sql`; `cli_medication_warning_threshold.rs`.
 - **The rule:** `cairn-node`'s `allergy/check_threshold_tests.rs` and `medication/draft_tick_tests.rs` (pure).
 - **The window:** `cairn-gui-tauri`'s `med_chart_threshold_tests.rs`, `med_list_tests.rs` (pure) and
-  `med_list_signed_db_tests.rs` (DB-gated; CI never runs those, #905).
+  `med_list_signed_db_tests.rs` (DB-gated; CI runs those too, #905).
 
 `TEMPLATE.md` carries a matching block (*The warning threshold*).
 
@@ -3757,7 +3757,7 @@ WebKit need the window and a human. The rest was run as follows:
   `medication_given_retraction_race.rs` (DB-gated); `db/tests/082_medication_given_test.sql`.
 - **The node's acts and the read:** `medication_stat_give.rs` (DB-gated).
 - **The window's commands:** `cairn-gui-tauri`'s `med_stat_tests.rs`, `chart_stat_tests.rs` (pure) and
-  `med_stat_db_tests.rs` (DB-gated; CI never runs those, #905).
+  `med_stat_db_tests.rs` (DB-gated; CI runs those too, #905).
 - **The webview:** `med_stat_webview_tests.rs`; the tab crate's `stat_view_tests.rs`.
 
 `TEMPLATE.md` carries a matching block (*A stat dose, ordered then given*).
@@ -4068,7 +4068,7 @@ backlog drains at 20 a minute; one draft is well inside that.)
   `provision_terminal_service_role.rs`; the unit tests of `terminal_service/{registration,run,commit}.rs` and
   `patient/register_request.rs` (`deadline_matches_db_083`).
 - **The window:** `cairn-gui-live/tests/registration_queue.rs` and `funnel.rs`'s tests; `cairn-gui-tauri`'s
-  `node_key_guard_tests.rs` and `notes_commit_tests.rs` (DB-gated window tests run locally only, #905).
+  `node_key_guard_tests.rs` and `notes_commit_tests.rs` (CI runs the DB-gated window tests too, #905).
 
 `TEMPLATE.md` carries a matching block (*The terminal service and the keyless window*).
 
@@ -4331,7 +4331,7 @@ in Measurement 5, with the `\watch` running.
   `terminal_admin_verbs.rs`; the unit tests of `terminal_service/gateway/` and `terminal_service/run.rs`.
 - **The terminal:** `terminal_link.rs`, `transport.rs` and the unit tests of `terminal_link/`;
   `cairn-gui-live/tests/pinned_reopen.rs`; `cairn-gui-tauri`'s `launch_posture_tests.rs` and `terminal_launch.rs`
-  (DB-gated window tests run locally only, #905).
+  (CI runs the DB-gated window tests too, #905).
 
 `TEMPLATE.md` carries a matching block (*The pinned terminal gateway*).
 
@@ -5017,7 +5017,7 @@ psql "$CONN" -c "DELETE FROM release_artifact; DELETE FROM release_bundle; DELET
   incident, pruning by entry, stored roots re-verified).
 - **The window:** `cairn-gui-tauri`'s `update_tests.rs` (the release flag before clap), `release_fetch_tests.rs` (`due`
   and its lowest `idx`, any `complete` waits, three fetches, `complete` last) and the DB-gated
-  `release_fetch_db_tests.rs` (`a_press_waits_at_most_one_chunk`; CI does not run it, #905);
+  `release_fetch_db_tests.rs` (`a_press_waits_at_most_one_chunk`; CI runs it too, #905);
   `crates/cairn-node/src/window_floor_tests.rs` (`a_same_schema_higher_release_fits`, `a_lower_release_is_same`).
 - **The installer:** `cairn-terminal-install`'s `decide_tests.rs`, `run_tests.rs` (the swap and `.prev`, a program that
   will not start, a half-staged folder, a fork until a human clears it, the terminal's own faults, a forged release that
