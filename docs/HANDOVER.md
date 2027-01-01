@@ -3,13 +3,13 @@
 ## ⇒ NEXT
 
 > [!IMPORTANT]
-> **⇒ FIRST: PR [#1488](https://github.com/cairn-ehr/cairn-ehr/pull/1488), reattribution slice 5c-1, the status light
-> (#1302, [ADR-0126](spec/decisions/0126-one-light-per-chart-says-what-is-outstanding.md), spec v0.128). Built
-> 2026-12-31 → 2027-01-01 on branch `reattribution/slice-5c-other-lines`, with its whole-branch review. Not merged when
-> this was written: look before anything else.** One small light beside the patient's name says whether a move or a
+> **⇒ UNDER WAY: reattribution slice 5c-2, the move sheet (#1302), on branch `reattribution/slice-5c2-move-sheet`
+> since 2027-01-01. Look for its PR before anything else.** Slice 5c-1, the status light
+> ([ADR-0126](spec/decisions/0126-one-light-per-chart-says-what-is-outstanding.md), spec v0.128), is merged (PR
+> [#1488](https://github.com/cairn-ehr/cairn-ehr/pull/1488)). One small light beside the patient's name says whether a move or a
 > note's signature is outstanding, and a press lists each with what settles it; the move marks left the notes, and only
 > the tag *may be another patient's* stays on a note or allergy line. No database change.
-> - **Next, in order:** merge #1488; write and build **5c-2's** plan (design approved 2026-12-31: one sheet moves notes,
+> - **Next, in order:** write and build **5c-2's** plan (design approved 2026-12-31: one sheet moves notes,
 >   allergies and medications with one signature); then design 5c-3 (one countersignature for the set) and 5c-4
 >   (unsigned work moves too), each needing the maintainer's approval; then slice 6 (the wrong-mark repair, with #1282).
 > - **The maintainer should read ADR-0126's "Calls made"**: seventeen small choices made in planning and building, above
