@@ -292,7 +292,7 @@ async function continueHere(draft) {
       noteStatus("Could not continue this note here: " + failureText(failure));
     }
   }
-  await readNotes(patient);
+  if (patient === displayedPatient) await readNotes(patient);
 }
 
 /**

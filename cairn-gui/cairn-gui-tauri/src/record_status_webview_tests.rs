@@ -13,7 +13,6 @@ const STATUS_JS: &str = include_str!("../src-ui/record_status.js");
 const NOTES_JS: &str = include_str!("../src-ui/notes.js");
 const MAIN_JS: &str = include_str!("../src-ui/main.js");
 const ALLERGIES_JS: &str = include_str!("../src-ui/allergies.js");
-const OVERLAYS_JS: &str = include_str!("../src-ui/allergy_overlays.js");
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
 const STYLE_CSS: &str = include_str!("../src-ui/style.css");
 
@@ -80,12 +79,12 @@ fn a_late_answer_is_dropped_and_a_failure_is_shown() {
     );
     let gate = "if (patient === displayedPatient && revision === statusRevision) ";
     assert!(
-        read[sent..caught].contains(&format!("{gate}showRecordStatus(view);")),
+        read[sent..caught].contains(&format!("\n    {gate}showRecordStatus(view);")),
         "{read}"
     );
     assert!(
         read[caught..].contains(&format!(
-            "{gate}showRecordStatus({{ failed: failureText(failure) }});"
+            "\n    {gate}showRecordStatus({{ failed: failureText(failure) }});"
         )),
         "{read}"
     );
@@ -97,8 +96,14 @@ fn a_late_answer_is_dropped_and_a_failure_is_shown() {
 #[test]
 fn the_light_says_its_state_without_colour() {
     let light = js_fn(STATUS_JS, "drawLight");
-    assert!(light.contains("\"aria-label\", "), "{light}");
-    assert!(light.contains("view.spoken"), "{light}");
+    for line in [
+        "\n    light = { state: view.state, mark, name: view.spoken };",
+        "\n    light = { state: \"unknown\", mark: \"?\", name: NOT_READ };",
+        "\n  button.dataset.state = light.state;",
+        "\n  button.setAttribute(\"aria-label\", light.name);",
+    ] {
+        assert!(light.contains(line), "{line} in {light}");
+    }
     assert_eq!(
         js_const(STATUS_JS, "BEING_READ"),
         "Record status: being read"
@@ -107,7 +112,7 @@ fn the_light_says_its_state_without_colour() {
         js_const(STATUS_JS, "NOT_READ"),
         "Record status: could not be read"
     );
-    assert!(light.contains("name: BEING_READ") && light.contains("name: NOT_READ"));
+    assert!(light.contains("mark: \"…\", name: BEING_READ };"));
     let shapes = STATUS_JS[position(STATUS_JS, "const LIGHT_SHAPES = ")..]
         .lines()
         .next()
@@ -136,12 +141,14 @@ fn the_light_says_its_state_without_colour() {
 fn what_was_not_read_is_never_counted_nor_called_clear() {
     let light = js_fn(STATUS_JS, "drawLight");
     assert!(
-        light.contains("view.state === \"unknown\" ? \"?\""),
+        light.contains("\n    const mark = view.state === \"unknown\" ? \"?\" : "),
         "{light}"
     );
     let panel = js_fn(STATUS_JS, "drawPanel");
     assert!(
-        panel.contains("el(\"record-status-none\").hidden = !(view && view.state === \"green\");"),
+        panel.contains(
+            "\n  el(\"record-status-none\").hidden = !(view && view.state === \"green\");"
+        ),
         "{panel}"
     );
     assert!(INDEX_HTML.contains("<p id=\"record-status-none\" hidden>Nothing outstanding</p>"));
@@ -152,10 +159,13 @@ fn what_was_not_read_is_never_counted_nor_called_clear() {
 #[test]
 fn a_reason_and_an_id_are_drawn_as_text() {
     let item = js_fn(STATUS_JS, "statusItem");
-    let words = position(item, "cell(\"p\", item.words)");
-    let settle = position(item, "cell(\"p\", item.settle)");
-    let why = position(item, "if (item.reason !== null) li.append(whyLine(");
-    let id = position(item, "if (item.move_id !== null) li.append(moveIdLine(");
+    let words = position(item, "\n  li.append(cell(\"p\", item.words));");
+    let settle = position(
+        item,
+        "\n  if (item.settle !== null) li.append(cell(\"p\", item.settle));",
+    );
+    let why = position(item, "\n  if (item.reason !== null) li.append(whyLine(");
+    let id = position(item, "\n  if (item.move_id !== null) li.append(moveIdLine(");
     assert!(words < settle && settle < why && why < id, "{item}");
     assert_eq!(STATUS_JS.matches("item.reason").count(), 2, "{item}");
     for markup in [
@@ -177,80 +187,35 @@ fn a_reason_and_an_id_are_drawn_as_text() {
 #[test]
 fn each_button_names_its_item_and_leads_somewhere() {
     let item = js_fn(STATUS_JS, "statusItem");
-    assert!(item.contains("if (item.can_withdraw)"), "{item}");
+    for line in [
+        "\n  if (item.can_withdraw) {",
+        "\n    li.append(itemButton(item, \"withdraw\", \"Withdraw the move\", () => withdrawMoveOf(item)));",
+        "\n    const go = itemButton(item, \"go-to\", item.go_to_label, () => goToEntry(item));",
+        "\n    li.append(go);",
+    ] {
+        assert!(item.contains(line), "{line} in {item}");
+    }
+    let button = js_fn(STATUS_JS, "itemButton");
     assert!(
-        js_fn(STATUS_JS, "itemButton").contains("\"aria-label\": text + \": \" + item.words"),
+        button.contains("\n  button.addEventListener(\"click\", press);"),
+        "{button}"
+    );
+    assert!(
+        button.contains("\"aria-label\": text + \": \" + item.words"),
         "a button's name carries the item's words"
     );
-    assert!(item.contains("\"Withdraw the move\"") && item.contains("item.go_to_label"));
     let sync = js_fn(STATUS_JS, "syncStatusButtons");
     assert!(
-        sync.contains("rowHolding(") && sync.contains(".hidden = "),
+        sync.contains(
+            "\n    else button.hidden = rowHolding(button.dataset.ids.split(\" \")) === null;"
+        ),
         "{sync}"
     );
     for list in ["note-list", "allergy-details"] {
         assert!(
-            STATUS_JS.contains(&format!("goToRows.observe(el(\"{list}\")")),
+            STATUS_JS.contains(&format!("\ngoToRows.observe(el(\"{list}\")")),
             "#{list} redrawn asks again"
         );
-    }
-}
-
-/// The one tag an entry keeps in the panes: on the row of any event the status names, in the notes
-/// and the allergies, at most one on a row, the last one's gone first; and none while the status
-/// was not read. Its press opens the panel at the item that says why.
-#[test]
-fn a_row_that_holds_a_tagged_event_carries_one_tag_which_opens_its_item() {
-    let words = js_const(STATUS_JS, "MAYBE_ANOTHERS");
-    assert_eq!(words, "may be another patient's");
-    let rows = "#note-list > li[data-parts], #allergy-details li[data-shown]";
-    for (script, name, needle) in [
-        (STATUS_JS, "entryRows", rows),
-        (STATUS_JS, "idsOf", "row.dataset.parts || row.dataset.shown"),
-        // Cancel gives focus back to the line's own first button, never to the tag before it.
-        (OVERLAYS_JS, "closeOverlayRow", "\"button:not(.move-tag)\""),
-    ] {
-        assert!(js_fn(script, name).contains(needle), "{name}: {needle}");
-    }
-    let tags = js_fn(STATUS_JS, "tagRows");
-    let old_gone = position(tags, "querySelectorAll(\".move-tag\")) old.remove();");
-    let unread = position(tags, "\n  if (view === null) return;");
-    let each = position(tags, "\n  for (const row of entryRows()) {");
-    let one = position(tags, "view.tags.find((other) => ");
-    let none = position(tags, "if (!tag) continue;");
-    let drawn = position(tags, "cell(\"button\", MAYBE_ANOTHERS, {");
-    assert!(old_gone < unread && unread < each && each < one, "{tags}");
-    assert!(one < none && none < drawn, "{tags}");
-    assert_eq!(tags.matches("row.prepend(").count(), 1, "{tags}");
-    for needle in [
-        "const view = statusRead();",
-        "\"aria-label\": \"May be another patient's: see the record status\"",
-        "addEventListener(\"click\", () => openRecordStatus(tag.item));",
-    ] {
-        assert!(tags.contains(needle), "{tags}");
-    }
-}
-
-/// The tags are put on again after whatever makes rows or brings an answer, as its last step: a
-/// write of some other allergy re-makes every row, and must not take a tag away.
-#[test]
-fn the_tags_are_drawn_last_after_every_redraw() {
-    for (script, name) in [
-        (NOTES_JS, "renderNotes"),
-        (ALLERGIES_JS, "renderAllergies"),
-        (STATUS_JS, "showRecordStatus"),
-    ] {
-        let last = js_fn(script, name).lines().last().expect("a last line");
-        assert!(last.starts_with("  tagRows();"), "{name} ends in {last}");
-    }
-    for (name, line) in [
-        ("lineItem", "line"),
-        ("noneItem", "none"),
-        ("withdrawnItem", "withdrawn"),
-    ] {
-        let item = js_fn(ALLERGIES_JS, name);
-        let shown = format!("\n  li.dataset.shown = {line}.shown_ids.join(\" \");");
-        assert!(item.contains(&shown), "{item}");
     }
 }
 
@@ -261,28 +226,35 @@ fn the_tags_are_drawn_last_after_every_redraw() {
 #[test]
 fn a_withdraw_is_one_act_and_reads_the_chart_again() {
     let press = js_fn(STATUS_JS, "withdrawMoveOf");
-    let gate = position(press, "if (noteDraft !== null || signInFlight()) return;");
+    let gate = position(
+        press,
+        "\n  if (noteDraft !== null || signInFlight()) return;",
+    );
     let act = position(press, "void chartAct(async () => {");
     let sent = position(press, "await invoke(\"withdraw_reattribution\", {");
-    let signed = position(press, "clearSigner(true);");
+    let signed = position(press, "\n      clearSigner(true);");
     let caught = position(press, "} catch (failure) {");
-    let said = position(press, "sayInPanel(said);");
-    let line = position(press, "say(said);");
-    let reread = position(press, "await refresh(said, behind);");
+    let said = position(press, "\n    sayInPanel(said);");
+    let line = position(press, "\n    say(said);");
+    let reread = position(press, "\n    await refresh(said, behind);");
     assert!(gate < act && act < sent && sent < signed && signed < caught);
     assert!(caught < said && said < line && line < reread, "{press}");
     assert!(press.contains("}, \"record-status-said\");"), "{press}");
     for sent in [
-        "patientId: patient,",
-        "moveId: item.move_id,",
-        "credential: signerCredential(),",
-        "behind = report.behind_the_record;",
+        "\n        patientId: patient,",
+        "\n        moveId: item.move_id,",
+        "\n        credential: signerCredential(),",
+        "\n      said = report.text;",
+        "\n      behind = report.behind_the_record;",
     ] {
         assert!(press.contains(sent), "{press}");
     }
-    assert!(press[caught..].contains("clearSigner();"), "{press}");
     assert!(
-        press[caught..].contains("behind = behindTheRecord(failure);"),
+        press[caught..].contains("\n      clearSigner();"),
+        "{press}"
+    );
+    assert!(
+        press[caught..].contains("\n      behind = behindTheRecord(failure);"),
         "{press}"
     );
     assert_eq!(press[act..reread].matches("return").count(), 0, "{press}");
@@ -295,11 +267,11 @@ fn a_withdraw_is_one_act_and_reads_the_chart_again() {
 fn withdraw_is_down_while_it_could_do_nothing() {
     let sync = js_fn(STATUS_JS, "syncStatusButtons");
     assert!(
-        sync.contains("button.disabled = noteDraft !== null || signInFlight();"),
+        sync.contains("\n    if (button.dataset.act === \"withdraw\") button.disabled = noteDraft !== null || signInFlight();"),
         "{sync}"
     );
     assert!(
-        sync.contains("if (signInFlight()) void signsSettled().then(syncStatusButtons);"),
+        sync.contains("\n  if (signInFlight()) void signsSettled().then(syncStatusButtons);"),
         "{sync}"
     );
     for (script, caller) in [(STATUS_JS, "drawPanel"), (NOTES_JS, "showEditor")] {
@@ -361,7 +333,7 @@ fn focus_is_never_lost_to_the_page() {
     let draw = js_fn(STATUS_JS, "drawPanel");
     let held = position(draw, "panel.contains(active)");
     let drawn = position(draw, "drawItems(\"attention\"");
-    let kept = position(draw, "if (from !== null) focusItem(");
+    let kept = position(draw, "\n  if (from !== null) focusItem(");
     assert!(held < drawn && drawn < kept, "{draw}");
     let focus = js_fn(STATUS_JS, "focusItem");
     assert!(
@@ -373,7 +345,7 @@ fn focus_is_never_lost_to_the_page() {
         escape.contains("event.key !== \"Escape\" || event.defaultPrevented"),
         "{escape}"
     );
-    assert!(escape.contains("closeRecordStatus(true);"), "{escape}");
+    assert!(escape.contains("\n  closeRecordStatus(true);"), "{escape}");
     assert!(!STATUS_JS.contains("document.addEventListener(\"keydown\""));
 }
 
@@ -432,7 +404,11 @@ fn the_panel_lies_over_the_page() {
         assert!(rule.contains(needs), "{rule}");
     }
     let place = js_fn(STATUS_JS, "placePanel");
-    for set in ["style.top = ", "style.left = ", "style.maxHeight = "] {
+    for set in [
+        "\n  panel.style.top = ",
+        "\n  panel.style.left = ",
+        "\n  panel.style.maxHeight = ",
+    ] {
         assert!(place.contains(set), "{place}");
     }
     assert!(!STATUS_JS.contains("setAttribute(\"style\""));

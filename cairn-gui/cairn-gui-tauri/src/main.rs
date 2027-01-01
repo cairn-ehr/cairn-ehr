@@ -121,6 +121,8 @@ mod read_again_webview_tests;
 mod reattribution;
 mod record_status;
 #[cfg(test)]
+mod record_status_tags_webview_tests;
+#[cfg(test)]
 mod record_status_webview_tests;
 mod rekey;
 mod release_fetch;

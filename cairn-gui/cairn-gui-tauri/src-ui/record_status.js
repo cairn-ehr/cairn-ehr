@@ -256,9 +256,13 @@ function rowHolding(ids) {
  * Put the tag on every row that shows an event which may be another patient's, and take every other
  * one off; a row gets one, whatever it shows. Called after each draw of the notes, the allergies
  * and the status: they are read on their own, and whichever is drawn last must leave the tags
- * right. A status that failed or was not read tags nothing; the light says "?" then.
+ * right. A status that failed or was not read tags nothing; the light says "?" then. A tag that had
+ * keyboard focus hands it to the new one on its row: most answers come without the rows being
+ * drawn again, and must not throw a keyboard user to the top of the page, nor scroll it.
  */
 function tagRows() {
+  const active = document.activeElement;
+  const focusedRow = active && active.classList.contains("move-tag") ? active.parentElement : null;
   for (const old of document.querySelectorAll(".move-tag")) old.remove();
   const view = statusRead();
   if (view === null) return;
@@ -273,6 +277,7 @@ function tagRows() {
     });
     button.addEventListener("click", () => openRecordStatus(tag.item));
     row.prepend(button);
+    if (row === focusedRow) button.focus({ preventScroll: true });
   }
 }
 

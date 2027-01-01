@@ -46,7 +46,8 @@ where
 }
 
 /// Mark `m` as the record status's panel says it (slice 5c-1): one sentence for every kind, led by
-/// what kind of statement it is about, dated against `today` in zone `tz`. Never holds `m.reason`. Pure.
+/// what kind of statement it is about, dated against `today` in zone `tz`. Never holds `m.reason`.
+/// Pure.
 pub(crate) fn mark_words<Tz: TimeZone>(m: &Mark, tz: &Tz, today: NaiveDate) -> String
 where
     Tz::Offset: std::fmt::Display,

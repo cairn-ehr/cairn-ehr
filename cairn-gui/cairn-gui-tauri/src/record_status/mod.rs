@@ -72,8 +72,8 @@ pub async fn record_status_impl(
     Ok(status_view(&read, &chrono::Local))
 }
 
-/// The events a move holds on `patient`'s record ([`held_by_moves`]), read in the caller's snapshot:
-/// what the notes pane offers Move by, decided where the tags are.
+/// The events a move holds on `patient`'s record ([`held_by_moves`]), read in the caller's
+/// snapshot: what the notes pane offers Move by, decided where the tags are.
 pub(crate) async fn held_events(
     tx: &Transaction<'_>,
     patient: Uuid,
