@@ -948,24 +948,29 @@ after every act. It is read whenever the notes are read, asked for after the not
 window has one connection, and clinical content comes first), and after an allergy act; a stat dose given or struck, a
 set-aside version settled and medication lines signed do not read it again when they succeed.
 
-**Withdraw** is today's command with three changes. It takes a waiting move from this chart, or an uncounted arrival on
-it, of any kind, and no other item. Its outcome says what happened: *The move was withdrawn. KIND stays on this
+**Withdraw** is today's command with three changes. It takes a waiting move from this chart, or an uncounted arrival
+on it, of any kind, and no other item. Its outcome says what happened: *The move was withdrawn. KIND stays on this
 chart.*, or for an uncounted arrival *The move was withdrawn. KIND has gone back to the other chart.* And for an
 uncounted arrival (L14):
 
 - the button is there only when *who's here* names the mover; anybody else reads *A, or somebody who may countersign,
-  can withdraw it*. *Reworded at the build:* *It can be withdrawn by A, when named under "Who's here?", or by somebody
-  who may countersign, at the front door under "Moves waiting for a second signature".* (a mover who had not named
-  themselves read their own name and saw no button; the middle words are left out when this node cannot name A);
+  can withdraw it*. *Reworded at the build:* *It can be withdrawn by A, when named under "Who's here?", or by
+  somebody who may countersign, at the front door under "Moves waiting for a second signature".* (a mover who had not
+  named themselves read their own name and saw no button; the middle words are left out when this node cannot name
+  A);
 - **if anything has been added since the move, it is refused before the key**, naming what was added: *A dose was
   recorded on this chart since. Withdrawing would leave it behind.* The way out is a new move, not a withdrawal, and
   an uncounted arrival cannot be moved until it is settled, so the sentence says to ask whoever runs the node.
-  *Decided at the build:* it refuses too when the node cannot read the statement, and so cannot tell whether it grew,
-  and while
-  unsigned work on this chart adds to it. *Known gaps* (#1490): it does not see an
-  addition this node holds but cannot open, a medication line reconciled with another since, or anything recorded
-  between the check and the signature; the tray's Decline does not check. What another node recorded on this chart and
-  has not sent yet is seen by no check here, in the window or in the door.
+  *Decided at the build:* it refuses too when the node cannot read the statement, and so cannot tell whether it grew.
+  And it refuses while somebody's unsigned work on this chart, or on a chart linked to it, refers to it: *Someone is
+  still writing an addition to it on this chart. Withdrawing would leave that behind. Ask them to discard it: once it
+  is signed, the move cannot be withdrawn here.* *Someone is still writing a medication line that refers to it on
+  this chart. Withdrawing would leave that behind. Ask them to remove it: once it is signed, the move cannot be
+  withdrawn here.* A waiting move is never refused for unsigned work. *Known gaps* (#1490): it does not see an
+  addition this node holds but cannot open, a medication line reconciled with another since, or anything recorded, or
+  begun, between the check and the signature; the tray's Decline and the command line make none of these checks. No
+  check here, in the window or in the door, sees what was recorded or is being written at another node and has not
+  arrived, or words typed at a terminal that has not saved them yet.
 
 While a note is open in the editor, or another act is in flight, the panel's act buttons are down, as the notes' are
 today.

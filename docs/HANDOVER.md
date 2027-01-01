@@ -12,12 +12,15 @@
 > - **Next, in order:** merge #1488; write and build **5c-2's** plan (design approved 2026-12-31: one sheet moves notes,
 >   allergies and medications with one signature); then design 5c-3 (one countersignature for the set) and 5c-4
 >   (unsigned work moves too), each needing the maintainer's approval; then slice 6 (the wrong-mark repair, with #1282).
-> - **The maintainer should read ADR-0126's "Calls made"**: sixteen small choices made in planning and building, above
+> - **The maintainer should read ADR-0126's "Calls made"**: seventeen small choices made in planning and building, above
 >   all the order of the alerts and the longer sentence on an arrival nobody countersigned.
 > - **A human owes RUNBOOK §47** (≤ 5 s to say what is outstanding, greyscale, VoiceOver, a typed passphrase, plain Tab).
 > - **#1490 is open and matters:** withdrawing a move can leave a dose given since on the other chart, so the order
->   reads as still to be given. The window now refuses what it can see; the tray's *Decline* and the command line do not
->   look. The fix belongs in the database door, which still cannot see what another node has not sent yet.
+>   reads as still to be given. The window's *Withdraw* refuses what it can see. **The tray's *Decline* makes none of
+>   those checks, and the panel now sends people there**; nor does the command line. The fix belongs in the database
+>   door, which still cannot see what another node has not sent yet.
+> - **#1491** holds what the slice's reviews left: *Withdraw* can look live and do nothing, an older waiting allergy is
+>   announced again once the newest is settled, and two test files are over the size cap.
 
 > [!IMPORTANT]
 > **⇒ THE WINDOW'S FRAME IS MERGED (PR #1399, 2026-12-22). Three calls and RUNBOOK §46 are still owed.** Design
@@ -152,7 +155,7 @@
 > - **From 5b-2 and 5c-1: #1311** (rulings 1, 2, 3 and 7 are built by 5c-1; **4, 5 and 6 and its sections 2 to 4 are
 >   not**: *not moved* after an older build's move, *no second signature that counts* in a state no door reaches, the
 >   tray's *has changed*) · **#1310** · **#1309** (ruled 2026-12-06: a slice that ENDS the uncounted state instead of
->   marking it: #1265's heal, a re-ask on an actor link for #1267, the undo record; needs its own ADR) · #1402 · **#1490**.
+>   marking it: #1265's heal, a re-ask on an actor link for #1267, the undo record; needs its own ADR) · #1402 · **#1490** · #1491.
 > - **From 5b-1:** #1301 · #1305 · #1307 (the final review's residuals). **From 5a:** **#1292** (a partition can leave a
 >   chart with no slip) · #1293 (5c-1 lists every mark and gives a stale waiting move its Withdraw; the words on that
 >   one can still be false) · #1294 · #1295 · #1296 (waiting reasons show event ids) · #1297 (no gesture-timing row) ·

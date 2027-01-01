@@ -1328,7 +1328,8 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | Somebody who may not withdraw is refused in the floor's words | | |
 | *Withdraw the move* is down while a note is in the editor | | |
 | Uncounted arrival: the button for the mover only, once named; everybody else reads who can withdraw it and where | | |
-| Uncounted arrival: refused while an addition is being written, and once one is signed | | |
+| Uncounted arrival: refused while an addition is being written, and once one is signed; the sentence readable at 1000 × 720 | | |
+| Uncounted medication line: refused while an unsigned line refers to it | | |
 | One tag per row, met before the entry; the strip without a tag misled: nobody / ___ | | |
 | The alert at 1000 × 720: how much could be read without scrolling; enough? | | |
 | VoiceOver: the light's name and expanded or collapsed; no shape read | | |

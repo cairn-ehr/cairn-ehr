@@ -24,7 +24,8 @@
   [#1311](https://github.com/cairn-ehr/cairn-ehr/issues/1311),
   [#1293](https://github.com/cairn-ehr/cairn-ehr/issues/1293),
   [#1402](https://github.com/cairn-ehr/cairn-ehr/issues/1402),
-  [#1490](https://github.com/cairn-ehr/cairn-ehr/issues/1490).
+  [#1490](https://github.com/cairn-ehr/cairn-ehr/issues/1490),
+  [#1491](https://github.com/cairn-ehr/cairn-ehr/issues/1491) (what the slice's reviews left open).
 
 ## Context
 
@@ -114,11 +115,18 @@ the node holds no second signature that counts for it (ADR-0125).
    the mover; the floor (db/094) decides who may sign. An uncounted arrival is refused, before the key is asked for,
    when anything was added to the statement since: the withdrawal sends back only what the move named. A dose given
    since would stay here without its order, and the order would read as not given on the other chart. It is refused
-   too when the node cannot read the statement, and while unsigned work on this chart adds to it; for a note,
-   *Someone is still writing an addition to it on this chart. Sign or discard that first.* Everybody but the mover
-   reads *It can be withdrawn by A, when named under "Who's here?", or by somebody who may countersign, at the front
-   door under "Moves waiting for a second signature".* The words about *Who's here?* are left out when this node
-   cannot name the mover.
+   too when the node cannot read the statement, and while somebody's unsigned work on this chart, or on a chart
+   linked to it, refers to it. Left behind, that work could never be signed. For an addition to a note: *Someone is
+   still writing an addition to it on this chart. Withdrawing would leave that behind. Ask them to discard it: once
+   it is signed, the move cannot be withdrawn here.* For a medication line set aside beside the one that arrived, or
+   restoring one of its versions: *Someone is still writing a medication line that refers to it on this chart.
+   Withdrawing would leave that behind. Ask them to remove it: once it is signed, the move cannot be withdrawn
+   here.* Signing is no way out, because what is signed is then part of the statement and the withdrawal is refused
+   for that. A waiting move is never refused for any of this: nothing leaves the chart.
+
+   Everybody but the mover reads *It can be withdrawn by A, when named under "Who's here?", or by somebody who may
+   countersign, at the front door under "Moves waiting for a second signature".* The words about *Who's here?* are
+   left out when this node cannot name the mover.
 
 10. **The panel is not a dialog.** A press elsewhere does not close it, because the passphrase for *Withdraw the
     move* is typed in the signer strip, outside it. The light, Escape, a *Go to* and leaving the chart close it.
@@ -164,7 +172,7 @@ the node holds no second signature that counts for it (ADR-0125).
 2. *Go to the entry* closes the panel: at 1000×720 the panel covered the entry it led to.
 3. The panel opens below the whole pinned head, so the patient's name stays in sight while a button is pressed.
 4. Several allergy lines waiting to arrive give one alert, which opens the newest. Once that one is settled, the
-   alert for the next is announced again.
+   alert for the next is announced again, as if another had arrived (#1491).
 5. The two alerts stand first in the alerts list. At 1000×720 less than half of the sentence shows without scrolling
    (*An allergy line is waiting to*), and other alerts need a scroll. In a window too narrow for three columns the
    alerts are a scroll down the page; the light is not.
@@ -175,8 +183,9 @@ the node holds no second signature that counts for it (ADR-0125).
 8. The sentence for everybody but the mover of an uncounted arrival is longer than the approved one (decision 9). A
    mover who had not named themselves under *Who's here?* read their own name and saw no button. It now says what to
    do, and where somebody else can settle it.
-9. *Withdraw* of an uncounted arrival is refused while an addition to it is being written and not yet signed. The
-   design named only what had been added.
+9. *Withdraw* of an uncounted arrival is refused while somebody has an addition to it open. The design named only
+   what had been added. The refusal asks for a discard, which only the writer can make.
+10. The same for an unsigned medication line that refers to the one that arrived.
 
 ## Paper parity (§1.2)
 
@@ -204,16 +213,16 @@ ruling. The entry that may still be another patient's keeps its tag and takes no
     read it again. Nor do giving or striking a stat dose, settling a set-aside version or signing medication lines
     when they succeed. A move that reached the node after the chart was opened shows on the next read.
   - **A withdraw can still leave something behind (#1490).** The check does not see an addition this node holds but
-    cannot open, a medication line reconciled with another since, or anything recorded between the check and the
-    signature. A check in the node's own door would close those. It also does not see what was recorded on this
-    chart at another node and has not reached this one, or words typed at a terminal that has not saved them yet,
-    and no check in this node's door could. If what is left behind is a dose, the order goes back alone, reads as
-    not given, and could be given again. A countersigner's *Decline* in the tray and the command line make no such
-    check at all, and the panel sends people to that tray.
+    cannot open, a medication line reconciled with another since, or anything recorded, or begun, between the check
+    and the signature. A check in the node's own door would close those. It also does not see what was recorded, or
+    is being written, on this chart at another node and has not reached this one, or words typed at a terminal that
+    has not saved them yet, and no check in this node's door could. If what is left behind is a dose, the order goes
+    back alone, reads as not given, and could be given again. A countersigner's *Decline* in the tray and the
+    command line make none of *Withdraw*'s checks, and the panel sends people to that tray.
   - **Medication lines have no tag, and their items no *Go to*, until 5c-2.** Their moves are listed and counted. A
     reader of the medication list alone is not told that a line may be another patient's, except by the light.
   - ***Withdraw the move* can look live and do nothing.** While an act started elsewhere in the window is in flight,
-    the button may not yet be down; a press then does nothing and says nothing.
+    the button may not yet be down; a press then does nothing and says nothing (#1491).
   - **The one-line allergy strip has no tag.** It names an allergy that may be another patient's like any other; the
     tag is on the row in the Allergies tab.
   - **An allergy whose kind the node cannot tell raises no alert.** A move can arrive before the events it names.
@@ -230,8 +239,8 @@ ruling. The entry that may still be another patient's keeps its tag and takes no
     third is ADR-0125's *was not moved* for an older build's move that had taken effect (#1311 ruling 4).
   - **The tag and the row are two reads**, and can disagree until both have answered. If a re-read of the notes
     fails, the old notes stay on screen (#1311).
-  - **No test races a move against the read.** The one snapshot is there by construction; nothing would fail if it
-    were lost.
+  - **No test races a move against the read.** A test reads the source and fails if a read leaves the one snapshot;
+    none shows what a move landing in between would do.
   - **Nobody has used the real window.** The page was walked in headless Chromium and WebKit against a stubbed node.
     The stopwatch, a screen reader and the system's own Tab order are RUNBOOK §47.
 - **Cost:** the status read is about one more whole read of the notes each time a chart is read. Measured once on a

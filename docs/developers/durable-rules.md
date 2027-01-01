@@ -10,19 +10,24 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
-**⇒ #1302 / #1311 / #1293 / #1402 — REATTRIBUTION SLICE 5c-1: THE STATUS LIGHT (ADR-0126) — do not undo.**
-Names without a path are in `cairn-gui-tauri/src`.
-- **What was not read is never green.** A failed read, a doubted link, an unreadable note and a move of a kind this node
-  cannot tell each keep the light off green, and a failed read takes the last answer and its tags down. **Tempting
-  wrong fixes:** leave the last answer up when a re-read fails, "so the light does not flicker": it then vouches for a
-  chart nobody could read; or class an unknown kind with the amber ones: it may be an allergy. Pins:
+**⇒ #1302 / #1311 / #1293 / #1402 — REATTRIBUTION SLICE 5c-1: THE STATUS LIGHT (ADR-0126) — do not undo.** Names
+without a path are in `cairn-gui-tauri/src`.
+- **What was not read is never green.** A failed read, a doubted link, an unreadable note and a move of a kind this
+  node cannot tell each keep the light off green, and a failed read takes the last answer and its tags down.
+  **Tempting wrong fixes:** leave the last answer up when a re-read fails, "so the light does not flicker": it then
+  vouches for a chart nobody could read; or class an unknown kind with the amber ones: it may be an allergy. Pins:
   `record_status/view_tests.rs::a_doubted_link_an_unreadable_note_and_an_unknown_kind_are_never_green`,
   `record_status/db_tests.rs::a_node_that_refuses_the_marks_is_an_error_never_green`,
   `record_status_webview_tests.rs::what_was_not_read_is_never_counted_nor_called_clear`,
   `a_late_answer_is_dropped_and_a_failure_is_shown`.
 - **The whole status is read in one snapshot** (`record_status_impl`). A move taking effect between two reads could be
-  missing from both mark reads. No test races one, so nothing fails if the snapshot goes. **Tempting wrong fix:** reuse
-  the notes the pane has already read, to save a read.
+  missing from both mark reads, and the light would be green. **Tempting wrong fix:** reuse the notes the pane has
+  already read, to save a read. Pin (it reads the source; no test races a move):
+  `record_status/db_tests.rs::every_read_of_the_status_is_in_its_one_snapshot`.
+- **The status is asked for after the clinical reads.** The window has one connection, which answers in the order it
+  was asked; `readRecordStatus` gives way one turn (`await null`), so the notes, allergies and medications go first.
+  **Tempting wrong fix:** put the status first "so the light fills sooner", or drop the `await null` as doing nothing.
+  Pin: `record_status_webview_tests.rs::the_status_is_asked_for_after_the_clinical_reads`.
 - **The tags and the notes pane's *Move* ask one function, `holding`.** **Tempting wrong fix:** decide *Move* from the
   note's own state again; a tagged note would then offer a move the floor refuses. Pins:
   `view_tests.rs::two_moves_naming_two_parts_of_one_note_give_two_items_and_a_tag_each`,
@@ -32,20 +37,28 @@ Names without a path are in `cairn-gui-tauri/src`.
   transaction every later read fails too. Pins:
   `move_note_tests.rs::what_moves_hold_is_read_last_in_the_notes_snapshot`,
   `exception_db_tests.rs::notes_whose_marks_cannot_be_read_are_drawn_and_offer_no_move`.
-- **`shown_ids` is the one list of the events an allergy row's words show.** The tags and the countersigner's tray both
-  read it. **Tempting wrong fix:** tag by the row's own event id: a move names every version of the line, and the row
-  shows the newest one only. Pins:
+- **`shown_ids` is the one list of the events an allergy row's words show.** The tags and the countersigner's tray
+  both read it. **Tempting wrong fix:** tag by the row's own event id: a move names every version of the line, and the
+  row shows the newest one only. Pins:
   `allergy_overlays_pure_tests.rs::a_line_names_every_event_its_words_show_its_own_first`,
   `record_status_tags_webview_tests.rs::the_tags_are_drawn_last_after_every_redraw`.
-- **The chart a move waits to enter learns only the kind.** No allergen, no event id, no reason. **Tempting wrong fix:**
-  show the reason there "because every other item has one"; it is free text and may name the allergen or the other
-  patient. Pins: `view_tests.rs::what_left_or_waits_to_arrive_carries_no_event_id`,
+- **The chart a move waits to enter learns only the kind.** No allergen, no event id, no reason. **Tempting wrong
+  fix:** show the reason there "because every other item has one"; it is free text and may name the allergen or the
+  other patient. Pins: `view_tests.rs::what_left_or_waits_to_arrive_carries_no_event_id`,
   `every_mark_of_every_statement_kind_gives_exactly_one_item`,
   `db_tests.rs::a_waiting_allergy_line_and_a_waiting_medication_line_are_items_here`.
 - **An uncounted arrival that has grown is refused before the key is asked for** (`withdraw.rs`): the withdrawal would
   send the order back without the dose given since. **Tempting wrong fix:** leave it to the floor; the floor does not
   check (#1490). Pins: `withdraw_db_tests.rs::a_dose_given_since_it_arrived_refuses_before_the_key`,
   `an_arrival_this_node_cannot_read_whole_is_not_withdrawn`, `withdraw_tests.rs::the_order_of_steps`.
+- **An uncounted arrival is refused while unsigned work refers to it, and the sentence asks for a discard**
+  (`being_written`). Left behind, the work could never be signed. **Tempting wrong fixes:** refuse a waiting move too,
+  "for consistency": nothing leaves the chart, and the mover could not take back their own slip; or say "sign it
+  first": once signed it is part of the statement and the withdrawal is refused for good. Pins:
+  `withdraw_unsigned_db_tests.rs::an_open_addition_refuses_before_the_key_until_it_is_discarded`,
+  `an_open_addition_on_a_linked_chart_refuses_too`,
+  `an_unsigned_medication_line_that_refers_to_it_refuses_until_it_is_removed`,
+  `once_it_is_signed_the_move_cannot_be_withdrawn_here`, `a_waiting_move_is_withdrawn_whatever_is_being_written`.
 - **A waiting allergy and an unread status are in the alerts, seen without a press.** Pins:
   `record_status_tags_webview_tests.rs::a_waiting_allergy_and_an_unread_status_are_in_the_alerts`,
   `an_alert_outside_the_tabs_is_said`.

@@ -5172,7 +5172,7 @@ person's note needs a second signature).
 
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The doors, the
 marks read and the open-addition refusal were run against throwaway databases by the slice's DB-gated tests, and the
-window's commands by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #905). The row, the marks, a reason
+window's commands by `cairn-gui-tauri`'s DB-gated tests (CI runs those too, #905). The row, the marks, a reason
 holding a newline or markup or 4 000 characters, *Open …* and the outcome's clearing on the next read were walked
 headlessly in Chromium and WebKit (Playwright, against a stubbed `invoke`; slice 5a, Task 6); the real Tauri window,
 its argument casing and VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Move a misfiled note*).
@@ -5277,8 +5277,8 @@ chart" --dose-received-by destination --attester-key /tmp/rec-c.key`. It waits.
 
 **What could not be run here.** Every stopwatch figure and the VoiceOver pass need the real window. The floor's
 sentence and grants were run against throwaway databases by the slice's DB-gated tests, and the window's commands
-(the list, the detail, Countersign and Decline, the toggle) by `cairn-gui-tauri`'s DB-gated tests (CI never runs
-those, #905). The tray and the toggle were walked once headlessly with Playwright against a stubbed `invoke` (slice
+(the list, the detail, Countersign and Decline, the toggle) by `cairn-gui-tauri`'s DB-gated tests (CI runs
+those too, #905). The tray and the toggle were walked once headlessly with Playwright against a stubbed `invoke` (slice
 5b-1, Task 6): two rows, a 4 000-character reason drawn as one text node, a medication row with its dose line and
 only *Decline*, the outcome surviving the tray hiding; the real Tauri window, its argument casing, real focus and
 VoiceOver were not seen. `TEMPLATE.md` carries a matching block (*Countersign from the tray*).
@@ -5420,7 +5420,7 @@ that was produced:
 **What could not be run here.** Every VoiceOver and keyboard check needs the real window. The floor's reads
 (db/093's functions, db/097's new keys, db/098's five kinds and their lifetimes) and the command line's flag
 were run against throwaway databases by the slice's DB-gated tests, and the window's read in the notes' snapshot
-by `cairn-gui-tauri`'s DB-gated tests (CI never runs those, #905). The webview was walked once headlessly in
+by `cairn-gui-tauri`'s DB-gated tests (CI runs those too, #905). The webview was walked once headlessly in
 **Chromium only** (slice 5b-2, Task 6), as the marks were drawn then. Slice 5c-1 moved them into the panel; its walk,
 in Chromium and WebKit, is described in section 47. The real Tauri window, its IPC and VoiceOver were not seen.
 `TEMPLATE.md` carries a matching block (*What the charts' readers see*).
@@ -5805,10 +5805,20 @@ database only: as `dr-b`, move `nurse-a`'s note from *A* to *B* again, then run 
       withdrawn by {dr-b's name}, when named under "Who's here?", or by somebody who may countersign, at the front door
       under "Moves waiting for a second signature".* Name `dr-b` and open *B* again: the button is there.
 - [ ] As `nurse-a`, at a second terminal, start *Add to this note* on that note and leave it unsigned. As `dr-b`,
-      *Withdraw the move*: refused, *Someone is still writing an addition to it on this chart. Sign or discard that
-      first.*, before the passphrase is used.
-- [ ] Sign that addition. As `dr-b`, *Withdraw the move* again: refused, *Something was added to it on this chart since.
-      Withdrawing would leave it behind. Ask whoever runs the node.*
+      *Withdraw the move*: refused, *Someone is still writing an addition to it on this chart. Withdrawing would leave
+      that behind. Ask them to discard it: once it is signed, the move cannot be withdrawn here.* It is refused before the
+      passphrase is checked: a wrong one is refused in the same words. Say whether the whole sentence can be read in the
+      panel at 1000 × 720.
+- [ ] As `nurse-a`, discard that addition, then start another and sign it. As `dr-b`, *Withdraw the move* again:
+      refused, *Something was added to it on this chart since. Withdrawing would leave it behind. Ask whoever runs the
+      node.*
+- [ ] The same for a medication line. As `dr-b`, chart atorvastatin 40 mg on *A* (section 31); at the console, as
+      `rec-c`, move the line to *B* as section 44's Measurement 4 does, without `--dose-received-by`; run section 45's SQL
+      on that move. On *B*, as `nurse-a`, type an atorvastatin 20 mg line and press *Set aside* (section 33), and sign
+      nothing. With `rec-c` named in who's here, *Withdraw the move* on that item, with any passphrase: refused, *Someone
+      is still writing a medication line that refers to it on this chart. Withdrawing would leave that behind. Ask them to
+      remove it: once it is signed, the move cannot be withdrawn here.* If who's here does not offer `rec-c`, mark this
+      box *not run*.
 
 **Measurement 5 — the tag and the alert.** Make both moves of the Setup wait again first.
 
@@ -5840,7 +5850,7 @@ database only: as `dr-b`, move `nurse-a`'s note from *A* to *B* again, then run 
 
 **What could not be run here.** Every stopwatch figure, VoiceOver, plain Tab under macOS's settings and the real window
 need a human. The states, the items and Withdraw were run against throwaway databases by `cairn-gui-tauri`'s DB-gated
-tests (CI never runs those, #905). The page was walked headlessly in Chromium and WebKit against a stubbed `invoke`, 22
+tests (CI runs those too, #905). The page was walked headlessly in Chromium and WebKit against a stubbed `invoke`, 24
 steps, all passing in both (the walk is scratch, not committed): every state in both themes and in greyscale, the panel
 at four window sizes, the passphrase typed while the panel is open, a chart left during a read, focus and Escape, the
 tags and the alerts. The walk did not draw the front door's tray. `TEMPLATE.md` carries a matching block (*The status
