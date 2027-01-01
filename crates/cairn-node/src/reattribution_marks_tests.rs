@@ -1,4 +1,5 @@
-//! Unit tests of [`super`]: the kinds, the words and the strict parser of `cairn_reattribution_marks`. No database.
+//! Unit tests of [`super`]: the kinds, the words and the strict parser of
+//! `cairn_reattribution_marks`. No database.
 use super::{statement_kind, StatementKind};
 
 fn kind(types: &[&str]) -> StatementKind {

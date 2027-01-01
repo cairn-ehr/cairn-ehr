@@ -89,8 +89,9 @@ macro_rules! not_drawn {
     };
 }
 
-/// Why a move of `kind` cannot be countersigned at this window (only notes and allergy lines
-/// are drawn yet). Every kind has its sentence, so a caller never needs a fallback. **Pure.**
+/// Why a move of `kind` cannot be countersigned at this window (only notes, allergy lines and "none
+/// known" statements are drawn yet). Every kind has its sentence, so a caller never needs a
+/// fallback. **Pure.**
 pub fn not_drawn(kind: StatementKind) -> &'static str {
     match kind {
         StatementKind::Note => not_drawn!("a note"),

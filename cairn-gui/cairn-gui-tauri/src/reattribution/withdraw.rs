@@ -11,9 +11,9 @@
 //! named (db/093). Whatever was added on this chart since was signed here and would stay: a stat
 //! dose given since would be parted from its order, the order would read as still to be given on
 //! the other chart, and the patient could be given the dose twice (#1490). So an arrival that has
-//! grown is refused ([`grown`]), and so is one whose statement cannot be read here. It is refused too
-//! while somebody is still writing an addition to it, or a medication line that refers to it: left
-//! behind, neither could be signed ([`being_written`]).
+//! grown is refused ([`grown`]), and so is one whose statement cannot be read here. It is refused
+//! too while somebody is still writing an addition to it, or a medication line that refers to it:
+//! left behind, neither could be signed ([`being_written`]).
 //!
 //! KNOWN GAPS. In these cases the withdraw still goes ahead, and something stays behind (#1490). A
 //! check in the database door would close the first three for every client. The door makes none
@@ -210,8 +210,8 @@ async fn being_written(
 /// The move `move_id`, when it may be withdrawn from `patient`'s chart now; otherwise the refusal.
 /// The id comes from the webview, so it must be one of this chart's own marks.
 ///
-/// The marks, what was added since and what is being written are read in ONE snapshot. The act is a second transaction
-/// (the module doc's KNOWN GAPS).
+/// The marks, what was added since and what is being written are read in ONE snapshot. The act is a
+/// second transaction (the module doc's KNOWN GAPS).
 async fn withdrawable(state: &AppState, patient: Uuid, move_id: Uuid) -> Result<Found, ErrorView> {
     let mut db = state
         .db

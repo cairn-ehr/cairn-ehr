@@ -1,4 +1,5 @@
-//! Unit tests of [`super`]: the kinds, the words and the strict parser of `cairn_reattribution_exception_marks`. No database.
+//! Unit tests of [`super`]: the kinds, the words and the strict parser of
+//! `cairn_reattribution_exception_marks`. No database.
 use super::{parse_exception_mark, ExceptionKind};
 use serde_json::{json, Value};
 

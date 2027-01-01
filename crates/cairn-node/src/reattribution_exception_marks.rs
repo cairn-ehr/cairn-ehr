@@ -191,11 +191,11 @@ fn strings<'a>(v: &'a serde_json::Value, key: &str) -> anyhow::Result<Vec<&'a st
 }
 
 /// One object of `cairn_reattribution_exception_marks` as an [`ExceptionMark`]. Required on every
-/// kind: `move`, `kind`, `mover_key`, `mover_name` (null or text), `recorded_at`, `event_types`. `basis` and
-/// `reason` are required on every kind but `taken-back`, which carries neither. `events` is
-/// required on the kinds that name events and never read on the two that do not. The withdrawn
-/// group's `withdrawn_by_key`, `withdrawn_by_name` and `withdrawn_at` are required on it and
-/// never read on the uncounted kinds. `returned` and `taken-back` say a countersign names the
+/// kind: `move`, `kind`, `mover_key`, `mover_name` (null or text), `recorded_at`, `event_types`.
+/// `basis` and `reason` are required on every kind but `taken-back`, which carries neither.
+/// `events` is required on the kinds that name events and never read on the two that do not. The
+/// withdrawn group's `withdrawn_by_key`, `withdrawn_by_name` and `withdrawn_at` are required on it
+/// and never read on the uncounted kinds. `returned` and `taken-back` say a countersign names the
 /// move (db/098 makes them those kinds BECAUSE one does), so on them the countersign is required;
 /// `declined` says none does, so on it a countersign is an error (the sentence would drop it).
 fn parse_exception_mark(v: &serde_json::Value) -> anyhow::Result<ExceptionMark> {

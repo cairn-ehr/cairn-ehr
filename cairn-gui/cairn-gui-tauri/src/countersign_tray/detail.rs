@@ -3,17 +3,18 @@
 //!
 //! On paper the records officer reads the misfiled sheet itself before initialling the slip, not
 //! a summary of it. Here the "sheet" is the statement the move names (a note with its additions
-//! and co-signatures, or an allergy line with its de-labels and withdrawals). Each part is drawn
-//! from the event BODIES, through the panes' own reads (`list_patient_notes` → `note_row_view`;
-//! the allergy reads → `allergy_pane::pane`), never from a legibility twin: twins are never
-//! checked against bodies (#1233), so a peer could forge one.
+//! and co-signatures, an allergy line with its de-labels and withdrawals, or a "none known"
+//! statement with its withdrawals). Each part is drawn from the event BODIES, through the panes'
+//! own reads (`list_patient_notes` → `note_row_view`; the allergy reads → `allergy_pane::pane`),
+//! never from a legibility twin: twins are never checked against bodies (#1233), so a peer could
+//! forge one.
 //!
 //! Flow of [`drawn_detail`] (`act::countersign_waiting_move_impl` calls it again before signing):
 //! 1. ONE snapshot (`in_snapshot`, ruling R1) reads whether the move still waits (`pending`),
 //!    the types of its events, the statement they belong to NOW and which of them this node can
-//!    open (db/097's `cairn_reattribution_statement`), and, for a note or an allergy line, the
-//!    pane's read of the `from` chart. The parts, the waiting check and the "still the same
-//!    statement" answer therefore come from one moment.
+//!    open (db/097's `cairn_reattribution_statement`), and, for a note, an allergy line or a
+//!    "none known" statement, the pane's read of the `from` chart. The parts, the waiting check
+//!    and the "still the same statement" answer therefore come from one moment.
 //! 2. Pure code keeps the rows the move names ([`note_drawing`] / [`allergy_drawing`]) and asks
 //!    [`drawable`] whether the whole statement was drawn and is still the one the move named.
 //!
@@ -69,7 +70,8 @@ pub struct MoveDetailView {
 
 /// May the move be countersigned from what was drawn? **Pure.** Checked in this order, the first
 /// failure wins:
-/// 1. the statement is a note, an allergy line or a "none known" statement (this window draws no other kind yet);
+/// 1. the statement is a note, an allergy line or a "none known" statement (this window draws no
+///    other kind yet);
 /// 2. every event the move names is held here and readable (else `NOT_READABLE`);
 /// 3. the statement those events belong to now is the move's set (order does not matter);
 /// 4. every event the move names was drawn, or shown through a drawn row (`covered`: a note
