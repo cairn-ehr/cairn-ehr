@@ -8,7 +8,9 @@
   5b-1 BUILT (PR #1304, ADR-0124); 5b-2 is #1305. Plan for 5b-2:
   [`plans/2026-12-06-reattribution-slice-5b2-marks.md`](../plans/2026-12-06-reattribution-slice-5b2-marks.md).
   5b-2 BUILT (PR #1308, ADR-0125). **Section "Design — 5c"** (revised 2026-12-31, #1302, PR #1488): 5c-1 and
-  5c-2 APPROVED by the maintainer 2026-12-31; 5c-3 and 5c-4 are outlines.
+  5c-2 APPROVED by the maintainer 2026-12-31; 5c-3 and 5c-4 are outlines. Plan for 5c-1:
+  [`plans/2026-12-31-reattribution-slice-5c1-status-light.md`](../plans/2026-12-31-reattribution-slice-5c1-status-light.md).
+  5c-1 BUILT (PR #1488, ADR-0126).
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -871,6 +873,8 @@ allergy or a medication at all, and it spreads the moves' paperwork over the cli
 
 ### 5c-1: the status light
 
+**BUILT 2026-12-31 (PR #1488), recorded in ADR-0126.** The corrections below say where the build differs.
+
 **Goals.** (1) One light per chart says whether anything administrative is outstanding. (2) Pressing it lists each
 item with the button that settles it. (3) The notes, allergies and medications lose every move message but one short
 tag. (4) What affects treatment stays visible without a press. (5) A status that could not be read never looks like
@@ -881,6 +885,9 @@ that a later slice can hand it items). Item-by-item acknowledgement. Any databas
 
 **Where.** At the right-hand corner of the dashboard's pinned patient head, so it never scrolls away. It is a small
 button. Pressing it opens a panel below it, on the page, never a dialog; pressing again, or Escape, closes it.
+*Decided at the build:* the panel starts below the whole pinned head, so the patient's name stays in sight; a *Go to*
+closes it, because it covered the entry it led to; a press elsewhere does not, because the passphrase for Withdraw is
+typed outside it.
 
 **What it shows.** Never colour alone: shape, count and spoken name say the same thing.
 
@@ -890,6 +897,7 @@ button. Pressing it opens a panel below it, on the page, never a dialog; pressin
 | Red, *?* | a filled square, *?* | the status could not be read; or a link of this record is in doubt, so the linked charts' entries, still listed under Allergies, were not looked at |
 | Amber | a triangle, with the count | a note's signatures are not all well (`notes_face.rs`'s own test, `in_trouble`), or a note here cannot be read, so nobody can say; anything else waits to arrive; a move of an entry here was declined, or a move to or from here was countersigned and then withdrawn, and this node recorded that in the last 7 days, by its own clock |
 | Green | a small open circle, no count | nothing above |
+| Being read (*added at the build*) | a dotted circle, *…* | before the first answer; spoken *Record status: being read* |
 
 The spoken name is *Record status: 2 things need attention*, *…: nothing outstanding* or *…: could not be read*. The
 worst state wins, and the count is of red and amber items together.
@@ -897,7 +905,8 @@ worst state wins, and the count is of red and amber items together.
 **The panel.** Items in two groups: *Needs attention* (red first), then *What moved* (the history, which never
 colours the light: what arrived, the slips of what left, and the declined and withdrawn moves older than 7 days that
 the node still marks; a move its own mover withdrew leaves no mark). Each item is its sentence, *Why:* and the
-mover's reason, the move's id, and what settles it:
+mover's reason, the move's id, and what settles it. *Corrected at the build:* what waits to arrive shows no *Why:*
+(the reason is free text and could name the allergen or the other patient), nor does what was taken back (ADR-0125).
 
 | Item | Buttons |
 |---|---|
@@ -910,7 +919,9 @@ mover's reason, the move's id, and what settles it:
 | Declined, or countersigned and then withdrawn | **Go to the entry**, on the chart that holds it |
 
 *Go to the entry* opens its tab with focus on it. It is not offered when no row on screen holds the entry; the
-sentence then names its kind, so nothing is dropped (#1293).
+sentence then names its kind, so nothing is dropped (#1293). *Decided at the build:* rows are notes and allergy lines;
+a medication line has no *Go to* and no tag until 5c-2. A note is one item, named by the writer and time of its first
+part, however many of its parts are in trouble.
 
 **What stays on the page:**
 
@@ -919,9 +930,12 @@ sentence then names its kind, so nothing is dropped (#1293).
   opens the panel at that item.
 - **The alert.** While an allergy line waits to arrive, the dashboard's alerts say *An allergy line is waiting to be
   moved here from another patient's chart.* The allergen is not named (ADR-0118). A waiting "none known" statement
-  raises no alert.
+  raises no alert. *Corrected at the build:* ADR-0118 does not say this; ADR-0126 decision 5 does, with its reason:
+  what waits is another patient's until a second person agrees. Several waiting lines give one alert, which opens the
+  newest. The two alerts of this section stand first in the list.
 - **The failure.** When the status cannot be read, the alerts say *Whether an entry here may be another patient's
-  could not be read.* The notes and allergies are drawn as usual, with no tag.
+  could not be read.* The notes and allergies are drawn as usual, with no tag. *Decided at the build:* when the notes
+  pane itself cannot read the marks, it still draws the notes, and offers Move on none.
 - A note's own byline, *went in unsigned* included: who stands behind the words is part of reading them.
 
 **One read.** One command reads the marks, the exception marks and the notes' owed signatures in one snapshot, over
@@ -929,7 +943,10 @@ the charts the notes pane uses (while a link is in doubt, the opened chart alone
 words, and the ids of the events on this chart that carry the tag. It is read whenever the chart is read and after
 every act. The page puts tags on whichever rows hold those ids, again after any pane redraws itself. An allergy row
 holds its older versions', de-label's and withdrawal's ids too (`allergy_shows`, which moves from the tray to
-`allergy_pane.rs`). The slips, the marks and the exception lines leave the notes pane.
+`allergy_pane.rs`). The slips, the marks and the exception lines leave the notes pane. *Corrected at the build:* not
+after every act. It is read whenever the notes are read, asked for after the notes, allergies and medications (the
+window has one connection, and clinical content comes first), and after an allergy act; a stat dose given or struck, a
+set-aside version settled and medication lines signed do not read it again when they succeed.
 
 **Withdraw** is today's command with three changes. It takes a waiting move from this chart, or an uncounted arrival on
 it, of any kind, and no other item. Its outcome says what happened: *The move was withdrawn. KIND stays on this
@@ -937,10 +954,18 @@ chart.*, or for an uncounted arrival *The move was withdrawn. KIND has gone back
 uncounted arrival (L14):
 
 - the button is there only when *who's here* names the mover; anybody else reads *A, or somebody who may countersign,
-  can withdraw it*;
+  can withdraw it*. *Reworded at the build:* *It can be withdrawn by A, when named under "Who's here?", or by somebody
+  who may countersign, at the front door under "Moves waiting for a second signature".* (a mover who had not named
+  themselves read their own name and saw no button; the middle words are left out when this node cannot name A);
 - **if anything has been added since the move, it is refused before the key**, naming what was added: *A dose was
   recorded on this chart since. Withdrawing would leave it behind.* The way out is a new move, not a withdrawal, and
   an uncounted arrival cannot be moved until it is settled, so the sentence says to ask whoever runs the node.
+  *Decided at the build:* it refuses too when the node cannot read the statement, and so cannot tell whether it grew,
+  and while
+  unsigned work on this chart adds to it. *Known gaps* (#1490): it does not see an
+  addition this node holds but cannot open, a medication line reconciled with another since, or anything recorded
+  between the check and the signature; the tray's Decline does not check. What another node recorded on this chart and
+  has not sent yet is seen by no check here, in the window or in the door.
 
 While a note is open in the editor, or another act is in flight, the panel's act buttons are down, as the notes' are
 today.

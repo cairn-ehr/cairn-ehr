@@ -1180,12 +1180,12 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | The row opens with no destination checked; *Move* does nothing until one is; no dialog | | |
 | The open record's own chart is never offered | | |
 | The empty sitting says to search | | |
-| Slip on the source chart: words, *Why:*, *Move:* id; nothing names the other patient | | |
-| *Moved here from another patient's chart* on the destination; nothing names the source patient | | |
+| The light's panel on the source chart, *What moved*: words, *Why:*, *Move:* id; nothing names the other patient | | |
+| The same on the destination: *A note was moved here from another patient's chart*; no mark or tag on the note; nothing names the source patient | | |
 | *Open {name}* and the outcome go with the next read of the notes | | |
-| A waiting move: *Not moved yet…* with its reasons; marked on the note; the line on the destination | | |
-| *Withdraw the move*: the note stays, *Move* is offered again, the destination's line is gone | | |
-| Countersigned at the CLI: the slip and the arrived mark appear | | |
+| A waiting move: *Not moved yet…* with its reasons; the tag on the note; an item behind the light on both charts | | |
+| *Withdraw the move*, in the panel: the note stays, *Move* is offered again, the destination's item is gone | | |
+| Countersigned at the CLI: *What moved* on both charts says by whom | | |
 | A note someone is still adding to is refused in the floor's words; moves once the draft is discarded | | |
 | Keyboard order through the row; each button names its note; VoiceOver reads the outcome once | | |
 
@@ -1225,30 +1225,29 @@ none / how it was built ___
 
 | Figure | Budget | Seen? |
 |---|---|---|
-| Acts to learn what happened to a move | 0 (read with the notes) | |
+| Acts to learn what happened to a move | 1 (press the light) | |
 | Sentences per mark | 1, plus the reason on its own line | |
 
 | Behaviour | Verdict | Notes |
 |---|---|---|
-| Countersigned: *countersigned by …* and *On this chart since …* on *B*; *Gone from this chart since …* on *A*'s slip | | |
-| A move needing no second signature: marks unchanged, no *since* | | |
-| Declined, on the note: the sentence, *Why:*, Move still offered; nothing on *B* | | |
-| Filing again replaces the declined mark; the mover's own withdrawal leaves none | | |
-| Declined medication line: a line beside the notes, worded by its kind, no *Move:* id | | |
+| Countersigned: *countersigned by …* and *Both signatures were recorded here by …* on both charts | | |
+| A move needing no second signature: no *countersigned*, no *Both signatures* | | |
+| Declined: the item's sentence, *Why:*, Move still offered on the note; nothing on *B* | | |
+| Filing again replaces the declined item; the mover's own withdrawal leaves none | | |
+| Declined medication line: an item worded by its kind, no *Go to the entry* | | |
 | Two nodes: returned on *A* on each node; both nodes' times noted | | |
-| Two nodes: taken-back on *B*, no *Why:*, no *Move:*, nothing naming *A* | | |
-| Two nodes: moved to *B* again, both marks go | | |
-| Uncounted (hand-written rows): arrived-uncounted on *B*, no waiting line | | |
+| Two nodes: taken-back on *B*, *Move:* and an id, no *Why:*, nothing naming *A* | | |
+| Two nodes: moved to *B* again, both items go | | |
+| Uncounted (hand-written rows): arrived-uncounted on *B*, the tag on the note, no waiting item | | |
 | Uncounted: no *Move to the correct patient* on that note on *B* | | |
-| Uncounted: left-uncounted on *A* with *Why:* and *Move:*, no waiting mark | | |
+| Uncounted: left-uncounted on *A* with who settles it, *Why:* and *Move:*, no waiting item | | |
 | Uncounted: `reattribution-pending` flags it | | |
 | Uncounted: the tray says CHANGED, Decline only; declining returns the note and marks *A* declined | | |
 | Uncounted: after Decline the tray says *Declined. The move was withdrawn.* (no "moved nothing") | | |
 | #1267's shape | not run (no door makes it) | |
-| VoiceOver on a note: each mark one sentence, *Why:* separate; Tab passes no new mark | | |
-| VoiceOver beside the notes: the list's label and count; each line, *Why:*, *Move:* where present | | |
+| VoiceOver in the panel: each item one sentence, *Why:* and *Move:* separate | | |
 | A reason with a newline or markup is read as plain text | | |
-| Opening another chart empties the list | | |
+| Opening another chart closes the panel | | |
 
 ## The window's frame (window-frame design, runbook §46)
 
@@ -1301,4 +1300,41 @@ Window built from: ___ · engine: WebKit (Tauri) / other ___ · live / `--mock` 
 | Plain Tab: what it reaches, setting off and on | | |
 | Which keys reach the rail, the tabs, each splitter, *Show all*, each alert line, `warning`, *Sign*, *Open in list…* and the sign-off (F6, arrows, Option+Tab); any reached by none | | |
 | *Sign* read as *Sign: {words}*, *Open in list…* as *Open in list: {words}*, `warning` as *Warning on {drug}* | | |
+| No dialog | | |
+
+## The status light (reattribution slice 5c-1, runbook §47)
+
+Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other ___ · macOS *Keyboard navigation*: off / on
+
+| Figure | n | median | slowest | Budget | Inside? |
+|---|---|---|---|---|---|
+| The press that opens the chart → what is outstanding named aloud (right answers only; wrong ones: ___) | 6 | | | ≤ 5 s | |
+| The same on a chart with nothing outstanding → *nothing* said | 2 | | | ≤ 5 s | |
+| The press on the light → *The move was withdrawn. …*, passphrase typed | ≥ 1 | | | stated | |
+| The alert on *B* → the allergen named (front door's tray) | ≥ 1 | | | stated | |
+
+| Behaviour | Verdict | Notes |
+|---|---|---|
+| The waiting allergy noticed without being asked: in the alerts / in the panel | | |
+| What the green circle was taken to mean | | |
+| Greyscale, light and dark: red, amber, green told apart without opening the panel | | |
+| *?* when the read fails: the tags go, the alert says so; back after a re-read | | |
+| The panel covers neither the patient's name nor the band | | |
+| *Go to the entry*: the right tab, the focus on the row, the panel closed | | |
+| On the chart something waits to enter: only its kind; no allergen, no *Why:*, no patient | | |
+| A press elsewhere leaves the panel open; the light, Escape and another chart close it | | |
+| The passphrase typed with the panel open is still there at *Withdraw the move*, and gone after it | | |
+| After a withdraw: the count, the tag and *Move* follow | | |
+| Somebody who may not withdraw is refused in the floor's words | | |
+| *Withdraw the move* is down while a note is in the editor | | |
+| Uncounted arrival: the button for the mover only, once named; everybody else reads who can withdraw it and where | | |
+| Uncounted arrival: refused while an addition is being written, and once one is signed | | |
+| One tag per row, met before the entry; the strip without a tag misled: nobody / ___ | | |
+| The alert at 1000 × 720: how much could be read without scrolling; enough? | | |
+| VoiceOver: the light's name and expanded or collapsed; no shape read | | |
+| VoiceOver: each item, its *Why:*, *Move:* and buttons; Escape returns to the light | | |
+| The withdraw's outcome heard once / twice | | |
+| The tag read before the entry; pressing it lands on the item | | |
+| The allergy alert spoken once, not again on a re-read | | |
+| Plain Tab: the light, the panel's buttons, a tag; setting off and on | | |
 | No dialog | | |
