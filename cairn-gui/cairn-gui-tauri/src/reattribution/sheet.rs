@@ -6,7 +6,7 @@
 //! limit, and this machine's steady clock is read just before it: the node's "now" comes back with
 //! the answer, and the two together place this sitting's openings on the node's clock
 //! (`crate::openings`).
-use super::move_note::FIXTURE;
+use super::move_entries::FIXTURE;
 use super::sheet_view::{sheet_view, SheetRead, SheetView, Unsigned};
 use crate::allergy_pane::{pane, read_list_in};
 use crate::funnel::view::ErrorView;

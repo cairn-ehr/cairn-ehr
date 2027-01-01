@@ -9,7 +9,7 @@ use crate::countersign_tray::detail::db_tests::bea_records;
 use crate::funnel::commands::close_chart_impl;
 use crate::med_list::stat_db_tests::give;
 use crate::notes::review::db_tests::here_as;
-use crate::reattribution::move_note::db_tests::{open, world};
+use crate::reattribution::move_entries::db_tests::{open, world};
 use crate::reattribution::sheet_view::{EntryView, NOBODY, NOT_ON_IT, NOT_SIGNED};
 use crate::record_status::db_tests::bea_orders;
 

@@ -144,7 +144,7 @@ const MARKS_SQL: &str = "SELECT m::text FROM cairn_reattribution_marks($1::text[
 /// The charts whose notes the notes pane shows for `patient` (`list_patient_notes`): the person's
 /// charts, or `patient` alone while a link in the set is doubted (a note on another chart may then
 /// be a stranger's, and is withheld). The one rule for "this record" that the marks read and the
-/// window's Move check (`cairn-gui-tauri`'s `reattribution/move_note.rs`) share, so a note the
+/// window's Move check (`cairn-gui-tauri`'s `reattribution/move_entries.rs`) share, so a note the
 /// pane does not show can neither be marked nor moved from it. (`list_patient_notes` makes the
 /// same two reads itself, because it also counts what the doubt withholds.)
 pub async fn notes_pane_charts(

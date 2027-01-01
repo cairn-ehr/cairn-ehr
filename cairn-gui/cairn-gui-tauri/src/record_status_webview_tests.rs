@@ -2,7 +2,7 @@
 //! (`record_status.js`).
 //!
 //! The window's scripts have no test rig (no npm or bundler, by design), so, like
-//! `notes_move_webview_tests.rs`, each guard reads the source (`crate::source_guard`) and pins the
+//! `move_sheet_webview_tests.rs`, each guard reads the source (`crate::source_guard`) and pins the
 //! ORDER or the CHOICE a property is. What can only be seen (the panel's place, what covers what,
 //! where focus lands) was walked headlessly in Chromium and WebKit: see the slice's PR.
 use crate::commands::tests::fields_read_in;
@@ -190,6 +190,13 @@ fn each_button_names_its_item_and_leads_somewhere() {
             "#{list} redrawn asks again"
         );
     }
+    // main.js draws the medications and knows nothing of the tags: their rows re-made puts the tags
+    // on again and asks about the buttons. Only the rows: a tag goes INSIDE one, and would call it
+    // again for ever.
+    position(
+        STATUS_JS,
+        "\nnew MutationObserver(() => {\n  tagRows();\n  syncStatusButtons();\n}).observe(el(\"med-rows\"), { childList: true });",
+    );
 }
 
 /// Withdraw has the shape every act of this window has: nothing while a draft is open or an act is
@@ -457,7 +464,7 @@ fn record_status_js_reads_no_field_the_backend_does_not_send() {
         }],
         moved: vec![],
         tags: vec![TagView {
-            event_id: "e".into(),
+            id: "e".into(),
             item: "k".into(),
         }],
         allergy_alert: Some(AlertView {

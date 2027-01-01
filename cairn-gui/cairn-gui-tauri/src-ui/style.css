@@ -466,39 +466,93 @@ h1:focus-visible {
   box-sizing: border-box;
 }
 
-/* Moving a note (reattribution slice 5a): the row under a note, and the marks a move leaves. A
-   mover's reason is a peer's text and may be long and unbroken: it wraps inside the pane. */
-.move-row {
-  border: 1px solid var(--muted);
-  padding: 0.5rem;
-  margin: 0.4rem 0;
-  max-width: 48rem;
+/* The move sheet (reattribution slice 5c-2), and what a move did: above the tabs, scrolling on their
+   own, so the tab below stays in reach for "Go to it" and for looking an entry up. A person's text
+   may be long and unbroken: it wraps inside the pane. */
+#move-sheet,
+#move-outcome {
+  flex: none;
+  box-sizing: border-box;
+  max-height: 80%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 2px solid var(--fg);
+  border-radius: 6px;
+  padding: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
 }
 
-.move-row fieldset {
+#move-cancel {
+  float: right;
+}
+
+#move-sheet h3 {
+  font-size: 1rem;
+  margin: 0.75rem 0 0;
+}
+
+#move-sheet ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#move-sheet fieldset {
   border: none;
   margin: 0;
   padding: 0;
 }
 
-.move-row ul {
-  list-style: none;
-  padding: 0;
+/* An entry is one line to tick: what it is, then its words, each on a line of its own. They honour
+   no line break, so an entry's text cannot draw a line that reads as the window's. */
+#move-sheet .move-entry,
+#move-stays li {
+  padding: 0.25rem 0;
 }
 
-.move-row label,
-.move-reason {
+#move-sheet .move-entry fieldset,
+#move-sheet .move-also {
+  margin-left: 1.5rem;
+}
+
+#move-sheet li label,
+#move-sheet fieldset label {
   display: block;
 }
 
-.move-reason {
+.move-head {
+  font-weight: 600;
+}
+
+.move-line {
+  display: block;
+  margin: 0 0 0 1.5rem;
+}
+
+#move-sheet p,
+#move-outcome p,
+#move-outcome ul {
+  margin: 0.25rem 0;
+}
+
+#move-said,
+.move-dose-stays {
+  color: var(--warn-fg);
+}
+
+#move-reason {
+  display: block;
   width: 100%;
   box-sizing: border-box;
 }
 
-.move-why,
-.move-row,
-#note-move-outcome {
+/* The patient's name keeps its full width; the button follows its last word. */
+#patient-heading {
+  display: inline;
+  margin-right: 0.5rem;
+}
+
+.move-why {
   overflow-wrap: anywhere;
 }
 
@@ -1165,6 +1219,11 @@ main {
   #dash-splitter,
   #pane-splitter {
     display: none;
+  }
+
+  #move-sheet,
+  #move-outcome {
+    max-height: none;
   }
 
   .dash-section + .dash-section {

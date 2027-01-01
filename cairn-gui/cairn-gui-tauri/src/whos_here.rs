@@ -18,7 +18,7 @@
 //! chart opened at launch by `--patient` can be anyone's, since nobody is named at launch.
 //!
 //! **This sitting's charts** (reattribution slice 5a) are the TERMINAL's, not a person's: where
-//! a misfiled note may be moved to. A chart joins when it is opened, named or not — in the
+//! misfiled entries may be moved to. A chart joins when it is opened, named or not — in the
 //! commonest misfile both charts were opened before anyone was named. The list is emptied when a
 //! different person is named, by "Don't know" after somebody, and by the idle re-lock; it must
 //! never outlive the sitting it came from.

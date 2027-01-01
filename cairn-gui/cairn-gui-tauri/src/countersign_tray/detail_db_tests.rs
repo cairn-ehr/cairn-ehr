@@ -2,7 +2,7 @@
 //! `test` job runs these, #905; locally, run them with `--nocapture` and read that no `skipped:`
 //! line shows).
 //!
-//! The fixture is 5a's (`move_note_db_tests.rs`'s `world`): Dr Bea's signed note on chart A, a
+//! The fixture is 5a's (`move_entries_db_tests.rs`'s `world`): Dr Bea's signed note on chart A, a
 //! John Doe chart B, who's here naming Dr Sue, who supervises Bea. Sue files each move, so each
 //! waits for a second signature.
 use super::super::tests::sue_files;
@@ -14,7 +14,7 @@ use crate::countersign_tray::view::DOSE_DESTINATION;
 use crate::med_list::stat_db_tests::{give, stat_line};
 use crate::notes::review::db_tests::{credential, fixture_node_key, here_as};
 use crate::notes::review::note_review_cosign_impl;
-use crate::reattribution::move_note::db_tests::{world, REASON};
+use crate::reattribution::move_entries::db_tests::{world, REASON};
 use crate::state::Now;
 use cairn_event::reattribution::{Basis, DoseReceivedBy};
 use cairn_node::chart_link::Reviewer;

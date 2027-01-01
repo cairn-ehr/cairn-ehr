@@ -59,6 +59,7 @@ const REGIONS: [(&str, &[&str]); 15] = [
             "record-status-moved",
             "kind-band",
             "patient-heading",
+            "wrong-chart",
             "identity-born",
             "identity-trust",
             "identity-id",
@@ -121,12 +122,7 @@ const REGIONS: [(&str, &[&str]); 15] = [
     ),
     (
         "<div id=\"panel-past-notes\"",
-        &[
-            "notes-withheld",
-            "note-list",
-            "note-move-outcome",
-            "note-discards",
-        ],
+        &["notes-withheld", "note-list", "note-discards"],
     ),
     ("<div id=\"panel-allergies\"", &["allergy-details"]),
     (

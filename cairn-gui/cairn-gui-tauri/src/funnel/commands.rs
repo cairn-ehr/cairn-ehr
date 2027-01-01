@@ -378,7 +378,7 @@ pub async fn open_chart_impl(
         None => here.shown_offer(patient).cloned().ok_or_else(refusal)?,
     };
     // The named person's bookmark: offered back to them at their next pick, and this sitting's
-    // charts, which a misfiled note may be moved to (`crate::whos_here`).
+    // charts, which misfiled entries may be moved to (`crate::whos_here`).
     here.remember_chart(&chart);
     here.opened(patient, chrono::Utc::now());
     drop(here);

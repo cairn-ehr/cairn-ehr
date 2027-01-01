@@ -13,6 +13,9 @@ const DASHBOARD_JS: &str = include_str!("../src-ui/dashboard.js");
 const ALLERGIES_JS: &str = include_str!("../src-ui/allergies.js");
 const OVERLAYS_JS: &str = include_str!("../src-ui/allergy_overlays.js");
 
+/// Where a tag goes on its row: a table row holds only cells.
+const PUT_ON: &str = "\n    (row.cells ? row.cells[0] : row).prepend(button);";
+
 /// An answer is held, then the light, the panel with BOTH its lists, and the tags are drawn from
 /// it. The second list is the only place a slip, a counted arrival or an older undone move is said:
 /// it never lights the light, so nothing else would show that it was lost.
@@ -44,7 +47,7 @@ fn an_answer_draws_the_light_and_both_lists() {
 }
 
 /// A peer's text is never joined into a window sentence nor parsed: a reason goes through
-/// `whyLine` and a move's id through `moveIdLine` (notes_move.js), each an element of its own.
+/// `whyLine` and a move's id through `moveIdLine`, each an element of its own.
 #[test]
 fn a_reason_and_an_id_are_drawn_as_text() {
     let item = js_fn(STATUS_JS, "statusItem");
@@ -71,15 +74,17 @@ fn a_reason_and_an_id_are_drawn_as_text() {
     }
 }
 
-/// The one tag an entry keeps in the panes: on the row of any event the status names, in the notes
-/// and the allergies, at most one on a row, the last one's gone first; and none while the status
-/// was not read. Its press opens the panel at the item that says why.
+/// The one tag an entry keeps in the panes: on the row of anything the status names, in the notes,
+/// the allergies and the medications, at most one on a row, the last one's gone first; and none
+/// while the status was not read. A table row takes it inside its first cell. Its press opens the
+/// panel at the item that says why.
 #[test]
 fn a_row_that_holds_a_tagged_event_carries_one_tag_which_opens_its_item() {
     let words = js_const(STATUS_JS, "MAYBE_ANOTHERS");
     assert_eq!(words, "may be another patient's");
-    let rows = "\n  return [...document.querySelectorAll(\"#note-list > li[data-parts], #allergy-details li[data-shown]\")];";
-    let ids = "\n  return (row.dataset.parts || row.dataset.shown).split(\" \");";
+    let rows = "\n  const rows = \"#note-list > li[data-parts], #allergy-details li[data-shown], #med-rows > tr[data-threads]\";";
+    let ids =
+        "\n  return (row.dataset.parts || row.dataset.shown || row.dataset.threads).split(\" \");";
     let back = "\n  const back = li && li.querySelector(\"button:not(.move-tag)\");";
     for (script, name, needle) in [
         (STATUS_JS, "entryRows", rows),
@@ -95,12 +100,12 @@ fn a_row_that_holds_a_tagged_event_carries_one_tag_which_opens_its_item() {
         "\n  const view = statusRead();",
         "\n  if (view === null) return;",
         "\n  for (const row of entryRows()) {",
-        "\n    const tag = view.tags.find((other) => ids.includes(other.event_id));",
+        "\n    const tag = view.tags.find((other) => ids.includes(other.id));",
         "\n    if (!tag) continue;",
         "\n    const button = cell(\"button\", MAYBE_ANOTHERS, {",
         "\n      \"aria-label\": \"May be another patient's: see the record status\",",
         "\n    button.addEventListener(\"click\", () => openRecordStatus(tag.item));",
-        "\n    row.prepend(button);",
+        PUT_ON,
     ];
     for pair in steps.windows(2) {
         assert!(
@@ -110,7 +115,7 @@ fn a_row_that_holds_a_tagged_event_carries_one_tag_which_opens_its_item() {
             pair[1]
         );
     }
-    assert_eq!(tags.matches("row.prepend(").count(), 1, "{tags}");
+    assert_eq!(tags.matches("prepend(").count(), 1, "{tags}");
     let open = js_fn(STATUS_JS, "openRecordStatus");
     for line in [
         "\n  el(\"record-status-panel\").hidden = false;",
@@ -127,10 +132,10 @@ fn a_tag_with_focus_hands_it_to_the_new_tag_on_its_row() {
     let tags = js_fn(STATUS_JS, "tagRows");
     let held = position(
         tags,
-        "\n  const focusedRow = active && active.classList.contains(\"move-tag\") ? active.parentElement : null;",
+        "\n  const focusedRow = active && active.classList.contains(\"move-tag\") ? active.closest(\"li, tr\") : null;",
     );
     let gone = position(tags, "old.remove();");
-    let drawn = position(tags, "\n    row.prepend(button);");
+    let drawn = position(tags, PUT_ON);
     let given = position(
         tags,
         "\n    if (row === focusedRow) button.focus({ preventScroll: true });",

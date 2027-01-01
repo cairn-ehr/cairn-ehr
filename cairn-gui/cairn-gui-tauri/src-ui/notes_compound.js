@@ -75,8 +75,8 @@ function spokenLine(shown, spoken) {
 /**
  * `li`, with its buttons appended while the editor is free: "Add to this note" when this chart's
  * note may be added to, "Sign off this note" when Rust says it still needs a sign-off, and
- * "Co-sign as reviewed" when Rust says the person named in who's here may review it; then "Move to
- * the correct patient" when Rust offers it (notes_move.js's `moveControls`).
+ * "Co-sign as reviewed" when Rust says the person named in who's here may review it. Then, whatever
+ * the editor holds, "Move to the correct patient" (move_sheet.js) unless a move holds the note.
  */
 function withButtons(li, compound) {
   li.dataset.parts = compound.shown_parts.join(" "); // person_menu.js finds the part a menu row named
@@ -88,7 +88,7 @@ function withButtons(li, compound) {
   }
   if (compound.can_sign_off && noteDraft === null) li.append(signOffButton(compound));
   if (compound.can_review && noteDraft === null) li.append(reviewButton(compound));
-  li.append(...moveControls(compound));
+  if (compound.can_move) li.append(moveButton(compound.root_event_id, compound.when));
   return li;
 }
 

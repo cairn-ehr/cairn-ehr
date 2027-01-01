@@ -3,7 +3,7 @@
 //! the window's own login (CI's `test` job runs these, #905; locally, run them with `--nocapture`
 //! and read that no `skipped:` line shows).
 //!
-//! The fixture is `move_note_db_tests.rs`'s `world`: Dr Bea's signed note on chart A, who's here
+//! The fixture is `move_entries_db_tests.rs`'s `world`: Dr Bea's signed note on chart A, who's here
 //! naming Dr Sue, and chart B admitted as the move's destination. A declined move is made with the
 //! ordinary doors: Sue files a move of Bea's note (it waits for a second signature), and Dr Zed,
 //! given the countersigner right, declines it from the tray (another person than the mover).
@@ -12,8 +12,7 @@ use crate::countersign_tray::act::decline_waiting_move_impl;
 use crate::countersign_tray::countersign_tray_list_impl;
 use crate::notes::note_list_impl;
 use crate::notes::review::db_tests::credential;
-use crate::reattribution::move_note::db_tests::{open, world, REASON};
-use crate::reattribution::move_note::move_note_impl;
+use crate::reattribution::move_entries::db_tests::{move_one, open, world, REASON};
 use crate::record_status::db_tests::uncounted_arrival;
 use crate::record_status::record_status_impl;
 
@@ -30,7 +29,7 @@ async fn a_declined_move_is_said_by_the_status_and_move_is_offered_again() {
         .await
         .unwrap();
     let a_s = a.to_string();
-    move_note_impl(
+    move_one(
         &state,
         &a_s,
         &note.to_string(),
