@@ -14,6 +14,26 @@
 // `invoke`; funnel.js's `failureText`; signer.js's strip; leave_chart.js's `chartAct`.
 "use strict";
 
+/**
+ * The move ids this window's user has unticked, kept while the tray is open (countersign_tray.js
+ * clears it on close): however a group is read or drawn again, an untick is never ticked behind
+ * their back.
+ */
+const countersignUnticked = new Set();
+
+/** A press of this tray is in flight: every act button and tick box is down until it settles. */
+let countersignPressInFlight = false;
+
+/** Put `control` down or up: down during a press, and a count button at none ticked. */
+function setDown(control) {
+  control.disabled = countersignPressInFlight || control.dataset.none === "true";
+}
+
+/** Every act button and tick box in the list, groups drawn during a press included. */
+function syncCountersignActs() {
+  for (const control of el("countersign-tray-list").querySelectorAll(".countersign-act, input[type=checkbox]")) setDown(control);
+}
+
 /** The id of a group's <summary>, from Rust's key alone (a move id, never peer text). */
 function groupSummaryId(key) {
   return "countersign-group-" + key;
@@ -28,7 +48,6 @@ function groupHolding(moveId) {
 /**
  * One group of the list, closed until opened: its summary is Rust's; under it both patients once,
  * the basis, *Why:* when every move gives the same, and the box the opened read draws into.
- * `data-unticked` holds the entries this window's user unticked, so a re-read never re-ticks them.
  */
 function groupItem(group) {
   const li = document.createElement("li");
@@ -38,7 +57,6 @@ function groupItem(group) {
   if (group.care_mark) summary.append(cell("strong", " · " + group.care_mark));
   summary.id = groupSummaryId(group.key); // what each act button of this group is described by
   details.dataset.moves = group.moves.map((move) => move.move_id).join(" ");
-  details.dataset.unticked = "";
   details.append(summary, chartLine("From:", group.from), chartLine("To:", group.to));
   details.append(labelled("Basis:", group.basis));
   if (group.reason !== null) details.append(labelled("Why:", group.reason));
@@ -75,26 +93,27 @@ async function loadGroup(group, details, box) {
     return;
   }
   if (failed) {
-    box.replaceChildren(...unreadGroup(group, details, failureText(failed)));
+    box.replaceChildren(...unreadGroup(group, failureText(failed)));
+    return;
+  }
+  // A move the list named waits no longer: said, and the list read again. The group is not opened
+  // again, so a disagreement cannot loop.
+  if (detail.gone) {
+    setMessage(el("countersign-tray-outcome"), detail.gone);
+    await refreshCountersignTray();
     return;
   }
   try {
-    box.replaceChildren(...drawnGroup(group, detail, details));
+    box.replaceChildren(...drawnGroup(group, detail));
   } catch (failure) {
     console.error(failure); // the stack, for whoever debugs it; the group says the rest
     const said = "What is named here could not be shown: " + String(failure);
-    box.replaceChildren(...unreadGroup(group, details, said));
-    return;
-  }
-  // A move the list named and the read did not return waits no longer. Read once; the group is
-  // not opened again, so a disagreement cannot loop.
-  if (group.moves.some((move) => !detail.entries.some((entry) => entry.move_id === move.move_id))) {
-    await refreshCountersignTray();
+    box.replaceChildren(...unreadGroup(group, said));
   }
 }
 
 /** The opened group: why it needs care, each entry the read returned, then the group's buttons. */
-function drawnGroup(group, detail, details) {
+function drawnGroup(group, detail) {
   const nodes = [];
   if (detail.care.length > 0) {
     // Each reason in the floor's own words, in an element of its own.
@@ -105,13 +124,13 @@ function drawnGroup(group, detail, details) {
   const entries = document.createElement("ol");
   for (const move of group.moves) {
     const entry = detail.entries.find((other) => other.move_id === move.move_id);
-    if (entry) entries.append(entryItem(group, move, entry, details));
+    if (entry) entries.append(entryItem(group, move, entry));
   }
-  return [...nodes, entries, ...groupActs(group, detail, details, entries)];
+  return [...nodes, entries, ...groupActs(group, detail, entries)];
 }
 
 /** A group that cannot be read: why, then each move by kind and time, each with its own Decline. */
-function unreadGroup(group, details, text) {
+function unreadGroup(group, text) {
   const entries = document.createElement("ol");
   for (const move of group.moves) {
     const li = cell("li", "", { class: "countersign-entry" });
@@ -119,7 +138,7 @@ function unreadGroup(group, details, text) {
     words.id = "countersign-entry-" + move.move_id;
     li.append(words, ...moveWords(move));
     if (move.dose) li.append(cell("p", move.dose));
-    li.append(ownDecline(details, group, move));
+    li.append(ownDecline(group, move));
     entries.append(li);
   }
   return [cell("p", text), entries];
@@ -140,16 +159,16 @@ function moveWords(move) {
  * says as its chart shows it, a medication line's named events, the mover's dose statement, and,
  * when it cannot be countersigned here, why and a Decline of its own.
  */
-function entryItem(group, move, entry, details) {
+function entryItem(group, move, entry) {
   const li = cell("li", "", { class: "countersign-entry" });
   const words = cell("span", entryWords(move));
   words.id = "countersign-entry-" + move.move_id;
   if (!group.single && entry.can_countersign) {
-    const unticked = details.dataset.unticked.split(" ");
     const box = document.createElement("input");
     box.type = "checkbox";
-    box.checked = !unticked.includes(move.move_id);
+    box.checked = !countersignUnticked.has(move.move_id);
     box.value = move.move_id;
+    setDown(box);
     const label = document.createElement("label");
     label.append(box, words);
     li.append(label);
@@ -171,7 +190,7 @@ function entryItem(group, move, entry, details) {
     li.append(cell("p", entry.named_lead), named);
   }
   if (move.dose) li.append(cell("p", move.dose));
-  if (!entry.can_countersign) li.append(cell("p", entry.blocked), ownDecline(details, group, move));
+  if (!entry.can_countersign) li.append(cell("p", entry.blocked), ownDecline(group, move));
   return li;
 }
 
@@ -193,7 +212,7 @@ function drawnPart(part) {
  * the single Decline. A larger one: **Countersign N** and **Decline N** on the ticked entries,
  * their number on both, both down at none.
  */
-function groupActs(group, detail, details, entries) {
+function groupActs(group, detail, entries) {
   if (!detail.entries.some((entry) => entry.can_countersign)) return [];
   const shownOf = new Map(detail.entries.map((entry) => [entry.move_id, entry.shown]));
   const boxes = [...entries.querySelectorAll("input[type=checkbox]")];
@@ -201,7 +220,7 @@ function groupActs(group, detail, details, entries) {
   const countersign = actButton("Countersign", group.key, () => {
     const ids = ticked();
     const moves = ids.map((moveId) => ({ moveId, shown: shownOf.get(moveId) }));
-    pressGroupAct(details, ids, (credential) => invoke("countersign_waiting_moves", { moves, care: detail.care, credential }));
+    pressGroupAct(ids, (credential) => invoke("countersign_waiting_moves", { moves, care: detail.care, credential }), group.to);
   });
   const decline = actButton("Decline", group.key, () => {
     const ids = ticked();
@@ -209,18 +228,21 @@ function groupActs(group, detail, details, entries) {
     const send = group.single
       ? (credential) => invoke("decline_waiting_move", { moveId: group.key, credential })
       : (credential) => invoke("decline_waiting_moves", { moveIds: ids, credential });
-    pressGroupAct(details, ids, send);
+    pressGroupAct(ids, send);
   });
   const count = () => {
     if (group.single) return;
     const n = ticked().length;
     countersign.textContent = "Countersign " + n;
     decline.textContent = "Decline " + n;
-    countersign.disabled = decline.disabled = n === 0;
+    countersign.dataset.none = decline.dataset.none = String(n === 0);
+    setDown(countersign);
+    setDown(decline);
   };
   for (const box of boxes) {
     box.addEventListener("change", () => {
-      details.dataset.unticked = boxes.filter((other) => !other.checked).map((other) => other.value).join(" ");
+      if (box.checked) countersignUnticked.delete(box.value);
+      else countersignUnticked.add(box.value);
       count();
     });
   }
@@ -231,9 +253,9 @@ function groupActs(group, detail, details, entries) {
 }
 
 /** The Decline of one entry alone: the single decline, whatever is ticked. */
-function ownDecline(details, group, move) {
+function ownDecline(group, move) {
   const send = (credential) => invoke("decline_waiting_move", { moveId: move.move_id, credential });
-  const press = () => pressGroupAct(details, [move.move_id], send);
+  const press = () => pressGroupAct([move.move_id], send);
   return actButton("Decline", group.key, press, "countersign-entry-" + move.move_id);
 }
 
@@ -246,42 +268,50 @@ function actButton(label, key, press, ...alsoBy) {
   const described = [groupSummaryId(key), ...alsoBy].join(" ");
   button.setAttribute("aria-describedby", described);
   button.addEventListener("click", press);
+  setDown(button);
   return button;
 }
 
 /**
  * A press: one act in flight (leave_chart.js's `chartAct`, #1002), signed with the strip's
- * credential, the strip cleared both ways out, this group's buttons and ticks down meanwhile.
- * Rust's sentence, its reasons and what the check found go on the outcome line, outside the tray;
- * then the tray is read again, and after a refusal the group holding the first of `ticked` that
- * still waits is opened again. Resolves the words said, for a switch of who's here to repeat.
+ * credential, the strip cleared both ways out, the tray's buttons and ticks down meanwhile.
+ * Rust's sentence, its reasons and what the check found go on the outcome line, outside the tray,
+ * and after a countersign (`to` given) the "To" chart's own line with Open, which the words point
+ * at. Then the tray is read again, and after a refusal the group holding the first of `ticked`
+ * that still waits is opened again. Resolves the words said, for a switch of who's here to repeat.
  */
-function pressGroupAct(details, ticked, send) {
+function pressGroupAct(ticked, send, to) {
   void chartAct(async () => {
-    const outcome = el("countersign-tray-outcome");
-    setMessage(outcome, "");
-    const unticked = details.dataset.unticked;
-    for (const control of details.querySelectorAll(".countersign-act, input[type=checkbox]")) control.disabled = true;
-    let report = null;
-    let said;
+    countersignPressInFlight = true;
+    syncCountersignActs();
     try {
-      report = await send(signerCredential());
-      clearSigner(true);
-      said = report.text; // worded in Rust: `countersign_tray::act`
-    } catch (failure) {
-      clearSigner();
-      said = failureText(failure); // the floor's own words, or why nothing was signed
+      const outcome = el("countersign-tray-outcome");
+      setMessage(outcome, "");
+      let report = null;
+      let said;
+      try {
+        report = await send(signerCredential());
+        clearSigner(true);
+        said = report.text; // worded in Rust: `countersign_tray::act`
+      } catch (failure) {
+        clearSigner();
+        said = failureText(failure); // the floor's own words, or why nothing was signed
+      }
+      const reasons = report ? report.reasons : [];
+      outcome.replaceChildren(
+        cell("p", said),
+        ...reasons.map((reason) => cell("p", reason)),
+        ...(report ? arrivedCheck(report) : []),
+        ...(report && to ? [chartLine("To:", to)] : []),
+      );
+      outcome.hidden = false;
+      await refreshCountersignTray();
+      if (!report) await reopenGroup(ticked);
+      return [said, ...reasons].join(" ");
+    } finally {
+      countersignPressInFlight = false;
+      syncCountersignActs();
     }
-    const reasons = report ? report.reasons : [];
-    outcome.replaceChildren(
-      cell("p", said),
-      ...reasons.map((reason) => cell("p", reason)),
-      ...(report ? arrivedCheck(report) : []),
-    );
-    outcome.hidden = false;
-    await refreshCountersignTray();
-    if (!report) await reopenGroup(ticked, unticked);
-    return [said, ...reasons].join(" ");
   }, "countersign-tray-outcome");
 }
 
@@ -312,13 +342,12 @@ function arrivedCheck(report) {
   return lines.concat(check.notes.map((note) => cell("p", note)));
 }
 
-/** After a refusal: open again the group that held what was sent, its unticks as they were. */
-async function reopenGroup(moveIds, unticked) {
+/** After a refusal: open again the group that held what was sent. */
+async function reopenGroup(moveIds) {
   const tray = el("countersign-tray");
   if (tray.hidden || !tray.open) return;
   await newestCountersignList();
   const details = moveIds.map(groupHolding).find(Boolean);
   if (!details) return;
-  details.dataset.unticked = unticked;
   details.open = true;
 }

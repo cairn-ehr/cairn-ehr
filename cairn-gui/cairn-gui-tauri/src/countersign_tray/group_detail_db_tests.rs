@@ -7,6 +7,7 @@ use super::super::tests::sue_files;
 use super::*;
 use crate::countersign_tray::countersign_tray_list_impl;
 use crate::countersign_tray::detail::db_tests::{bea_records, sue_moves};
+use crate::countersign_tray::outcome::ONE_NOT_WAITING;
 use crate::countersign_tray::view::{DOSE_DESTINATION, NOT_READABLE, NOT_WAITING};
 use crate::funnel::view::{Recorded, Retry};
 use crate::med_list::db_tests::{done, pick, save, sign};
@@ -291,6 +292,18 @@ async fn a_move_in_effect_is_said_as_that_alone() {
     let g = drawn_group(&state, &[Uuid::now_v7(), other]).await.unwrap();
     assert_eq!(g.entries.len(), 1);
     assert_eq!(g.entries[0].m.move_id, other);
+    let view = countersign_group_detail_impl(&state, &strings(&[Uuid::now_v7(), other]))
+        .await
+        .unwrap();
+    assert_eq!(
+        view.gone,
+        Some(ONE_NOT_WAITING),
+        "one asked no longer waits"
+    );
+    let view = countersign_group_detail_impl(&state, &strings(&[other]))
+        .await
+        .unwrap();
+    assert_eq!(view.gone, None);
     let none = drawn_group(&state, &[Uuid::now_v7()]).await.err().unwrap();
     assert_eq!(none.text, NOT_WAITING);
     let none = countersign_group_detail_impl(&state, &["not-a-move".into()])

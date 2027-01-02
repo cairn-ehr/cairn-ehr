@@ -102,8 +102,7 @@ macro_rules! not_drawn {
 
 /// Why a move of `kind` cannot be countersigned at this window: demographic entries and records
 /// are not drawn (notes, allergy lines, "none known" statements and medication lines are). Every
-/// kind has its
-/// sentence, so a caller never needs a fallback. **Pure.**
+/// kind has its sentence, so a caller never needs a fallback. **Pure.**
 pub fn not_drawn(kind: StatementKind) -> &'static str {
     match kind {
         StatementKind::Note => not_drawn!("a note"),

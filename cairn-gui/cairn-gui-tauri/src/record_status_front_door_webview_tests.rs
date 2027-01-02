@@ -25,6 +25,8 @@ fn the_steps_are_in_order() {
         show,
         &[
             "if (!(await findAnotherPatient())) return;",
+            // An earlier press's words must not stand above the group about to be shown.
+            "setMessage(el(\"countersign-tray-outcome\"), \"\");",
             "await refreshCountersignTray();",
             "await openCountersignTray();",
             "groupHolding(moveId)",

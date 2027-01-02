@@ -6,6 +6,7 @@ use crate::source_guard::{in_order, js_fn, position};
 
 const GROUP_JS: &str = include_str!("../src-ui/countersign_group.js");
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
+const TRAY_JS: &str = include_str!("../src-ui/countersign_tray.js");
 
 /// Loaded before countersign_tray.js, which calls into it.
 #[test]
@@ -58,7 +59,8 @@ fn the_group_read_is_ordered_and_a_stale_answer_is_dropped() {
             "box.replaceChildren();",
             "await invoke(\"countersign_group_detail\", { moveIds",
             "if (String(revision) !== box.dataset.revision || !box.isConnected) return;",
-            "drawnGroup(group, detail, details)",
+            "setMessage(el(\"countersign-tray-outcome\"), failureText(failed));",
+            "drawnGroup(group, detail)",
         ],
     );
 }
@@ -87,7 +89,7 @@ fn a_stale_refusal_of_the_read_is_said_then_the_tray_reread() {
 fn an_unread_group_keeps_a_decline_per_entry() {
     let load = js_fn(GROUP_JS, "loadGroup");
     assert!(
-        load.contains("unreadGroup(group, details, failureText(failed))"),
+        load.contains("unreadGroup(group, failureText(failed))"),
         "{load}"
     );
     assert!(load.contains("console.error(failure)"), "{load}");
@@ -96,25 +98,32 @@ fn an_unread_group_keeps_a_decline_per_entry() {
         "cell(\"p\", text)",
         "cell(\"p\", entryWords(move))",
         "...moveWords(move)",
-        "ownDecline(details, group, move)",
+        "ownDecline(group, move)",
     ] {
         assert!(unread.contains(line), "{line} in {unread}");
     }
     assert!(!unread.contains("checkbox") && !unread.contains("Countersign"));
 }
 
-/// An entry the list names that the read did not return no longer waits: the tray is read again,
-/// after the group is drawn, and nothing reopens the group.
+/// Fewer moves still wait than the list named: Rust's sentence for it is said on the outcome line,
+/// then the tray is read again, and nothing reopens the group (a disagreement cannot loop).
 #[test]
-fn an_entry_the_read_did_not_return_rereads_once() {
+fn an_entry_the_read_did_not_return_is_said_then_reread_once() {
     let load = js_fn(GROUP_JS, "loadGroup");
-    let missing = position(
-        load,
-        "group.moves.some((move) => !detail.entries.some((entry) => entry.move_id === move.move_id))",
+    let gone = &load[position(load, "if (detail.gone) {")..];
+    in_order(
+        gone,
+        &[
+            "setMessage(el(\"countersign-tray-outcome\"), detail.gone);",
+            "await refreshCountersignTray();",
+            "return;",
+        ],
     );
-    assert!(position(load, "drawnGroup(group, detail, details)") < missing);
-    let after = &load[missing..];
-    assert!(after.contains("await refreshCountersignTray();") && !after.contains("reopenGroup"));
+    assert!(!load.contains("reopenGroup"), "{load}");
+    assert!(
+        position(load, "if (detail.gone) {") < position(load, "drawnGroup(group, detail)"),
+        "{load}"
+    );
 }
 
 /// Tick boxes only in a group of more than one, on entries that may be countersigned, ticked
@@ -125,10 +134,10 @@ fn an_entry_has_a_tick_box_or_a_reason_and_its_own_decline() {
     for line in [
         "if (!group.single && entry.can_countersign)",
         "box.type = \"checkbox\";",
-        "box.checked = !unticked.includes(move.move_id);",
+        "box.checked = !countersignUnticked.has(move.move_id);",
         "box.value = move.move_id;",
         "document.createElement(\"label\")",
-        "if (!entry.can_countersign) li.append(cell(\"p\", entry.blocked), ownDecline(details, group, move));",
+        "if (!entry.can_countersign) li.append(cell(\"p\", entry.blocked), ownDecline(group, move));",
         "entry.parts.map(drawnPart)",
     ] {
         assert!(item.contains(line), "{line} in {item}");
@@ -170,11 +179,103 @@ fn the_group_buttons_follow_the_ticks() {
         "invoke(\"decline_waiting_moves\", { moveIds: ids, credential })",
         "countersign.textContent = \"Countersign \" + n;",
         "decline.textContent = \"Decline \" + n;",
-        "countersign.disabled = decline.disabled = n === 0;",
-        "details.dataset.unticked = ",
+        "countersign.dataset.none = decline.dataset.none = String(n === 0);",
     ] {
         assert!(acts.contains(line), "{line} in {acts}");
     }
+}
+
+/// ONLY the ticked entries are signed or declined: the selection takes the checked boxes alone,
+/// both presses send exactly that selection, and a changed box is recorded, then recounted.
+#[test]
+fn only_the_ticked_entries_are_pressed() {
+    let acts = js_fn(GROUP_JS, "groupActs");
+    for line in [
+        "const boxes = [...entries.querySelectorAll(\"input[type=checkbox]\")];",
+        "const ticked = () => (group.single ? [group.key] : boxes.filter((box) => box.checked).map((box) => box.value));",
+        "pressGroupAct(ids, (credential) => invoke(\"countersign_waiting_moves\", { moves, care: detail.care, credential }), group.to);",
+        ": (credential) => invoke(\"decline_waiting_moves\", { moveIds: ids, credential });",
+        "pressGroupAct(ids, send);",
+    ] {
+        assert!(acts.contains(line), "{line} in {acts}");
+    }
+    assert_eq!(acts.matches("const ids = ticked();").count(), 2, "{acts}");
+    let change = &acts[position(acts, "box.addEventListener(\"change\", () => {")..];
+    let change = &change[..position(change, "\n    });")];
+    in_order(
+        change,
+        &[
+            "if (box.checked) countersignUnticked.delete(box.value);",
+            "else countersignUnticked.add(box.value);",
+            "count();",
+        ],
+    );
+}
+
+/// Unticks live in one set for as long as the tray is open, whatever is redrawn, and go with it.
+#[test]
+fn unticks_live_as_long_as_the_tray_is_open() {
+    assert!(GROUP_JS.contains("const countersignUnticked = new Set();"));
+    assert!(!GROUP_JS.contains("dataset.unticked"));
+    let toggle = &TRAY_JS[position(
+        TRAY_JS,
+        "el(\"countersign-tray\").addEventListener(\"toggle\", () => {",
+    )..];
+    assert!(
+        toggle.contains("else countersignUnticked.clear();"),
+        "{toggle}"
+    );
+    assert_eq!(TRAY_JS.matches("countersignUnticked.clear()").count(), 1);
+}
+
+/// While a press is in flight every act button and tick box, drawn before it or during it, is
+/// down; they come back when the press has settled, however it ended.
+#[test]
+fn a_press_in_flight_holds_every_group_down() {
+    let down = js_fn(GROUP_JS, "setDown");
+    assert!(
+        down.contains(
+            "control.disabled = countersignPressInFlight || control.dataset.none === \"true\";"
+        ),
+        "{down}"
+    );
+    let sync = js_fn(GROUP_JS, "syncCountersignActs");
+    assert!(
+        sync.contains("el(\"countersign-tray-list\").querySelectorAll(\".countersign-act, input[type=checkbox]\")) setDown(control);"),
+        "{sync}"
+    );
+    assert!(js_fn(GROUP_JS, "entryItem").contains("setDown(box);"));
+    assert!(js_fn(GROUP_JS, "actButton").contains("setDown(button);"));
+    assert!(js_fn(GROUP_JS, "groupActs").contains("setDown(countersign);\n    setDown(decline);"));
+    in_order(
+        js_fn(GROUP_JS, "pressGroupAct"),
+        &[
+            "countersignPressInFlight = true;",
+            "syncCountersignActs();",
+            "try {",
+            "await reopenGroup(ticked);",
+            "} finally {",
+            "countersignPressInFlight = false;\n      syncCountersignActs();",
+        ],
+    );
+}
+
+/// After a countersign answer the outcome names the "To" chart, with Open, by the helper the group
+/// draws it with: the check's words point at it, and the re-read takes the group away. A decline
+/// and a refusal carry none.
+#[test]
+fn a_countersigns_outcome_names_the_to_chart() {
+    let press = js_fn(GROUP_JS, "pressGroupAct");
+    in_order(
+        press,
+        &[
+            "arrivedCheck(report)",
+            "...(report && to ? [chartLine(\"To:\", to)] : []),",
+        ],
+    );
+    assert_eq!(GROUP_JS.matches("group.to);").count(), 1);
+    let own = js_fn(GROUP_JS, "ownDecline");
+    assert!(own.contains("pressGroupAct([move.move_id], send)"), "{own}");
 }
 
 /// Each ticked move goes with exactly the `shown` its entry carried; the page builds neither.
@@ -228,14 +329,13 @@ fn a_press_is_one_act_in_flight_and_rereads_after_saying() {
     in_order(
         press,
         &[
-            "querySelectorAll(\".countersign-act, input[type=checkbox]\")) control.disabled = true;",
             "await send(signerCredential());",
             "clearSigner(true);",
             "} catch (failure) {",
             "clearSigner();",
             "outcome.replaceChildren(",
             "await refreshCountersignTray();",
-            "if (!report) await reopenGroup(ticked, unticked);",
+            "if (!report) await reopenGroup(ticked);",
             "return [said, ...reasons].join(\" \");",
         ],
     );
@@ -261,16 +361,15 @@ fn the_check_is_drawn_under_rusts_leads() {
     }
 }
 
-/// A reopened group keeps what its reader had unticked: never ticked again behind their back.
+/// After a refusal the group that held what was sent is opened again, once the list has landed.
 #[test]
-fn a_reopened_group_keeps_the_unticks() {
+fn a_refused_press_opens_the_group_again() {
     let reopen = js_fn(GROUP_JS, "reopenGroup");
     in_order(
         reopen,
         &[
             "await newestCountersignList();",
             "moveIds.map(groupHolding).find(Boolean)",
-            "details.dataset.unticked = unticked",
             "details.open = true;",
         ],
     );

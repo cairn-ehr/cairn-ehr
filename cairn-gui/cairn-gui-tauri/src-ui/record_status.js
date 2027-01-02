@@ -20,11 +20,11 @@
 //
 // Classic script, loaded right after move_sheet_to.js, sharing main.js's `el`, `cell`, `setMessage`,
 // `invoke`, `refresh`, `say` and `displayedPatient`; move_sheet.js's `readMoveSheet` and
-// `syncMoveSheet`; countersign_tray.js's `showMoveAtFrontDoor`; notes.js's `noteDraft`, `signInFlight` and `signsSettled`; signer.js's credential helpers;
-// dashboard.js's `focusInTab` and `queueDashRedraw`; funnel.js's `failureText`; chart_stale.js's
-// `behindTheRecord` and leave_chart.js's `chartAct`: all read only when a chart is read or a key
-// pressed, long after every script has loaded. notes.js's `readNotes` and allergies.js's
-// `afterSigned` call `readRecordStatus`; main.js's `clearChart` calls `clearRecordStatus`;
+// `syncMoveSheet`; countersign_tray.js's `showMoveAtFrontDoor`; notes.js's `noteDraft`,
+// `signInFlight` and `signsSettled`; signer.js's credential helpers; dashboard.js's `focusInTab`
+// and `queueDashRedraw`; funnel.js's `failureText`; chart_stale.js's `behindTheRecord` and
+// leave_chart.js's `chartAct`: all read only when a chart is read or a key pressed, long after
+// every script has loaded. notes.js's `readNotes` and allergies.js's `afterSigned` call `readRecordStatus`; main.js's `clearChart` calls `clearRecordStatus`;
 // notes.js's `renderNotes` and allergies.js's `renderAllergies` call `tagRows`.
 "use strict";
 

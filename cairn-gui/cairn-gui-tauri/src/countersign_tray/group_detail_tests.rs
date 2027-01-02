@@ -2,6 +2,7 @@
 //! (`shown`) does and does not notice (reattribution slice 5c-3).
 use super::*;
 use crate::countersign_tray::detail::note_drawing;
+use crate::countersign_tray::outcome::ONE_NOT_WAITING;
 use crate::countersign_tray::view::{CHANGED, DOSE_DESTINATION, DOSE_SOURCE};
 use crate::notes::compound::tests::{note, signed};
 use cairn_node::note::read::PatientNoteList;
@@ -128,6 +129,15 @@ fn shown_differs_when_the_day_does() {
     };
     assert_eq!(drawn(that_day), drawn(that_day));
     assert_ne!(drawn(that_day), drawn(next_day));
+}
+
+/// Fewer still wait than were asked for: said. An id asked twice is one move.
+#[test]
+fn fewer_moves_than_asked_are_said() {
+    let asked = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+    assert_eq!(gone_words(&asked(&["a", "b"]), 1), Some(ONE_NOT_WAITING));
+    assert_eq!(gone_words(&asked(&["a", "b"]), 2), None);
+    assert_eq!(gone_words(&asked(&["a", "a"]), 1), None);
 }
 
 /// An entry the page is sent: the lead only over named lines, the sentence only when blocked.

@@ -124,6 +124,18 @@ fn opening_the_tray_reads_the_list() {
     assert!(toggle.contains("void loadCountersignTray();"));
 }
 
+/// A peer's reason follows the window's own label in an element of its own.
+#[test]
+fn the_reason_is_its_own_element_after_a_label() {
+    assert!(js_fn(GROUP_JS, "groupItem").contains("labelled(\"Why:\", group.reason)"));
+    assert!(js_fn(GROUP_JS, "moveWords").contains("labelled(\"Why:\", move.reason)"));
+    let labelled = js_fn(TRAY_JS, "labelled");
+    assert!(
+        labelled.contains("p.append(cell(\"span\", label + \" \"), cell(\"span\", value));"),
+        "{labelled}"
+    );
+}
+
 /// The outcome line is NOT inside the tray's <details>: settling the last move hides the tray,
 /// and the sentence saying what happened must survive that (as the duplicate tray's status line).
 #[test]

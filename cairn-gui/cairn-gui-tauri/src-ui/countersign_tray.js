@@ -162,6 +162,7 @@ async function openCountersignTray() {
  */
 async function showMoveAtFrontDoor(moveId) {
   if (!(await findAnotherPatient())) return;
+  setMessage(el("countersign-tray-outcome"), ""); // an earlier press's words are not about this one
   await refreshCountersignTray();
   await openCountersignTray();
   const group = groupHolding(moveId);
@@ -180,4 +181,5 @@ async function showMoveAtFrontDoor(moveId) {
 
 el("countersign-tray").addEventListener("toggle", () => {
   if (el("countersign-tray").open) void loadCountersignTray();
+  else countersignUnticked.clear(); // countersign_group.js: unticks last as long as the tray is open
 });

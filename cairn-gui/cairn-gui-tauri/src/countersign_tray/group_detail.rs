@@ -20,6 +20,7 @@ use super::detail::{allergy_drawing, drawable, not_waiting, note_drawing, Drawin
 use super::event_types;
 use super::group::{same_group, shares_an_entry};
 use super::medication::{medication_drawing, medication_verdict, NAMED_LEAD};
+use super::outcome::ONE_NOT_WAITING;
 use super::view::{dose_words, GROUP_UNREAD, IN_EFFECT, NOT_ONE_GROUP, SAME_ENTRY};
 use crate::allergy_pane::{pane, read_list_in, AllergyPane};
 use crate::funnel::view::ErrorView;
@@ -47,6 +48,9 @@ pub struct GroupDetailView {
     /// Why the group needs particular care, in the floor's words; empty for most.
     pub care: Vec<String>,
     pub entries: Vec<EntryDetailView>,
+    /// [`ONE_NOT_WAITING`] when fewer moves still wait than were asked for ([`gone_words`]): the
+    /// page says it before reading the tray again.
+    pub gone: Option<&'static str>,
 }
 
 /// One entry of an opened group.
@@ -377,6 +381,12 @@ pub(super) async fn drawn_group(state: &AppState, moves: &[Uuid]) -> Result<Grou
     })
 }
 
+/// What to say when `drawn` of the moves `asked` for still wait; an id asked twice is one move.
+/// **Pure.**
+fn gone_words(asked: &[String], drawn: usize) -> Option<&'static str> {
+    (drawn < asked.iter().collect::<HashSet<_>>().len()).then_some(ONE_NOT_WAITING)
+}
+
 /// A group opened: the moves the page names that still wait. An id that is no id is no waiting
 /// move.
 pub async fn countersign_group_detail_impl(
@@ -386,6 +396,7 @@ pub async fn countersign_group_detail_impl(
     let ids: Vec<Uuid> = move_ids.iter().filter_map(|id| id.parse().ok()).collect();
     let drawn = drawn_group(state, &ids).await?;
     Ok(GroupDetailView {
+        gone: gone_words(move_ids, drawn.entries.len()),
         care: drawn.care,
         entries: drawn.entries.iter().map(entry_view).collect(),
     })
