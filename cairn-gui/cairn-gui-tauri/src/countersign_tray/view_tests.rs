@@ -6,12 +6,12 @@ use cairn_node::patient::compare::FieldFact;
 use cairn_patient_search::PatientKind;
 use chrono::{FixedOffset, NaiveDate};
 
-fn id(n: u128) -> Uuid {
+pub(crate) fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
 /// A held chart's facts with the given date of birth `(value, precision)` and sex at birth.
-fn facts(n: u128, dob: Option<(&str, Option<&str>)>, sex: Option<&str>) -> ChartFacts {
+pub(crate) fn facts(n: u128, dob: Option<(&str, Option<&str>)>, sex: Option<&str>) -> ChartFacts {
     let fact = |value: &str, precision: Option<&str>| FieldFact {
         value: value.into(),
         provenance: "patient-stated".into(),
@@ -27,7 +27,7 @@ fn facts(n: u128, dob: Option<(&str, Option<&str>)>, sex: Option<&str>) -> Chart
     }
 }
 
-fn candidate(n: u128, name: &str, kind: PatientKind) -> Candidate {
+pub(crate) fn candidate(n: u128, name: &str, kind: PatientKind) -> Candidate {
     Candidate {
         patient_id: id(n),
         display_name: name.into(),
@@ -179,7 +179,7 @@ fn a_synthetic_chart_is_marked() {
 }
 
 /// A waiting move from chart `from` to chart `to`, filed by `key`.
-fn waiting(n: u128, from: u128, to: u128, key: &str, tier3: bool) -> PendingMove {
+pub(crate) fn waiting(n: u128, from: u128, to: u128, key: &str, tier3: bool) -> PendingMove {
     PendingMove {
         move_id: id(n),
         from: id(from),
@@ -196,7 +196,7 @@ fn waiting(n: u128, from: u128, to: u128, key: &str, tier3: bool) -> PendingMove
 
 /// The read behind two waiting moves between charts 1 and 2: a tier-3 move by an enrolled mover
 /// (as `pending` gives it, first), then an ordinary one by a key no member holds.
-fn two_moves() -> TrayRead {
+pub(crate) fn two_moves() -> TrayRead {
     let mut read = TrayRead {
         moves: vec![
             waiting(10, 1, 2, "kid-sue", true),
@@ -209,10 +209,6 @@ fn two_moves() -> TrayRead {
     read.event_types
         .insert(id(111), "clinical.medication.asserted".into());
     read.mover_names.insert("kid-sue".into(), "Dr Sue".into());
-    read.care.insert(
-        id(10),
-        vec!["the move crosses the line between a training chart and a real one".into()],
-    );
     for (n, name) in [(1, "Mary Jones"), (2, "Marie Jones")] {
         read.candidates
             .insert(id(n), candidate(n, name, PatientKind::Real));
@@ -221,44 +217,50 @@ fn two_moves() -> TrayRead {
     read
 }
 
-fn utc() -> FixedOffset {
+pub(crate) fn utc() -> FixedOffset {
     FixedOffset::east_opt(0).unwrap()
 }
 
-fn day(d: u32) -> NaiveDate {
+pub(crate) fn day(d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 12, d).unwrap()
 }
 
-/// The rows keep `pending`'s order (tier 3 first): the tray never re-sorts what the node ranked.
+/// The groups keep `pending`'s order (tier 3 first): the tray never re-sorts what the node
+/// ranked.
 #[test]
-fn the_rows_keep_the_nodes_order() {
+fn the_groups_keep_the_nodes_order() {
     let mut read = two_moves();
     read.moves[1].dose_received_by = Some("destination".into());
     let list = list_view(Ok(read), &utc(), day(5));
     assert_eq!(list.error, None);
-    let ids: Vec<&str> = list.rows.iter().map(|r| r.move_id.as_str()).collect();
-    assert_eq!(ids, vec![id(10).to_string(), id(11).to_string()]);
-    let (first, second) = (&list.rows[0], &list.rows[1]);
-    assert!(first.tier3 && !second.tier3);
+    let keys: Vec<&str> = list.groups.iter().map(|g| g.key.as_str()).collect();
+    assert_eq!(keys, vec![id(10).to_string(), id(11).to_string()]);
+    let (first, second) = (&list.groups[0], &list.groups[1]);
     assert_eq!(first.care_mark, Some("needs particular care"));
     assert_eq!(second.care_mark, None);
-    assert_eq!(
-        first.care,
-        vec!["the move crosses the line between a training chart and a real one"]
-    );
-    assert!(second.care.is_empty());
     assert_eq!(first.basis, "Filed in the wrong chart");
-    assert_eq!(first.kind_words, "A note");
-    assert_eq!(second.kind_words, "A medication line");
-    assert_eq!(first.mover, "Dr Sue");
-    assert_eq!(second.mover, "someone not enrolled at this node");
-    assert_eq!(first.filed, "3 Dec 14:02");
+    assert_eq!(first.moves[0].move_id, id(10).to_string());
+    assert_eq!(first.moves[0].kind_words, "A note");
+    assert_eq!(second.moves[0].kind_words, "A medication line");
+    assert!(
+        first.summary.contains("moved by Dr Sue"),
+        "{}",
+        first.summary
+    );
+    assert!(
+        second
+            .summary
+            .contains("moved by someone not enrolled at this node"),
+        "{}",
+        second.summary
+    );
+    assert_eq!(first.moves[0].filed, "3 Dec 14:02");
     assert_eq!(first.from.name, "Mary Jones");
     assert_eq!(first.to.name, "Marie Jones");
     assert_eq!(second.from.name, "Marie Jones");
-    assert_eq!(first.reason, "Filed in the wrong chart");
-    assert_eq!(first.dose, None);
-    assert_eq!(second.dose.as_deref(), Some(DOSE_DESTINATION));
+    assert_eq!(first.reason.as_deref(), Some("Filed in the wrong chart"));
+    assert_eq!(first.moves[0].dose, None);
+    assert_eq!(second.moves[0].dose.as_deref(), Some(DOSE_DESTINATION));
 }
 
 /// The filed time is the notes' own wording: today's reads as the time alone, and a time the
@@ -268,16 +270,16 @@ fn the_filed_time_reads_as_the_notes_do() {
     let mut read = two_moves();
     read.moves[0].recorded_at = "2026-12-05 09:30:00+00".into();
     let list = list_view(Ok(read), &utc(), day(5));
-    assert_eq!(list.rows[0].filed, "09:30");
+    assert_eq!(list.groups[0].moves[0].filed, "09:30");
 }
 
-/// A chart the reads did not return makes the list an error, never a row with a blank patient.
+/// A chart the reads did not return makes the list an error, never a group with a blank patient.
 #[test]
 fn a_chart_left_unread_is_the_lists_error() {
     let mut read = two_moves();
     read.charts.remove(&id(2));
     let list = list_view(Ok(read), &utc(), day(5));
-    assert!(list.rows.is_empty());
+    assert!(list.groups.is_empty());
     assert!(list
         .error
         .unwrap()
@@ -287,7 +289,7 @@ fn a_chart_left_unread_is_the_lists_error() {
 #[test]
 fn a_failed_read_is_the_lists_error() {
     let list = list_view(Err("connection lost".into()), &utc(), day(5));
-    assert!(list.rows.is_empty());
+    assert!(list.groups.is_empty());
     assert_eq!(
         list.error.as_deref(),
         Some("Could not read the moves waiting for a second signature: connection lost")

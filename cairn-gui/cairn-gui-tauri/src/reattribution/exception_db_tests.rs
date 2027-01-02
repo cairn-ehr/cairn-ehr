@@ -130,7 +130,10 @@ async fn an_uncounted_move_is_said_offers_no_move_and_a_decline_returns_it() {
 
     let tray = countersign_tray_list_impl(&state).await;
     assert!(
-        tray.rows.iter().any(|r| r.move_id == move_id),
+        tray.groups
+            .iter()
+            .flat_map(|g| &g.moves)
+            .any(|m| m.move_id == move_id),
         "the front door lists it, as the item says: {tray:?}"
     );
     decline_waiting_move_impl(&state, &move_id, credential("zed"))

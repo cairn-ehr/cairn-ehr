@@ -25,8 +25,8 @@ use cairn_node::reattribution::{move_statement, Moved, StatementMove};
 async fn the_waiting_move(state: &AppState) -> String {
     let list = countersign_tray_list_impl(state).await;
     assert_eq!(list.error, None);
-    assert_eq!(list.rows.len(), 1, "{:?}", list.rows);
-    list.rows[0].move_id.clone()
+    assert_eq!(list.groups.len(), 1, "{:?}", list.groups);
+    list.groups[0].moves[0].move_id.clone()
 }
 
 /// Bea signs an addition to `note` on chart `a`.
@@ -377,7 +377,7 @@ async fn a_waiting_none_known_move_draws_its_statement() {
     let detail = moved_allergy(&mut owner, &state, none, b).await;
     let list = countersign_tray_list_impl(&state).await;
     assert_eq!(
-        list.rows[0].kind_words,
+        list.groups[0].moves[0].kind_words,
         "A \"none known\" allergy statement"
     );
     assert_eq!(detail.blocked, None);
@@ -423,9 +423,12 @@ async fn a_waiting_medication_line_move_is_not_drawn() {
     .await;
 
     let list = countersign_tray_list_impl(&state).await;
-    assert_eq!(list.rows.len(), 1, "{:?}", list.error);
-    assert_eq!(list.rows[0].dose.as_deref(), Some(DOSE_DESTINATION));
-    let move_id = list.rows[0].move_id.clone();
+    assert_eq!(list.groups.len(), 1, "{:?}", list.error);
+    assert_eq!(
+        list.groups[0].moves[0].dose.as_deref(),
+        Some(DOSE_DESTINATION)
+    );
+    let move_id = list.groups[0].moves[0].move_id.clone();
     let detail = countersign_move_detail_impl(&state, &move_id)
         .await
         .unwrap();
