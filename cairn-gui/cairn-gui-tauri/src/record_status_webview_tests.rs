@@ -459,6 +459,7 @@ fn record_status_js_reads_no_field_the_backend_does_not_send() {
             reason: None,
             move_id: None,
             can_withdraw: false,
+            show_at_front_door: false,
             go_to: vec![],
             go_to_label: "l",
         }],

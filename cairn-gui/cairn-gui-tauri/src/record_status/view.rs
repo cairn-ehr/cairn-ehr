@@ -101,6 +101,8 @@ pub struct ItemView {
     /// The move, shown and what Withdraw names.
     pub move_id: Option<String>,
     pub can_withdraw: bool,
+    /// A second person can settle it at the front door's tray, so the page offers to go there.
+    pub show_at_front_door: bool,
     /// What the panes may know the entry on THIS chart by: its events, and its medication line
     /// (`StatusRead::threads`). Empty when it is not here.
     pub go_to: Vec<String>,
@@ -221,6 +223,7 @@ where
         reason: (m.kind != MarkKind::WaitingToArrive).then(|| m.reason.clone()),
         move_id: Some(m.move_id.to_string()),
         can_withdraw: m.kind == MarkKind::WaitingHere,
+        show_at_front_door: matches!(m.kind, MarkKind::WaitingHere | MarkKind::WaitingToArrive),
         go_to: if here {
             ids(&m.events, threads)
         } else {
@@ -300,6 +303,8 @@ where
         reason: (m.kind != ExceptionKind::TakenBack).then(|| m.reason.clone()),
         move_id: Some(m.move_id.to_string()),
         can_withdraw,
+        show_at_front_door: m.kind == ExceptionKind::LeftUncounted
+            || (m.kind == ExceptionKind::ArrivedUncounted && !is_mover),
         go_to: if m.kind.names_events() {
             ids(&m.events, threads)
         } else {
@@ -341,6 +346,7 @@ fn plain_item(key: String, words: String) -> ItemView {
         reason: None,
         move_id: None,
         can_withdraw: false,
+        show_at_front_door: false,
         go_to: vec![],
         go_to_label: "Go to the entry",
     }
