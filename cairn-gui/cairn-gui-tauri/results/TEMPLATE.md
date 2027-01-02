@@ -1390,6 +1390,7 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | The medicine: each event named, the dose by its time GIVEN, no stop, the mover's dose statement | | |
 | The person timed names all three entries afterwards | | |
 | Unticking: the number on both buttons; both down at none; what was not ticked still waits | | |
+| An untick kept when the group is opened again; forgotten when the tray closes: expected? | | |
 | *Decline 3* with one signature; all three back and movable | | |
 | A group of one: no tick box, no number | | |
 | Another mover's move on a line of its own | | |
@@ -1399,12 +1400,16 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | A wrong passphrase: nothing signed, the ticks kept | | |
 | Changed while open: refused before the passphrase, the entry named | | |
 | Withdrawn elsewhere: *One of these moves no longer waits…* | | |
+| Gone before the group was opened: said, and the group opens again once with the rest | | |
+| During a press every button and tick box is down, in every group | | |
 | The floor's refusal names the entry; the other two go through without it | | |
 | The mover as signer: clear that the signer is the trouble, not the entry? | | |
 | A move filed after the group was opened: not signed for | | |
 | In effect uncounted: its own sentence, no tick box, no words of the entry | | |
 | In effect, an unsigned addition, then a signed one: both declines refused, each with its reason | | |
+| *To:* with the patient's name and *Open* under the outcome: clear whose chart? | | |
 | The check after the countersignature, both ways; readable at 1000 × 720 | | |
+| After that chart was opened and left: the warning and the name stay, *Open* is gone; missed? | | |
 | *Show it at the front door* from *A* and from *B*; a move that no longer waits says so | | |
 | Keyboard order; each tick read with its entry, each button with its group | | |
 | Where the focus is after a countersignature, and after a refusal | | |

@@ -5231,8 +5231,9 @@ and say so in the notes.
 - [ ] Open the row. *From:* and *To:* each show the name, *Born:*, *Age:*, *Sex at birth:* and *Open*; *A*'s born and
       sex read *not recorded*; then *Basis: Filed in the wrong chart*, *Why:* and the reason, then the note's text
       with its time and *signed by …* byline, then *Countersign* and *Decline*.
-- [ ] Press *Countersign*. Record the time from the click that opened the tray until *Countersigned. It now reads on
-      the "To" chart.* (budget ≤ 15 s): ____ s ×5. The tray hides (nothing else waits); the outcome stays.
+- [ ] Press *Countersign*. Record the time from the click that opened the tray until *Countersigned. It now reads on the
+      "To" chart.* (budget ≤ 15 s): ____ s ×5. The tray hides (nothing else waits); the outcome stays, and since slice
+      5c-3 *To:* with *B*'s identity line and *Open* stands under it.
 - [ ] Open *B*: the note reads there. Open *A*: the note is gone, and the light's panel lists it under *What moved*.
 
 **Measurement 3 — decline, and the refusals.**
@@ -6029,8 +6030,10 @@ seen that set. Put `cs-d`'s Staff ID in the signer strip, without the passphrase
       given.*
 - [ ] Read all three, type the passphrase, press *Countersign 3*. Record the time from the click that opened the tray to
       *Countersigned 3 entries. They now read on the "To" chart.*: ____ s ×5.
-- [ ] *Open* chart *B* from the front door: the note, the allergy and the medicine are there, and none of them is left
-      on *A*. The light of *B* names `cs-d` as the countersigner of each of the three.
+- [ ] Under the outcome stands *To:* with *B*'s name, *Born:*, *Age:*, *Sex at birth:* and *Open*, although the group is
+      gone. Say whether it was clear whose chart was meant.
+- [ ] Press that *Open*: *B* opens. The note, the allergy and the medicine are there, and none of them is left on *A*.
+      The light of *B* names `cs-d` as the countersigner of each of the three.
 - [ ] Ask the person timed what they signed for. Write down whether they name all three, and whether anything in the
       group was not understood.
 
@@ -6038,6 +6041,9 @@ seen that set. Put `cs-d`'s Staff ID in the signer strip, without the passphrase
 
 - [ ] Untick the note: the buttons read *Countersign 2* and *Decline 2*. Untick all: both are down. Tick two again and
       press *Countersign 2*: *Countersigned 2 entries. …*. The third still waits; its line now reads as a single move's.
+- [ ] **An untick is kept.** On a new waiting set untick the allergy, close the group and open it again: the allergy is
+      still unticked and the button reads *Countersign 2*. Now close the whole tray, open it and the group: all three
+      are ticked again. Say whether you expected that.
 - [ ] On another waiting set, press *Decline 3*: *Declined 3 entries. The moves were withdrawn.*, one signature. All
       three are on *A* and can be moved again.
 - [ ] **A group of one.** With one waiting note, the line reads *A note · moved by … · recorded here …*. Opened, it has
@@ -6071,6 +6077,12 @@ open again with the ticks as they were left.
 - [ ] As `dr-b`, at a second terminal, withdraw one of the three (the light of *A*, *Withdraw the move*). Press
       *Countersign 3*: *One of these moves no longer waits for a second signature. The group has been read again.*, and
       nothing was signed.
+- [ ] **Gone before the group is opened.** Open the tray and leave the group closed. Withdraw one of its moves at the
+      second terminal, then open the group here: *One of these moves no longer waits for a second signature. The group
+      has been read again.* stands above the tray, and the group opens by itself with the other two. It happens once:
+      nothing opens and closes again.
+- [ ] **During a press.** With two groups open, press *Countersign 3* in one. Until the answer comes, every button and
+      tick box that acts on a move is down in both. Afterwards open the other group again: its buttons work.
 - [ ] As `nurse-a`, at a second terminal, start *Add to this note* on the note, type a few words, wait two seconds and
       leave it unsigned. Press *Countersign 3*: *Nothing was countersigned. The node refused a note, recorded here
       {time}:*, then the floor's sentence about the open addition. All three still wait. Untick the note and press
@@ -6100,7 +6112,12 @@ Measurement 4) on the note's move.
 `nurse-a` chart that drug on *A*, and a note; as `dr-b` move both to *B*.
 
 - [ ] *Countersign 2*: under the outcome stands *Check these medicines on the "To" chart:*, with the drug and the
-      medication list's own warning. It can be read at 1000 × 720 without scrolling the page: yes / no.
+      medication list's own warning. It can be read at 1000 × 720 without scrolling the page, with the *To* line under
+      it: yes / no.
+- [ ] Press *Open* on that *To* line, read *B*'s medication list, then *Find another patient*. Back at the front door
+      the warning and *B*'s name are still there and *Open* is gone. Write down how you would get back to *B*, and
+      whether you missed the button.
+- [ ] Countersign another set: the warning goes with the next press. Say whether you would have needed it longer.
 - [ ] The other way round: chart the drug on *B*, as `nurse-a` record the allergy on *A*, as `dr-b` move the allergy,
       countersign it. The same warning.
 - [ ] Write down what you would do next as the countersigner, when the patient on *B* is not yours. Nothing tells the
@@ -6109,7 +6126,8 @@ Measurement 4) on the note's move.
 **Measurement 7 — from the light to the group (≤ 5 s).** With a waiting set, open *A* and press the light.
 
 - [ ] Each of the three items has *Show it at the front door*. Press it on the medicine's: the chart closes, the tray is
-      open, the group is open and holds the focus. Time from that press: ____ s ×5.
+      open, the group is open and its line holds the focus. No outcome of an earlier press stands above it. Time from
+      that press: ____ s ×5.
 - [ ] The same from *B*, where the items say only what kind of thing is waiting.
 - [ ] Leave the light's panel open on *A*, countersign that move at a second terminal, then press the button here: the
       front door says *This move no longer waits for a second signature.*
@@ -6126,7 +6144,8 @@ Measurement 4) on the note's move.
 - [ ] After *Show it at the front door* the group's line is read, with no key pressed.
 - [ ] After a countersignature the outcome is heard, and what the check found with it. Record whether it is read twice
       (#1299), and where the focus is once the group has gone.
-- [ ] After a refusal the refusal is heard. Note where the focus is once the group is open again.
+- [ ] After a refusal the refusal is heard. The focus does not go to the group that is open again (ADR-0128): note where
+      it is, and how many keys bring it back.
 - [ ] **Plain Tab.** With macOS's *Keyboard navigation* setting as you found it, then turned on: record whether each
       tick and each button is reached. A control no key reaches is the finding.
 - [ ] No dialog appears at any point.
@@ -6134,6 +6153,10 @@ Measurement 4) on the note's move.
 **What could not be run here.** Every stopwatch figure, VoiceOver, plain Tab under macOS's settings and the real window
 need a human. The group's read, the two sets, the verdicts before the key, the decline of a move in effect and the check
 afterwards have DB-gated tests against throwaway databases (`countersign_tray/*_db_tests.rs`,
-`crates/cairn-node/tests/reattribution_followup_set.rs`). That a set can deadlock with a peer's follow-up (#1503) was
-read from the lock order; neither a test nor this section makes it happen. `TEMPLATE.md` carries a matching block
-(*Countersign a set*).
+`crates/cairn-node/tests/reattribution_followup_set.rs`). The page was walked headlessly in Chromium and WebKit against
+a stubbed `invoke` (scratch, not committed), sixteen scenarios, all passing in both; the walk cannot show how the real
+window passes a command's arguments, a real key or a real node. It was made before the last changes to the page: the
+*To* line under the outcome, the sentence about a move that has gone, the unticks kept while the tray is open and the
+buttons down in every group rest on tests that read the page's source, and on the boxes above. That a set can deadlock
+with a peer's follow-up (#1503) was read from the lock order; neither a test nor this section makes it happen.
+`TEMPLATE.md` carries a matching block (*Countersign a set*).

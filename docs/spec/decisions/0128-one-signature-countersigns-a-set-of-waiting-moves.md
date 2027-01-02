@@ -55,6 +55,14 @@ entry back without what was added to it since (#1490).
    neither is offered, whoever filed it, and each says that one of them must be declined first. When the group cannot be
    read it says so, and its entries are listed by kind and time, each with its own Decline.
 
+   An untick is kept for as long as the tray is open, however often the group is read or drawn again, and is forgotten
+   when the tray closes. While a press is in flight, every button and tick box that acts on a move is down, in every
+   group. When some moves of a group wait no longer by the time it is opened, *One of these moves no longer waits for a
+   second signature. The group has been read again.* stands above the tray. The list is read again and the group is
+   opened again. If a move has gone once more by then, that is said too and the group stays closed, so this cannot loop.
+   When none of them waits, the sentence is *This move no longer waits for a second signature.* and the list is read
+   again.
+
 3. **What was shown goes back with the press.** The read gives each entry its `shown`: the words it drew, the events it
    named, the mover's dose statement and the sentence that blocks it, as one text. The page sends it back unread, with
    the group's reasons for particular care. The command reads the group again and compares both before the key is asked
@@ -127,11 +135,19 @@ entry back without what was added to it since (#1490).
 
    An entry whose chart could not be read again after the commit counts as arrived, so the check looks at it.
 
+   These sentences speak of the *To* chart, and the group that named it may be gone once the tray has been read again.
+   So whatever a Countersign answers, unless it was refused, is followed by the group's own *To* line: the patient's
+   name, date of birth, age and sex at birth, and **Open**. Once a chart has been left, that **Open** is taken away and
+   the name and the warnings stay. Leaving a chart empties the list of charts this window may open, so the button could
+   be refused.
+
 10. **The light leads to the tray.** An item about a move that waits to leave or to arrive, one that left without a
     countersignature that counts, and one that arrived without one when the reader is not its mover, has *Show it at the
-    front door*. It leaves the chart as *Find another patient* does, opens the tray at the group that holds the move and
-    puts the focus on it. If the chart does not leave, nothing more happens. If the move no longer waits, the tray says
-    so. The page passes the move's id, which the item already carried. No chart id is added to what the light is sent.
+    front door*. It leaves the chart as *Find another patient* does, clears what an earlier press said at the front
+    door, opens the tray and the group that holds the move, and puts the focus on that group's line. If the chart does
+    not leave, nothing more happens. When no group holds the move, the window asks the node for that one move and says
+    its refusal above the tray: *This move no longer waits for a second signature.* The page passes the move's id, which
+    the item already carried. No chart id is added to what the light is sent.
 
 11. **Generation 99 and window floor 99 stand.** No database function, grant or table changes. Two comments on lock
     order, in `db/093` and `db/094`, are corrected.
@@ -166,7 +182,7 @@ entry back without what was added to it since (#1490).
 2. The reasons for particular care come with the group's read, in the same snapshot, and no longer with the list. A
    group whose read fails shows the mark alone.
 3. `countersign_group_detail`, `countersign_waiting_moves` and `decline_waiting_moves` are new. `decline_waiting_move`
-   stays, for an entry's own Decline. `countersign_move_detail` and `countersign_waiting_move` go.
+   stays, for an entry's own Decline. `countersign_move_detail` and `countersign_waiting_move` are gone.
 4. A press checks that its moves are one group. Otherwise a page that sent moves of two would have one signed under the
    other's reasons for care.
 5. Whether two moves name one entry is asked of the whole waiting list, not of the group.
@@ -190,6 +206,19 @@ entry back without what was added to it since (#1490).
 6. When several were countersigned and not all are known to read on *To*, each such entry has its line, with where it
    reads or that this could not be read.
 7. A countersignature with no answer says that no check was made (decision 9). The plan's fixed words left that out.
+8. After a Countersign the outcome carries the *To* line with its **Open** (decision 9). The plan had the check speak of
+   *the "To" chart* when nothing on the page named it any more, and a clinician could have looked at the next group's.
+   The price is that a patient's name stands at the front door until the tray says something else.
+9. That **Open** goes when a chart has been left (decision 9). The price is that the patient must be found by search the
+   second time.
+10. A move that has gone when its group is opened is said (decision 2). The plan had the group close and the list read
+    again without a word. The price is that this sentence takes the place of whatever stood there.
+11. The group is then opened again, once, because the sentence says that it has been read again.
+12. Unticks are kept while the tray is open, and all buttons and tick boxes are down during a press (decision 2). Before
+    that, a group drawn again during a press could show a tick the clinician had taken away. The price is that closing
+    the tray forgets the unticks: opened again, everything that can be countersigned is ticked.
+13. **This ADR supersedes more of ADR-0124 than the design's call 17 says.** Call 17 names decisions 6 and 7. Decisions
+    4, 5, 8 and 9 speak of a tray of rows, each with its own commands and outcome, and that is no longer so either.
 
 ## Paper parity (§1.2)
 
@@ -230,12 +259,21 @@ entry back without what was added to it since (#1490).
     lists.
   - **A move in effect between two charts that have since been linked to each other** is marked by the tray, which asks
     about *To* alone, and not by the light, which asks about the whole record.
-  - **A group with many medication lines may not be readable.** Each line's read is given 8 s, and the whole hold of the
-    connection 15 s. Past either, nothing of the group can be countersigned now.
+  - **A group with many medication lines may not be readable.** The query that reads the events of one medication line
+    is stopped after 8 s. Nothing else in the group's read has a limit of its own. The whole read is one hold of the
+    connection, which is cut off after 15 s, so several slow lines can pass that though none of them took 8 s. Past
+    either limit nothing of the group can be countersigned now, and each entry keeps its own Decline.
   - **A demographic entry still cannot be countersigned in the window**
     ([#1211](https://github.com/cairn-ehr/cairn-ehr/issues/1211)). Nor can a move none of whose events this node holds:
     it is called *a record*, and its sentence offers the node's command line, where the door refuses it too.
-  - **Nobody has used the real window.** That, a screen reader, the system's own Tab order and the stopwatch are RUNBOOK
-    §49.
+  - **What a press said stands only until the tray says something else,** its warnings about medicines included. The
+    next press clears it, and so does *Show it at the front door*. Opening a group from which a move has gone puts
+    another sentence in its place. The medication list on *To* keeps its own marks.
+  - **The focus does not follow a group that is opened again,** after a refusal or after a move has gone, and a press
+    does not put the focus back: the button that was pressed went with the list. Only *Show it at the front door* moves
+    it.
+  - **Nobody has used the real window.** The page was walked headlessly in Chromium and WebKit against a stand-in for
+    the node. That cannot show how the real window passes a command's arguments, a real key, or a real node's answers
+    and delays. Those, a screen reader, the system's own Tab order and the stopwatch are RUNBOOK §49.
 - **Next:** 5c-4 (unsigned work moves too), to be designed first
   ([#1302](https://github.com/cairn-ehr/cairn-ehr/issues/1302)).
