@@ -78,10 +78,14 @@ async function loadGroup(group, details, box) {
   const revision = Number(box.dataset.revision || 0) + 1;
   box.dataset.revision = String(revision);
   box.replaceChildren();
+  // Set by `reopenGroup` for the one reopening after a vanished move; taken off for this read only.
+  const afterGone = details.dataset.afterGone === "true";
+  delete details.dataset.afterGone;
+  const moveIds = group.moves.map((move) => move.move_id);
   let detail = null;
   let failed = null;
   try {
-    detail = await invoke("countersign_group_detail", { moveIds: group.moves.map((move) => move.move_id) });
+    detail = await invoke("countersign_group_detail", { moveIds });
   } catch (failure) {
     failed = failure;
   }
@@ -96,11 +100,12 @@ async function loadGroup(group, details, box) {
     box.replaceChildren(...unreadGroup(group, failureText(failed)));
     return;
   }
-  // A move the list named waits no longer: said, and the list read again. The group is not opened
-  // again, so a disagreement cannot loop.
+  // A move the list named waits no longer: said, the list read again, and the group opened again,
+  // as the sentence says. Once only, so a disagreement cannot loop.
   if (detail.gone) {
     setMessage(el("countersign-tray-outcome"), detail.gone);
     await refreshCountersignTray();
+    if (!afterGone) await reopenGroup(moveIds, true);
     return;
   }
   try {
@@ -342,12 +347,16 @@ function arrivedCheck(report) {
   return lines.concat(check.notes.map((note) => cell("p", note)));
 }
 
-/** After a refusal: open again the group that held what was sent. */
-async function reopenGroup(moveIds) {
+/**
+ * After a refusal, or a vanished move (`afterGone`, which marks the group so its read does not
+ * ask for this again): open again the group holding the first of `moveIds` still listed.
+ */
+async function reopenGroup(moveIds, afterGone) {
   const tray = el("countersign-tray");
   if (tray.hidden || !tray.open) return;
   await newestCountersignList();
   const details = moveIds.map(groupHolding).find(Boolean);
   if (!details) return;
+  if (afterGone) details.dataset.afterGone = "true";
   details.open = true;
 }

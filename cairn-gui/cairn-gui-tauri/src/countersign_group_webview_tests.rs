@@ -106,9 +106,10 @@ fn an_unread_group_keeps_a_decline_per_entry() {
 }
 
 /// Fewer moves still wait than the list named: Rust's sentence for it is said on the outcome line,
-/// then the tray is read again, and nothing reopens the group (a disagreement cannot loop).
+/// the tray is read again, and the group is opened again, so that the sentence's "has been read
+/// again" is true.
 #[test]
-fn an_entry_the_read_did_not_return_is_said_then_reread_once() {
+fn a_vanished_move_is_said_then_reread_then_reopened() {
     let load = js_fn(GROUP_JS, "loadGroup");
     let gone = &load[position(load, "if (detail.gone) {")..];
     in_order(
@@ -116,13 +117,51 @@ fn an_entry_the_read_did_not_return_is_said_then_reread_once() {
         &[
             "setMessage(el(\"countersign-tray-outcome\"), detail.gone);",
             "await refreshCountersignTray();",
+            "if (!afterGone) await reopenGroup(moveIds, true);",
             "return;",
         ],
     );
-    assert!(!load.contains("reopenGroup"), "{load}");
     assert!(
         position(load, "if (detail.gone) {") < position(load, "drawnGroup(group, detail)"),
         "{load}"
+    );
+}
+
+/// At most once: the reopened group is marked before it opens, and its read takes the mark off
+/// before asking, so a second disagreement is said and read but opens nothing.
+#[test]
+fn a_vanished_move_reopens_the_group_at_most_once() {
+    in_order(
+        js_fn(GROUP_JS, "loadGroup"),
+        &[
+            "const afterGone = details.dataset.afterGone === \"true\";",
+            "delete details.dataset.afterGone;",
+            "await invoke(\"countersign_group_detail\"",
+        ],
+    );
+    in_order(
+        js_fn(GROUP_JS, "reopenGroup"),
+        &[
+            "if (afterGone) details.dataset.afterGone = \"true\";",
+            "details.open = true;",
+        ],
+    );
+    assert_eq!(GROUP_JS.matches("reopenGroup(moveIds, true)").count(), 1);
+}
+
+/// A chart that has left empties the charts `open_chart` will open, so the "To" line's Open under
+/// the outcome goes with it (it would be refused, unseen with the tray closed); the words stay.
+#[test]
+fn a_left_chart_takes_the_outcomes_open_button() {
+    const LEAVE_JS: &str = include_str!("../src-ui/leave_chart.js");
+    in_order(
+        js_fn(LEAVE_JS, "leaveChart"),
+        &[
+            "invoke(\"close_chart\")",
+            "return false;",
+            "el(\"countersign-tray-outcome\").querySelectorAll(\"button\")) button.remove();",
+            "return true;",
+        ],
     );
 }
 

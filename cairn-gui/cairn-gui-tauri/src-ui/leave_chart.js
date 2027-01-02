@@ -107,6 +107,9 @@ async function leaveChart(menuReadFollows) {
   el("chart-view").hidden = true;
   el("front-door").hidden = false;
   resetFrontDoor();
+  // `close_chart` emptied what `open_chart` will open: the countersign outcome's Open (its "To"
+  // line, countersign_group.js) would be refused, unseen with the tray closed. The words stay.
+  for (const button of el("countersign-tray-outcome").querySelectorAll("button")) button.remove();
   // To the search after a chart closed. With none open nothing closed, so the tab stays as it
   // was, and the caller's next step takes the focus: a who's-here switch (whos_here.js; its
   // picker), the idle re-lock (idle.js; the lock) or an update's restart (update.js).
