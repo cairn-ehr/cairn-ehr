@@ -18,7 +18,8 @@
 //!
 //! A person's text (a note, an allergy, a drug) is always a string of its own in `lines`.
 use super::sheet_words::{
-    cannot_words, completed_by_a_dose, kind_words, not_theirs, others, what, you_did,
+    cannot_words, completed_by_a_dose, kind_words, medication_words, not_theirs, others, said_at,
+    what, you_did,
 };
 use crate::allergy_pane::AllergyPane;
 use crate::openings::{Span, Spans};
@@ -204,20 +205,7 @@ fn words_of(st: &Statement, read: &SheetRead) -> Vec<String> {
             let parts = parts.filter(|n| st.events.iter().any(|e| e.id == n.event_id));
             parts.map(|n| short(&n.text)).collect()
         }
-        StatementKind::MedicationLine => {
-            let on = |r: &&MedListRowView| {
-                r.threads
-                    .iter()
-                    .any(|t| st.threads.iter().any(|s| s.to_string() == *t))
-            };
-            let rows = read.medications.iter().filter(on);
-            let state = |r: &MedListRowView| match r.status_label.as_str() {
-                "current" => String::new(),
-                other => format!(" ({other})"),
-            };
-            rows.map(|r| format!("{}, {}{}", r.primary, r.dose_cell, state(r)))
-                .collect()
-        }
+        StatementKind::MedicationLine => medication_words(&st.threads, &read.medications),
         _ => {
             let mine = lines.chain(none).chain(struck).filter(|(id, _)| holds(id));
             mine.map(|(_, text)| text.clone()).collect()
@@ -237,12 +225,6 @@ where
         true => format!("{head}, not shown on this chart's lists"),
         false => head,
     }
-}
-
-/// When `e` happened, as the chart's own lists say it: a dose's time GIVEN, which the medication
-/// list shows and which may be hours before it was charted; anything else's time recorded.
-fn said_at(e: &Held) -> DateTime<Utc> {
-    e.given.unwrap_or(e.at)
 }
 
 /// What others put into it, one line each: "a dose recorded as given 14:10, Nurse B". The stop

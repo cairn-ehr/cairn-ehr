@@ -25,6 +25,7 @@
 pub mod act;
 pub mod detail;
 pub mod group;
+pub mod medication;
 pub mod view;
 
 use crate::state::AppState;

@@ -18,5 +18,5 @@ pub mod marks_view;
 pub mod move_entries;
 pub mod sheet;
 pub mod sheet_view;
-mod sheet_words;
+pub(crate) mod sheet_words;
 pub mod withdraw;
