@@ -180,7 +180,7 @@ fn each_button_names_its_item_and_leads_somewhere() {
     let sync = js_fn(STATUS_JS, "syncStatusButtons");
     assert!(
         sync.contains(
-            "\n    else button.hidden = rowHolding(button.dataset.ids.split(\" \")) === null;"
+            "\n    else if (button.dataset.act === \"go-to\") button.hidden = rowHolding(button.dataset.ids.split(\" \")) === null;"
         ),
         "{sync}"
     );

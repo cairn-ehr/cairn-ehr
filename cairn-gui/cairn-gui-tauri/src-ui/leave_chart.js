@@ -123,12 +123,12 @@ async function leaveChart(menuReadFollows) {
  * settled well (`SETTLED_WELL`: a note act that went through). Any other words — a chart act's,
  * success included, or a note act that did not go through or is not known to have — keep the
  * chart on screen, as the person menu does (#1130): leaving would clear the only place that says
- * them. A second press leaves.
+ * them. A second press leaves. Resolves true when the chart left, false when it stayed.
  */
 async function findAnotherPatient() {
   const outcome = signInFlight() ? await signsSettled() : null;
-  if (outcome && !SETTLED_WELL.has(outcome)) return;
-  await closeChart();
+  if (outcome && !SETTLED_WELL.has(outcome)) return false;
+  return closeChart();
 }
 
 el("close-chart").addEventListener("click", () => void findAnotherPatient());

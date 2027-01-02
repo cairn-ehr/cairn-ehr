@@ -71,7 +71,7 @@ fn a_restart_waits_for_acts_and_the_close() {
     );
     // The same test as leave_chart.js's own (#1130).
     let find = js_fn(LEAVE_JS, "findAnotherPatient");
-    assert!(find.contains("if (outcome && !SETTLED_WELL.has(outcome)) return;"));
+    assert!(find.contains("if (outcome && !SETTLED_WELL.has(outcome)) return false;"));
 }
 
 /// Design §4.4: the installed program is asked FIRST. Unchanged or not fitting, the window says so

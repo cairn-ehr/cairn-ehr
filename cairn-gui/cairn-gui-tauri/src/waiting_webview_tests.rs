@@ -10,7 +10,7 @@ const WAITING_JS: &str = include_str!("../src-ui/waiting.js");
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
 /// Every script index.html loads (`every_command_goes_through_the_bar` checks it against the
 /// page, so a new script cannot go unscanned).
-const SCRIPTS: [(&str, &str); 44] = [
+const SCRIPTS: [(&str, &str); 45] = [
     ("main.js", include_str!("../src-ui/main.js")),
     ("frame.js", include_str!("../src-ui/frame.js")),
     ("dashboard.js", include_str!("../src-ui/dashboard.js")),
@@ -81,6 +81,10 @@ const SCRIPTS: [(&str, &str); 44] = [
     ("stop_reasons.js", include_str!("../src-ui/stop_reasons.js")),
     ("unlink.js", include_str!("../src-ui/unlink.js")),
     ("worklist.js", include_str!("../src-ui/worklist.js")),
+    (
+        "countersign_group.js",
+        include_str!("../src-ui/countersign_group.js"),
+    ),
     (
         "countersign_tray.js",
         include_str!("../src-ui/countersign_tray.js"),

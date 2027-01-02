@@ -38,6 +38,8 @@ mod clock;
 #[cfg(test)]
 mod command_registry_tests;
 mod commands;
+#[cfg(test)]
+mod countersign_group_webview_tests;
 mod countersign_tray;
 #[cfg(test)]
 mod countersign_tray_webview_tests;
@@ -124,6 +126,8 @@ mod person_menu_webview_tests;
 mod read_again_webview_tests;
 mod reattribution;
 mod record_status;
+#[cfg(test)]
+mod record_status_front_door_webview_tests;
 #[cfg(test)]
 mod record_status_tags_webview_tests;
 #[cfg(test)]
@@ -363,8 +367,9 @@ fn main() -> anyhow::Result<()> {
             worklist::duplicate_worklist,
             countersign_tray::countersign_tray_count,
             countersign_tray::countersign_tray_list,
-            countersign_tray::detail::countersign_move_detail,
-            countersign_tray::act::countersign_waiting_move,
+            countersign_tray::group_detail::countersign_group_detail,
+            countersign_tray::act::countersign_waiting_moves,
+            countersign_tray::act::decline_waiting_moves,
             countersign_tray::act::decline_waiting_move,
             update::update_state,
             update::installed_program,

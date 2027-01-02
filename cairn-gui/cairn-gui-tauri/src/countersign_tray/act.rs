@@ -25,7 +25,7 @@
 //! open on a moved note) come at the commit, and then nothing is filed.
 use super::decline::explained;
 pub use super::decline::{decline_waiting_move_impl, decline_waiting_moves_impl};
-use super::detail::{drawn_detail, not_waiting};
+use super::detail::not_waiting;
 use super::group_detail::{drawn_group, shown, GroupDrawn};
 use super::outcome::{
     before_the_key, countersigned, one_not_waiting, set_failed, Named, COULD_NOT_TO, NOT_AS_SHOWN,
@@ -94,7 +94,7 @@ pub(super) fn ticked_ids<'a>(sent: impl Iterator<Item = &'a str>) -> Result<Vec<
 /// still wait, in the order sent). The first that holds: one no longer waits; an entry cannot be
 /// countersigned; an entry is not as shown; the reasons for care are not. Returns what each entry
 /// is. **Pure** but for the zone and today.
-fn judged(drawn: &GroupDrawn, of: usize, sent: Option<&Sent<'_>>) -> Result<Vec<Named>, ErrorView> {
+fn judged(drawn: &GroupDrawn, of: usize, sent: &Sent<'_>) -> Result<Vec<Named>, ErrorView> {
     if drawn.entries.len() != of {
         return Err(one_not_waiting(of));
     }
@@ -112,7 +112,6 @@ fn judged(drawn: &GroupDrawn, of: usize, sent: Option<&Sent<'_>>) -> Result<Vec<
             return Err(before_the_key(reason, name, of));
         }
     }
-    let Some(sent) = sent else { return Ok(names) };
     for ((e, name), was) in drawn.entries.iter().zip(&names).zip(&sent.shown) {
         if shown(e) != *was {
             return Err(before_the_key(NOT_AS_SHOWN, name, of));
@@ -124,12 +123,11 @@ fn judged(drawn: &GroupDrawn, of: usize, sent: Option<&Sent<'_>>) -> Result<Vec<
     Ok(names)
 }
 
-/// Steps 3 to 6 of the module doc, for `ids`. `sent` is `None` only for the old single command,
-/// whose page sends nothing it was shown.
+/// Steps 3 to 6 of the module doc, for `ids`.
 async fn countersign_set(
     state: &AppState,
     ids: &[Uuid],
-    sent: Option<Sent<'_>>,
+    sent: Sent<'_>,
     credential: Option<Credential>,
 ) -> Result<ActReport, ErrorView> {
     // "This move no longer waits" is false of a set none of which waits; the rest passes through.
@@ -139,7 +137,7 @@ async fn countersign_set(
             true => one_not_waiting(ids.len()),
             false => e,
         })?;
-    let names = judged(&drawn, ids.len(), sent.as_ref())?;
+    let names = judged(&drawn, ids.len(), &sent)?;
     let (human_sk, human_kid) = state
         .signer_for_act(credential, Now::read())
         .await
@@ -217,37 +215,10 @@ pub async fn countersign_waiting_moves_impl(
         shown: moves.iter().map(|m| m.shown.as_str()).collect(),
         care,
     };
-    countersign_set(state, &ids, Some(sent), credential).await
+    countersign_set(state, &ids, sent, credential).await
 }
 
-/// The old single Countersign, until Task 7 removes it with its page: a set of one. A medication
-/// line is refused first (`drawn_detail`: that page cannot show its named events).
-pub async fn countersign_waiting_move_impl(
-    state: &AppState,
-    move_id: &str,
-    credential: Option<Credential>,
-) -> Result<ActReport, ErrorView> {
-    if state.is_mock() {
-        return Err(refused(FIXTURE));
-    }
-    let id = move_id.parse::<Uuid>().map_err(|_| not_waiting())?;
-    let (_, _, verdict) = drawn_detail(state, id).await?;
-    verdict.map_err(refused)?;
-    countersign_set(state, &[id], None, credential).await
-}
-
-/// **Countersign** on an opened row, for the webview (`countersign_tray.js`). JS keys: `moveId,
-/// credential`.
-#[tauri::command]
-pub async fn countersign_waiting_move(
-    state: tauri::State<'_, AppState>,
-    move_id: String,
-    credential: Option<Credential>,
-) -> Result<ActReport, ErrorView> {
-    countersign_waiting_move_impl(&state, &move_id, credential).await
-}
-
-/// **Decline** on an opened row, for the webview (`countersign_tray.js`). JS keys: `moveId,
+/// **Decline** of one entry, for the webview (`countersign_group.js`). JS keys: `moveId,
 /// credential`.
 #[tauri::command]
 pub async fn decline_waiting_move(
@@ -260,7 +231,6 @@ pub async fn decline_waiting_move(
 
 /// **Countersign N**, for the webview. JS keys: `moves` (`moveId`, `shown`), `care`,
 /// `credential`.
-#[allow(dead_code)] // registered with the page in Task 7
 #[tauri::command]
 pub async fn countersign_waiting_moves(
     state: tauri::State<'_, AppState>,
@@ -272,7 +242,6 @@ pub async fn countersign_waiting_moves(
 }
 
 /// **Decline N**, for the webview. JS keys: `moveIds, credential`.
-#[allow(dead_code)] // registered with the page in Task 7
 #[tauri::command]
 pub async fn decline_waiting_moves(
     state: tauri::State<'_, AppState>,

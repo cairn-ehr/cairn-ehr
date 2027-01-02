@@ -73,7 +73,8 @@ fn the_order_of_steps() {
         rust_fn(src, "may_decline_one"),
         &["pending(", "in_effect(", "grown(", "being_written("],
     );
-    for pane_read in ["drawn_group(", "drawn_detail("] {
-        assert!(!src.contains(pane_read), "Decline never calls {pane_read}");
-    }
+    assert!(
+        !src.contains("drawn_group("),
+        "Decline never reads the group's panes"
+    );
 }

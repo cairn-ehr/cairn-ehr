@@ -379,7 +379,6 @@ pub(super) async fn drawn_group(state: &AppState, moves: &[Uuid]) -> Result<Grou
 
 /// A group opened: the moves the page names that still wait. An id that is no id is no waiting
 /// move.
-#[allow(dead_code)] // registered with the page in Task 7
 pub async fn countersign_group_detail_impl(
     state: &AppState,
     move_ids: &[String],
@@ -393,7 +392,6 @@ pub async fn countersign_group_detail_impl(
 }
 
 /// Tauri forwarder for [`countersign_group_detail_impl`]. JS key: `moveIds`.
-#[allow(dead_code)] // registered with the page in Task 7
 #[tauri::command]
 pub async fn countersign_group_detail(
     state: tauri::State<'_, AppState>,

@@ -1,5 +1,5 @@
-//! An opened row of the countersigner's tray (reattribution slice 5b-1, #1301): what the move
-//! names, drawn as that statement's chart pane shows it, and whether it may be countersigned.
+//! One entry of the countersigner's tray (reattribution slice 5b-1, #1301): what the move names,
+//! drawn as that statement's chart pane shows it, and whether it may be countersigned.
 //!
 //! On paper the records officer reads the misfiled sheet itself before initialling the slip, not
 //! a summary of it. Here the "sheet" is the statement the move names (a note with its additions
@@ -15,15 +15,12 @@
 //!
 //! Countersign is offered only when the verdict is `Ok`; every other answer is one sentence
 //! from `view.rs`.
-use super::group_detail::drawn_group;
 use super::view::{not_drawn, CHANGED, NOT_READABLE, NOT_SHOWN, NOT_WAITING};
 use crate::allergy_pane::AllergyPane;
 use crate::funnel::view::{ErrorView, Recorded, Retry};
 use crate::notes::parts::note_row_view;
 use crate::reattribution::marks_view::mover_words;
-use crate::state::AppState;
 use cairn_node::note::read::PatientNoteList;
-use cairn_node::reattribution_followup::PendingMove;
 use cairn_node::reattribution_marks::StatementKind;
 use chrono::{NaiveDate, TimeZone};
 use serde::Serialize;
@@ -45,18 +42,6 @@ pub struct DrawnPart {
     /// An allergy line's older versions, as the pane words them ("Earlier: …"), newest first;
     /// empty for a note part.
     pub earlier: Vec<String>,
-}
-
-/// An opened row: the parts, and either Countersign or why not.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct MoveDetailView {
-    pub move_id: String,
-    pub parts: Vec<DrawnPart>,
-    /// Why this move cannot be countersigned here (`not_drawn(kind)`, `NOT_READABLE`, `CHANGED`,
-    /// `NOT_SHOWN`, `IN_EFFECT`, `SAME_ENTRY`, or the floor's reconciled-line sentence,
-    /// `cannot_words(Cannot::Reconciled)`); `None` exactly when `can_countersign`.
-    pub blocked: Option<String>,
-    pub can_countersign: bool,
 }
 
 /// May the move be countersigned from what was drawn? **Pure.** Checked in this order, the first
@@ -192,29 +177,6 @@ pub(super) fn allergy_drawing(view: &AllergyPane, events: &[Uuid]) -> Drawing {
     d
 }
 
-/// One waiting move as the group's read draws it (`group_detail::drawn_group`, of that one move):
-/// the move, its parts and whether it may be countersigned. `Err` when the read failed, or the
-/// move does not wait (NOT_WAITING). `act::countersign_waiting_move_impl` calls it again before
-/// signing, so it needs no waiting check of its own.
-///
-/// A medication line that the group's read would countersign is refused here: this shape carries
-/// no named events, and nothing is signed that was not drawn.
-pub async fn drawn_detail(
-    state: &AppState,
-    move_id: Uuid,
-) -> Result<(PendingMove, Vec<DrawnPart>, Result<(), &'static str>), ErrorView> {
-    let mut drawn = drawn_group(state, &[move_id]).await?;
-    let Some(e) = drawn.entries.pop() else {
-        return Err(not_waiting());
-    };
-    // until Task 7 removes this command: the old page cannot show a medication line's named events
-    let verdict = match e.verdict {
-        Ok(()) if !e.named.is_empty() => Err(not_drawn(StatementKind::MedicationLine)),
-        verdict => verdict,
-    };
-    Ok((e.m, e.parts, verdict))
-}
-
 /// The move is not in the node's waiting list (or this is `--mock`, where nothing waits): the
 /// window reads the list again, and nothing was recorded.
 pub(super) fn not_waiting() -> ErrorView {
@@ -222,36 +184,6 @@ pub(super) fn not_waiting() -> ErrorView {
         text: NOT_WAITING.into(),
         retry: Retry::AfterReread(Recorded::No),
     }
-}
-
-/// An opened row: the move must still wait, then it is drawn. A move id that is not waiting
-/// (countersigned, declined or withdrawn meanwhile, or no move at all) is [`NOT_WAITING`].
-pub async fn countersign_move_detail_impl(
-    state: &AppState,
-    move_id: &str,
-) -> Result<MoveDetailView, ErrorView> {
-    let Ok(id) = move_id.parse::<Uuid>() else {
-        return Err(not_waiting());
-    };
-    // Asked of the node, not remembered: the tray is node-wide, so this is the list it showed.
-    // until Task 7 removes this command: the old page cannot show a medication line's named events
-    // (`drawn_detail` refuses the line, so this answer is blocked too).
-    let (m, parts, verdict) = drawn_detail(state, id).await?;
-    Ok(MoveDetailView {
-        move_id: m.move_id.to_string(),
-        parts,
-        blocked: verdict.err().map(Into::into),
-        can_countersign: verdict.is_ok(),
-    })
-}
-
-/// Tauri forwarder for [`countersign_move_detail_impl`].
-#[tauri::command]
-pub async fn countersign_move_detail(
-    state: tauri::State<'_, AppState>,
-    move_id: String,
-) -> Result<MoveDetailView, ErrorView> {
-    countersign_move_detail_impl(&state, &move_id).await
 }
 
 #[cfg(test)]

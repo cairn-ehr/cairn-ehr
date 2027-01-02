@@ -52,7 +52,7 @@ fn refusal(now: &GroupDrawn, of: usize, was: &GroupDrawn) -> ErrorView {
         shown: words.iter().map(String::as_str).collect(),
         care: &was.care,
     };
-    judged(now, of, Some(&sent)).unwrap_err()
+    judged(now, of, &sent).unwrap_err()
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn what_was_shown_and_still_may_be_signed_passes() {
         shown: words.iter().map(String::as_str).collect(),
         care: &g.care,
     };
-    let names = judged(&g, 2, Some(&sent)).unwrap();
+    let names = judged(&g, 2, &sent).unwrap();
     assert_eq!(names.len(), 2);
     assert_eq!(names[0].lead(), "A note, recorded here not a time: ");
 }
@@ -95,15 +95,6 @@ fn the_verdicts_before_the_key_in_their_order() {
     assert_eq!(refusal(&blocked, 1, &one).text, CHANGED);
     let differs = drawn(vec![entry(2, Ok(()))]);
     assert_eq!(refusal(&differs, 1, &one).text, NOT_AS_SHOWN);
-}
-
-/// The old single command sends nothing it was shown; a blocked entry is still refused.
-#[test]
-fn with_nothing_sent_only_the_verdict_and_the_waiting_are_judged() {
-    let g = drawn(vec![entry(1, Ok(()))]);
-    assert!(judged(&g, 1, None).is_ok());
-    let blocked = drawn(vec![entry(1, Err(CHANGED))]);
-    assert_eq!(judged(&blocked, 1, None).unwrap_err().text, CHANGED);
 }
 
 #[test]
@@ -139,9 +130,6 @@ async fn fixture_mode_cannot_act() {
     let state = AppState::mock(None);
     let move_id = id(3).to_string();
     for refusal in [
-        countersign_waiting_move_impl(&state, &move_id, None)
-            .await
-            .unwrap_err(),
         decline_waiting_move_impl(&state, &move_id, None)
             .await
             .unwrap_err(),
@@ -165,15 +153,6 @@ fn the_order_of_steps() {
     in_order(
         rust_fn(src, "countersign_waiting_moves_impl"),
         &["is_mock()", "ticked_ids(", "countersign_set("],
-    );
-    in_order(
-        rust_fn(src, "countersign_waiting_move_impl"),
-        &[
-            "is_mock()",
-            "drawn_detail(",
-            "verdict.map_err(",
-            "countersign_set(",
-        ],
     );
     in_order(
         rust_fn(src, "countersign_set"),
