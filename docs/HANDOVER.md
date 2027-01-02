@@ -3,15 +3,18 @@
 ## ⇒ NEXT
 
 > [!IMPORTANT]
-> **⇒ Reattribution slice 5c-2, the move sheet (#1302), is built on PR
-> [#1494](https://github.com/cairn-ehr/cairn-ehr/pull/1494)**
+> **⇒ Reattribution slice 5c-2, the move sheet (#1302), is MERGED (2027-01-02, PR
+> [#1494](https://github.com/cairn-ehr/cairn-ehr/pull/1494))**
 > ([ADR-0127](spec/decisions/0127-one-sheet-moves-what-was-entered-on-the-wrong-chart.md), spec v0.129, `db/099`,
 > generation and window floor 99). *Wrong chart?*, beside the patient's name, lists what the person here entered on this
 > chart, ticks one visit's worth, and moves notes, allergies and medications with one signature, all or none; it then
 > checks the medicines and allergies on the chart they arrived on.
-> - **Next, in order:** merge #1494; then **design 5c-3** (one countersignature for the set; the tray must learn to draw a
->   medication line, which today can be countersigned only at the command line) and **5c-4** (unsigned work moves too),
->   each needing the maintainer's approval before it is built; then slice 6 (the wrong-mark repair, with #1282).
+> - **Next, in order:** **design 5c-3** (one countersignature for the set; the tray must learn to draw a medication
+>   line, which today can be countersigned only at the command line) and **5c-4** (unsigned work moves too), each
+>   needing the maintainer's approval before it is built; then slice 6 (the wrong-mark repair, with #1282).
+> - **A branch with no PR: `origin/claude/gifted-franklin-an824c`** (2026-12-18, two commits: a user guide under
+>   `docs/users/` and a refresh of the developer manual and README, 3 086 lines). It predates slices 5c-1 and 5c-2, so
+>   its page on moving a misfiled entry is out of date. The maintainer decides whether it becomes a PR.
 > - **The maintainer should read "Calls made" in ADR-0126 and ADR-0127.** Above all: the order of the alerts; that the
 >   sheet never ticks an earlier visit, and so ticks nothing after a visit that only changed or signed something, nor
 >   when they last worked on the chart at another terminal; that a dose is named by the time it was given; that a note

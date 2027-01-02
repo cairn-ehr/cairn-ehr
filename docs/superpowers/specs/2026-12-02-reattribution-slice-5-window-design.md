@@ -12,7 +12,8 @@
   [`plans/2026-12-31-reattribution-slice-5c1-status-light.md`](../plans/2026-12-31-reattribution-slice-5c1-status-light.md).
   5c-1 BUILT (PR #1488, ADR-0126). Plan for 5c-2:
   [`plans/2027-01-01-reattribution-slice-5c2-move-sheet.md`](../plans/2027-01-01-reattribution-slice-5c2-move-sheet.md).
-  5c-2 BUILT (PR #1494, ADR-0127).
+  5c-2 BUILT (PR #1494, ADR-0127). **Section "Design — 5c-3"** (2027-01-02): DRAFT, waiting for the maintainer's
+  approval; nothing of it is built.
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -1160,6 +1161,10 @@ gain the tag of 5c-1.
 
 ### Outline — 5c-3: one countersignature for the set
 
+**Superseded by *Design — 5c-3* below (2027-01-02),** which differs from this outline in three things: the group's
+key also holds the basis; a medication line's superseded entries are named, not drawn (the maintainer's choice); and
+Decline checks what the light's Withdraw checks before it undoes a move that is already in effect.
+
 - The tray groups waiting moves by mover, *From* and *To*. No wire change is needed. Opening the group draws every
   entry, each ticked; **Countersign 3** or **Decline 3** acts on the ticked ones drawn, in one transaction. A move
   that joined the group after it was drawn is not signed.
@@ -1214,6 +1219,279 @@ commands. Every string reaches the screen through `textContent`; every new comma
 6. **The allergy check runs after the move, on the right chart,** and only informs.
 7. **Unsigned work is a fourth PR.** Until then a half-written note must be signed before it can move.
 8. ADR-0126 (spec v0.128) records 5c-1 and #1311's rulings 1, 2, 3 and 7; ADR-0127 (v0.129) records 5c-2.
+
+## Design — 5c-3: one countersignature for the set (2027-01-02; issue #1302)
+
+- **Status:** DRAFT, for the maintainer's approval. Nothing of it is built.
+- **The maintainer's choice (2027-01-02):** the tray shows a medication line as the move sheet shows it to the
+  mover, and then names every event in the move by what it is, who made it and when, without its content. The
+  window shows a line's earlier doses on no screen today; that is #1501 and is not built here.
+
+### Intent
+
+One *Sign and move* can leave three entries waiting. Today the countersigner opens three rows and types a passphrase
+three times, and a medication line among them cannot be countersigned in the window at all. On paper the records
+officer is handed the bundle with one slip, reads each sheet against both folder labels and initials the slip once.
+
+### What the tree says (checked 2027-01-02)
+
+| # | Fact | Where |
+|---|---|---|
+| M1 | The waiting list gives each move's mover key, both charts, basis, reason, events and whether it is Tier 3. Nothing on the wire ties the moves of one *Sign and move* together: each is its own event. | db/094 section 3; ADR-0127 |
+| M2 | A countersign or a withdraw is filed inside its caller's transaction, as a move is. The commands that exist wrap one each. | `reattribution_followup.rs` `submit_followup` |
+| M3 | Each follow-up ticks the node's clock first, which holds the one clock row until the commit. The door then takes the move's lock and both charts' locks. | `submit_followup`; db/094 section 2 |
+| M4 | The door refuses a countersign when a named event no longer reads under *From*. So a move already in effect without a countersignature that counts (#1265, #1267) cannot be countersigned at this node. It can only be withdrawn. | db/094 section 2, check (3) |
+| M5 | The tray offers Countersign only for a note, an allergy line or a "none known" statement. | `countersign_tray/detail.rs` `drawable` |
+| M6 | A medication row shows the drug, the current dose and directions and its state. No screen of the window shows an earlier dose (#1501). | `cairn-gui-tab-medications` `row_view.rs` |
+| M7 | The window may ask the move sheet's read for ONE statement, whoever made it: each event's id, type, when it was recorded, when a dose was given, and who wrote or signed it; its medication threads; its standing given doses. The words for each kind of event exist. | db/099 `cairn_reattribution_sheet` with `p_staff` NULL; `reattribution/sheet_words.rs` |
+| M8 | The window may read which moves are in effect without a countersignature that counts: each such mark carries the move's id. The test itself (db/093) is not the window's to call. | db/098 `cairn_reattribution_exception_marks` |
+| M9 | The tray's Decline asks only whether the move still waits. The light's Withdraw also refuses an arrival that has grown or is being added to, in functions tied to the chart on screen. | `countersign_tray/act.rs`; `reattribution/withdraw.rs` |
+| M10 | The light's items name the tray in words and have no button that goes there. Leaving a chart waits for every act in flight and every queued save. | `record_status/view.rs`; `leave_chart.js` |
+| M11 | After a move, the medication list's allergy check runs on the destination, for what moved at once. Nothing runs it when a waiting entry arrives later by countersignature. | `reattribution/after_move.rs` |
+
+### Goals
+
+1. One press countersigns every entry of a set that the countersigner has read. One press declines them.
+2. A medication line can be read and countersigned in the tray.
+3. Nothing is signed that was not drawn. An entry that joined the group, or changed, after it was drawn is not signed.
+4. All the ticked entries are filed, or none is.
+5. The light's items that name the tray get a button that goes there.
+6. A move already in effect is said as that (#1311 ruling 6), and declining it does not strand what was added since.
+
+### Non-goals
+
+A set id on the wire. A check in the database door for #1490. Showing a line's earlier doses (#1501). Unsigned work
+(5c-4). Ending the uncounted state (#1309). Demographic entries (#1211). A reason for a decline (ADR-0124 call 4).
+
+### Anti-goals
+
+*A countersigner signing for an entry they never saw.* *One press declining a set when one entry was meant.* *A
+count on a button that is not the number of entries the press acts on.*
+
+### Approaches
+
+1. **Group in the window; several follow-ups in one transaction. Chosen.** No wire change and no database change.
+2. A set id in the move's body. "The set" would be exact. It changes the wire for something no reader can see, every
+   older move lacks it, and a peer's is unchecked.
+3. One row per move as today, with the key held across presses. It saves passphrases and nothing else: three
+   presses are three acts, and a key left open at the front door is what ADR-0124 decision 9 closed.
+
+For a medication line the maintainer chose between three: **the move sheet's line plus every event named**
+(chosen); every event worded from its body, earlier doses included (keeps ADR-0124 decision 6 whole, and needs the
+read #1501 asks for); or Countersign only for a line whose every event a list already shows (leaves a line with a
+dose change at the command line).
+
+### The group
+
+The tray lists **groups**. A group is the waiting moves with the same mover's key, the same *From*, the same *To*
+and the same basis. Tier 3 depends on exactly the two charts and the basis (db/094 section 1b), so a group is
+Tier 3 whole or not at all. A group stands where its first move stood in the node's order (Tier 3 first).
+
+```
+Moves waiting for a second signature (4)
+ ▸ A note · moved by Dr C · recorded here 09:40
+ ▾ 3 entries · moved by Dr A · recorded here from 14:12
+     From:  SMITH, John    62 y  …                                          [Open]
+     To:    JONES, Marie   51 y  …                                          [Open]
+     Basis: filed in the wrong chart        Why: Filed in the wrong chart
+     [x] A note · recorded here 14:12
+           today 14:02 · signed by Dr A
+           Chest pain, onset 2 h …
+     [x] An allergy line · recorded here 14:12
+           recorded 2027-01-02 · signed by Dr A
+           Penicillin: rash
+     [x] A medication line · recorded here 14:12
+           Amoxicillin, 500 mg — 500 mg three times a day
+           In this move, named here and not shown in full:
+             the entry itself 14:05, Dr A
+             a signature 14:05, Dr A
+             a dose recorded as given 14:10, Nurse B
+           The mover states that the patient on the "To" chart received the dose recorded as given.
+                                                    [Countersign 3]  [Decline 3]
+```
+
+- The tray's count stays the number of waiting moves. A group's summary is *N entries · moved by A · recorded here
+  WHEN*, with *from* before the earliest time when the times differ.
+- **A group of one reads as a row does today:** its summary names the kind, it has no tick box, and its buttons are
+  **Countersign** and **Decline**.
+- Opened, a group shows both patients once, the basis, the Tier-3 reasons, and *Why:* once when every entry gives the
+  same reason, else under each entry.
+- Every entry is drawn when the group is opened, in ONE snapshot. Each entry that can be countersigned has a tick
+  box, **ticked**. The countersigner reads and unticks; nothing else is preselected for them.
+- **Countersign N** and **Decline N** act on the ticked entries, and N is their number. With none ticked both are
+  down.
+- An entry that cannot be countersigned here has no tick box. It shows its reason (ADR-0124 decision 6's sentences)
+  and a **Decline** of its own, which is today's single decline. So the group's Decline never takes in an entry the
+  countersigner did not tick.
+
+### A medication line
+
+Read in the group's snapshot: the medication list of *From* (`list_patient_medications`, `build_view`), and the
+move sheet's read of the line's statement (M7). It is drawn as:
+
+- **the line the move sheet shows the mover** (`sheet_view.rs` `words_of`: drug, dose cell, state), one per row the
+  line stands as. The mover and the countersigner sign for the same words;
+- *In this move, named here and not shown in full:* then **every** event of the move, the line's beginning
+  included, each as the sheet words it: what it is, when (a dose by when it was given), who. The stop that a given
+  stat dose signed with it is not a line of its own (`completed_by_a_dose`), and counts as named through its dose;
+- the mover's statement of who received a dose recorded as given, as today (#1284).
+
+It can be countersigned when every event of the move is held and can be opened, the statement is still the move's
+set, at least one row of the list stands for the statement's threads, and every event is of a kind the sheet's words
+know. Otherwise it says *Part of what this move names is not shown on the chart, so it cannot be countersigned
+here.* (or the sentence of an earlier test), and only its own Decline remains. An event of a type this build cannot
+name is never signed for as *another entry*.
+
+**This changes ADR-0124 decision 6 for medication lines only:** "drawn, or shown through a drawn row" gains a third
+way, *named*. Notes and allergy lines keep the rule as it is. The new ADR says so, and says what it costs: the
+countersigner does not see an earlier dose, a superseded signature or a drug code (#1501).
+
+### The press
+
+**Countersign N**, in ADR-0124 decision 6's order, over the whole set:
+
+1. Fixture mode refuses.
+2. The page sends the ids of the ticked moves. In ONE snapshot each is checked as an opened row is today: it still
+   waits, and it is drawn whole and unchanged. If one fails, nothing is signed, the key is not asked for, the group
+   is read again, and the outcome names the entry (its kind and time) and the reason.
+3. The key, once.
+4. One transaction files a countersign per move, in the order of the moves' ids. If the floor refuses one, none is
+   filed, and the refusal names the entry in words. A fault that is not the floor's verdict names no entry. A commit
+   with no answer is *NOT known* for the whole set (#814).
+
+A move that joined the group after it was drawn was never sent, so it is not signed. The tray is read again after
+every act, and the newcomer is then listed.
+
+**Decline N** is the same with a withdraw per move, and step 2 asks only that each still waits (ADR-0124
+decision 7: a decline of a waiting move reads nothing more).
+
+`cairn-node` gains one function beside `countersign_move` and `withdraw_move`: the follow-ups of one kind for a
+list of moves, in one transaction, with `reattribution_set.rs`'s three failures (an entry refused by the floor, a
+fault that names no entry, an unknown commit).
+
+**The outcome** stands outside the tray, as today. *Countersigned 3 entries. They now read on the "To" chart.*, or
+for each entry that does not, its kind and time with ADR-0124 decision 8's line (*It still reads on the "From"
+chart.*, …). *Declined 3 entries. The moves were withdrawn.*
+
+**Medicines on the right chart.** A countersigned medication line arrives without the allergy check a newly written
+one meets, and so does an allergy that arrives beside a medicine already there. 5c-2 runs that check only for what
+moved at once (M11), so for an entry that waited nobody is told. After a countersign the tray runs 5c-2's check
+(`check_after`) on *To* for what now reads there, and adds its sentences to the outcome: *Check on NAME's chart:
+amoxicillin, against their allergy to penicillin.*, or that the check could not be made. It changes nothing and holds
+nothing up.
+
+### A move already in effect
+
+The tray asks the exception marks of the group's two charts which of its moves are in effect without a
+countersignature that counts (M8). Such an entry:
+
+- says *This move is already in effect here without a countersignature that counts. Declining returns the entry to
+  the "From" chart.* (#1311 ruling 6), and never *This has changed since the move was filed*;
+- has no tick box, because this node's door refuses to countersign it (M4), and a **Decline** of its own;
+- **its Decline first makes the checks of the light's Withdraw** (ADR-0126), on the *To* chart: refused before the key
+  when a dose or anything else was added there since, when somebody is still writing an addition or a medication
+  line that refers to it, or when the statement cannot be read, with that command's own sentences. The light now
+  sends people to the tray, so the tray must not undo what the light would refuse (#1490).
+
+A decline of a move that only waits is checked for none of this: nothing has moved. **This narrows ADR-0124
+decision 7** ("reads neither the statement nor the pane") to moves that wait. #1490 stays open for the database door
+and the command line.
+
+### The light's button
+
+Each item of the light that names the tray gets **Show it at the front door**: what waits to leave, what waits to
+arrive, what left without a countersignature that counts, and what arrived without one when the reader is not its
+mover. The sentence that says who may settle it stays.
+
+The press does what *Find another patient* does: every act in flight settles and every queued save lands first, and
+if the chart does not leave, nothing more happens. At the front door the tray is opened, the group holding that move
+is opened, and focus goes to its summary. If the move no longer waits, the tray says its own *This move no longer
+waits for a second signature.*
+
+The page passes the move's id, which the item already carries. The light's payload gains no chart id. The tray is
+visible to anyone at the front door (ADR-0124 call 1), so the button shows nobody anything they could not already
+open.
+
+### Database
+
+None. Every read named here exists and is the window's to call. Generation and window floor stay 99.
+
+### Paper-parity benchmark (§1.2) — 5c-3
+
+- **Paper counterpart:** the records officer handed a bundle of misfiled sheets with one refiling slip reads each
+  sheet against both folder labels and initials the slip once.
+- **Steps:** paper N = 2, however many sheets (read them, initial the slip) → architecture M = 1 (one signature; each
+  countersign is its own signed event, which costs no act) → window K = 2 (open the group, **Countersign N**).
+- **Time + cognitive load:** ≤ 30 s from the front door to three entries countersigned, one of them a medication
+  line, reading included and the passphrase typed once. ≤ 5 s from the light's button to the group open with focus
+  on it. RUNBOOK §49, run by a human, with VoiceOver and plain Tab.
+
+### Tests (what must be shown) — 5c-3
+
+1. As `cairn_window`: a note, an allergy line and a medication line of one mover between two charts are one group.
+   One press countersigns all three, and each reads on *To*. Mutated once.
+2. The floor refuses one after the key (a medication line reconciled with another since): none is countersigned,
+   all still wait, and the refusal names that entry.
+3. An entry changed after the group was drawn is refused before the key, by name, and nothing is signed. A move
+   that joined after the group was drawn is not signed, and is listed after the re-read.
+4. Two movers, two destinations or two bases give separate groups. Tier 3 stands first. A group of one has no tick
+   box and no count.
+5. A medication line: its words are the move sheet's; every event of the move is named, the beginning included; a
+   given dose is named by when it was given; the stop that dose signed is not a line of its own. Not tickable: a
+   line with an event type the build cannot name, a line no row of the list stands for, a line with an event that
+   cannot be opened.
+6. **Decline N** withdraws all or none. An untickable entry is never taken in by it.
+7. A move already in effect: its own sentence, never *has changed*; no tick box; its Decline is refused before the
+   key when a dose was given on *To* since, and goes through when nothing was added. A decline of a waiting move is
+   never refused for what is on *To*.
+8. After a countersign the check names a moved medicine that an allergy on *To* marks, and a medicine on *To* that
+   a moved allergy marks; it says when it could not be made.
+9. The light's button: it leaves the chart, opens the tray and the group, and focuses it; it does nothing more when
+   the chart does not leave; the light's payload still holds no chart id.
+10. In the page, by computed visibility, in Chromium and WebKit: the ticks; the counts follow the ticks; both buttons
+    down with none ticked; each button's spoken name says which group it acts on; a reason with markup is text.
+11. The order of steps is pinned, as `act_tests.rs::the_order_of_steps` pins it for one move.
+
+### Not guaranteed (5c-3)
+
+- **A group is not "what was filed together".** Two sets that one mover filed between the same two charts read as
+  one group. What moved at once, needing no second signature, is not in it.
+- **A medication line's earlier doses, superseded signatures and drug codes are named, not shown** (#1501).
+- **A line reconciled with another since the move was filed is refused only after the key,** by the floor. The
+  window's read cannot tell it while the move waits (db/099 answers *waiting* first).
+- **The checks before a decline of a move in effect are the window's.** The command line and the database door make
+  none, and `withdraw.rs`'s known gaps stand (#1490).
+- **A set can deadlock with a peer's event being applied.** The database then stops one side; nothing is filed, and
+  the outcome says so, naming no entry (as `reattribution_set.rs` says of a set of moves).
+- **The allergy check after a countersign informs the countersigner,** who may not be the one treating. The
+  medication list on *To* marks the same line for whoever opens that chart.
+
+### Left to the builder
+
+File layout (every file under 500 lines: `detail.rs` is 390 and `countersign_tray.js` 273, so the group and the
+medication drawing get files of their own), the names of the commands, CSS, how `withdraw.rs`'s checks are given the
+*To* chart instead of the chart on screen. Every string reaches the screen through `textContent`; every new command
+is registered and invoked.
+
+### Calls made in 5c-3, for the maintainer to check
+
+1. **The group's key holds the basis** as well as the mover and the two charts, so that "needs particular care" is
+   true of the whole group.
+2. **Everything that can be countersigned is ticked when the group opens.** The reading is the check; an unticked
+   list would add one press per entry and no safety.
+3. **Tick boxes only on entries that can be countersigned.** Anything else keeps a Decline of its own.
+4. **All or none,** for Countersign and for Decline, as the move sheet files.
+5. **A group of one looks as a row does today.**
+6. **Every event of a medication line is named, the beginning included,** and the line's words are the move sheet's.
+   An event type this build cannot name blocks Countersign.
+7. **Decline of a move already in effect makes the light's Withdraw checks** (#1490's window half). This narrows
+   ADR-0124 decision 7.
+8. **The allergy check runs after a countersign too,** and tells the countersigner. It closes a gap 5c-2 left: an
+   entry that waited was never checked against the chart it arrived on.
+9. **The button reads *Show it at the front door*** and leaves the chart as *Find another patient* does.
+10. **No database change;** generation and window floor stay 99.
+11. **The budget is 30 s for three entries,** reading included. RUNBOOK §44's 15 s stays for one.
+12. ADR-0128 (spec v0.130) records this slice, and that it changes ADR-0124 decisions 6 and 7 as said above.
 
 ## Outline — 5b and 5c (each gets its own design section and plan before it is built)
 
