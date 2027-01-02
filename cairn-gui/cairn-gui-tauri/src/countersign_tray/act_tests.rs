@@ -7,7 +7,7 @@ use crate::countersign_tray::group_detail::{EntryDrawn, GroupDrawn};
 use crate::countersign_tray::outcome::{NOT_AS_SHOWN, ONE_NOT_WAITING};
 use crate::countersign_tray::view::{CHANGED, NOT_WAITING};
 use crate::funnel::view::{Recorded, Retry};
-use crate::source_guard::{position, rust_fn};
+use crate::source_guard::{in_order, rust_fn};
 use cairn_node::reattribution_followup::PendingMove;
 use cairn_node::reattribution_marks::StatementKind;
 
@@ -156,18 +156,6 @@ async fn fixture_mode_cannot_act() {
         assert_eq!(refusal.retry, Retry::Never);
     }
 }
-/// `needles` appear in `body` in this order.
-fn in_order(body: &str, needles: &[&str]) {
-    for pair in needles.windows(2) {
-        assert!(
-            position(body, pair[0]) < position(body, pair[1]),
-            "`{}` must come before `{}`",
-            pair[0],
-            pair[1]
-        );
-    }
-}
-
 /// The order is the safety content: every verdict the window can judge is said before the key, so
 /// nothing is signed that was not shown, and the check after runs with the connection let go. A
 /// behavioural test sees one refusal at a time. The declines' order is `decline_tests.rs`'s.

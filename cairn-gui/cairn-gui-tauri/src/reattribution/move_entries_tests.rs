@@ -5,7 +5,7 @@
 //! node are `move_entries_db_tests.rs`.
 use super::*;
 use crate::funnel::view::Retry;
-use crate::source_guard::{position, rust_fn};
+use crate::source_guard::{in_order, position, rust_fn};
 
 fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
@@ -202,18 +202,6 @@ async fn it_is_bound_to_the_chart_on_screen() {
         fixture.text,
         "fixture mode: this window is showing mock data and cannot write"
     );
-}
-
-/// `needles` appear in `body` in this order.
-fn in_order(body: &str, needles: &[&str]) {
-    for pair in needles.windows(2) {
-        assert!(
-            position(body, pair[0]) < position(body, pair[1]),
-            "`{}` must come before `{}`",
-            pair[0],
-            pair[1]
-        );
-    }
 }
 
 /// The order is the safety content: every verdict on the gesture before the key (a passphrase

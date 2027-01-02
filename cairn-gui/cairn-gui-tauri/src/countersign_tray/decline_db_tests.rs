@@ -96,8 +96,8 @@ async fn a_set_holding_a_move_in_effect_is_refused() {
     assert_eq!(count(&owner, WITHDRAWS).await, 0);
 }
 
-/// A move in effect that nothing was added to is declined on its own, and its entry goes back:
-/// found although another group, onto another chart, waits.
+/// A move in effect that nothing was added to is declined on its own, and its entry goes back,
+/// with another group waiting.
 #[tokio::test]
 async fn a_move_in_effect_with_nothing_added_is_declined() {
     let Some((_guard, mut owner, state, a, note, b)) = world().await else {
@@ -159,10 +159,17 @@ async fn a_dose_given_on_to_since_refuses_the_decline() {
 /// An addition to an arrived note: refused while it is being written, and once it is signed.
 #[tokio::test]
 async fn an_addition_on_to_refuses_the_decline() {
-    let Some((_guard, mut owner, state, _a, note, b)) = world().await else {
+    let Some((_guard, mut owner, state, a, note, b)) = world().await else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
     };
+    // Another group waits ONTO A, the arrived move's From: a read that asked every waiting
+    // group's To at once would ask both of that move's charts, find no mark, and decline it.
+    let c = john_doe(&mut owner, &state, "found at the bus stop").await;
+    open(&state, c).await;
+    let line = bea_records(&owner, &state, c, None).await;
+    here_as(&state, "sue", "Dr Sue").await;
+    sue_moves(&mut owner, &state, line, a, None).await;
     let arrived = uncounted_arrival(&mut owner, &state, note, b).await;
     open(&state, b).await;
     bea_begins_adding(&owner, &state, b, note).await;

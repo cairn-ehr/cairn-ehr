@@ -288,8 +288,13 @@ async fn a_lost_commit_is_not_known() {
         report.text,
         "Whether this was countersigned is NOT known: the node did not answer. The list has been read again."
     );
-    // One line naming the event to look for, then its cause.
-    assert_eq!(report.reasons.len(), 1, "{:?}", report.reasons);
+    // One line naming the event to look for, then its cause; then that no check was run.
+    assert_eq!(report.reasons.len(), 2, "{:?}", report.reasons);
+    assert_eq!(
+        report.reasons[1],
+        "If anything moved, it was NOT checked against the allergies and medicines on the \"To\" \
+         chart: look at both there."
+    );
     assert!(
         report.reasons[0].starts_with("event "),
         "{:?}",

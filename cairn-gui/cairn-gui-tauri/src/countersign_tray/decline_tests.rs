@@ -2,7 +2,7 @@
 //! already in effect", its table), and the order of steps of both declines, read from the source.
 //! The walks on a real node are `decline_db_tests.rs`.
 use super::*;
-use crate::source_guard::{position, rust_fn};
+use crate::source_guard::{in_order, rust_fn};
 
 #[test]
 fn the_five_front_door_sentences() {
@@ -36,18 +36,6 @@ fn the_five_front_door_sentences() {
         ),
     ] {
         assert_eq!(front_door_words(why), sentence);
-    }
-}
-
-/// `needles` appear in `body` in this order.
-fn in_order(body: &str, needles: &[&str]) {
-    for pair in needles.windows(2) {
-        assert!(
-            position(body, pair[0]) < position(body, pair[1]),
-            "`{}` must come before `{}`",
-            pair[0],
-            pair[1]
-        );
     }
 }
 

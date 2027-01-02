@@ -60,7 +60,8 @@ pub struct Ticked {
 pub struct ActReport {
     pub text: String,
     pub reasons: Vec<String>,
-    /// `None` for a decline, and when the check has nothing to say.
+    /// `None` when the check has nothing to say, and when it was not run: a decline, and a commit
+    /// with no answer (which says so in `reasons`).
     pub check: Option<CheckView>,
     pub check_lead: &'static str,
     pub unchecked_lead: &'static str,

@@ -153,10 +153,21 @@ fn a_lost_commit_is_not_known() {
              read again.",
         ),
     ] {
+        // A countersignature may have moved something, and no check was run: said last. A
+        // decline moves nothing on To that a check would look at.
+        let mut reasons = traced.clone();
+        if kind == FollowUp::Countersign {
+            reasons.push(
+                "If anything moved, it was NOT checked against the allergies and medicines on \
+                 the \"To\" chart: look at both there."
+                    .into(),
+            );
+        }
         let report = not_known(kind, &three());
-        assert_eq!((report.text.as_str(), &report.reasons), (many, &traced));
+        assert_eq!((report.text.as_str(), &report.reasons), (many, &reasons));
+        assert!(report.check.is_none());
         let report = not_known(kind, &three()[..1]);
-        assert_eq!((report.text.as_str(), &report.reasons), (one, &traced));
+        assert_eq!((report.text.as_str(), &report.reasons), (one, &reasons));
     }
 }
 

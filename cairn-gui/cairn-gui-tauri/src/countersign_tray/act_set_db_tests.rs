@@ -14,10 +14,12 @@ use crate::countersign_tray::outcome::{COULD_NOT_TO, NOT_AS_SHOWN, ONE_NOT_WAITI
 use crate::countersign_tray::view::{CHANGED, NOT_ONE_GROUP, NOT_WAITING, SAME_ENTRY};
 use crate::funnel::view::{Recorded, Retry};
 use crate::med_list::stat_db_tests::release_mark;
-use crate::notes::review::db_tests::{credential, here_as};
+use crate::notes::review::db_tests::{credential, fixture_node_key, here_as};
 use crate::reattribution::move_entries::db_tests::{count, john_doe, open, world};
 use crate::reattribution::move_entries::set_db_tests::bea_charts;
 use crate::record_status::db_tests::bea_orders;
+use cairn_event::identity::{dispute_assertion_body, render_dispute_twin, DisputeAssertion};
+use cairn_event::{ClockGrade, EventBody};
 use cairn_node::allergy::read::list_patient_allergies;
 use cairn_node::medication::read::list_patient_medications;
 use cairn_node::note::read::list_patient_notes;
@@ -148,8 +150,27 @@ async fn the_floors_refusal_of_a_set_files_nothing() {
     assert_eq!(waiting(&state).await.len(), 3);
 }
 
+/// A Countersign refused before the key: nothing released, the page told to read again. Marked
+/// around the one press, because a walk's own signing releases keys too.
+async fn refused_unsigned(
+    owner: &Client,
+    state: &AppState,
+    ticked: &[Ticked],
+    care: &[String],
+) -> String {
+    let before = release_mark(owner).await;
+    let refusal = countersign_waiting_moves_impl(state, ticked, care, credential("zed"))
+        .await
+        .unwrap_err();
+    assert_eq!(refusal.retry, Retry::AfterReread(Recorded::No));
+    assert_eq!(release_mark(owner).await, before, "no key was released");
+    refusal.text
+}
+
 /// Design test 3: words that differ from what was shown, reasons for care that differ, and an
 /// entry changed since the group was drawn are each refused before the key, with nothing signed.
+/// The differing words and reasons are SIMULATED here (what is sent is altered, not the record);
+/// a dispute really opened is the next walk.
 #[tokio::test]
 async fn what_is_not_as_shown_is_refused_before_the_key() {
     let Some((_guard, mut owner, state, a, note, b)) = world().await else {
@@ -160,22 +181,11 @@ async fn what_is_not_as_shown_is_refused_before_the_key() {
     grant_zed(&owner).await;
     let waits = waiting(&state).await;
     let (mut ticked, care) = drawn(&state, &ids(&waits)).await;
-    // Every refusal releases no key. Marked around each press: Bea's addition releases hers.
-    let press = async |ticked: &[Ticked], care: &[String]| {
-        let before = release_mark(&owner).await;
-        let refusal = countersign_waiting_moves_impl(&state, ticked, care, credential("zed"))
-            .await
-            .unwrap_err();
-        assert_eq!(refusal.retry, Retry::AfterReread(Recorded::No));
-        assert_eq!(release_mark(&owner).await, before, "no key was released");
-        refusal.text
-    };
-
     // The allergy line (second) was drawn with other words.
     let was = ticked[1].shown.clone();
     ticked[1].shown.push(' ');
     assert_eq!(
-        press(&ticked, &care).await,
+        refused_unsigned(&owner, &state, &ticked, &care).await,
         format!(
             "An allergy line, recorded here {}: {NOT_AS_SHOWN}",
             waits[1].1
@@ -183,21 +193,71 @@ async fn what_is_not_as_shown_is_refused_before_the_key() {
     );
     ticked[1].shown = was;
     let opened = ["a dispute was open".to_string()];
-    assert_eq!(press(&ticked, &opened).await, NOT_AS_SHOWN);
-    bea_adds_to(&mut owner, &state, a, note).await;
-    let press = async |ticked: &[Ticked], care: &[String]| {
-        let before = release_mark(&owner).await;
-        let refusal = countersign_waiting_moves_impl(&state, ticked, care, credential("zed"))
-            .await
-            .unwrap_err();
-        assert_eq!(release_mark(&owner).await, before, "no key was released");
-        refusal.text
-    };
     assert_eq!(
-        press(&ticked, &care).await,
+        refused_unsigned(&owner, &state, &ticked, &opened).await,
+        NOT_AS_SHOWN
+    );
+    bea_adds_to(&mut owner, &state, a, note).await;
+    assert_eq!(
+        refused_unsigned(&owner, &state, &ticked, &care).await,
         format!("A note, recorded here {}: {CHANGED}", waits[0].1)
     );
 
+    assert_eq!(count(&owner, COUNTERSIGNS).await, 0);
+}
+
+/// A dispute on `chart`, signed by the node and filed through the local door.
+async fn open_dispute(owner: &Client, state: &AppState, chart: Uuid) {
+    let (dispute, subject) = (Uuid::now_v7().to_string(), chart.to_string());
+    let dispute = DisputeAssertion {
+        dispute_id: &dispute,
+        subject: &subject,
+        reason: "patient states never attended",
+    };
+    let node_sk = fixture_node_key();
+    let kid = hex::encode(node_sk.verifying_key().to_bytes());
+    let body = EventBody {
+        event_id: Uuid::now_v7().to_string(),
+        patient_id: subject.clone(),
+        event_type: "identity.dispute.asserted".into(),
+        schema_version: "identity.dispute.asserted/1".into(),
+        hlc: cairn_node::db::next_hlc(owner, &state.node_origin)
+            .await
+            .unwrap(),
+        t_effective: None,
+        signer_key_id: kid.clone(),
+        contributors: serde_json::json!([{"actor_id": kid, "role": "recorded"}]),
+        payload: dispute_assertion_body(&dispute),
+        attachments: vec![],
+        plaintext_twin: Some(render_dispute_twin(&dispute)),
+        clock_grade: ClockGrade::SelfAsserted,
+        safety: None,
+    };
+    let signed = cairn_event::sign(&body, &node_sk).unwrap();
+    owner
+        .execute("SELECT submit_event($1)", &[&signed.signed_bytes])
+        .await
+        .unwrap();
+}
+
+/// Design test 3, the reasons for care for real: a dispute opened on To after the group was read,
+/// pressed with exactly what was read.
+#[tokio::test]
+async fn a_dispute_opened_since_the_group_was_read_is_refused_before_the_key() {
+    let Some((_guard, mut owner, state, a, note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    three_waiting(&mut owner, &state, a, note, b).await;
+    grant_zed(&owner).await;
+    let (ticked, care) = drawn(&state, &ids(&waiting(&state).await)).await;
+    assert!(care.is_empty(), "{care:?}");
+    open_dispute(&owner, &state, b).await;
+    assert_eq!(
+        refused_unsigned(&owner, &state, &ticked, &care).await,
+        NOT_AS_SHOWN
+    );
+    assert_eq!(waiting(&state).await.len(), 3);
     assert_eq!(count(&owner, COUNTERSIGNS).await, 0);
 }
 

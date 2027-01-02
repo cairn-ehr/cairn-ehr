@@ -44,6 +44,11 @@ pub(super) const COULD_NOT_TO: &str =
     "What arrived could not be checked against the allergies and medicines on the \"To\" chart. \
      Look at both there.";
 
+/// A countersignature with no answer may have moved something that no check then looked at.
+const UNCHECKED_IF_MOVED_TO: &str =
+    "If anything moved, it was NOT checked against the allergies and medicines on the \"To\" \
+     chart: look at both there.";
+
 /// One entry as a sentence names it: what it is and when its move was recorded here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Named {
@@ -194,8 +199,8 @@ fn nothing_was(kind: FollowUp) -> &'static str {
 }
 
 /// A failure that names no entry. With no ordinary answer to the commit (#814) it may have landed:
-/// NOT known, its one reason the event to look for and the cause, as the move door's own not-known
-/// sentence names them.
+/// NOT known, its first reason the event to look for and the cause, as the move door's own
+/// not-known sentence names them; a countersignature also says that no check was run.
 fn failed(kind: FollowUp, of: usize, e: anyhow::Error) -> Result<ActReport, ErrorView> {
     let Some(event) = commit_outcome_unknown_event(&e) else {
         return Err(led(if of == 1 { "" } else { nothing_was(kind) }, &e));
@@ -206,8 +211,11 @@ fn failed(kind: FollowUp, of: usize, e: anyhow::Error) -> Result<ActReport, Erro
         (FollowUp::Withdraw, 1) => NOT_KNOWN_DECLINE,
         (FollowUp::Withdraw, _) => NOT_KNOWN_DECLINE_SET,
     };
-    let reason = format!("event {event}: {}", cairn_gui_live::cause_of(&e));
-    Ok(report(not_known, vec![reason]))
+    let mut reasons = vec![format!("event {event}: {}", cairn_gui_live::cause_of(&e))];
+    if kind == FollowUp::Countersign {
+        reasons.push(UNCHECKED_IF_MOVED_TO.into());
+    }
+    Ok(report(not_known, reasons))
 }
 
 #[cfg(test)]
