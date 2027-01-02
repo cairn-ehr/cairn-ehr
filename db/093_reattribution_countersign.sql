@@ -430,6 +430,10 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_moves_naming(uuid, uuid[]) FROM P
 --            last (db/020).
 --    A fourth cycle, a local door taking charts before the move's lock against a remote
 --    countersign, is closed by R7: db/094's door takes the move's lock FIRST, then the charts.
+--    A SET of local follow-ups in one transaction (#1302) holds the charts of its earlier moves
+--    while it takes the next move's lock. Two local sets cannot stop each other (every local
+--    follow-up ticks `hlc_state` before it takes any lock); against a peer's follow-up it is
+--    (iii) again, and nothing of the set is filed.
 --    Who retries a 40P01: only the pull loops (they freeze the cursor and retry next pass). The
 --    local CLI door does not: the clinician runs it again. db/043's gate 4 records it in
 --    event_deferred.adjudication_error as if it were a refusal and retries next pass (#1194).

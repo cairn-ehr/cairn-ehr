@@ -129,14 +129,23 @@ const EXCEPTION_MARKS_SQL: &str =
     "SELECT m::text FROM cairn_reattribution_exception_marks($1::text[]::uuid[]) m";
 
 /// The exception marks of the charts the notes pane shows for `patient` (`notes_pane_charts`).
-/// An object whose `kind` this build does not know is an error, never skipped: a dropped mark
-/// would hide a move from the clinician (db/097's rule, for the same reason).
 pub async fn exception_marks(
     client: &(impl GenericClient + Sync),
     patient: Uuid,
 ) -> anyhow::Result<Vec<ExceptionMark>> {
     let charts = notes_pane_charts(client, patient).await?;
-    let shown: Vec<String> = charts.members().iter().map(Uuid::to_string).collect();
+    exception_marks_of(client, charts.members()).await
+}
+
+/// The exception marks of exactly `charts`, for a caller that asks about one chart alone (a move
+/// between two of the charts given marks nothing). An object whose `kind` this build does not
+/// know is an error, never skipped: a dropped mark would hide a move from the clinician
+/// (db/097's rule, for the same reason).
+pub async fn exception_marks_of(
+    client: &(impl GenericClient + Sync),
+    charts: &[Uuid],
+) -> anyhow::Result<Vec<ExceptionMark>> {
+    let shown: Vec<String> = charts.iter().map(Uuid::to_string).collect();
     let rows = client
         .query(EXCEPTION_MARKS_SQL, &[&shown])
         .await

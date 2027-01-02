@@ -148,6 +148,11 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_needs(jsonb, uuid, uuid, uuid[]) 
 --    charts (safe before the chart locks: a held event never changes); then both charts
 --    EXCLUSIVE, lower uuid first, as the move door takes them. Only then is anything judged.
 --    The follow-up is exempt from db/005's SHARED chart lock for this reason.
+--    A SET of follow-ups in one transaction (#1302) holds both charts of the earlier ones while
+--    it asks for the next move's lock. No two local transactions can stop each other so: every
+--    local follow-up first ticks the node's clock (`db::next_hlc`, one `hlc_state` row held to
+--    the commit). A peer's follow-up being applied can (db/093 section 3b, cycle (iii)): the
+--    database stops one side (40P01) and nothing is filed.
 --
 --    Who may sign (the two-person rule, ADR-0119; cairn_countersigner_standing, db/092, holds
 --    the capability, not a student, not under `require-cosign`, an enrolled member, key not
