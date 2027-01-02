@@ -10,6 +10,96 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #1302 / #1311 / #1490 — REATTRIBUTION SLICE 5c-3: ONE SIGNATURE FOR A SET (ADR-0128) — do not undo.** Names without
+a path are in `cairn-gui-tauri/src/countersign_tray`. In the 5b-1 block further down, read `group_detail.rs`'s
+`drawn_group` for `drawn_detail`, and `countersign_waiting_moves_impl` for `countersign_waiting_move_impl`;
+`still_waiting` is gone: `decline.rs` asks it in `may_decline_one` and `may_decline_set`.
+- **Nothing the window can judge is judged after the key.** A countersign asks, in this order: fixture mode, the ids,
+  one read of the group (`drawn_group`) and the verdicts on it (`judged`), the key, the act. A decline has the same
+  order with reads of its own. **Tempting wrong fix:** let the floor refuse what no longer waits or has changed, "since
+  it checks anyway": the clinician has then typed a passphrase for nothing, and the floor does not know what was shown.
+  Pins: `act_tests.rs::the_order_of_steps`, `decline_tests.rs::the_order_of_steps`,
+  `act_set_db_tests.rs::what_is_not_as_shown_is_refused_before_the_key`,
+  `two_groups_and_a_repeat_are_refused_before_a_wrong_passphrase`.
+- **The page never builds `shown` or `care`.** Rust makes both, and the page sends back what it was given; `judged`
+  compares them with a fresh read. That is what stops a signature for words nobody saw. **Tempting wrong fixes:** have
+  the page put `shown` together from what stands on screen, or read the group again just before the press and send that;
+  the comparison then always agrees. Or leave a new thing the entry draws out of `shown`. Pins:
+  `group_detail_tests.rs::shown_notices_every_word_of_the_entry`, `shown_differs_when_the_day_does`,
+  `act_set_db_tests.rs::a_dispute_opened_since_the_group_was_read_is_refused_before_the_key`,
+  `a_move_that_was_not_sent_is_not_signed`.
+- **A group's key is the mover's key, *From*, *To* and the basis** (`same_group`), and a press of several checks it
+  again. Particular care follows from the two charts and the basis (db/094 section 1b), so without the basis one group
+  could hold moves that need it and moves that do not. Pins:
+  `group_tests.rs::moves_group_by_mover_both_charts_and_basis_in_the_nodes_order`,
+  `same_group_needs_one_key_and_at_least_one_move`.
+- **Whether two moves name one entry is asked of the whole waiting list** (`shares_an_entry`), never of the group.
+  **Tempting wrong fix:** look among the moves that were asked for: a duplicate another mover filed is then offered, and
+  it stops the whole set at the floor. Pins:
+  `group_tests.rs::an_entry_named_by_another_waiting_move_is_shared_whoever_filed_it`,
+  `group_detail_db_tests.rs::two_waiting_moves_of_one_entry_are_neither_countersignable`.
+- **A set is one transaction, submitted in ascending move id, and a refusal's index counts in the order GIVEN**
+  (`crates/cairn-node/src/reattribution_followup_set.rs`). The window names the refused entry by that index. **Tempting
+  wrong fix:** return the index of the submit loop: the outcome then names another entry than the one refused. Pins: in
+  that file, `the_submit_order_is_every_index_once_ascending_by_move_id`; in
+  `crates/cairn-node/tests/reattribution_followup_set.rs`, `one_refused_countersigns_none`,
+  `three_withdraws_all_or_none`.
+- **A set can deadlock with a peer's follow-up being applied, and that is loud** (#1503; db/093's DEADLOCKS note). After
+  its first follow-up a set holds both charts while it asks for the next move's lock. Postgres stops one side with
+  40P01, and nothing is half-filed. **Tempting wrong fixes:** commit each move to shorten the hold, which gives up all
+  or none; or write that the order of ids prevents it, as the approved design did: that order says nothing about the
+  chart locks. No test makes it happen.
+- **A fault that is not the floor's refusal names no entry** (`failure_at`), and a floor refusal in a set says where it
+  was raised, not that unticking helps. What the floor holds against the signer is raised at the first entry it reaches.
+  Pins: `outcome_tests.rs::a_fault_names_no_entry`, `a_floor_refusal_names_where_it_was_raised`,
+  `act_set_db_tests.rs::the_floors_refusal_of_a_set_files_nothing`.
+- **A medication line is countersigned only when every event of it can be named** (`medication_verdict`). Naming stands
+  in for drawing there, so an event this build would call *another entry* must block. **A new `begins` arm in db/099
+  needs its words in `reattribution/sheet_words.rs`** (`ACTS`, or an arm of `act`): any event that begins something
+  passes `known` as *the entry itself*, so a new type would be signed for under those words, and no test fails. Pins:
+  `medication_tests.rs::not_tickable_an_event_type_this_build_cannot_name`, `known_is_false_exactly_for_another_entry`,
+  `every_event_is_named_the_beginning_included`.
+- **A row that also stands for another line blocks** (`medication_verdict`'s last test). Two lines reconciled as the
+  same drug are one row, and its words may be the other line's. **Tempting wrong fix:** find the row by any shared
+  thread and draw it. Pins: `medication_tests.rs::not_tickable_a_line_reconciled_with_another`,
+  `group_detail_db_tests.rs::a_line_reconciled_with_another_cannot_be_countersigned`.
+- **The tray reads the move sheet's statement with no staff id.** With one, db/099 leaves that person out of `others`,
+  and their own events would read *nobody this node can name*. Pin:
+  `group_detail_db_tests.rs::a_group_of_three_is_drawn_and_countersignable`.
+- **That read comes last in the snapshot, under its own 8 s limit** (`read_group`). It grows with the node's moves.
+  Without a limit below the connection's 15 s, one slow read costs the connection and not only the group. Pin:
+  `group_detail_db_tests.rs::a_slow_read_is_an_error_and_the_connection_survives`.
+- **`in_effect` asks the marks of *To* alone.** db/098 marks a move only when exactly one of its charts is among those
+  asked about. **Tempting wrong fix:** one call with every waiting chart, to save reads: a move in effect between two of
+  them has no mark, is called *changed since it was filed*, and is declined with no check. Pins:
+  `crates/cairn-node/tests/reattribution_followup_set.rs::marks_of_exact_charts`,
+  `group_detail_db_tests.rs::a_move_in_effect_is_said_as_that_alone`,
+  `decline_db_tests.rs::an_addition_on_to_refuses_the_decline`.
+- **A move in effect is declined on its own, after the two checks of the light's Withdraw** (`grown`, `being_written` in
+  `reattribution/withdraw.rs`). Declining it sends the entry back without what was added since. **Tempting wrong fix:**
+  let **Decline N** take it along, or ask the two checks of a move that only waits: nothing has moved, and a waiting
+  move could then not be declined. The command line and the database door check nothing (#1490). Pins:
+  `decline_db_tests.rs::a_set_holding_a_move_in_effect_is_refused`, `a_dose_given_on_to_since_refuses_the_decline`,
+  `a_waiting_move_is_not_refused_for_what_was_added_since`.
+- **A decline never calls `drawn_group`.** A countersigner may decline what the window cannot draw, and a pane that
+  cannot be read must not hold a decline up. Pins: `decline_tests.rs::the_order_of_steps` (it reads the source),
+  `decline_db_tests.rs::one_signature_declines_the_ticked_moves_without_reading_a_pane`.
+- **A check skipped in silence reads as a clean one.** After a countersign, an entry whose chart could not be read again
+  counts as arrived (`may_have_arrived`); a check that fails is a sentence; a commit with no answer says that nothing
+  was checked. **Tempting wrong fixes:** run the check only on what is known to have arrived; or drop a report's `check`
+  in the page when the sentence above it reads well. Pins:
+  `act_tests.rs::an_entry_not_re_read_counts_as_arrived_for_the_check`, `outcome_tests.rs::a_lost_commit_is_not_known`,
+  `act_set_db_tests.rs::the_check_names_a_medicine_on_to_or_says_it_could_not`.
+- **The check runs after the act has let go of the connection** (`drop(db)` before `check_after`). The window has one
+  connection and the check takes it itself, so with the act still holding it the press would never answer. Pin:
+  `act_tests.rs::the_order_of_steps`.
+- **A window command changes hands in one commit.** `command_registry_tests.rs` is two-way: it fails a command the page
+  calls and `main.rs` does not register, and one `main.rs` registers and nothing calls. So register the new command,
+  call it from the page and take the old one out together. **Tempting wrong fix:** leave the old command registered
+  "until the page is ready": it stays reachable from any script, without the new checks. Pins:
+  `command_registry_tests.rs::every_command_the_webview_calls_is_registered`,
+  `every_registered_command_is_one_the_webview_calls`.
+
 **⇒ #1302 / #1226 — REATTRIBUTION SLICE 5c-2: THE MOVE SHEET (ADR-0127) — do not undo.** Names without a path are
 in `cairn-gui-tauri/src`.
 - **The sheet offers what the person BEGAN, never what they touched.** A clinician may have stopped this patient's own

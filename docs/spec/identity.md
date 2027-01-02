@@ -90,8 +90,8 @@ Registrations created during a partition are tagged and go to the **head of the 
 > ([ADR-0123](decisions/0123-the-window-moves-a-note.md)). A move waiting for a second signature is listed at
 > the window's front door with both patients named (name, date of birth, age, sex at birth); the countersigner
 > opens it, reads what moves as its chart draws it from the signed bodies, and countersigns or declines it
-> there, and only a note, an allergy line or a "none known" allergy statement it could draw whole and unchanged
-> can be countersigned there; other kinds are countersigned at the node's command line
+> there, and only a note, an allergy line or a "none known" allergy statement it could draw whole and unchanged, or
+> a medication line (below), can be countersigned there; other kinds are countersigned at the node's command line
 > ([ADR-0124](decisions/0124-the-countersigners-tray.md)). Both charts then say who countersigned a move and by
 > when this node had recorded both signatures (never when anyone signed); a declined move is marked on the chart
 > its statement stayed on; a move countersigned and then withdrawn is marked there and, without saying which
@@ -109,10 +109,17 @@ Registrations created during a partition are tagged and go to the **head of the 
 > medications (none, if they last did so at another window), and says what stays and why. A medicine they only
 > stopped or changed is not theirs to take and stays. After the move the window checks the medicines and allergies
 > on the chart they arrived on against each other
-> ([ADR-0127](decisions/0127-one-sheet-moves-what-was-entered-on-the-wrong-chart.md)). The "everyone who viewed
-> or acted on it" notification and the disclosure-scope query below are **not delivered** (nothing records
-> viewing, and no inbox exists); Tier 1's care-context condition is dropped until an encounter record exists; a
-> move across the synthetic line (ADR-0115) is always Tier 3.
+> ([ADR-0127](decisions/0127-one-sheet-moves-what-was-entered-on-the-wrong-chart.md)). What waits after that is
+> countersigned with one signature too, all of it or none: the front door groups the waiting moves of one mover
+> between the same two charts for the same basis, the countersigner reads every entry and unticks what they do not
+> agree to, and nothing is signed that was not shown, as it was shown. A medication line is shown as the mover saw
+> it, and every event that moves with it is named. A move already in effect here without a countersignature that
+> counts is said as that, and is declined at the front door only when this node finds nothing added to the entry since.
+> The medicines and allergies on the chart are checked against each other when a waiting entry arrives there too
+> ([ADR-0128](decisions/0128-one-signature-countersigns-a-set-of-waiting-moves.md)). The "everyone who viewed or
+> acted on it" notification and the disclosure-scope query below are **not delivered** (nothing records viewing, and
+> no inbox exists); Tier 1's care-context condition is dropped until an encounter record exists; a move across the
+> synthetic line (ADR-0115) is always Tier 3.
 
 The **reattribution event** — "event set E belongs to UUID-B, not UUID-A" — is an immutable overlay all projections respect (digital strike-through: originals stay in place, excluded from the source chart's projection, visible in its chart-history view). It is **event-granular** (a single note, observation set, or order can move). Granularity lives in the primitive; *risk control lives in the workflow tier*:
 

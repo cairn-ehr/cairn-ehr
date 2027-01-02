@@ -1213,7 +1213,7 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | A move withdrawn elsewhere: *This move no longer waits…*, the tray re-read | | |
 | An addition signed after opening: CHANGED before any passphrase; a fresh open draws it, Decline only | | |
 | An unsigned addition draft: the floor's open-addition sentence; countersigned once the draft is discarded | | |
-| A medication move: the dose sentence, the "cannot show a medication line yet" sentence, Decline only | | |
+| A medication move: the dose sentence; Countersign and Decline (since slice 5c-3, §49) | | |
 | A Tier-3 row: *needs particular care* and the floor's reason | | |
 | Keyboard order; each act button read with its row; the outcome read once | | |
 | Where focus lands after the last row's act (the button goes with the tray) | | |
@@ -1242,7 +1242,7 @@ none / how it was built ___
 | Uncounted: no *Move to the correct patient* on that note on *B* | | |
 | Uncounted: left-uncounted on *A* with who settles it, *Why:* and *Move:*, no waiting item | | |
 | Uncounted: `reattribution-pending` flags it | | |
-| Uncounted: the tray says CHANGED, Decline only; declining returns the note and marks *A* declined | | |
+| Uncounted: the tray says the move is already in effect here, Decline only; declining returns the note and marks *A* declined | | |
 | Uncounted: after Decline the tray says *Declined. The move was withdrawn.* (no "moved nothing") | | |
 | #1267's shape | not run (no door makes it) | |
 | VoiceOver in the panel: each item one sentence, *Why:* and *Move:* separate | | |
@@ -1365,11 +1365,47 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | A dose given: asked about, no answer chosen; *this patient* unticks the line and says why | | |
 | The dose named by its time GIVEN, as its row shows; one line under *Also holds*, none for a stop | | |
 | One moves, one waits: the outcome says which and why; the tag on the medication row | | |
-| The waiting medicine countersigned at the command line: time taken; should the outcome have said so? | | |
+| The waiting medicine countersigned at the front door (§49): time taken; should the outcome have said where? | | |
 | The check after the move, both ways; readable at 1000 × 720 with *Open {name}* | | |
 | An entry changed meanwhile: named, refused before the passphrase; the other choices kept | | |
 | A wrong passphrase: nothing moved, the sheet kept | | |
 | After a sleep: listed, none ticked, and why | | |
 | Keyboard order; each tick read with its entry; Escape returns to the opener | | |
 | What the press waits for heard when it changes; each dose question read with its medicine | | |
+| The outcome heard once / twice | | |
+
+## Countersign a set (reattribution slice 5c-3, runbook §49)
+
+Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other ___ · macOS *Keyboard navigation*: off / on
+
+| Figure | n | median | slowest | Budget | Inside? |
+|---|---|---|---|---|---|
+| The click that opens the tray → *Countersigned 3 entries. …*, one a medication line, reading and passphrase included | 5 | | | ≤ 30 s | |
+| *Show it at the front door* → the group open with the focus on it | 5 | | | ≤ 5 s | |
+
+| Behaviour | Verdict | Notes |
+|---|---|---|
+| The tray counts moves; the three stand on one line; both patients named once | | |
+| Each entry ticked and read without opening anything more | | |
+| The medicine: each event named, the dose by its time GIVEN, no stop, the mover's dose statement | | |
+| The person timed names all three entries afterwards | | |
+| Unticking: the number on both buttons; both down at none; what was not ticked still waits | | |
+| *Decline 3* with one signature; all three back and movable | | |
+| A group of one: no tick box, no number | | |
+| Another mover's move on a line of its own | | |
+| Particular care: the mark on the line, the reason in the opened group | | |
+| An entry that changed: no tick box, why, a *Decline* of its own that takes nothing else | | |
+| Two moves of one entry: neither can be ticked, and each says so | | |
+| A wrong passphrase: nothing signed, the ticks kept | | |
+| Changed while open: refused before the passphrase, the entry named | | |
+| Withdrawn elsewhere: *One of these moves no longer waits…* | | |
+| The floor's refusal names the entry; the other two go through without it | | |
+| The mover as signer: clear that the signer is the trouble, not the entry? | | |
+| A move filed after the group was opened: not signed for | | |
+| In effect uncounted: its own sentence, no tick box, no words of the entry | | |
+| In effect, an unsigned addition, then a signed one: both declines refused, each with its reason | | |
+| The check after the countersignature, both ways; readable at 1000 × 720 | | |
+| *Show it at the front door* from *A* and from *B*; a move that no longer waits says so | | |
+| Keyboard order; each tick read with its entry, each button with its group | | |
+| Where the focus is after a countersignature, and after a refusal | | |
 | The outcome heard once / twice | | |
