@@ -205,8 +205,11 @@ async fn read_group(
 ) -> anyhow::Result<Result<GroupRead, NoGroup>> {
     // The whole waiting list: whether another move names an entry is a question of all of them.
     let all = pending(tx, None).await?;
+    // An id asked twice is one entry: `shares_an_entry` would not see the copy.
+    let mut seen = HashSet::new();
     let asked: Vec<&PendingMove> = moves
         .iter()
+        .filter(|id| seen.insert(**id))
         .filter_map(|id| all.iter().find(|m| m.move_id == *id))
         .collect();
     let Some(&first) = asked.first() else {
@@ -246,7 +249,12 @@ async fn read_group(
             m: m.clone(),
         });
     }
-    let any = |kinds: &[StatementKind]| entries.iter().any(|e| kinds.contains(&e.kind));
+    // An entry in effect is drawn as that sentence alone, so nothing is read for it: a read that
+    // failed must not hide the sentence.
+    let any = |kinds: &[StatementKind]| {
+        let mut drawn = entries.iter().filter(|e| !e.in_effect);
+        drawn.any(|e| kinds.contains(&e.kind))
+    };
     let has_notes = any(&[StatementKind::Note]);
     let has_allergies = any(&[StatementKind::AllergyLine, StatementKind::AllergyNone]);
     let has_medications = any(&[StatementKind::MedicationLine]);
@@ -267,8 +275,10 @@ async fn read_group(
         let list = list_patient_medications(tx, from).await?;
         medications = cairn_gui_tab_medications::build_view(&list).rows;
         // LAST in the snapshot, and under its own limit: db/099's question grows with the node's
-        // moves, and a limit below the watchdog's 15 s refuses it in words and keeps the
-        // connection (`reattribution/sheet.rs`).
+        // moves. A limit below the watchdog's 15 s means that a slow read that alone is refused in
+        // words and the connection kept (`reattribution/sheet.rs`). The limit is per statement and
+        // there is one per medication entry, so several slow ones, or one after slow earlier
+        // reads, can still pass 15 s: the connection is then cut, and nothing is drawn.
         tx.batch_execute("SET LOCAL statement_timeout = '8s'")
             .await
             .map_err(|e| LocalDbFault::new("limiting the read of what can move", e))?;

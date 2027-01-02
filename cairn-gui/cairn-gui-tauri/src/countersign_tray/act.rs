@@ -22,7 +22,7 @@
 //! 5. `countersign_move`, then where the statement reads now, which words the outcome.
 //!
 //! `decline_waiting_move_impl` asks only `still_waiting` before the key, never the pane read: a
-//! countersigner may decline what the tray cannot draw (a medication line, a demographic entry),
+//! countersigner may decline what the tray cannot draw (a demographic entry, a record),
 //! or cannot draw right now (a peer's note the notes read trips on).
 use super::detail::{drawn_detail, not_waiting};
 use super::view::{

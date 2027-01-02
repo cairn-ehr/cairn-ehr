@@ -53,15 +53,16 @@ pub struct MoveDetailView {
     pub move_id: String,
     pub parts: Vec<DrawnPart>,
     /// Why this move cannot be countersigned here (`not_drawn(kind)`, `NOT_READABLE`, `CHANGED`,
-    /// `NOT_SHOWN`); `None` exactly when `can_countersign`.
+    /// `NOT_SHOWN`, `IN_EFFECT`, `SAME_ENTRY`, or the floor's reconciled-line sentence,
+    /// `cannot_words(Cannot::Reconciled)`); `None` exactly when `can_countersign`.
     pub blocked: Option<String>,
     pub can_countersign: bool,
 }
 
 /// May the move be countersigned from what was drawn? **Pure.** Checked in this order, the first
 /// failure wins:
-/// 1. the statement is a note, an allergy line or a "none known" statement (this window draws no
-///    other kind yet);
+/// 1. the statement is a note, an allergy line or a "none known" statement (the kinds judged here;
+///    a medication line has its own test, `medication::medication_verdict`);
 /// 2. every event the move names is held here and readable (else `NOT_READABLE`);
 /// 3. the statement those events belong to now is the move's set (order does not matter);
 /// 4. every event the move names was drawn, or shown through a drawn row (`covered`: a note
@@ -195,6 +196,9 @@ pub(super) fn allergy_drawing(view: &AllergyPane, events: &[Uuid]) -> Drawing {
 /// the move, its parts and whether it may be countersigned. `Err` when the read failed, or the
 /// move does not wait (NOT_WAITING). `act::countersign_waiting_move_impl` calls it again before
 /// signing, so it needs no waiting check of its own.
+///
+/// A medication line that the group's read would countersign is refused here: this shape carries
+/// no named events, and nothing is signed that was not drawn.
 pub async fn drawn_detail(
     state: &AppState,
     move_id: Uuid,
@@ -203,7 +207,12 @@ pub async fn drawn_detail(
     let Some(e) = drawn.entries.pop() else {
         return Err(not_waiting());
     };
-    Ok((e.m, e.parts, e.verdict))
+    // until Task 7 removes this command: the old page cannot show a medication line's named events
+    let verdict = match e.verdict {
+        Ok(()) if !e.named.is_empty() => Err(not_drawn(StatementKind::MedicationLine)),
+        verdict => verdict,
+    };
+    Ok((e.m, e.parts, verdict))
 }
 
 /// The move is not in the node's waiting list (or this is `--mock`, where nothing waits): the
@@ -225,6 +234,8 @@ pub async fn countersign_move_detail_impl(
         return Err(not_waiting());
     };
     // Asked of the node, not remembered: the tray is node-wide, so this is the list it showed.
+    // until Task 7 removes this command: the old page cannot show a medication line's named events
+    // (`drawn_detail` refuses the line, so this answer is blocked too).
     let (m, parts, verdict) = drawn_detail(state, id).await?;
     Ok(MoveDetailView {
         move_id: m.move_id.to_string(),

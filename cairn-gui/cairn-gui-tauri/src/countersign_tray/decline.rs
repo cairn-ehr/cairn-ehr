@@ -8,7 +8,7 @@ use uuid::Uuid;
 /// The moves onto `to` that are in effect here without a countersignature that counts (an older
 /// build applied them at once): move id → the events that read on `to` because of it.
 ///
-/// `to` is asked ALONE, whatever other groups wait: db/100 marks a move only when exactly one of
+/// `to` is asked ALONE, whatever other groups wait: db/098 marks a move only when exactly one of
 /// its two charts is among those asked for, so asking `from` with it would hide the move.
 pub(super) async fn in_effect(
     tx: &(impl GenericClient + Sync),

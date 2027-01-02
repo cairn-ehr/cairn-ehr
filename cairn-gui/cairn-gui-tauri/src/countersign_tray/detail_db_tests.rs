@@ -391,10 +391,10 @@ async fn a_waiting_none_known_move_draws_its_statement() {
 }
 
 /// A medication line whose stat dose was given, moved by Sue stating the "To" patient received
-/// it: the line is drawn and may be countersigned (5c-3); the row says the mover's dose
-/// statement.
+/// it: the old single-move command cannot show the line's named events, so it says it cannot show
+/// a medication line and offers no Countersign; the row says the mover's dose statement.
 #[tokio::test]
-async fn a_waiting_medication_line_move_may_be_countersigned() {
+async fn a_waiting_medication_line_move_is_not_drawn() {
     let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
@@ -432,13 +432,14 @@ async fn a_waiting_medication_line_move_may_be_countersigned() {
     let detail = countersign_move_detail_impl(&state, &move_id)
         .await
         .unwrap();
-    assert_eq!(detail.blocked, None);
-    assert!(detail.can_countersign);
-    assert!(
-        detail.parts[0].text.starts_with("ceftriaxone"),
-        "{:?}",
-        detail.parts
+    assert_eq!(
+        detail.blocked.as_deref(),
+        Some(
+            "This window cannot show a medication line yet, so it cannot be countersigned \
+             here. Decline it, or countersign it at the node's command line."
+        )
     );
+    assert!(!detail.can_countersign);
 }
 
 /// A move that does not wait (none by that id, or not an id at all): NOT_WAITING, and the window

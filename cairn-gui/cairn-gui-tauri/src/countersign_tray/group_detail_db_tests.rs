@@ -88,6 +88,12 @@ async fn a_group_of_three_is_drawn_and_countersignable() {
     assert!(all.contains("a dose recorded as given "), "{all}");
     assert!(all.contains("Dr Bea"), "{all}");
     assert!(drug.shown.contains(&DOSE_DESTINATION[..40]), "{drug:?}");
+    // One line per event of the move, less the stop the dose completes (named through its dose).
+    let read = drawn_group(&state, &ids).await.unwrap();
+    let mut entries = read.entries.iter();
+    let line = entries.find(|e| e.m.move_id.to_string() == drug.move_id);
+    let events = line.expect("the medication move").m.events.len();
+    assert_eq!(drug.named.len(), events - 1, "{all}");
     // The same read again gives the same fingerprints.
     let again = countersign_group_detail_impl(&state, &strings(&ids))
         .await
@@ -238,7 +244,7 @@ async fn two_waiting_moves_of_one_entry_are_neither_countersignable() {
 }
 
 /// A move in effect uncounted is found when its To chart alone is asked, while another group
-/// between other charts waits (db/100 marks a move only when exactly one of its charts is asked).
+/// between other charts waits (db/098 marks a move only when exactly one of its charts is asked).
 /// It is drawn as its sentence alone. The two are not one group; a move that no longer waits is
 /// absent.
 #[tokio::test]
@@ -267,6 +273,9 @@ async fn a_move_in_effect_is_said_as_that_alone() {
     assert_eq!(mixed.text, NOT_ONE_GROUP);
     assert_eq!(mixed.retry, Retry::AfterReread(Recorded::No));
 
+    let twice = drawn_group(&state, &[other, other]).await.unwrap();
+    assert_eq!(twice.entries.len(), 1, "an id asked twice is one entry");
+
     let g = drawn_group(&state, &[Uuid::now_v7(), other]).await.unwrap();
     assert_eq!(g.entries.len(), 1);
     assert_eq!(g.entries[0].m.move_id, other);
@@ -276,6 +285,33 @@ async fn a_move_in_effect_is_said_as_that_alone() {
         .await
         .unwrap_err();
     assert_eq!(none.text, NOT_WAITING);
+}
+
+/// A move in effect is drawn as its sentence alone, so nothing of From is read for it: a read
+/// that would fail cannot hide the sentence. The seam is a lock on a table only the medication
+/// list reads, with the window's own connection waiting at most 200 ms for one.
+#[tokio::test]
+async fn an_entry_in_effect_needs_no_read_of_from() {
+    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    let (_, ordered) = bea_orders(&owner, &state, a).await;
+    here_as(&state, "sue", "Dr Sue").await;
+    let arrived = uncounted_arrival(&mut owner, &state, ordered, b).await;
+    let window = state.db.as_ref().unwrap();
+    let set = |t: &'static str| async move {
+        window.lock().await.unwrap().batch_execute(t).await.unwrap()
+    };
+    set("SET lock_timeout = '200ms'").await;
+    owner
+        .batch_execute("BEGIN; LOCK TABLE medication_withhold IN ACCESS EXCLUSIVE MODE")
+        .await
+        .unwrap();
+    let read = drawn_group(&state, &[arrived]).await;
+    owner.batch_execute("ROLLBACK").await.unwrap();
+    set("RESET lock_timeout").await;
+    assert_eq!(read.unwrap().entries[0].verdict, Err(IN_EFFECT));
 }
 
 /// A group the node ranks for particular care says why, in the floor's words.
