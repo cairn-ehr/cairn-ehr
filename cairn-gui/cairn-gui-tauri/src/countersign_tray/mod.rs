@@ -28,6 +28,7 @@ pub mod detail;
 pub mod group;
 pub mod group_detail;
 pub mod medication;
+pub mod outcome;
 pub mod view;
 
 use crate::state::AppState;

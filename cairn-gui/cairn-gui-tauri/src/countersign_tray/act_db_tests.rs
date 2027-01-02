@@ -8,7 +8,7 @@
 //! through the owner's console door, as a site with no window would.
 use super::super::tests::sue_files;
 use super::*;
-use crate::countersign_tray::view::{CHANGED, NOT_WAITING};
+use crate::countersign_tray::view::{CHANGED, DECLINED, NOT_WAITING};
 use crate::funnel::view::{Recorded, Retry};
 use crate::med_list::stat_db_tests::release_mark;
 use crate::notes::review::db_tests::{credential, fixture_node_key};

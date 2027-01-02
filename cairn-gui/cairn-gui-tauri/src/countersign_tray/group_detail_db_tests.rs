@@ -188,15 +188,16 @@ async fn a_line_with_an_event_that_cannot_be_opened_is_not_readable() {
     assert_eq!(g.entries[0].verdict, Err(NOT_READABLE));
 }
 
-/// This node's door refuses a second move of a waiting event, so the second arrives from a peer:
-/// neither of the two can be countersigned, and both are still drawn.
-#[tokio::test]
-async fn two_waiting_moves_of_one_entry_are_neither_countersignable() {
-    let Some((_guard, owner, state, a, note, b)) = world().await else {
-        eprintln!("skipped: set CAIRN_TEST_PG");
-        return;
-    };
-    sue_files(&state, a, note, b).await;
+/// Sue files a move of Bea's note, and a peer's second move of the same note arrives: this node's
+/// door refuses a second move of a waiting event, so only a peer's makes two.
+pub(crate) async fn a_peer_moves_it_too(
+    owner: &tokio_postgres::Client,
+    state: &AppState,
+    a: Uuid,
+    note: Uuid,
+    b: Uuid,
+) {
+    sue_files(state, a, note, b).await;
     let (sk, kid) = state
         .signer_for_act(credential("sue"), Now::read())
         .await
@@ -208,7 +209,7 @@ async fn two_waiting_moves_of_one_entry_are_neither_countersignable() {
         basis: Basis::Misfiled,
         dose_received_by: None,
     };
-    let hlc = cairn_node::db::next_hlc(&owner, "peer").await.unwrap();
+    let hlc = cairn_node::db::next_hlc(owner, "peer").await.unwrap();
     let body = cairn_node::reattribution::reattribution_body(
         Uuid::now_v7(),
         a,
@@ -230,6 +231,17 @@ async fn two_waiting_moves_of_one_entry_are_neither_countersignable() {
         )
         .await
         .unwrap();
+}
+
+/// This node's door refuses a second move of a waiting event, so the second arrives from a peer:
+/// neither of the two can be countersigned, and both are still drawn.
+#[tokio::test]
+async fn two_waiting_moves_of_one_entry_are_neither_countersignable() {
+    let Some((_guard, owner, state, a, note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    a_peer_moves_it_too(&owner, &state, a, note, b).await;
 
     let (_, ids) = waiting(&state).await;
     assert_eq!(ids.len(), 2);

@@ -69,19 +69,17 @@ pub struct EntryDetailView {
 #[derive(Debug)]
 pub(super) struct EntryDrawn {
     pub m: PendingMove,
-    #[allow(dead_code)] // names the entry in a press's refusal (Task 5)
     pub kind: StatementKind,
     pub parts: Vec<DrawnPart>,
     pub named: Vec<String>,
     pub verdict: Result<(), &'static str>,
-    #[allow(dead_code)] // read by the group's Decline (Task 5)
+    #[cfg_attr(not(test), allow(dead_code))] // the verdict says it; tests read it
     pub in_effect: bool,
 }
 
 /// The asked moves that still wait, in the order asked, and their reasons for care.
 #[derive(Debug)]
 pub(super) struct GroupDrawn {
-    #[allow(dead_code)] // read by the command registered in Task 7
     pub care: Vec<String>,
     pub entries: Vec<EntryDrawn>,
 }
@@ -410,4 +408,4 @@ mod tests;
 
 #[cfg(test)]
 #[path = "group_detail_db_tests.rs"]
-mod db_tests;
+pub(crate) mod db_tests;

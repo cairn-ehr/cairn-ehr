@@ -1,135 +1,125 @@
-//! Tests for `act.rs` with no database: each outcome's sentence (an unknown commit is never "not
-//! countersigned"; a refusal is the floor's words with nothing prefixed), fixture mode, and the
-//! order of steps, read from the source (`source_guard`) as 5a pins `move_entries`'s. The walks on
-//! a real node are `act_db_tests.rs`.
+//! `act.rs` with no database: fixture mode, the ids a press sends, every verdict said before the
+//! key (`judged`), and the order of steps, read from the source (`source_guard`). Every outcome's
+//! sentence is `outcome_tests.rs`'s; the walks on a real node are `act_db_tests.rs` and
+//! `act_set_db_tests.rs`.
 use super::*;
+use crate::countersign_tray::group_detail::{EntryDrawn, GroupDrawn};
+use crate::countersign_tray::outcome::{NOT_AS_SHOWN, ONE_NOT_WAITING};
+use crate::countersign_tray::view::{CHANGED, NOT_WAITING};
 use crate::funnel::view::{Recorded, Retry};
 use crate::source_guard::{position, rust_fn};
+use cairn_node::reattribution_followup::PendingMove;
+use cairn_node::reattribution_marks::StatementKind;
 
 fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
-/// A commit that got no ordinary answer, as `cairn-node` marks it (#814).
-fn lost() -> anyhow::Error {
-    cairn_node::db_diagnosis::commit_outcome_unknown(id(9), anyhow::anyhow!("connection closed"))
+/// A drawn entry that may be countersigned unless `verdict` says not.
+fn entry(n: u128, verdict: Result<(), &'static str>) -> EntryDrawn {
+    EntryDrawn {
+        m: PendingMove {
+            move_id: id(n),
+            from: id(100),
+            to: id(200),
+            mover_key: "k".into(),
+            recorded_at: "not a time".into(),
+            basis: "misfiled".into(),
+            reason: "r".into(),
+            events: vec![id(n + 1000)],
+            tier3: false,
+            dose_received_by: None,
+        },
+        kind: StatementKind::Note,
+        parts: vec![],
+        named: vec![format!("line {n}")],
+        verdict,
+        in_effect: false,
+    }
+}
+
+fn drawn(entries: Vec<EntryDrawn>) -> GroupDrawn {
+    GroupDrawn {
+        care: vec!["take care".into()],
+        entries,
+    }
+}
+
+/// What `judged` refuses with, when the page sent what `was` would have drawn.
+fn refusal(now: &GroupDrawn, of: usize, was: &GroupDrawn) -> ErrorView {
+    let words: Vec<String> = was.entries.iter().map(shown).collect();
+    let sent = Sent {
+        shown: words.iter().map(String::as_str).collect(),
+        care: &was.care,
+    };
+    judged(now, of, Some(&sent)).unwrap_err()
 }
 
 #[test]
-fn the_sentences_are_fixed() {
-    assert_eq!(
-        COUNTERSIGNED,
-        "Countersigned. It now reads on the \"To\" chart."
-    );
-    assert_eq!(
-        COUNTERSIGNED_WAITS,
-        "Countersigned, but it has not moved on this node:"
-    );
-    assert_eq!(DECLINED, "Declined. The move was withdrawn.");
-    assert_eq!(
-        NOT_KNOWN_CS,
-        "Whether this was countersigned is NOT known: the node did not answer. The list has been read again."
-    );
-    assert_eq!(
-        NOT_KNOWN_DECLINE,
-        "Whether this was declined is NOT known: the node did not answer. The list has been read again."
-    );
+fn what_was_shown_and_still_may_be_signed_passes() {
+    let g = drawn(vec![entry(1, Ok(())), entry(2, Ok(()))]);
+    let words: Vec<String> = g.entries.iter().map(shown).collect();
+    let sent = Sent {
+        shown: words.iter().map(String::as_str).collect(),
+        care: &g.care,
+    };
+    let names = judged(&g, 2, Some(&sent)).unwrap();
+    assert_eq!(names.len(), 2);
+    assert_eq!(names[0].lead(), "A note, recorded here not a time: ");
 }
 
-/// Every arm of a recorded countersign, worded from where the statement reads after it (`from`
-/// is chart 1, `to` chart 2). Only "reads on To" stands alone; every other sentence ends on a
-/// colon, so it must carry at least one reason line, and none claims what was not read.
+/// Gone, then blocked, then not as shown, then care: the first that holds, and for the entries the
+/// first in the order sent.
 #[test]
-fn a_recorded_countersign_says_where_the_statement_reads() {
-    let after = |now| countersign_outcome(Ok(id(9)), id(1), id(2), now).unwrap();
-    let moved = after(Ok(Some(id(2))));
-    assert_eq!(
-        (moved.text.as_str(), moved.reasons.len()),
-        (COUNTERSIGNED, 0)
-    );
-    let unread = anyhow::anyhow!("reading where it reads: connection reset");
-    for (now, text, reason) in [
-        (Ok(Some(id(1))), COUNTERSIGNED_WAITS, STILL_ON_FROM),
-        (Ok(Some(id(7))), COUNTERSIGNED_WAITS, ON_ANOTHER_CHART),
-        (Ok(None), COUNTERSIGNED_WAITS, NOT_HELD_NOW),
-        (
-            Err(unread),
-            COUNTERSIGNED_UNPLACED,
-            "reading where it reads: connection reset",
-        ),
+fn the_verdicts_before_the_key_in_their_order() {
+    let lead = "A note, recorded here not a time: ";
+    let was = drawn(vec![entry(1, Ok(())), entry(2, Ok(()))]);
+    assert_eq!(refusal(&was, 3, &was).text, ONE_NOT_WAITING);
+    assert_eq!(refusal(&drawn(vec![]), 1, &was).text, NOT_WAITING);
+
+    let mut now = drawn(vec![entry(1, Ok(())), entry(2, Err(CHANGED))]);
+    now.entries[0].named.push("another".into());
+    now.care.clear();
+    let blocked = refusal(&now, 2, &was);
+    assert_eq!(blocked.text, format!("{lead}{CHANGED}"));
+    assert_eq!(blocked.retry, Retry::AfterReread(Recorded::No));
+
+    now.entries[1] = entry(2, Ok(()));
+    assert_eq!(refusal(&now, 2, &was).text, format!("{lead}{NOT_AS_SHOWN}"));
+    now.entries[0] = entry(1, Ok(()));
+    // Only the reasons for care differ: no entry is named.
+    assert_eq!(refusal(&now, 2, &was).text, NOT_AS_SHOWN);
+
+    let one = drawn(vec![entry(1, Ok(()))]);
+    let blocked = drawn(vec![entry(1, Err(CHANGED))]);
+    assert_eq!(refusal(&blocked, 1, &one).text, CHANGED);
+    let differs = drawn(vec![entry(2, Ok(()))]);
+    assert_eq!(refusal(&differs, 1, &one).text, NOT_AS_SHOWN);
+}
+
+/// The old single command sends nothing it was shown; a blocked entry is still refused.
+#[test]
+fn with_nothing_sent_only_the_verdict_and_the_waiting_are_judged() {
+    let g = drawn(vec![entry(1, Ok(()))]);
+    assert!(judged(&g, 1, None).is_ok());
+    let blocked = drawn(vec![entry(1, Err(CHANGED))]);
+    assert_eq!(judged(&blocked, 1, None).unwrap_err().text, CHANGED);
+}
+
+#[test]
+fn the_ids_a_press_sends() {
+    let (a, b) = (id(1).to_string(), id(2).to_string());
+    let read = |ids: &[&str]| ticked_ids(ids.iter().copied());
+    assert_eq!(read(&[&b, &a]).unwrap(), [id(2), id(1)]);
+    for (ids, text) in [
+        (vec![], NOT_WAITING),
+        (vec![a.as_str(), "not a move"], NOT_WAITING),
+        (vec![a.as_str(), b.as_str(), a.as_str()], NOT_AS_SHOWN),
     ] {
-        let report = after(now);
-        assert_eq!(report.text, text);
-        assert_eq!(report.reasons, [reason]);
+        let refusal = read(&ids).unwrap_err();
+        assert_eq!(refusal.text, text, "{ids:?}");
+        assert_eq!(refusal.retry, Retry::AfterReread(Recorded::No));
     }
-    assert_eq!(STILL_ON_FROM, "It still reads on the \"From\" chart.");
-    assert_eq!(ON_ANOTHER_CHART, "It now reads on another chart.");
-    assert_eq!(NOT_HELD_NOW, "This node does not hold it now.");
-    assert_eq!(
-        COUNTERSIGNED_UNPLACED,
-        "Countersigned. Where it reads now could not be read:"
-    );
-}
-
-/// No outcome ends on a dangling colon: every sentence that ends on one carries a reason.
-#[test]
-fn no_outcome_ends_on_a_dangling_colon() {
-    let nows: [fn() -> anyhow::Result<Option<Uuid>>; 5] = [
-        || Ok(Some(id(1))),
-        || Ok(Some(id(2))),
-        || Ok(Some(id(7))),
-        || Ok(None),
-        || Err(anyhow::anyhow!("lost")),
-    ];
-    for now in nows {
-        let report = countersign_outcome(Ok(id(9)), id(1), id(2), now()).unwrap();
-        if report.text.ends_with(':') {
-            assert!(!report.reasons.is_empty(), "{report:?}");
-            assert!(
-                report.reasons.iter().all(|r| !r.trim().is_empty()),
-                "{report:?}"
-            );
-        }
-    }
-}
-
-/// Review Focus 5 (#814): the commit may have landed, so it is NOT known, never "not
-/// countersigned" or "not declined", and nothing else is claimed. Its one reason names the event
-/// to look for and the cause, as the move door's own not-known sentence does, so the outcome can
-/// be traced afterwards.
-#[test]
-fn a_lost_commit_is_not_known() {
-    let traced = vec![format!("event {}: connection closed", id(9))];
-    let report = countersign_outcome(Err(lost()), id(1), id(2), Ok(None)).unwrap();
-    assert_eq!(report.text, NOT_KNOWN_CS);
-    assert_eq!(report.reasons, traced);
-    let report = decline_outcome(Err(lost())).unwrap();
-    assert_eq!(report.text, NOT_KNOWN_DECLINE);
-    assert_eq!(report.reasons, traced);
-    assert!(!report.text.contains("not declined"));
-}
-
-/// A refusal is the floor's own sentence, nothing prefixed, with the retry its class earns (a
-/// refusal may not be pressed again).
-#[test]
-fn a_refusal_is_the_floors_words_alone() {
-    let floor = anyhow::anyhow!("reattribution countersign: the floor's sentence");
-    let refusal = countersign_outcome(Err(floor), id(1), id(2), Ok(None)).unwrap_err();
-    assert_eq!(
-        refusal.text,
-        "reattribution countersign: the floor's sentence"
-    );
-    let floor = anyhow::anyhow!("reattribution withdraw: the floor's sentence");
-    let refusal = decline_outcome(Err(floor)).unwrap_err();
-    assert_eq!(refusal.text, "reattribution withdraw: the floor's sentence");
-    assert_ne!(refusal.retry, Retry::AfterReread(Recorded::Unknown));
-}
-
-#[test]
-fn a_recorded_decline() {
-    let report = decline_outcome(Ok(id(9))).unwrap();
-    assert_eq!(report.text, DECLINED);
-    assert!(report.reasons.is_empty());
 }
 
 /// Fixture mode signs nothing, before anything else is asked.
@@ -144,12 +134,17 @@ async fn fixture_mode_cannot_act() {
         decline_waiting_move_impl(&state, &move_id, None)
             .await
             .unwrap_err(),
+        countersign_waiting_moves_impl(&state, &[], &[], None)
+            .await
+            .unwrap_err(),
+        decline_waiting_moves_impl(&state, &[], None)
+            .await
+            .unwrap_err(),
     ] {
         assert_eq!(refusal.text, FIXTURE);
         assert_eq!(refusal.retry, Retry::Never);
     }
 }
-
 /// `needles` appear in `body` in this order.
 fn in_order(body: &str, needles: &[&str]) {
     for pair in needles.windows(2) {
@@ -162,36 +157,40 @@ fn in_order(body: &str, needles: &[&str]) {
     }
 }
 
-/// The order is the safety content: the waiting check and the drawn verdict (one snapshot)
-/// before the key, so a stale or grown statement is refused without a passphrase, and nothing is
-/// signed that the tray could not draw. A behavioural test sees one refusal at a time.
+/// The order is the safety content: every verdict the window can judge is said before the key, so
+/// nothing is signed that was not shown, and the check after runs with the connection let go. A
+/// behavioural test sees one refusal at a time. The declines' order is `decline_tests.rs`'s.
 #[test]
 fn the_order_of_steps() {
     let src = include_str!("act.rs");
-    let countersign = rust_fn(src, "countersign_waiting_move_impl");
     in_order(
-        countersign,
+        rust_fn(src, "countersign_waiting_moves_impl"),
+        &["is_mock()", "ticked_ids(", "countersign_set("],
+    );
+    in_order(
+        rust_fn(src, "countersign_waiting_move_impl"),
         &[
             "is_mock()",
             "drawn_detail(",
             "verdict.map_err(",
-            "signer_for_act(",
-            "countersign_move(",
-            "chart_now(",
-            "countersign_outcome(",
+            "countersign_set(",
         ],
     );
-    let decline = rust_fn(src, "decline_waiting_move_impl");
     in_order(
-        decline,
+        rust_fn(src, "countersign_set"),
         &[
-            "is_mock()",
-            "still_waiting(",
+            "drawn_group(",
+            "judged(",
             "signer_for_act(",
-            "withdraw_move(",
-            "decline_outcome(",
+            "follow_up_set(",
+            "chart_now(",
+            "drop(db)",
+            "check_after(",
+            "countersigned(",
         ],
     );
-    // Decline never reads the pane: what the tray cannot draw may still be declined.
-    assert!(!decline.contains("drawn_detail("), "{decline}");
+    in_order(
+        rust_fn(src, "judged"),
+        &["entries.len()", ".verdict", "shown(", ".care"],
+    );
 }
