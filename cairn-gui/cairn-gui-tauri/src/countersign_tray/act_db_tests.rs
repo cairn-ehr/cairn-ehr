@@ -8,7 +8,8 @@
 //! through the owner's console door, as a site with no window would.
 use super::super::tests::sue_files;
 use super::*;
-use crate::countersign_tray::view::{CHANGED, NOT_WAITING};
+use crate::countersign_tray::group_detail::countersign_group_detail_impl;
+use crate::countersign_tray::view::{CHANGED, DECLINED, NOT_WAITING};
 use crate::funnel::view::{Recorded, Retry};
 use crate::med_list::stat_db_tests::release_mark;
 use crate::notes::review::db_tests::{credential, fixture_node_key};
@@ -37,6 +38,26 @@ async fn sue_filed(
     waiting[0].move_id.to_string()
 }
 
+/// What the page sends for the one move `move_id` after opening its group.
+async fn drawn(state: &AppState, move_id: &str) -> Ticked {
+    let ids = [move_id.to_string()];
+    let view = countersign_group_detail_impl(state, &ids).await.unwrap();
+    Ticked {
+        move_id: move_id.into(),
+        shown: view.entries[0].shown.clone(),
+    }
+}
+
+/// **Countersign** on a group of one, with what was drawn before.
+async fn countersign(
+    state: &AppState,
+    ticked: &Ticked,
+    staff: &str,
+) -> Result<ActReport, ErrorView> {
+    let moves = std::slice::from_ref(ticked);
+    countersign_waiting_moves_impl(state, moves, &[], credential(staff)).await
+}
+
 /// Zed holds the countersigner right.
 async fn grant_zed(owner: &tokio_postgres::Client) {
     owner
@@ -59,7 +80,7 @@ async fn a_countersigner_countersigns_and_the_note_moves() {
     };
     grant_zed(&owner).await;
     let move_id = sue_filed(&owner, &state, a, note, b).await;
-    let report = countersign_waiting_move_impl(&state, &move_id, credential("zed"))
+    let report = countersign(&state, &drawn(&state, &move_id).await, "zed")
         .await
         .unwrap();
     assert_eq!(
@@ -83,7 +104,7 @@ async fn the_mover_cannot_countersign_but_may_decline() {
         return;
     };
     let move_id = sue_filed(&owner, &state, a, note, b).await;
-    let refusal = countersign_waiting_move_impl(&state, &move_id, credential("sue"))
+    let refusal = countersign(&state, &drawn(&state, &move_id).await, "sue")
         .await
         .unwrap_err();
     // Exactly what the countersigner reads: the node's step, then the floor's own sentence.
@@ -135,7 +156,7 @@ async fn a_member_without_the_right_is_refused_in_the_floors_words() {
         return;
     };
     let move_id = sue_filed(&owner, &state, a, note, b).await;
-    let refusal = countersign_waiting_move_impl(&state, &move_id, credential("zed"))
+    let refusal = countersign(&state, &drawn(&state, &move_id).await, "zed")
         .await
         .unwrap_err();
     assert_eq!(
@@ -171,14 +192,19 @@ async fn a_move_withdrawn_elsewhere_no_longer_waits() {
     };
     grant_zed(&owner).await;
     let move_id = sue_filed(&owner, &state, a, note, b).await;
+    let ticked = drawn(&state, &move_id).await;
+    let no_move = Ticked {
+        move_id: "not a move".into(),
+        shown: ticked.shown.clone(),
+    };
     decline_waiting_move_impl(&state, &move_id, credential("sue"))
         .await
         .unwrap();
     let before = release_mark(&owner).await;
     for refusal in [
-        countersign_waiting_move_impl(&state, &move_id, credential("zed")).await,
+        countersign(&state, &ticked, "zed").await,
         decline_waiting_move_impl(&state, &move_id, credential("zed")).await,
-        countersign_waiting_move_impl(&state, "not a move", credential("zed")).await,
+        countersign(&state, &no_move, "zed").await,
     ] {
         let refusal = refusal.unwrap_err();
         assert_eq!(refusal.text, NOT_WAITING);
@@ -203,6 +229,7 @@ async fn an_addition_signed_after_the_row_was_drawn_is_changed_before_the_key() 
     };
     grant_zed(&owner).await;
     let move_id = sue_filed(&owner, &state, a, note, b).await;
+    let ticked = drawn(&state, &move_id).await;
     let (bea_sk, bea_kid) = state
         .signer_for_act(credential("bea"), Now::read())
         .await
@@ -233,11 +260,10 @@ async fn an_addition_signed_after_the_row_was_drawn_is_changed_before_the_key() 
     .expect("the addition signs");
 
     let before = release_mark(&owner).await;
-    let refusal = countersign_waiting_move_impl(&state, &move_id, credential("zed"))
-        .await
-        .unwrap_err();
+    let refusal = countersign(&state, &ticked, "zed").await.unwrap_err();
+    // Drawn as countersignable, blocked now: refused before the key, and the group read again.
     assert_eq!(refusal.text, CHANGED);
-    assert_eq!(refusal.retry, Retry::Never);
+    assert_eq!(refusal.retry, Retry::AfterReread(Recorded::No));
     assert_eq!(
         release_mark(&owner).await,
         before,
@@ -281,15 +307,20 @@ async fn a_lost_commit_is_not_known() {
         )
         .await
         .unwrap();
-    let report = countersign_waiting_move_impl(&state, &move_id, credential("zed")).await;
+    let report = countersign(&state, &drawn(&state, &move_id).await, "zed").await;
     owner.batch_execute(drop).await.unwrap();
     let report = report.unwrap();
     assert_eq!(
         report.text,
         "Whether this was countersigned is NOT known: the node did not answer. The list has been read again."
     );
-    // One line naming the event to look for, then its cause.
-    assert_eq!(report.reasons.len(), 1, "{:?}", report.reasons);
+    // One line naming the event to look for, then its cause; then that no check was run.
+    assert_eq!(report.reasons.len(), 2, "{:?}", report.reasons);
+    assert_eq!(
+        report.reasons[1],
+        "If anything moved, it was NOT checked against the allergies and medicines on the \"To\" \
+         chart: look at both there."
+    );
     assert!(
         report.reasons[0].starts_with("event "),
         "{:?}",
@@ -302,12 +333,11 @@ async fn a_lost_commit_is_not_known() {
 /// countersigner may decline what the tray cannot draw even when drawing it FAILS. The seam: the
 /// owner holds the notes pane's drafts table (`note_draft_part`, read by `list_patient_notes` and
 /// by nothing on the decline path) locked, and the window's own connection waits at most 200 ms
-/// for a lock, so the pane read fails with 55P03. The opened row fails, proving the seam bites;
+/// for a lock, so the pane read fails with 55P03. The group read fails, proving the seam bites;
 /// Decline still signs. (Grant subtraction cannot reach here: a `SET ROLE` connection is refused
 /// at the key as over-powered, before the withdraw.)
 #[tokio::test]
 async fn decline_does_not_wait_on_the_pane_read() {
-    use crate::countersign_tray::detail::countersign_move_detail_impl;
     let Some((_guard, owner, state, a, note, b)) = world().await else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
@@ -323,7 +353,8 @@ async fn decline_does_not_wait_on_the_pane_read() {
         .batch_execute("BEGIN; LOCK TABLE note_draft_part IN ACCESS EXCLUSIVE MODE")
         .await
         .unwrap();
-    let opened = countersign_move_detail_impl(&state, &move_id).await;
+    let ids = [move_id.clone()];
+    let opened = countersign_group_detail_impl(&state, &ids).await;
     let report = decline_waiting_move_impl(&state, &move_id, credential("zed")).await;
     owner.batch_execute("ROLLBACK").await.unwrap();
     set("RESET lock_timeout").await;

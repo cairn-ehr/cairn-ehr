@@ -180,7 +180,7 @@ fn each_button_names_its_item_and_leads_somewhere() {
     let sync = js_fn(STATUS_JS, "syncStatusButtons");
     assert!(
         sync.contains(
-            "\n    else button.hidden = rowHolding(button.dataset.ids.split(\" \")) === null;"
+            "\n    else if (button.dataset.act === \"go-to\") button.hidden = rowHolding(button.dataset.ids.split(\" \")) === null;"
         ),
         "{sync}"
     );
@@ -459,6 +459,7 @@ fn record_status_js_reads_no_field_the_backend_does_not_send() {
             reason: None,
             move_id: None,
             can_withdraw: false,
+            show_at_front_door: false,
             go_to: vec![],
             go_to_label: "l",
         }],

@@ -17,8 +17,8 @@
 //!
 //! KNOWN GAPS. In these cases the withdraw still goes ahead, and something stays behind (#1490). A
 //! check in the database door would close the first three for every client. The door makes none
-//! today, so a withdraw that does not come through this file (Decline in the front door's tray, the
-//! command line) is refused for none of what this file checks either:
+//! today, so a withdraw from the command line or straight at the door is refused for none of what
+//! this file checks either (#1490):
 //!
 //! - an addition this node HOLDS but cannot open: db/095 and db/096 leave it out of the statement,
 //!   so nothing seems to have been added. If it is a dose, the order goes back alone;
@@ -39,6 +39,10 @@
 //! The steps, every verdict before the key is asked for (pinned by `the_order_of_steps`): the chart
 //! on screen, fixture mode, a readable id, [`withdrawable`], the key, the act. WHO may withdraw is
 //! the database door's decision (db/094), not this file's.
+//!
+//! The front door's tray makes the same two checks before it declines a move already in effect
+//! (`countersign_tray/decline.rs`, slice 5c-3), so they answer [`Since`], which each caller words
+//! for where it stands.
 use super::move_entries::{led, not_known, read_failed, FIXTURE};
 use crate::countersign_tray::event_types;
 use crate::funnel::view::{ErrorView, Recorded};
@@ -86,6 +90,35 @@ pub const LINE_REFERS: &str = "Someone is still writing a medication line that r
 pub const CANNOT_TELL: &str = "Whether anything was added to it since cannot be read here, so the \
                                move was not withdrawn. Ask whoever runs the node.";
 
+/// What stands in the way of sending an arrived statement back: what the checks found, not yet
+/// worded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Since {
+    /// A dose was recorded on the chart it arrived on.
+    Dose,
+    /// Anything else was added to it there.
+    Added,
+    /// Someone's addition to it is open and not signed.
+    BeingAddedTo,
+    /// An unsigned medication line refers to it.
+    LineRefers,
+    /// The statement cannot be read whole here.
+    CannotTell,
+}
+
+impl Since {
+    /// The finding for the clinician who is looking at the chart it arrived on. Pure.
+    fn on_this_chart(self) -> &'static str {
+        match self {
+            Since::Dose => DOSE_SINCE,
+            Since::Added => ADDED_SINCE,
+            Since::BeingAddedTo => BEING_ADDED_TO,
+            Since::LineRefers => LINE_REFERS,
+            Since::CannotTell => CANNOT_TELL,
+        }
+    }
+}
+
 /// A move that may be withdrawn from the chart on screen, as read before the key.
 #[derive(Debug, Clone, Copy)]
 struct Found {
@@ -124,7 +157,7 @@ fn outcome(result: anyhow::Result<Uuid>, found: Found) -> Result<NoteSignReport,
 /// Why the uncounted arrival of `events` may not be withdrawn: the statement they belong to holds
 /// an event the move did not name, or cannot be read. `None` when nothing more is seen in it, which
 /// is not always proof that nothing was added (the module doc's KNOWN GAPS).
-async fn grown(tx: &Transaction<'_>, events: &[Uuid]) -> anyhow::Result<Option<&'static str>> {
+pub(crate) async fn grown(tx: &Transaction<'_>, events: &[Uuid]) -> anyhow::Result<Option<Since>> {
     let ids: Vec<String> = events.iter().map(Uuid::to_string).collect();
     // One row for each event; no statement, or none this node can read, is an empty array.
     let rows = tx
@@ -139,7 +172,7 @@ async fn grown(tx: &Transaction<'_>, events: &[Uuid]) -> anyhow::Result<Option<&
     let statements: Vec<Vec<String>> = rows.iter().map(|r| r.get(0)).collect();
     // A mark that names no event says as little as a statement that cannot be read.
     if statements.is_empty() || statements.iter().any(Vec::is_empty) {
-        return Ok(Some(CANNOT_TELL));
+        return Ok(Some(Since::CannotTell));
     }
     let added = statements
         .concat()
@@ -152,9 +185,9 @@ async fn grown(tx: &Transaction<'_>, events: &[Uuid]) -> anyhow::Result<Option<&
     }
     let types = event_types(tx, &added).await?;
     Ok(Some(if types.values().any(|t| t == GIVEN_EVENT_TYPE) {
-        DOSE_SINCE
+        Since::Dose
     } else {
-        ADDED_SINCE
+        Since::Added
     }))
 }
 
@@ -166,11 +199,11 @@ async fn grown(tx: &Transaction<'_>, events: &[Uuid]) -> anyhow::Result<Option<&
 ///
 /// Only work the node has SAVED, in the two stores it has for it: note drafts (db/065) and the
 /// medication list (db/078). One discarded, signed or put in the record by the timer is in neither.
-async fn being_written(
+pub(crate) async fn being_written(
     tx: &Transaction<'_>,
     patient: Uuid,
     events: &[Uuid],
-) -> anyhow::Result<Option<&'static str>> {
+) -> anyhow::Result<Option<Since>> {
     let ids: Vec<String> = events.iter().map(Uuid::to_string).collect();
     // The two ways an unsigned medication line names a charted one: set aside beside it
     // ("med:<thread>"), or restoring one of its set-aside versions.
@@ -195,7 +228,7 @@ async fn being_written(
             .iter()
             .any(|d| d.addendum_to.is_some_and(|to| events.contains(&to)))
         {
-            return Ok(Some(BEING_ADDED_TO));
+            return Ok(Some(Since::BeingAddedTo));
         }
         // A list is one writer's; the lines of a writer not known are a list of their own.
         let named_writers = writers.iter().filter(|(_, on, ..)| *on == chart);
@@ -207,7 +240,7 @@ async fn being_written(
                         .is_some_and(|v| versions.contains(&v.to_string()))
             });
             if refers {
-                return Ok(Some(LINE_REFERS));
+                return Ok(Some(Since::LineRefers));
             }
         }
     }
@@ -250,7 +283,7 @@ async fn withdrawable(state: &AppState, patient: Uuid, move_id: Uuid) -> Result<
             None => being_written(tx, patient, &m.events).await?,
         };
         Ok(match why {
-            Some(why) => Err(refused(why)),
+            Some(why) => Err(refused(why.on_this_chart())),
             None => Ok(Found {
                 kind: statement_kind(&m.event_types),
                 uncounted: true,

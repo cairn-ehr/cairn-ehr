@@ -30,6 +30,7 @@ pub mod photo_evidence;
 pub mod reattribution;
 pub mod reattribution_exception_marks;
 pub mod reattribution_followup;
+pub mod reattribution_followup_set;
 pub mod reattribution_marks;
 pub mod reattribution_set;
 pub mod reattribution_sheet;

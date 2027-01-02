@@ -113,6 +113,10 @@ fn webview_calls() -> BTreeSet<&'static str> {
         ("duplicates.js", include_str!("../src-ui/duplicates.js")),
         ("worklist.js", include_str!("../src-ui/worklist.js")),
         (
+            "countersign_group.js",
+            include_str!("../src-ui/countersign_group.js"),
+        ),
+        (
             "countersign_tray.js",
             include_str!("../src-ui/countersign_tray.js"),
         ),

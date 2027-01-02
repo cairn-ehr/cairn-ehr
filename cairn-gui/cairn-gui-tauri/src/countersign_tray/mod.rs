@@ -12,20 +12,23 @@
 //!    kept);
 //! 2. the types of the events the moves name (`kind_words`), one statement;
 //! 3. the movers' names (`cairn_note_signer_name`), one statement;
-//! 4. why each tier-3 move needs particular care (`cairn_reattribution_tier3_reasons`, the
-//!    floor's own words), one statement;
-//! 5. ONE `candidates_by_id` over both charts of every move: the name and age as the search shows
+//! 4. ONE `candidates_by_id` over both charts of every move: the name and age as the search shows
 //!    them (so a synthetic chart is marked as on every list);
-//! 6. ONE `chart_facts` over the same charts: the date of birth (with its precision) and sex at
+//! 5. ONE `chart_facts` over the same charts: the date of birth (with its precision) and sex at
 //!    birth from `patient_demographic` — never `patient_chart.dob`/`sex`, which registration never
 //!    fills.
 //!
 //! They are separate statements, not one snapshot: `pending`'s rows and an event's type never
 //! change once written, and the names and facts are read as they stand now, as any list's are.
-//! Then, with the lock released and only once every row was built, every row's two charts are
+//! Then, with the lock released and only once every group was built, every group's two charts are
 //! admitted to `AppState::shown`, so **Open** works through the ordinary `open_chart`.
 pub mod act;
+pub mod decline;
 pub mod detail;
+pub mod group;
+pub mod group_detail;
+pub mod medication;
+pub mod outcome;
 pub mod view;
 
 use crate::state::AppState;
@@ -35,7 +38,7 @@ use cairn_medication_view::ChartSet;
 use cairn_node::db_diagnosis::operator_chain;
 use cairn_node::patient::candidate_read::candidates_by_id;
 use cairn_node::patient::compare::chart_facts;
-use cairn_node::reattribution_followup::{pending, PendingMove};
+use cairn_node::reattribution_followup::pending;
 use std::collections::HashMap;
 use tokio_postgres::GenericClient;
 use uuid::Uuid;
@@ -58,8 +61,8 @@ pub async fn countersign_tray_count_impl(state: &AppState) -> TrayCountView {
     count_view(count)
 }
 
-/// The tray's open list: every waiting move, both patients named. A failed read is the list's
-/// error line; `--mock` lists nothing.
+/// The tray's open list: every waiting move in its group (`group.rs`), both patients named. A
+/// failed read is the list's error line; `--mock` lists nothing.
 pub async fn countersign_tray_list_impl(state: &AppState) -> CountersignListView {
     let Some(db) = state.db.as_ref() else {
         return list_view(Ok(TrayRead::default()), &chrono::Local, today());
@@ -78,7 +81,7 @@ pub async fn countersign_tray_list_impl(state: &AppState) -> CountersignListView
         .unwrap_or_default();
     // The window supplies the zone, as the notes pane does (ruling R10).
     let view = list_view(read, &chrono::Local, today());
-    // A list that failed shows no row, so no chart of it is put on screen.
+    // A list that failed shows no group, so no chart of it is put on screen.
     if view.error.is_none() {
         admit(state, shown.iter()).await;
     }
@@ -100,7 +103,7 @@ async fn read_tray(db: &tokio_postgres::Client) -> anyhow::Result<TrayRead> {
     let events: Vec<Uuid> = moves.iter().flat_map(|m| m.events.clone()).collect();
     let event_types = event_types(db, &events).await?;
     let keys: Vec<&str> = moves.iter().map(|m| m.mover_key.as_str()).collect();
-    // A key this node cannot name gives NULL, and is left out: the row then says so.
+    // A key this node cannot name gives NULL, and is left out: the summary then says so.
     let mover_names = db
         .query(
             "SELECT k, n FROM unnest($1::text[]) k, cairn_note_signer_name(k) n \
@@ -111,25 +114,6 @@ async fn read_tray(db: &tokio_postgres::Client) -> anyhow::Result<TrayRead> {
         .iter()
         .map(|r| (r.get(0), r.get(1)))
         .collect();
-    // Tier-3 moves only: a move the node did not rank first has no reasons to show.
-    let tier3: Vec<_> = moves.iter().filter(|m| m.tier3).collect();
-    let column = |f: fn(&PendingMove) -> String| tier3.iter().map(|m| f(m)).collect::<Vec<_>>();
-    let care = db
-        .query(
-            "SELECT m::text, cairn_reattribution_tier3_reasons(f, t, b) \
-               FROM unnest($1::text[]::uuid[], $2::text[]::uuid[], $3::text[]::uuid[], \
-                           $4::text[]) AS x(m, f, t, b)",
-            &[
-                &column(|m| m.move_id.to_string()),
-                &column(|m| m.from.to_string()),
-                &column(|m| m.to.to_string()),
-                &column(|m| m.basis.clone()),
-            ],
-        )
-        .await?
-        .iter()
-        .map(|r| Ok((r.get::<_, String>(0).parse()?, r.get(1))))
-        .collect::<anyhow::Result<_>>()?;
     let today: String = db.query_one("SELECT current_date::text", &[]).await?.get(0);
     let candidates = candidates_by_id(db, charts.members(), &today)
         .await?
@@ -145,7 +129,6 @@ async fn read_tray(db: &tokio_postgres::Client) -> anyhow::Result<TrayRead> {
         moves,
         event_types,
         mover_names,
-        care,
         candidates,
         charts,
     })

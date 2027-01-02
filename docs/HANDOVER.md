@@ -3,15 +3,25 @@
 ## ⇒ NEXT
 
 > [!IMPORTANT]
-> **⇒ Reattribution slice 5c-2, the move sheet (#1302), is built on PR
-> [#1494](https://github.com/cairn-ehr/cairn-ehr/pull/1494)**
+> **⇒ Reattribution slice 5c-2, the move sheet (#1302), is MERGED (2027-01-02, PR
+> [#1494](https://github.com/cairn-ehr/cairn-ehr/pull/1494))**
 > ([ADR-0127](spec/decisions/0127-one-sheet-moves-what-was-entered-on-the-wrong-chart.md), spec v0.129, `db/099`,
 > generation and window floor 99). *Wrong chart?*, beside the patient's name, lists what the person here entered on this
 > chart, ticks one visit's worth, and moves notes, allergies and medications with one signature, all or none; it then
 > checks the medicines and allergies on the chart they arrived on.
-> - **Next, in order:** merge #1494; then **design 5c-3** (one countersignature for the set; the tray must learn to draw a
->   medication line, which today can be countersigned only at the command line) and **5c-4** (unsigned work moves too),
->   each needing the maintainer's approval before it is built; then slice 6 (the wrong-mark repair, with #1282).
+> - **Next, in order:** **build 5c-3** on draft PR [#1502](https://github.com/cairn-ehr/cairn-ehr/pull/1502). The
+>   maintainer approved its design on 2027-01-02 (section *Design — 5c-3* of the slice-5 design). The plan is
+>   `docs/superpowers/plans/2027-01-02-reattribution-slice-5c3-set-countersign.md`: eight tasks, none started
+>   (ADR-0128, spec v0.130, RUNBOOK §49; no database function changes). Its *Calls made while planning* lists seven
+>   more calls for the maintainer. Then **design 5c-4** (unsigned work moves too), which needs approval too; then
+>   slice 6 (the wrong-mark repair, with #1282).
+> - **5c-3 in short:** the tray groups waiting moves by mover, charts and basis; one signature countersigns or
+>   declines the ticked entries, all or none; a medication line is shown as the move sheet shows it, with every event
+>   named and not shown in full (the maintainer's choice, 2027-01-02; **#1501**: the window shows a line's earlier
+>   doses nowhere); a decline of a move already in effect makes the light's Withdraw checks (#1490's window half).
+> - **A branch with no PR: `origin/claude/gifted-franklin-an824c`** (2026-12-18, two commits: a user guide under
+>   `docs/users/` and a refresh of the developer manual and README, 3 086 lines). It predates slices 5c-1 and 5c-2, so
+>   its page on moving a misfiled entry is out of date. The maintainer decides whether it becomes a PR.
 > - **The maintainer should read "Calls made" in ADR-0126 and ADR-0127.** Above all: the order of the alerts; that the
 >   sheet never ticks an earlier visit, and so ticks nothing after a visit that only changed or signed something, nor
 >   when they last worked on the chart at another terminal; that a dose is named by the time it was given; that a note
@@ -348,7 +358,7 @@ the 2026-11-15 milestone review filed #1128–#1139.
 
 ---
 
-**Session date:** 2027-01-01 → 01-02 (reattribution slice 5c-2 planned and built on PR #1494: ADR-0127, `db/099`) · 2026-12-31 → 2027-01-01 (reattribution slice 5c-1 built on PR #1488: ADR-0126, no database change) · 2026-12-29 → 12-31 (this file and ROADMAP brought up to the tech-debt loop's merges; reattribution slice 5c designed, then redesigned after the maintainer's rulings, draft PR #1488; #1490 filed) · 2026-12-16 → 12-17 (the window's frame designed, planned and built on draft PR #1399; #1401 filed; the maintainer's two rulings on the dashboard's medication lines taken and built) · 2026-12-05 → 12-06 (slice 5b-2 designed, approved, planned and built on PR #1308: ADR-0125, `db/098`; #1309, #1310 (the whole-branch review's residuals) and #1311 (the final review's) filed; the maintainer's rulings on both taken; PR #1312 for the residuals that needed none) · 2026-12-05 (reattribution slice 5b-1 built, PR #1304: ADR-0124; #1305 filed for 5b-2, #1307 the final review's residuals) · 2026-12-02 → 12-03 (reattribution slice 5a built, PR #1291: ADR-0123, `db/097`; #1292–#1303 filed, #673 and #1211 commented) · 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1290 filed, #1116 and #1269 commented) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
+**Session date:** 2027-01-02 (reattribution slice 5c-3 designed and approved, planned, not built; draft PR #1502; #1501 filed) · 2027-01-01 → 01-02 (reattribution slice 5c-2 planned and built on PR #1494: ADR-0127, `db/099`) · 2026-12-31 → 2027-01-01 (reattribution slice 5c-1 built on PR #1488: ADR-0126, no database change) · 2026-12-29 → 12-31 (this file and ROADMAP brought up to the tech-debt loop's merges; reattribution slice 5c designed, then redesigned after the maintainer's rulings, draft PR #1488; #1490 filed) · 2026-12-16 → 12-17 (the window's frame designed, planned and built on draft PR #1399; #1401 filed; the maintainer's two rulings on the dashboard's medication lines taken and built) · 2026-12-05 → 12-06 (slice 5b-2 designed, approved, planned and built on PR #1308: ADR-0125, `db/098`; #1309, #1310 (the whole-branch review's residuals) and #1311 (the final review's) filed; the maintainer's rulings on both taken; PR #1312 for the residuals that needed none) · 2026-12-05 (reattribution slice 5b-1 built, PR #1304: ADR-0124; #1305 filed for 5b-2, #1307 the final review's residuals) · 2026-12-02 → 12-03 (reattribution slice 5a built, PR #1291: ADR-0123, `db/097`; #1292–#1303 filed, #673 and #1211 commented) · 2026-12-02 (reattribution slice 4b built, PR #1280: ADR-0122, `db/096`; #1281–#1290 filed, #1116 and #1269 commented) · 2026-12-01 (reattribution slice 4a built, PR #1275: ADR-0121, `db/095`; #1276, #1277 filed, #1269 commented) · 2026-12-01 (reattribution slice 3 built, PR #1264: ADR-0120, `db/092`–`db/094`; #1265–#1274 filed) · 2026-11-30 (reattribution slice 2 built, PR #1261) · 2026-11-29 (reattribution: spike 2, two rulings, ADR-0118, the slice-2 plan) · 2026-11-29 (the reattribution design, PR #1257; #1258 filed) · 2026-11-29 (#1230 fixed, db/034 in place; #1254 filed) · 2026-11-29 (#1227 fixed: ADR-0117, `db/089`, PR #1251; #1250 filed) · 2026-11-29 (#1224 ethnicity, ADR-0116, PR #1248) · 2026-11-28 (#1219 built, PRs #1222–#1256; the whole-project review, PR #1242). Earlier sessions, each with its PRs and filed issues: ROADMAP and git. ·
 **Spec:** **v0.129** (newest ADR-0127, one sheet moves everything a person entered on the wrong chart). Each version's ADR, PR and db file: the ADR index (`spec/decisions/README.md`) and ROADMAP; [ADR-0067](spec/decisions/0067-a-restore-reads-the-clinical-plane.md) supersedes ADR-0026 decision 2's implementation wording only. · **`SCHEMA_GENERATION`:** **99**, window floor **99** (`db/099`, PR #1494; 98 `db/098`, PR #1308; 97 `db/097`, PR #1291, unchanged by PR #1304; 96 `db/096`, PR #1280; 95 `db/095`, PR #1275; 94 `db/092`–`db/094`, PR #1264; 91 `db/091`, PR #1261; 90 `db/090`, PR #1252). Each generation's file and its in-place edits: ROADMAP and git. · **Phase:** architecture
 complete; **first production clinical surface RUNNING** — `cairn-node` plus a Tauri 2 window: the funnel front door (one
 row per person) onto a medication chart that reads linked charts as one; a per-node matcher worker proposes duplicates,
@@ -376,7 +386,15 @@ a11y, spike 0004; plain JS, no npm); pane/routing/freshness state machine tested
 ROADMAP carries the per-slice narrative and every open issue number; this keeps only lessons that generalise. **Every
 session since 10-16 found HANDOVER stale on arrival** — house rule 8's check is not optional.
 
-### 2027-01-01 → 01-02 (latest) — reattribution slice 5c-2 (PR #1494)
+### 2027-01-02 (latest) — reattribution slice 5c-3 designed, approved and planned (draft PR #1502)
+- **⇒ Have a design fact-checked against the tree before it is handed over:** a fresh reviewer found nine imprecise
+  claims and six flaws in a draft that read well. **"The window can already ask X" is a claim about what X answers
+  for the NEW caller's arguments** (db/099 with nobody named names attesters, never the signing key). **A sentence
+  from a command tied to the chart on screen (*this chart*, *the other chart*) is false at the front door.** **"In
+  one transaction" is a claim about lock order:** a set holds the charts while it asks for its next move's lock,
+  which a ruling forbade for one follow-up. **A page that sends back only ids signs for words nobody compared.**
+
+### 2027-01-01 → 01-02 — reattribution slice 5c-2 (PR #1494)
 - **⇒ WebKit drops a click when the pressed button's text is replaced between mouse down and mouse up** (a `change`
   listener fires in between): write a label only when it differs. Chromium does not show it, so a walk runs in both.
   **Break every new source guard once** (`27` faults at a time, in one build): a guard that was never red proves

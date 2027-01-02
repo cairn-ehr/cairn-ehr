@@ -17,7 +17,12 @@ use crate::signer::Credential;
 use tokio_postgres::Client;
 
 /// Bea charts a medicine typed `term` on `chart`: the event that charted it.
-async fn bea_charts(owner: &Client, state: &AppState, chart: Uuid, term: &str) -> String {
+pub(crate) async fn bea_charts(
+    owner: &Client,
+    state: &AppState,
+    chart: Uuid,
+    term: &str,
+) -> String {
     here_as(state, "bea", "Dr Bea").await;
     let line = arg((term, "500mg twice daily"), pick(term, 0xA11), true);
     let id = line.line_id.clone();
@@ -238,11 +243,11 @@ async fn the_right_chart_is_checked_after() {
 
     // The allergies there cannot be read: said, with what waits (the move is in the record).
     window_without(&owner, &mut state, "clinical_allergy").await;
-    let check = check_after(&state, b, &[allergy], &[note]).await;
+    let check = check_after(&state, b, &[allergy], &[note], COULD_NOT).await;
     // Nothing moved, so nothing there is to be looked at.
-    let only_waits = check_after(&state, b, &[], &[allergy]).await;
+    let only_waits = check_after(&state, b, &[], &[allergy], COULD_NOT).await;
     // A note warns of nothing, whatever can be read.
-    let of_a_note = check_after(&state, b, &[note], &[]).await;
+    let of_a_note = check_after(&state, b, &[note], &[], COULD_NOT).await;
     drop_minus(&owner).await;
     assert_eq!(check.unwrap().notes, [COULD_NOT, WAITS_OUT]);
     assert_eq!(only_waits.unwrap().notes, [WAITS_OUT]);

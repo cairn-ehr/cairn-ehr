@@ -12,17 +12,17 @@
 //! sentence here: each is its own field, which the webview draws in an element of its own after a
 //! label it wrote. The mover's NAME is the one exception, as in 5a's marks: it is a staff member's
 //! name this node read from its own vault (`cairn_note_signer_name`).
+use super::group::{group_view, grouped, GroupView};
 use crate::funnel::view::candidate_view;
-use crate::reattribution::marks_view::mover_words;
 use crate::worklist::view::TrayCountView;
 use cairn_event::reattribution::Basis;
 use cairn_node::note::view::instant;
 use cairn_node::patient::compare::{ChartFacts, FieldFact};
 use cairn_node::patient::kind::kind_band;
 use cairn_node::reattribution_followup::PendingMove;
-use cairn_node::reattribution_marks::{statement_kind, StatementKind};
+use cairn_node::reattribution_marks::StatementKind;
 use cairn_patient_search::Candidate;
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone, Utc};
 use serde::Serialize;
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -49,6 +49,17 @@ pub const CHANGED: &str = "This has changed since the move was filed, so it cann
 /// The move is not in the node's list of waiting moves now.
 pub const NOT_WAITING: &str = "This move no longer waits for a second signature.";
 
+/// The move is already in effect here without a countersignature that counts
+/// (`decline::in_effect`): said alone, in place of the entry's words.
+pub const IN_EFFECT: &str = "This move is already in effect here without a countersignature that counts. Declining withdraws it, and the entry goes back unless another move holds it too.";
+/// Two waiting moves name one event (`group::shares_an_entry`): countersigning either would be
+/// countersigning an entry the other also claims.
+pub const SAME_ENTRY: &str = "Another waiting move names this same entry. Decline one of them, and the other can be countersigned.";
+/// The moves asked for are not of one group: the page is behind the list.
+pub const NOT_ONE_GROUP: &str = "These moves are not one group. The list has been read again.";
+/// A group's read failed: the page's box says this, then the database's explanation.
+pub const GROUP_UNREAD: &str =
+    "What is named here could not be read, so nothing of it can be countersigned now:";
 /// The countersign took effect: the statement reads on the move's `to` chart now.
 pub const COUNTERSIGNED: &str = "Countersigned. It now reads on the \"To\" chart.";
 /// The countersign was recorded, but the statement does not read on `to` here; the reasons follow,
@@ -89,9 +100,9 @@ macro_rules! not_drawn {
     };
 }
 
-/// Why a move of `kind` cannot be countersigned at this window (only notes, allergy lines and "none
-/// known" statements are drawn yet). Every kind has its sentence, so a caller never needs a
-/// fallback. **Pure.**
+/// Why a move of `kind` cannot be countersigned at this window: demographic entries and records
+/// are not drawn (notes, allergy lines, "none known" statements and medication lines are). Every
+/// kind has its sentence, so a caller never needs a fallback. **Pure.**
 pub fn not_drawn(kind: StatementKind) -> &'static str {
     match kind {
         StatementKind::Note => not_drawn!("a note"),
@@ -103,7 +114,7 @@ pub fn not_drawn(kind: StatementKind) -> &'static str {
     }
 }
 
-/// The mark on a row the node ranks first (`tier3`): its reasons are listed when it is opened.
+/// The mark on a row the node ranks first (`tier3`).
 pub const CARE_MARK: &str = "needs particular care";
 /// An absent identity value; the webview's label ("Born:", "Age:", …) precedes it.
 pub const NOT_RECORDED: &str = "not recorded";
@@ -134,37 +145,10 @@ pub struct ChartLineView {
     pub kind: String,
 }
 
-/// One waiting move, as its row in the tray shows it before it is opened.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct WaitingMoveView {
-    pub move_id: String,
-    /// "A note", "An allergy line", …: what kind of statement would move.
-    pub kind_words: String,
-    /// Who filed the move, or that this node cannot name them.
-    pub mover: String,
-    /// When this node recorded it, in the notes' own words (`instant`).
-    pub filed: String,
-    /// The node ranks these first (`cairn_reattribution_tier3`); the row is marked.
-    pub tier3: bool,
-    /// [`CARE_MARK`] on a tier-3 row, so the webview words nothing.
-    pub care_mark: Option<&'static str>,
-    /// Why the move needs particular care, each reason exactly as the floor words it
-    /// (`cairn_reattribution_tier3_reasons`); empty when it is not tier 3.
-    pub care: Vec<String>,
-    /// The mover's basis, in the window's words ([`basis_words`]).
-    pub basis: String,
-    pub from: ChartLineView,
-    pub to: ChartLineView,
-    /// The mover's reason as signed: a peer's text, drawn in an element of its own.
-    pub reason: String,
-    /// The mover's statement of who received a given dose (#1284), when the move carries one.
-    pub dose: Option<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CountersignListView {
     pub error: Option<String>,
-    pub rows: Vec<WaitingMoveView>,
+    pub groups: Vec<GroupView>,
 }
 
 /// What the list's reads gathered, keyed for lookup: the moves in `pending`'s order, the types of
@@ -174,8 +158,6 @@ pub struct TrayRead {
     pub moves: Vec<PendingMove>,
     /// event id → event type, for the events this node holds.
     pub event_types: HashMap<Uuid, String>,
-    /// move id → the floor's reasons it needs particular care (none: not tier 3).
-    pub care: HashMap<Uuid, Vec<String>>,
     /// mover key → name; a key this node cannot name has no entry.
     pub mover_names: HashMap<String, String>,
     pub candidates: HashMap<Uuid, Candidate>,
@@ -257,57 +239,24 @@ pub fn chart_line_view(c: &Candidate, f: &ChartFacts) -> ChartLineView {
     }
 }
 
-/// When this node recorded a move, in the notes' words. `pending` gives Postgres's text form of
-/// the time (`2026-12-03 14:02:05.123456+00`); should it ever not parse, the node's own text is
-/// shown rather than nothing.
-fn filed<Tz: TimeZone>(recorded_at: &str, tz: &Tz, today: NaiveDate) -> String
+/// `pending`'s text form of a recorded time (`2026-12-03 14:02:05.123456+00`), parsed.
+pub(super) fn recorded_time(recorded_at: &str) -> Option<DateTime<FixedOffset>> {
+    DateTime::parse_from_str(recorded_at, "%Y-%m-%d %H:%M:%S%.f%#z").ok()
+}
+
+/// When this node recorded a move, in the notes' words. Should the node's text ever not parse,
+/// it is shown as it is rather than nothing.
+pub(super) fn filed<Tz: TimeZone>(recorded_at: &str, tz: &Tz, today: NaiveDate) -> String
 where
     Tz::Offset: std::fmt::Display,
 {
-    DateTime::parse_from_str(recorded_at, "%Y-%m-%d %H:%M:%S%.f%#z")
+    recorded_time(recorded_at)
         .map(|t| instant(t.with_timezone(&Utc), tz, today))
-        .unwrap_or_else(|_| recorded_at.to_string())
+        .unwrap_or_else(|| recorded_at.to_string())
 }
 
-/// One row, or which chart the reads did not return (a bug in a read, never a blank patient).
-fn row_view<Tz: TimeZone>(
-    m: &PendingMove,
-    read: &TrayRead,
-    tz: &Tz,
-    today: NaiveDate,
-) -> Result<WaitingMoveView, String>
-where
-    Tz::Offset: std::fmt::Display,
-{
-    let line = |chart: Uuid| match (read.candidates.get(&chart), read.charts.get(&chart)) {
-        (Some(c), Some(f)) => Ok(chart_line_view(c, f)),
-        _ => Err(format!("chart {chart} was not read")),
-    };
-    // The types of the named events this node holds; one it does not hold has none, and the
-    // detail (`detail::drawable`) says it cannot be read.
-    let types: Vec<String> = m
-        .events
-        .iter()
-        .filter_map(|e| read.event_types.get(e).cloned())
-        .collect();
-    Ok(WaitingMoveView {
-        move_id: m.move_id.to_string(),
-        kind_words: statement_kind(&types).words().into(),
-        mover: mover_words(read.mover_names.get(&m.mover_key).map(String::as_str)),
-        filed: filed(&m.recorded_at, tz, today),
-        tier3: m.tier3,
-        care_mark: m.tier3.then_some(CARE_MARK),
-        care: read.care.get(&m.move_id).cloned().unwrap_or_default(),
-        basis: basis_words(&m.basis).into(),
-        from: line(m.from)?,
-        to: line(m.to)?,
-        reason: m.reason.clone(),
-        dose: dose_words(m.dose_received_by.as_deref()).map(Into::into),
-    })
-}
-
-/// The tray's list, in the order the node gave it, or why it could not be read. **Pure.**
-/// `today` in zone `tz` dates the filed times, as the notes pane dates its own.
+/// The tray's list, its groups in the order the node gave their first moves, or why it could not
+/// be read. **Pure.** `today` in zone `tz` dates the filed times, as the notes pane dates its own.
 pub fn list_view<Tz: TimeZone>(
     read: Result<TrayRead, String>,
     tz: &Tz,
@@ -316,23 +265,26 @@ pub fn list_view<Tz: TimeZone>(
 where
     Tz::Offset: std::fmt::Display,
 {
-    let rows = read.and_then(|read| {
-        read.moves
+    let groups = read.and_then(|read| {
+        grouped(&read.moves)
             .iter()
-            .map(|m| row_view(m, &read, tz, today))
+            .map(|g| group_view(g, &read, tz, today))
             .collect::<Result<Vec<_>, _>>()
     });
-    match rows {
-        Ok(rows) => CountersignListView { error: None, rows },
+    match groups {
+        Ok(groups) => CountersignListView {
+            error: None,
+            groups,
+        },
         Err(e) => CountersignListView {
             error: Some(format!(
                 "Could not read the moves waiting for a second signature: {e}"
             )),
-            rows: vec![],
+            groups: vec![],
         },
     }
 }
 
 #[cfg(test)]
 #[path = "view_tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -35,7 +35,7 @@
 //!
 //! No gesture-timing row: db/044's `gesture_kind` CHECK does not admit the act, and the runbook's
 //! stopwatch measures this gesture (§1.2).
-use super::after_move::{check_after, CheckView};
+use super::after_move::{check_after, CheckView, COULD_NOT};
 use crate::funnel::view::{ErrorView, Recorded};
 use crate::link::chart_set_of;
 use crate::link::judgement_view::{refused, stale};
@@ -269,7 +269,7 @@ pub(crate) fn set_outcome(
 
 /// A pre-check read that failed, led so it says nothing was filed (`lead`); its own cause and
 /// retry class are kept.
-pub(super) fn read_failed(lead: &str, e: anyhow::Error) -> ErrorView {
+pub(crate) fn read_failed(lead: &str, e: anyhow::Error) -> ErrorView {
     let failure = chart_read_failed(e);
     ErrorView {
         text: format!("{lead}{}", failure.text),
@@ -352,7 +352,8 @@ pub async fn move_entries_impl(
             let all = of.into_iter().flat_map(|(_, e)| e.events.clone());
             all.collect::<Vec<Uuid>>()
         };
-        report.check = check_after(state, to, &events(moved), &events(waiting)).await;
+        let (moved, waiting) = (events(moved), events(waiting));
+        report.check = check_after(state, to, &moved, &waiting, COULD_NOT).await;
     }
     Ok(report)
 }
@@ -385,4 +386,4 @@ mod filed_db_tests;
 
 #[cfg(test)]
 #[path = "move_set_db_tests.rs"]
-mod set_db_tests;
+pub(crate) mod set_db_tests;

@@ -1,11 +1,20 @@
 //! What the move sheet says of a statement, as fixed words (reattribution slice 5c-2, #1302):
 //! what each event in it is, what the person did to it, and why it cannot move. Pure.
 //!
-//! The entry's own text (a note, an allergy, a drug) is a person's and never comes through here:
-//! `sheet_view.rs` keeps it in a field of its own.
+//! The entry's own text (a note, an allergy, a drug) is a person's and never comes through here
+//! as part of a sentence: `sheet_view.rs` keeps it in a field of its own. The one function that
+//! words it, [`medication_words`], gives a string of its own too; it lives here so that the mover
+//! (the move sheet) and the countersigner (`countersign_tray/medication.rs`) sign for the same
+//! words.
 use crate::reattribution::marks_view::mover_words;
+use cairn_gui_tab_medications::view::MedListRowView;
 use cairn_node::reattribution_marks::StatementKind;
 use cairn_node::reattribution_sheet::{Cannot, Held};
+use chrono::{DateTime, Utc};
+use uuid::Uuid;
+
+/// What an event of a type this build cannot name is called; [`known`] is this test.
+const UNKNOWN: (&str, &str) = ("another entry", "changed it");
 
 /// What one event is, and what the person who made it did. One row per type the sheet lists, so
 /// the two cannot name different sets.
@@ -79,13 +88,43 @@ fn act(e: &Held) -> (&'static str, &'static str) {
         ("clinical.medication", false) => ("a restored version", "restored a version of it"),
         (_, true) => ("the entry itself", "wrote it"),
         // A type a newer build of the node knows: said plainly, never dropped.
-        _ => ("another entry", "changed it"),
+        _ => UNKNOWN,
     }
 }
 
 /// "a dose recorded as given", "the entry itself". Pure.
 pub(crate) fn what(e: &Held) -> &'static str {
     act(e).0
+}
+
+/// This build can name `e`: false exactly when [`what`] says "another entry". Such an event is
+/// never countersigned for in the window. Pure.
+pub(crate) fn known(e: &Held) -> bool {
+    act(e) != UNKNOWN
+}
+
+/// When `e` happened, as the chart's own lists say it: a dose's time GIVEN, which the medication
+/// list shows and which may be hours before it was charted; anything else's time recorded. Pure.
+pub(crate) fn said_at(e: &Held) -> DateTime<Utc> {
+    e.given.unwrap_or(e.at)
+}
+
+/// A medication line's words: one string per row of the list that stands for one of `threads`,
+/// "{drug}, {dose}", with its state unless current. A person's text. Pure.
+pub(crate) fn medication_words(threads: &[Uuid], rows: &[MedListRowView]) -> Vec<String> {
+    let on = |r: &&MedListRowView| {
+        r.threads
+            .iter()
+            .any(|t| threads.iter().any(|s| s.to_string() == *t))
+    };
+    let state = |r: &MedListRowView| match r.status_label.as_str() {
+        "current" => String::new(),
+        other => format!(" ({other})"),
+    };
+    rows.iter()
+        .filter(on)
+        .map(|r| format!("{}, {}{}", r.primary, r.dose_cell, state(r)))
+        .collect()
 }
 
 /// `e` is the stop that giving a stat order signed with the dose (`Held::completes`, db/082): one

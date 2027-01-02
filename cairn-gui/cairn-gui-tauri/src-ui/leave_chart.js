@@ -107,6 +107,9 @@ async function leaveChart(menuReadFollows) {
   el("chart-view").hidden = true;
   el("front-door").hidden = false;
   resetFrontDoor();
+  // `close_chart` emptied what `open_chart` will open: the countersign outcome's Open (its "To"
+  // line, countersign_group.js) would be refused, unseen with the tray closed. The words stay.
+  for (const button of el("countersign-tray-outcome").querySelectorAll("button")) button.remove();
   // To the search after a chart closed. With none open nothing closed, so the tab stays as it
   // was, and the caller's next step takes the focus: a who's-here switch (whos_here.js; its
   // picker), the idle re-lock (idle.js; the lock) or an update's restart (update.js).
@@ -123,12 +126,12 @@ async function leaveChart(menuReadFollows) {
  * settled well (`SETTLED_WELL`: a note act that went through). Any other words — a chart act's,
  * success included, or a note act that did not go through or is not known to have — keep the
  * chart on screen, as the person menu does (#1130): leaving would clear the only place that says
- * them. A second press leaves.
+ * them. A second press leaves. Resolves true when the chart left, false when it stayed.
  */
 async function findAnotherPatient() {
   const outcome = signInFlight() ? await signsSettled() : null;
-  if (outcome && !SETTLED_WELL.has(outcome)) return;
-  await closeChart();
+  if (outcome && !SETTLED_WELL.has(outcome)) return false;
+  return closeChart();
 }
 
 el("close-chart").addEventListener("click", () => void findAnotherPatient());

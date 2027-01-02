@@ -314,6 +314,37 @@ fn what_left_or_waits_to_arrive_carries_no_event_id() {
         let json = serde_json::to_string(&view(&read)).unwrap();
         let ids: HashSet<String> = mv::uuids_in(&json).into_iter().collect();
         assert_eq!(ids, HashSet::from([id(90).to_string()]), "{json}");
+        assert!(json.contains("\"show_at_front_door\":"), "{json}");
+    }
+}
+
+/// The light's button (5c-3) is offered on what a second person settles at the front door's tray:
+/// every waiting mark, and an uncounted exception, but not to the mover of an uncounted arrival, who
+/// has Withdraw. Nothing else gets it, whoever reads.
+#[test]
+fn the_front_door_button_is_on_what_the_tray_settles_and_nothing_else() {
+    for is_mover in [false, true] {
+        let shows = |mut read: StatusRead| {
+            if is_mover {
+                read.claims_moves.insert(id(90));
+            }
+            only(view(&read)).show_at_front_door
+        };
+        for kind in MARK_KINDS {
+            let waits = matches!(kind, MarkKind::WaitingHere | MarkKind::WaitingToArrive);
+            assert_eq!(shows(one_mark(kind, vec![])), waits, "{kind:?} {is_mover}");
+        }
+        for kind in EXCEPTION_KINDS {
+            let offered = match kind {
+                ExceptionKind::LeftUncounted => true,
+                ExceptionKind::ArrivedUncounted => !is_mover,
+                _ => false,
+            };
+            assert_eq!(shows(one_exception(kind)), offered, "{kind:?} {is_mover}");
+        }
+    }
+    for read in [a_note_in_trouble(), unreadable_notes(1)] {
+        assert!(!only(view(&read)).show_at_front_door);
     }
 }
 

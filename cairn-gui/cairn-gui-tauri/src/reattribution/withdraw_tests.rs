@@ -137,3 +137,18 @@ fn the_order_of_steps() {
         );
     }
 }
+
+/// What the checks find is said for this chart in the sentences above (`decline_tests.rs` has the
+/// front door's words for the same findings).
+#[test]
+fn each_finding_is_said_for_this_chart() {
+    for (why, sentence) in [
+        (Since::Dose, DOSE_SINCE),
+        (Since::Added, ADDED_SINCE),
+        (Since::BeingAddedTo, BEING_ADDED_TO),
+        (Since::LineRefers, LINE_REFERS),
+        (Since::CannotTell, CANNOT_TELL),
+    ] {
+        assert_eq!(why.on_this_chart(), sentence);
+    }
+}

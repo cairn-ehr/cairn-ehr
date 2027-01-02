@@ -176,8 +176,12 @@ fn sets_are_compared_regardless_of_order() {
 /// [`allergy_drawing`] and [`pane`]. A row the pane does not word must leave the move NOT_SHOWN.
 mod allergy_coverage {
     use super::*;
+    use crate::allergy_pane::pane;
     use cairn_medication_view::ChartSet;
-    use cairn_node::allergy::read::{AllergyRow, ChallengeRow, KeyState, RetractionRow};
+    use cairn_node::allergy::read::{
+        AllergyRow, ChallengeRow, KeyState, PatientAllergies, RetractionRow,
+    };
+    use std::collections::HashMap;
 
     const CHART: u128 = 1;
 

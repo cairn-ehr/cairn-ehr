@@ -5231,8 +5231,9 @@ and say so in the notes.
 - [ ] Open the row. *From:* and *To:* each show the name, *Born:*, *Age:*, *Sex at birth:* and *Open*; *A*'s born and
       sex read *not recorded*; then *Basis: Filed in the wrong chart*, *Why:* and the reason, then the note's text
       with its time and *signed by …* byline, then *Countersign* and *Decline*.
-- [ ] Press *Countersign*. Record the time from the click that opened the tray until *Countersigned. It now reads on
-      the "To" chart.* (budget ≤ 15 s): ____ s ×5. The tray hides (nothing else waits); the outcome stays.
+- [ ] Press *Countersign*. Record the time from the click that opened the tray until *Countersigned. It now reads on the
+      "To" chart.* (budget ≤ 15 s): ____ s ×5. The tray hides (nothing else waits); the outcome stays, and since slice
+      5c-3 *To:* with *B*'s identity line and *Open* stands under it.
 - [ ] Open *B*: the note reads there. Open *A*: the note is gone, and the light's panel lists it under *What moved*.
 
 **Measurement 3 — decline, and the refusals.**
@@ -5255,14 +5256,15 @@ and say so in the notes.
       note; once that addition is signed the move must be withdrawn and filed again, and once it is discarded it can be
       countersigned*). Discard the draft; *Countersign* goes through.
 
-**Measurement 4 — a medication move: the dose line, Decline only.** As `dr-b` chart a stat dose on *A* and record it
+**Measurement 4 — a medication move: the dose line.** As `dr-b` chart a stat dose on *A* and record it
 given (section 36). At the console, as `rec-c`, move the line to *B* (any event of the line, from `cnode
 medication-list <A's id> --json`): `cnode reattribute <event> --to <B> --reason "Filed in the wrong
 chart" --dose-received-by destination --attester-key /tmp/rec-c.key`. It waits.
 
-- [ ] The tray row reads *A medication line · moved by …*. Opened, it shows *The mover states that the patient on
-      the "To" chart received every dose recorded as given.*, then *This window cannot show a medication line yet, so
-      it cannot be countersigned here. Decline it, or countersign it at the node's command line.* and only *Decline*.
+- [ ] The tray row reads *A medication line · moved by …*. Opened, it shows *The mover states that the patient on the
+      "To" chart received every dose recorded as given.*, then *Countersign* and *Decline*. Slice 5c-3 draws the line
+      and names every event in it; section 49's Measurement 1 says what must be read there. Before that slice only
+      *Decline* was offered.
 - [ ] Countersign it at the CLI instead (`cnode reattribution-countersign --move <id> --attester-key …` needs a key
       file; with none, *Decline* it from the tray).
 
@@ -5404,11 +5406,11 @@ SQL
       this chart.*, then who may settle it and where, *Why:*, then *Move:* and the id. Nothing says it waits.
 - [ ] `cnode reattribution-pending` (it needs the owner's login, as `cnode` has): under the move's line, *IN
       EFFECT ON THIS NODE with no countersignature that counts*.
-- [ ] The tray still lists it. Opened, the row says *This has changed since the move was filed, so it cannot be
-      countersigned: Decline withdraws it, and the mover can file it again.*, with only *Decline*. As `cs-d`,
-      *Decline* it: the tray says *Declined. The move was withdrawn.* (never *…and moved nothing*: this decline
-      moved the note back); the note is back on *A*, whose panel lists the declined move as in Measurement 2; *B*'s
-      panel shows nothing of it. (Section 47 withdraws such a move from *B* instead.)
+- [ ] The tray still lists it. Opened, it says *This move is already in effect here without a countersignature that
+      counts. Declining withdraws it, and the entry goes back unless another move holds it too.*, with only *Decline*
+      (slice 5c-3 reworded it, §49). As `cs-d`, *Decline* it: the tray says *Declined. The move was withdrawn.* (never
+      *…and moved nothing*: this decline moved the note back); the note is back on *A*, whose panel lists the declined
+      move as in Measurement 2; *B*'s panel shows nothing of it. (Section 47 withdraws such a move from *B* instead.)
 - [ ] #1267's shape (*…, which does not count.*) cannot be made here; its words are pinned only by the window's
       tests (`exception_view_tests.rs`). Mark it *not run*.
 
@@ -5942,8 +5944,8 @@ record it as given with a *Time given* an hour before now, and as `dr-b` write a
 - [ ] Answer *the patient on the other chart*, and move both. The outcome says *Moved 1 entry. 1 waits for a second
       person's signature:* with the medicine and the reasons. The medicine is still on *A* with the tag *may be another
       patient's* on its row in *Medications*, and the light lists it.
-- [ ] The front door's tray lists the waiting medicine and sends the countersigner to the node's command line. Write down
-      how long that took, and whether the outcome on *A* should have said so.
+- [ ] The front door's tray lists the waiting medicine. Since slice 5c-3 it is countersigned there (section 49). Write
+      down how long that took, and whether the outcome on *A* should have said where it is done.
 
 **Measurement 4 — the check after the move.** Give *B* a recorded allergy to a drug (section 29), then chart that drug
 on *A* and move it to *B*.
@@ -5982,3 +5984,179 @@ unknown outcome, focus, Escape and late answers. **Those walks were made before 
 and were not made again:** the re-read after a medication is signed, the sentence added to the bottom line, the live
 regions and the dose question's description rest on tests that read the page's source, and on the boxes above.
 `TEMPLATE.md` carries a matching block (*The move sheet*).
+
+## 49. Countersign a set with one signature (reattribution slice 5c-3, ADR-0128)
+
+**What this section is for.** A countersigner opens one group at the front door, reads every entry, unticks what they do
+not agree to and signs once. This is the measurement the slice's paper-parity benchmark owes. Paper counterpart: the
+records officer handed a bundle of misfiled sheets with one refiling slip reads each sheet against both folder labels
+and initials the slip once. Paper *N* = 2, however many sheets (read them, initial the slip) → forced *M* = 1 (one
+signature; each countersign is its own signed event, at no extra act) → window *K* = 2 (open the group, press
+*Countersign N*). The ticks are not a confirmation: all of them stand when the group opens. **Live only**: a `--mock`
+window has no waiting moves, so the tray stays hidden. **Not yet run by a human; every box below is open.**
+
+**Budgets (the slice plan's §1.2).**
+
+| Gesture | Start | Stop | Budget |
+|---|---|---|---|
+| Countersign three entries, one of them a medication line, reading included, the passphrase typed once | the click that opens the tray | *Countersigned 3 entries. They now read on the "To" chart.* | **≤ 30 s** |
+| From the light to the group | the press on *Show it at the front door* | the group open, the focus on it | **≤ 5 s** |
+| Countersign one waiting note | section 44's | section 44's | **≤ 15 s** (section 44's) |
+
+**A figure outside its budget, an entry signed for that was not read, or a refusal that does not say what to do, is the
+finding: file an issue; never adjust the budget.**
+
+**Setup.** Section 47's setup (`nurse-a`, `dr-b`; `cs-d` with the countersigner right; `rec-c` with a key file; patients
+*A* and *B* with different names), on a node at generation 99 with a window built from this commit, launched **without**
+`--key-hold-seconds`, so that the passphrase is typed for each act. In what follows *a waiting set* means: as `nurse-a`,
+on *A*, sign a short note, record a drug allergy, and chart a stat order and record it as given with a *Time given* an
+hour before now (section 36). Then, as `dr-b`, press *Move to the correct patient* on each of the three in turn, pick
+*B* and press *Sign and move*, answering *the patient on the other chart* for the dose. Each waits, because the entries
+are another person's. Leave the offered reason as it is. Use another drug for each set, and one that *B* has no allergy
+to, except where a box says otherwise.
+
+**Measurement 1 — three entries, one signature (≤ 30 s).** Five runs, each on a new waiting set, by somebody who has not
+seen that set. Put `cs-d`'s Staff ID in the signer strip, without the passphrase.
+
+- [ ] The tray reads *Moves waiting for a second signature (3)*: it counts moves, not groups. Opened, it holds ONE line,
+      *3 entries · moved by {dr-b's name} · recorded here from {time}* (without *from* when all three times read the
+      same).
+- [ ] Open it. Both patients are named once, each with *Open*, then *Basis:* and *Why:*. Each of the three entries has a
+      tick box, ticked, and its own words: the note's text with its time and *signed by …*, the allergy, the medicine.
+      Nothing has to be opened again to be read.
+- [ ] Under the medicine: *In this move, named here and not shown in full:*, then a line for *the entry itself* and one
+      for *a dose recorded as given*, each with who is named on it. The dose is named by the time it was GIVEN. No line
+      says *a stop*. Under them: *The mover states that the patient on the "To" chart received every dose recorded as
+      given.*
+- [ ] Read all three, type the passphrase, press *Countersign 3*. Record the time from the click that opened the tray to
+      *Countersigned 3 entries. They now read on the "To" chart.*: ____ s ×5.
+- [ ] Under the outcome stands *To:* with *B*'s name, *Born:*, *Age:*, *Sex at birth:* and *Open*, although the group is
+      gone. Say whether it was clear whose chart was meant.
+- [ ] Press that *Open*: *B* opens. The note, the allergy and the medicine are there, and none of them is left on *A*.
+      The light of *B* names `cs-d` as the countersigner of each of the three.
+- [ ] Ask the person timed what they signed for. Write down whether they name all three, and whether anything in the
+      group was not understood.
+
+**Measurement 2 — a part of the set.** On a new waiting set.
+
+- [ ] Untick the note: the buttons read *Countersign 2* and *Decline 2*. Untick all: both are down. Tick two again and
+      press *Countersign 2*: *Countersigned 2 entries. …*. The third still waits; its line now reads as a single move's.
+- [ ] **An untick is kept.** On a new waiting set untick the allergy, close the group and open it again: the allergy is
+      still unticked and the button reads *Countersign 2*. Now close the whole tray, open it and the group: all three
+      are ticked again. Say whether you expected that.
+- [ ] On another waiting set, press *Decline 3*: *Declined 3 entries. The moves were withdrawn.*, one signature. All
+      three are on *A* and can be moved again.
+- [ ] **A group of one.** With one waiting note, the line reads *A note · moved by … · recorded here …*. Opened, it has
+      no tick box, and the buttons are *Countersign* and *Decline* without a number.
+- [ ] Two movers: with a waiting set of `dr-b`'s, have `rec-c` move a second allergy of `nurse-a`'s from *A* to *B* at
+      the console (section 47's Setup, step 2). The tray holds two lines, and one signature never covers both.
+- [ ] A group that needs particular care: as `dr-b`, move two notes from *A* to a training patient (section 42). The
+      line says *needs particular care* and stands first. Opened, the floor's reason is under *Needs particular care
+      because:*, before the entries.
+
+**Measurement 3 — an entry that cannot be countersigned.** On a new waiting set, as `nurse-a`, sign an addition to the
+note on *A*.
+
+- [ ] Open the group. The note has no tick box. It says *This has changed since the move was filed, so it cannot be
+      countersigned: Decline withdraws it, and the mover can file it again.*, and has a *Decline* of its own. The others
+      are ticked and the button reads *Countersign 2*.
+- [ ] Press the note's own *Decline*: *Declined. The move was withdrawn.* The other two still wait, whatever was ticked.
+      Say whether it was clear, before the press, which entries it would decline.
+- [ ] Only with two nodes that sync with each other (section 45, Measurement 3); otherwise mark this box *not run*. This
+      node's own door refuses a second move of an entry that waits, so the other has to come from a peer: with the sync
+      stopped, move the same note of *A* at each node, then sync. Neither of the two can be ticked, and each says
+      *Another waiting move names this same entry. Decline one of them, and the other can be countersigned.*
+
+**Measurement 4 — refusals.** Each on a waiting set whose group is open at this window. After each refusal the group is
+open again with the ticks as they were left.
+
+- [ ] A wrong passphrase: refused, and all three still wait.
+- [ ] As `nurse-a`, at a second terminal, sign an addition to the note. Press *Countersign 3* with a WRONG passphrase:
+      the refusal begins *A note, recorded here {time}:* and says that it has changed. It is said before the passphrase
+      is looked at.
+- [ ] As `dr-b`, at a second terminal, withdraw one of the three (the light of *A*, *Withdraw the move*). Press
+      *Countersign 3*: *One of these moves no longer waits for a second signature. The group has been read again.*, and
+      nothing was signed.
+- [ ] **Gone before the group is opened.** Open the tray and leave the group closed. Withdraw one of its moves at the
+      second terminal, then open the group here: *One of these moves no longer waits for a second signature. The group
+      has been read again.* stands above the tray, and the group opens by itself with the other two. It happens once:
+      nothing opens and closes again.
+- [ ] **During a press.** With two groups open, press *Countersign 3* in one. Until the answer comes, every button and
+      tick box that acts on a move is down in both. Afterwards open the other group again: its buttons work.
+- [ ] As `nurse-a`, at a second terminal, start *Add to this note* on the note, type a few words, wait two seconds and
+      leave it unsigned. Press *Countersign 3*: *Nothing was countersigned. The node refused a note, recorded here
+      {time}:*, then the floor's sentence about the open addition. All three still wait. Untick the note and press
+      *Countersign 2*: it goes through.
+- [ ] Put `dr-b` (the mover) in the strip and press *Countersign 3*: refused in the floor's words. The refusal names one
+      entry, and unticking that one does not help. Say whether the floor's sentence made clear that the signer was the
+      trouble and not the entry.
+- [ ] With the group open, have `dr-b` move one more entry of `nurse-a`'s from *A* to *B* at the second terminal. Press
+      *Countersign 3*: three are countersigned and the fourth still waits. Nobody signed for it.
+
+**Measurement 5 — a move already in effect (throwaway database only).** On a new waiting set, run section 45's SQL (its
+Measurement 4) on the note's move.
+
+- [ ] Open the group. The note has no tick box and none of its own words. It says *This move is already in effect here
+      without a countersignature that counts. Declining withdraws it, and the entry goes back unless another move holds
+      it too.*, with a *Decline* of its own.
+- [ ] As `nurse-a`, on *B*, start *Add to this note* on that note and leave it unsigned. As `cs-d`, press the note's own
+      *Decline* with a WRONG passphrase: refused, *Someone is still writing an addition to it, on the "To" chart or one
+      linked to it. Declining would leave that behind. Ask them to discard it: once it is signed, the move cannot be
+      declined here.*
+- [ ] As `nurse-a`, sign that addition. Press *Decline* again: refused, *Something was added to it on the "To" chart
+      since. Declining would leave it behind. Ask whoever runs the node.*
+- [ ] On another waiting set, run the SQL on its note's move and add nothing. The note's own *Decline*: *Declined. The
+      move was withdrawn.*, and the note is back on *A*.
+
+**Measurement 6 — the check after the countersignature.** Give *B* a recorded allergy to a drug (section 29). As
+`nurse-a` chart that drug on *A*, and a note; as `dr-b` move both to *B*.
+
+- [ ] *Countersign 2*: under the outcome stands *Check these medicines on the "To" chart:*, with the drug and the
+      medication list's own warning. It can be read at 1000 × 720 without scrolling the page, with the *To* line under
+      it: yes / no.
+- [ ] Press *Open* on that *To* line, read *B*'s medication list, then *Find another patient*. Back at the front door
+      the warning and *B*'s name are still there and *Open* is gone. Write down how you would get back to *B*, and
+      whether you missed the button.
+- [ ] Countersign another set: the warning goes with the next press. Say whether you would have needed it longer.
+- [ ] The other way round: chart the drug on *B*, as `nurse-a` record the allergy on *A*, as `dr-b` move the allergy,
+      countersign it. The same warning.
+- [ ] Write down what you would do next as the countersigner, when the patient on *B* is not yours. Nothing tells the
+      treating clinician but the mark in *B*'s own medication list.
+
+**Measurement 7 — from the light to the group (≤ 5 s).** With a waiting set, open *A* and press the light.
+
+- [ ] Each of the three items has *Show it at the front door*. Press it on the medicine's: the chart closes, the tray is
+      open, the group is open and its line holds the focus. No outcome of an earlier press stands above it. Time from
+      that press: ____ s ×5.
+- [ ] The same from *B*, where the items say only what kind of thing is waiting.
+- [ ] Leave the light's panel open on *A*, countersign that move at a second terminal, then press the button here: the
+      front door says *This move no longer waits for a second signature.*
+- [ ] On the item of a move that was declined, and on one that was countersigned, there is no such button.
+
+**Keyboard and screen reader** (VoiceOver on macOS, keyboard only):
+
+- [ ] The group's line is read as its words, and as collapsed or expanded. Space opens it.
+- [ ] Tab walks *Open* (From), *Open* (To), each tick, then *Countersign 3* and *Decline 3*. Each tick is read with its
+      entry's kind and time. Each button is read with its group's line, and an entry's own *Decline* with that entry's
+      kind and time as well.
+- [ ] With VoiceOver's own navigation, a medicine's named events are read as a list after the sentence above them.
+- [ ] After a change of the ticks, the button's new number is read when the focus reaches it.
+- [ ] After *Show it at the front door* the group's line is read, with no key pressed.
+- [ ] After a countersignature the outcome is heard, and what the check found with it. Record whether it is read twice
+      (#1299), and where the focus is once the group has gone.
+- [ ] After a refusal the refusal is heard. The focus does not go to the group that is open again (ADR-0128): note where
+      it is, and how many keys bring it back.
+- [ ] **Plain Tab.** With macOS's *Keyboard navigation* setting as you found it, then turned on: record whether each
+      tick and each button is reached. A control no key reaches is the finding.
+- [ ] No dialog appears at any point.
+
+**What could not be run here.** Every stopwatch figure, VoiceOver, plain Tab under macOS's settings and the real window
+need a human. The group's read, the two sets, the verdicts before the key, the decline of a move in effect and the check
+afterwards have DB-gated tests against throwaway databases (`countersign_tray/*_db_tests.rs`,
+`crates/cairn-node/tests/reattribution_followup_set.rs`). The page was walked headlessly in Chromium and WebKit against
+a stubbed `invoke` (scratch, not committed), sixteen scenarios, all passing in both; the walk cannot show how the real
+window passes a command's arguments, a real key or a real node. It was made before the last changes to the page: the
+*To* line under the outcome, the sentence about a move that has gone, the unticks kept while the tray is open and the
+buttons down in every group rest on tests that read the page's source, and on the boxes above. That a set can deadlock
+with a peer's follow-up (#1503) was read from the lock order; neither a test nor this section makes it happen.
+`TEMPLATE.md` carries a matching block (*Countersign a set*).

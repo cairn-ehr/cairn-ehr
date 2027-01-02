@@ -226,8 +226,12 @@ fn find_another_patient_stays_unless_the_act_settled_well() {
         find,
         "const outcome = signInFlight() ? await signsSettled() : null;",
     );
-    let stay = position(find, "if (outcome && !SETTLED_WELL.has(outcome)) return;");
-    let close = position(find, "await closeChart();");
+    let stay = position(
+        find,
+        "if (outcome && !SETTLED_WELL.has(outcome)) return false;",
+    );
+    // It resolves whether the chart left: the light's button goes on only when it did.
+    let close = position(find, "return closeChart();");
     assert!(settle < stay && stay < close, "{find}");
     let listeners: usize = scripts()
         .iter()
@@ -319,7 +323,7 @@ fn every_credential_reader_is_placed() {
     let in_flight = [
         ("allergies.js", 2),
         ("allergy_overlays.js", 1),
-        ("countersign_tray.js", 1),
+        ("countersign_group.js", 1),
         ("holds.js", 2),
         ("main.js", 2),
         ("med_list_sign.js", 1),

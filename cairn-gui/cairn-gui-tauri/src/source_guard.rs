@@ -49,6 +49,18 @@ pub fn position(body: &str, needle: &str) -> usize {
         .unwrap_or_else(|| panic!("`{needle}` is called in:\n{body}"))
 }
 
+/// `needles` first appear in `body` in this order.
+pub fn in_order(body: &str, needles: &[&str]) {
+    for pair in needles.windows(2) {
+        assert!(
+            position(body, pair[0]) < position(body, pair[1]),
+            "`{}` must come before `{}`",
+            pair[0],
+            pair[1]
+        );
+    }
+}
+
 /// Every non-test `.rs` file under `dir`, as (path, source). Files named `*tests.rs` are skipped.
 pub fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
     for entry in std::fs::read_dir(dir).expect("the source dir reads") {

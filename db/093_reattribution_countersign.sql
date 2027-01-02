@@ -429,7 +429,18 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_moves_naming(uuid, uuid[]) FROM P
 --            takes the move's lock and the charts in its applier, then merges into `hlc_state`
 --            last (db/020).
 --    A fourth cycle, a local door taking charts before the move's lock against a remote
---    countersign, is closed by R7: db/094's door takes the move's lock FIRST, then the charts.
+--    countersign, is closed for a SINGLE follow-up by R7: db/094's door takes the move's lock
+--    FIRST, then the charts.
+--    A SET of local follow-ups in one transaction (#1302, reattribution_followup_set.rs) takes
+--    the next move's lock while it already holds the charts of its earlier moves, so R7's order
+--    does not hold across a set. Against a peer's follow-up of one of its later moves being
+--    applied, that is the fourth cycle again when the moves share a chart (they usually do),
+--    and (iii) otherwise. Two sets, or a set and a single follow-up, that `cairn-node` submits
+--    do not stop each other this way: each ticks `hlc_state` before it takes any lock, so the
+--    second waits there. The 40P01 writes nothing on the side it stops: if that is the set,
+--    none of it is filed; if it is the peer's apply, the pull retries it. Closing this is
+--    #1503 (take every move's lock, in id order, before the first follow-up; needs a grant or
+--    a definer function).
 --    Who retries a 40P01: only the pull loops (they freeze the cursor and retry next pass). The
 --    local CLI door does not: the clinician runs it again. db/043's gate 4 records it in
 --    event_deferred.adjudication_error as if it were a refusal and retries next pass (#1194).

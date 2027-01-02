@@ -805,6 +805,8 @@ const MARKED_COMMIT_SITES: &[&str] = &[
     "crates/cairn-node/src/reattribution.rs",
     // reattribution_followup.rs (#1219): `follow_up` submits a countersign or withdraw and commits once.
     "crates/cairn-node/src/reattribution_followup.rs",
+    // reattribution_followup_set.rs (#1302): `follow_up_set` submits every follow-up, commits once.
+    "crates/cairn-node/src/reattribution_followup_set.rs",
     // reattribution_set.rs (#1302): `move_set` submits every move of the set and commits once.
     "crates/cairn-node/src/reattribution_set.rs",
     "crates/cairn-node/src/patient/register.rs",
@@ -939,6 +941,12 @@ const UNMARKED_COMMITS: &[(&str, &str)] = &[
         "cairn-gui/cairn-gui-tauri/src/countersign_tray/tests.rs",
         "a test fixture, not a production commit: `countersign_tray/mod.rs`'s `#[cfg(test)]` \
          module, whose DB-gated test enrols a mover no vault member holds on a scratch database",
+    ),
+    (
+        "cairn-gui/cairn-gui-tauri/src/countersign_tray/act_set_db_tests.rs",
+        "a test fixture, not a production commit: `countersign_tray/act.rs`'s `#[cfg(test)]` \
+         module (kept beside it by `#[path]`), whose DB-gated test opens a dispute on a scratch \
+         database",
     ),
     (
         "cairn-gui/cairn-gui-tauri/src/link/unlink_db_tests.rs",

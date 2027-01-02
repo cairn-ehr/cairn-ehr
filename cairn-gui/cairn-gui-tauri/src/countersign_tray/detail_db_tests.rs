@@ -1,6 +1,6 @@
-//! The detail of a waiting move, DB-gated on `CAIRN_TEST_PG` under the window's own login (CI's
-//! `test` job runs these, #905; locally, run them with `--nocapture` and read that no `skipped:`
-//! line shows).
+//! One waiting move opened as its group draws it (`detail.rs`'s drawing), DB-gated on
+//! `CAIRN_TEST_PG` under the window's own login (CI's `test` job runs these, #905; locally, run
+//! them with `--nocapture` and read that no `skipped:` line shows).
 //!
 //! The fixture is 5a's (`move_entries_db_tests.rs`'s `world`): Dr Bea's signed note on chart A, a
 //! John Doe chart B, who's here naming Dr Sue, who supervises Bea. Sue files each move, so each
@@ -10,12 +10,13 @@ use super::*;
 use crate::allergies::{allergy_none_impl, allergy_record_impl, EntryInput};
 use crate::allergy_overlays::{allergy_challenge_impl, allergy_retract_impl};
 use crate::countersign_tray::countersign_tray_list_impl;
+use crate::countersign_tray::group_detail::{countersign_group_detail_impl, EntryDetailView};
 use crate::countersign_tray::view::DOSE_DESTINATION;
 use crate::med_list::stat_db_tests::{give, stat_line};
 use crate::notes::review::db_tests::{credential, fixture_node_key, here_as};
 use crate::notes::review::note_review_cosign_impl;
 use crate::reattribution::move_entries::db_tests::{world, REASON};
-use crate::state::Now;
+use crate::state::{AppState, Now};
 use cairn_event::reattribution::{Basis, DoseReceivedBy};
 use cairn_node::chart_link::Reviewer;
 use cairn_node::node_key::NodeKey;
@@ -25,8 +26,16 @@ use cairn_node::reattribution::{move_statement, Moved, StatementMove};
 async fn the_waiting_move(state: &AppState) -> String {
     let list = countersign_tray_list_impl(state).await;
     assert_eq!(list.error, None);
-    assert_eq!(list.rows.len(), 1, "{:?}", list.rows);
-    list.rows[0].move_id.clone()
+    assert_eq!(list.groups.len(), 1, "{:?}", list.groups);
+    list.groups[0].moves[0].move_id.clone()
+}
+
+/// The move's group of one, opened: its one entry.
+async fn opened(state: &AppState, move_id: &str) -> EntryDetailView {
+    let ids = [move_id.to_string()];
+    let mut view = countersign_group_detail_impl(state, &ids).await.unwrap();
+    assert_eq!(view.entries.len(), 1, "{view:?}");
+    view.entries.remove(0)
 }
 
 /// Bea signs an addition to `note` on chart `a`.
@@ -114,9 +123,7 @@ async fn a_waiting_note_move_draws_both_parts_and_may_be_countersigned() {
     sue_files(&state, a, note, b).await;
 
     let move_id = the_waiting_move(&state).await;
-    let detail = countersign_move_detail_impl(&state, &move_id)
-        .await
-        .unwrap();
+    let detail = opened(&state, &move_id).await;
     assert_eq!(detail.move_id, move_id);
     assert_eq!(detail.blocked, None);
     assert!(detail.can_countersign);
@@ -143,9 +150,7 @@ async fn a_note_that_grew_after_filing_is_changed() {
     bea_adds_to(&mut owner, &state, a, note).await;
 
     let move_id = the_waiting_move(&state).await;
-    let detail = countersign_move_detail_impl(&state, &move_id)
-        .await
-        .unwrap();
+    let detail = opened(&state, &move_id).await;
     assert_eq!(detail.blocked.as_deref(), Some(CHANGED));
     assert!(!detail.can_countersign);
 }
@@ -199,9 +204,7 @@ async fn a_statement_a_peer_moved_away_meanwhile_is_changed_not_unreadable() {
         .await
         .unwrap();
 
-    let detail = countersign_move_detail_impl(&state, &move_id)
-        .await
-        .unwrap();
+    let detail = opened(&state, &move_id).await;
     assert_eq!(detail.blocked.as_deref(), Some(CHANGED));
     assert!(!detail.can_countersign);
 }
@@ -256,10 +259,10 @@ async fn moved_allergy(
     state: &AppState,
     line: Uuid,
     b: Uuid,
-) -> MoveDetailView {
+) -> EntryDetailView {
     sue_moves(owner, state, line, b, None).await;
     let move_id = the_waiting_move(state).await;
-    countersign_move_detail_impl(state, &move_id).await.unwrap()
+    opened(state, &move_id).await
 }
 
 /// A drug allergy Bea recorded, moved by Sue: its line is drawn as the allergy pane draws it,
@@ -377,7 +380,7 @@ async fn a_waiting_none_known_move_draws_its_statement() {
     let detail = moved_allergy(&mut owner, &state, none, b).await;
     let list = countersign_tray_list_impl(&state).await;
     assert_eq!(
-        list.rows[0].kind_words,
+        list.groups[0].moves[0].kind_words,
         "A \"none known\" allergy statement"
     );
     assert_eq!(detail.blocked, None);
@@ -391,10 +394,9 @@ async fn a_waiting_none_known_move_draws_its_statement() {
 }
 
 /// A medication line whose stat dose was given, moved by Sue stating the "To" patient received
-/// it: this window does not draw a medication line yet, so it says so and offers no Countersign;
-/// the row says the mover's dose statement.
+/// it: its events are named, it may be countersigned, and the row says the mover's dose statement.
 #[tokio::test]
-async fn a_waiting_medication_line_move_is_not_drawn() {
+async fn a_waiting_medication_line_move_names_its_events() {
     let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
@@ -423,21 +425,16 @@ async fn a_waiting_medication_line_move_is_not_drawn() {
     .await;
 
     let list = countersign_tray_list_impl(&state).await;
-    assert_eq!(list.rows.len(), 1, "{:?}", list.error);
-    assert_eq!(list.rows[0].dose.as_deref(), Some(DOSE_DESTINATION));
-    let move_id = list.rows[0].move_id.clone();
-    let detail = countersign_move_detail_impl(&state, &move_id)
-        .await
-        .unwrap();
+    assert_eq!(list.groups.len(), 1, "{:?}", list.error);
     assert_eq!(
-        detail.blocked.as_deref(),
-        Some(
-            "This window cannot show a medication line yet, so it cannot be countersigned \
-             here. Decline it, or countersign it at the node's command line."
-        )
+        list.groups[0].moves[0].dose.as_deref(),
+        Some(DOSE_DESTINATION)
     );
-    assert!(!detail.can_countersign);
-    assert!(detail.parts.is_empty());
+    let move_id = list.groups[0].moves[0].move_id.clone();
+    let detail = opened(&state, &move_id).await;
+    assert_eq!(detail.blocked, None);
+    assert!(detail.can_countersign);
+    assert!(!detail.named.is_empty(), "{detail:?}");
 }
 
 /// A move that does not wait (none by that id, or not an id at all): NOT_WAITING, and the window
@@ -450,7 +447,7 @@ async fn a_move_that_does_not_wait_is_not_waiting() {
     };
     sue_files(&state, a, note, b).await;
     for gone in [Uuid::now_v7().to_string(), "not-a-move".into()] {
-        let err = countersign_move_detail_impl(&state, &gone)
+        let err = countersign_group_detail_impl(&state, &[gone])
             .await
             .unwrap_err();
         assert_eq!(err.text, NOT_WAITING);
@@ -466,7 +463,7 @@ async fn fixture_mode_has_no_detail() {
             .parse()
             .unwrap(),
     ));
-    let err = countersign_move_detail_impl(&state, &Uuid::now_v7().to_string())
+    let err = countersign_group_detail_impl(&state, &[Uuid::now_v7().to_string()])
         .await
         .unwrap_err();
     assert_eq!(err.text, NOT_WAITING);

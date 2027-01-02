@@ -24,7 +24,7 @@ async fn fixture_mode_has_no_waiting_moves() {
     ));
     assert_eq!(countersign_tray_count_impl(&state).await.summary, None);
     let list = countersign_tray_list_impl(&state).await;
-    assert!(list.rows.is_empty() && list.error.is_none());
+    assert!(list.groups.is_empty() && list.error.is_none());
 }
 
 /// A registered patient, Mary Jones, born 12 March 1972, female at birth, admitted to `shown` as
@@ -130,7 +130,7 @@ async fn nothing_waits(state: &AppState) {
     assert_eq!(countersign_tray_count_impl(state).await.summary, None);
     let list = countersign_tray_list_impl(state).await;
     assert_eq!(list.error, None);
-    assert!(list.rows.is_empty());
+    assert!(list.groups.is_empty());
 }
 
 /// A waiting move lists with both patients identified from `patient_demographic`, and both its
@@ -151,15 +151,20 @@ async fn a_waiting_note_move_lists_with_both_patients() {
     );
     let list = countersign_tray_list_impl(&state).await;
     assert_eq!(list.error, None);
-    assert_eq!(list.rows.len(), 1);
-    let row = &list.rows[0];
-    assert_eq!(row.kind_words, "A note");
-    assert_eq!(row.mover, "Dr Sue");
-    assert_eq!(row.reason, REASON);
-    assert_eq!(row.dose, None);
+    assert_eq!(list.groups.len(), 1);
+    let row = &list.groups[0];
+    assert!(row.single);
+    assert_eq!(row.moves[0].kind_words, "A note");
+    assert!(
+        row.summary.starts_with("A note \u{b7} moved by Dr Sue"),
+        "{}",
+        row.summary
+    );
+    assert_eq!(row.reason.as_deref(), Some(REASON));
+    assert_eq!(row.moves[0].dose, None);
     assert_eq!(row.basis, "Filed in the wrong chart");
-    assert!(!row.tier3 && row.care_mark.is_none() && row.care.is_empty());
-    assert!(!row.filed.is_empty());
+    assert!(row.care_mark.is_none());
+    assert!(!row.moves[0].filed.is_empty());
 
     // A, the John Doe: named by its callsign, nothing recorded of its birth.
     assert_eq!(row.from.patient_id, a.to_string());
@@ -212,7 +217,7 @@ async fn a_withdrawn_move_does_not_list() {
         return;
     };
     sue_files(&state, a, note, b).await;
-    let move_id = countersign_tray_list_impl(&state).await.rows[0]
+    let move_id = countersign_tray_list_impl(&state).await.groups[0].moves[0]
         .move_id
         .clone();
     withdraw_impl(&state, &a.to_string(), &move_id, credential("sue"))
@@ -252,14 +257,15 @@ async fn a_mover_not_enrolled_here_is_not_named() {
         .unwrap();
     let list = countersign_tray_list_impl(&state).await;
     assert_eq!(list.error, None);
-    assert_eq!(list.rows.len(), 1);
-    assert_eq!(list.rows[0].mover, mover_words(None));
+    assert_eq!(list.groups.len(), 1);
+    let expected = format!("moved by {}", mover_words(None));
+    let summary = &list.groups[0].summary;
+    assert!(summary.contains(&expected), "{summary}");
 }
 
-/// A move between a training chart and a real one needs particular care: the row is marked and
-/// lists the floor's own reason.
+/// A move between a training chart and a real one needs particular care: its group is marked.
 #[tokio::test]
-async fn a_move_across_the_training_line_lists_why_it_needs_care() {
+async fn a_move_across_the_training_line_is_marked() {
     let Some((_guard, mut owner, state, a, note, _b)) = world().await else {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
@@ -268,13 +274,8 @@ async fn a_move_across_the_training_line_lists_why_it_needs_care() {
     sue_files(&state, a, note, trainee).await;
     let list = countersign_tray_list_impl(&state).await;
     assert_eq!(list.error, None);
-    let row = &list.rows[0];
-    assert!(row.tier3);
+    let row = &list.groups[0];
     assert_eq!(row.care_mark, Some("needs particular care"));
-    assert_eq!(
-        row.care,
-        vec!["the move crosses the line between a training chart and a real one"]
-    );
     assert!(row.to.name.starts_with("[SYNTHETIC] "), "{}", row.to.name);
 }
 
