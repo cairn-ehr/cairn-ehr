@@ -97,46 +97,51 @@ fn report(text: impl Into<String>, reasons: Vec<String>) -> ActReport {
 }
 
 /// A recorded countersignature, worded from where each entry reads now (`None`: not held here;
-/// `Err`: not read). `from` and `to` are the group's charts. Only "reads on To" stands alone;
-/// every other sentence ends on a colon and carries its reasons. Pure.
+/// `Err`: not read). `from` and `to` are the group's charts. An entry not KNOWN to read on To has
+/// its line. Only "reads on To" stands alone; every other sentence ends on a colon and carries its
+/// reasons. Pure.
 pub(super) fn countersigned(
     from: Uuid,
     to: Uuid,
     read: Vec<(Named, anyhow::Result<Option<Uuid>>)>,
 ) -> ActReport {
     let n = read.len();
-    // Recorded, but where it reads is not known: never "has not moved".
-    if let Some(e) = read.iter().find_map(|(_, now)| now.as_ref().err()) {
-        let lead = if n == 1 {
-            COUNTERSIGNED_UNPLACED.to_string()
-        } else {
-            format!("Countersigned {n} entries. Where they read now could not be read:")
-        };
-        return report(lead, vec![operator_chain(e)]);
+    // A single entry not re-read keeps the single row's words: never "has not moved".
+    if let [(_, Err(e))] = &read[..] {
+        return report(COUNTERSIGNED_UNPLACED, vec![operator_chain(e)]);
     }
     let waits: Vec<String> = read
         .iter()
         .filter_map(|(entry, now)| {
-            let why = match now.as_ref().ok()? {
-                Some(chart) if *chart == to => return None,
-                Some(chart) if *chart == from => STILL_ON_FROM,
-                Some(_) => ON_ANOTHER_CHART,
-                None => NOT_HELD_NOW,
+            let why = match now {
+                Ok(Some(chart)) if *chart == to => return None,
+                Ok(Some(chart)) if *chart == from => STILL_ON_FROM.to_string(),
+                Ok(Some(_)) => ON_ANOTHER_CHART.to_string(),
+                Ok(None) => NOT_HELD_NOW.to_string(),
+                Err(e) => format!(
+                    "where it reads now could not be read: {}",
+                    operator_chain(e)
+                ),
             };
             Some(if n == 1 {
-                why.to_string()
+                why
             } else {
                 format!("{}{why}", entry.lead())
             })
         })
         .collect();
+    let unread = read.iter().any(|(_, now)| now.is_err());
     let text = match (n, waits.is_empty()) {
         (1, true) => COUNTERSIGNED.to_string(),
         (1, false) => COUNTERSIGNED_WAITS.to_string(),
         (_, true) => format!("Countersigned {n} entries. They now read on the \"To\" chart."),
-        (_, false) => format!(
-            "Countersigned {n} entries. Not all of them read on the \"To\" chart on this node:"
-        ),
+        (_, false) => {
+            let known = if unread { "are known to " } else { "" };
+            format!(
+                "Countersigned {n} entries. Not all of them {known}read on the \"To\" chart on \
+                 this node:"
+            )
+        }
     };
     report(text, waits)
 }

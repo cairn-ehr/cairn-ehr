@@ -10,8 +10,8 @@ use crate::countersign_tray::countersign_tray_list_impl;
 use crate::countersign_tray::detail::db_tests::{bea_adds_to, bea_records, sue_moves};
 use crate::countersign_tray::group_detail::countersign_group_detail_impl;
 use crate::countersign_tray::group_detail::db_tests::a_peer_moves_it_too;
-use crate::countersign_tray::outcome::{COULD_NOT_TO, NOT_AS_SHOWN};
-use crate::countersign_tray::view::{CHANGED, NOT_ONE_GROUP, SAME_ENTRY};
+use crate::countersign_tray::outcome::{COULD_NOT_TO, NOT_AS_SHOWN, ONE_NOT_WAITING};
+use crate::countersign_tray::view::{CHANGED, NOT_ONE_GROUP, NOT_WAITING, SAME_ENTRY};
 use crate::funnel::view::{Recorded, Retry};
 use crate::med_list::stat_db_tests::release_mark;
 use crate::notes::review::db_tests::{credential, here_as};
@@ -221,6 +221,37 @@ async fn a_move_that_was_not_sent_is_not_signed() {
         "Countersigned 2 entries. They now read on the \"To\" chart."
     );
     assert_eq!(ids(&waiting(&state).await), all[2..]);
+}
+
+/// Moves that no longer wait when a set is pressed: one of them, or all of them, is said of the
+/// set ("this move" is false of one); a set of one keeps today's sentence. Nothing is signed.
+#[tokio::test]
+async fn a_set_with_a_move_that_no_longer_waits_says_so_of_the_set() {
+    let Some((_guard, mut owner, state, a, note, b)) = world().await else {
+        eprintln!("skipped: set CAIRN_TEST_PG");
+        return;
+    };
+    three_waiting(&mut owner, &state, a, note, b).await;
+    grant_zed(&owner).await;
+    let all = ids(&waiting(&state).await);
+    let (ticked, care) = drawn(&state, &all).await;
+    let press = async |ticked: &[Ticked]| {
+        countersign_waiting_moves_impl(&state, ticked, &care, credential("zed"))
+            .await
+            .unwrap_err()
+    };
+    decline_waiting_move_impl(&state, &all[0], credential("sue"))
+        .await
+        .unwrap();
+    assert_eq!(press(&ticked).await.text, ONE_NOT_WAITING);
+    decline_waiting_moves_impl(&state, &all[1..], credential("sue"))
+        .await
+        .unwrap();
+    let none = press(&ticked).await;
+    assert_eq!(none.text, ONE_NOT_WAITING);
+    assert_eq!(none.retry, Retry::AfterReread(Recorded::No));
+    assert_eq!(press(&ticked[..1]).await.text, NOT_WAITING);
+    assert_eq!(count(&owner, COUNTERSIGNS).await, 0);
 }
 
 /// Moves of two groups, and a move named twice, are refused before a passphrase is looked at: the

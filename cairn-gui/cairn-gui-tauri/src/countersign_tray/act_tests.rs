@@ -122,6 +122,17 @@ fn the_ids_a_press_sends() {
     }
 }
 
+/// What the allergy check after a countersign looks at: what reads on To, and what could not be
+/// re-read (a check skipped in silence would read as a clean one).
+#[test]
+fn an_entry_not_re_read_counts_as_arrived_for_the_check() {
+    let (from, to) = (id(1), id(2));
+    assert!(may_have_arrived(&Ok(Some(to)), to));
+    assert!(may_have_arrived(&Err(anyhow::anyhow!("reset")), to));
+    assert!(!may_have_arrived(&Ok(Some(from)), to));
+    assert!(!may_have_arrived(&Ok(None), to));
+}
+
 /// Fixture mode signs nothing, before anything else is asked.
 #[tokio::test]
 async fn fixture_mode_cannot_act() {

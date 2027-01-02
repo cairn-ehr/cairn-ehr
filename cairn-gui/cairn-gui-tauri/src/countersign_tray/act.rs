@@ -131,7 +131,13 @@ async fn countersign_set(
     sent: Option<Sent<'_>>,
     credential: Option<Credential>,
 ) -> Result<ActReport, ErrorView> {
-    let drawn = drawn_group(state, ids).await?;
+    // "This move no longer waits" is false of a set none of which waits; the rest passes through.
+    let drawn = drawn_group(state, ids)
+        .await
+        .map_err(|e| match e == not_waiting() {
+            true => one_not_waiting(ids.len()),
+            false => e,
+        })?;
     let names = judged(&drawn, ids.len(), sent.as_ref())?;
     let (human_sk, human_kid) = state
         .signer_for_act(credential, Now::read())
@@ -156,7 +162,7 @@ async fn countersign_set(
     let (mut read, mut arrived) = (vec![], vec![]);
     for (e, name) in drawn.entries.iter().zip(names) {
         let now = chart_now(&db, &e.m).await.map_err(|err| db.explain(err));
-        if matches!(now, Ok(Some(chart)) if chart == to) {
+        if may_have_arrived(&now, to) {
             arrived.extend_from_slice(&e.m.events);
         }
         read.push((name, now));
@@ -187,6 +193,12 @@ async fn chart_now(db: &tokio_postgres::Client, m: &PendingMove) -> anyhow::Resu
         .and_then(|r| r.get::<_, Option<String>>(0))
         .map(|c| c.parse())
         .transpose()?)
+}
+
+/// Whether the check on To must look at an entry that reads on `now`. **Pure.**
+fn may_have_arrived(now: &anyhow::Result<Option<Uuid>>, to: Uuid) -> bool {
+    // Not re-read counts: a check skipped in silence reads as a clean one, over-warning is safe.
+    now.is_err() || matches!(now, Ok(Some(chart)) if *chart == to)
 }
 
 /// **Countersign N**: every move of `moves` with one signature, or none. See the module doc.

@@ -196,16 +196,32 @@ fn a_recorded_countersign_of_three() {
         ["An allergy line, recorded here 14:12: This node does not hold it now."]
     );
 
-    let unread = read([
-        Ok(Some(id(1))),
-        Err(anyhow::anyhow!("connection reset")),
-        Ok(Some(id(2))),
-    ]);
+    // One entry not re-read: every entry not KNOWN to read on To has its line, in the order sent.
+    let header = "Countersigned 3 entries. Not all of them are known to read on the \"To\" chart \
+                  on this node:";
+    let unread = || Err(anyhow::anyhow!("connection reset").context("reading where it reads"));
+    let mixed = read([Ok(Some(id(2))), Ok(Some(id(1))), unread()]);
+    assert_eq!(mixed.text, header);
     assert_eq!(
-        unread.text,
-        "Countersigned 3 entries. Where they read now could not be read:"
+        mixed.reasons,
+        [
+            "An allergy line, recorded here 14:12: It still reads on the \"From\" chart.",
+            "A medication line, recorded here 14:15: where it reads now could not be read: \
+             reading where it reads: connection reset",
+        ]
     );
-    assert_eq!(unread.reasons, ["connection reset"]);
+    let none_read = read([unread(), unread(), unread()]);
+    assert_eq!(none_read.text, header);
+    assert_eq!(
+        none_read.reasons,
+        three()
+            .iter()
+            .map(|entry| format!(
+                "{}where it reads now could not be read: reading where it reads: connection reset",
+                entry.lead()
+            ))
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
