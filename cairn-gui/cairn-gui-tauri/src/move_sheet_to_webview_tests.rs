@@ -1,12 +1,14 @@
 //! Reattribution slices 5a and 5c-2 (#1219, #1302): the move sheet's destination, its press and its
-//! outcome (`move_sheet_to.js`). `move_sheet_webview_tests.rs` holds the rest, and says why they
-//! read the source.
+//! outcome (`move_sheet_to.js`), and that no answer about a dose is chosen for the clinician either
+//! (`move_sheet.js`). `move_sheet_webview_tests.rs` holds the rest, and says why they read the
+//! source.
 use crate::commands::tests::fields_read_in;
 use crate::frame_webview_tests::tag_at;
 use crate::move_sheet_webview_tests::in_order;
 use crate::source_guard::{js_const, js_fn, position};
 
 const TO_JS: &str = include_str!("../src-ui/move_sheet_to.js");
+const SHEET_JS: &str = include_str!("../src-ui/move_sheet.js");
 const NOTES_JS: &str = include_str!("../src-ui/notes.js");
 const STATUS_JS: &str = include_str!("../src-ui/record_status.js");
 const INDEX_HTML: &str = include_str!("../src-ui/index.html");
@@ -14,7 +16,7 @@ const STYLE_CSS: &str = include_str!("../src-ui/style.css");
 
 /// The script's code with every comment removed: whole comment lines (`//`, `/**`, ` * `, `*/`)
 /// and a trailing `// …` after code.
-fn code_of(js: &str) -> String {
+pub(crate) fn code_of(js: &str) -> String {
     js.lines()
         .filter(|line| {
             let t = line.trim_start();
@@ -48,6 +50,43 @@ fn no_destination_is_preselected() {
     );
     for no in ["confirm(", "alert(", "prompt(", "<dialog", "showModal"] {
         assert!(!TO_JS.contains(no), "move_sheet_to.js uses {no}");
+    }
+}
+
+/// ADR-0122: nobody but the clinician knows who received a dose, so no answer is chosen for them.
+/// A radio is checked in one place only, for the answer they gave before. Any answer but the
+/// patient on the other chart takes the line off the move, and says why.
+#[test]
+fn no_answer_to_a_dose_is_given_for_the_clinician() {
+    let dose = js_fn(SHEET_JS, "doseQuestion");
+    assert_eq!(SHEET_JS.matches("radio.checked = ").count(), 1);
+    in_order(
+        SHEET_JS,
+        "doseQuestion",
+        &[
+            "\n    tick.disabled = choice.stays !== null;",
+            "\n    setMessage(why, choice.stays);",
+            "radio.addEventListener(\"change\", () => {",
+            "\n      show(choice);",
+            "\n      tick.checked = !tick.disabled;",
+            "\n    if (choice.value === answered) {",
+            "\n      radio.checked = true;",
+        ],
+    );
+    assert!(!dose.contains("defaultChecked") && !dose.contains("setAttribute(\"checked\""));
+    // `cell` sets its attrs with `setAttribute`, so a `checked` among them would preselect an
+    // answer past everything above. The radio's attrs are these and no more, and nowhere in the
+    // script's code is `checked` an attribute's name.
+    let radio = "\n    const radio = cell(\"input\", \"\", { type: \"radio\", name, value: choice.value, class: \"move-dose\" });";
+    assert!(dose.contains(radio), "{dose}");
+    let code = code_of(SHEET_JS).to_lowercase();
+    for attr in ["checked:", "\"checked\"", "defaultchecked"] {
+        assert!(!code.contains(attr), "move_sheet.js names {attr}");
+    }
+    // The destination's radios are move_sheet_to.js's, whose own guard counts every `checked` in
+    // it (`no_destination_is_preselected`). This script cannot reach them to pick one.
+    for reach in ["move-to", "type=radio", "input[type"] {
+        assert!(!code.contains(reach), "move_sheet.js reaches for {reach}");
     }
 }
 

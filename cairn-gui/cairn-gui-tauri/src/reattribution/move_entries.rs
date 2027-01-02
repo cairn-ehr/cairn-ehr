@@ -29,7 +29,9 @@
 //!    ADR-0123, never parsed). The destination check (3) keeps the WHOLE record, doubted links
 //!    included;
 //! 5. the key (`signer_for_act`), then `move_set`, which asks 4 again in its own transaction;
-//! 6. once filed, the check of the right chart (`after_move.rs`), which can fail nothing.
+//! 6. once filed, the check of the right chart (`after_move.rs`), which can fail nothing. When the
+//!    commit got no ordinary answer it is not made, and the outcome says so
+//!    ([`UNCHECKED_IF_MOVED`]).
 //!
 //! No gesture-timing row: db/044's `gesture_kind` CHECK does not admit the act, and the runbook's
 //! stopwatch measures this gesture (§1.2).
@@ -50,7 +52,7 @@ use uuid::Uuid;
 
 /// The destination was in no list on screen (or the webview sent an unreadable id).
 pub const NOT_SHOWN: &str = "That chart was not in a list on screen. Pick it again.";
-/// The destination is one of the open record's charts: the note is already this patient's.
+/// The destination is one of the open record's charts: what is there is already this patient's.
 pub const OWN_CHART: &str = "That is this patient's own chart.";
 /// The reason is blank: a move with no stated reason is not filed.
 pub const NO_REASON: &str = "Say why it is being moved.";
@@ -65,6 +67,11 @@ pub const CHANGED: &str = "Not moved: this entry has changed, or is not on this 
 /// carrying its id, so the window refuses first, before the key.
 pub const NOT_REGISTERED: &str =
     "That chart is not registered on this node, so nothing can be moved to it here.";
+/// Said when the commit got no ordinary answer: the check of the right chart (`after_move.rs`) is
+/// then not made, and a medicine or an allergy may have arrived there unchecked. True whatever was
+/// in the set: nothing was checked.
+pub const UNCHECKED_IF_MOVED: &str = "If anything moved, it was NOT checked against the allergies \
+     and medicines on the other chart: look at both there.";
 /// The lead of a failure that filed nothing.
 const NOT_MOVED: &str = "Not moved: ";
 /// Fixture mode's refusal, worded as every other write's.
@@ -245,7 +252,10 @@ pub(crate) fn set_outcome(
                     ),
                 };
                 Ok(SetReport {
-                    text: not_known(&what, after, &e, event),
+                    text: format!(
+                        "{} {UNCHECKED_IF_MOVED}",
+                        not_known(&what, after, &e, event)
+                    ),
                     moved: false,
                     waits: vec![],
                     check: None,

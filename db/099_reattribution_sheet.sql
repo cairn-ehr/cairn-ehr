@@ -37,7 +37,8 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_sheet_kind(text) FROM PUBLIC;
 -- 2. Whose hand is in the event `e`, for the person whose signing keys are `p_keys`:
 --      wrote   a contributor `authored` or `drafted` with one of their keys. This is the person's
 --              own work even when somebody else signed it, or the quarantine timer did (db/067).
---      signed  any other part of theirs in it: they signed or vouched for words that are not theirs.
+--      signed  their key signed it, or they have any other part in it (they vouched for it). True
+--              of their own words too, when they signed those themselves.
 --      others  the names of every other contributor, sorted; JSON null for a key this node cannot
 --              name. A node that only `recorded` the event is nobody.
 --    "Wrote it" is a new question: the floor's "signed or vouched for" (which decides the
@@ -70,9 +71,12 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_sheet_hands(event_log, text[]) FR
 --      chart      the chart it reads on now
 --      events     each event, oldest first: `id`, `type`, `at` (recorded here), `ended` (when a
 --                 note was last typed in, else null: the quarantine timer may commit it hours
---                 later), `fresh` (recorded since `p_since` AND made at the node `p_node`),
---                 `begins`, `adds` (a note that adds to another), and section 2's `wrote`,
---                 `signed`, `others`
+--                 later), `given` (when a dose recorded as given was GIVEN, db/082's given_at,
+--                 else null: it may have been charted hours after), `completes` (the stop that
+--                 giving a stat order signed with the dose, db/082, else null: that stop is part
+--                 of the give, not a stop somebody pressed), `fresh` (recorded since `p_since`
+--                 AND made at the node `p_node`), `begins`, `adds` (a note that adds to another),
+--                 and section 2's `wrote`, `signed`, `others`
 --      placed_at  when its beginning was made: a note's when it was STARTED (a note begun on this
 --                 chart and signed after coming back belongs to the first visit), anything else's
 --                 when it was recorded; with no beginning, its oldest event
@@ -92,7 +96,8 @@ AS $$
     WITH ev AS MATERIALIZED (
         SELECT el.event_id AS id, el.event_type AS type, el.recorded_at AS at, c.chart,
                el.recorded_at >= p_since AND el.node_origin = p_node AS fresh,
-               n.recording_started, n.recording_ended, h.wrote, h.signed, h.others,
+               n.recording_started, n.recording_ended, g.given_at, g.completes,
+               h.wrote, h.signed, h.others,
                cairn_medication_event_thread(el.event_type, cairn_clear_payload(el), c.chart) AS thread,
                CASE el.event_type
                    WHEN 'clinical.note.asserted' THEN
@@ -110,6 +115,7 @@ AS $$
          CROSS JOIN LATERAL cairn_reattribution_sheet_hands(el, p_keys) h
           LEFT JOIN clinical_note n ON n.event_id = el.event_id
           LEFT JOIN clinical_allergy a ON a.event_id = el.event_id
+          LEFT JOIN medication_given g ON g.event_id = el.event_id
          WHERE el.event_id = ANY (p_ids)
     ), dose AS MATERIALIZED (
         SELECT ev.id, ev.at FROM ev WHERE cairn_medication_given_standing(ev.id)
@@ -118,8 +124,9 @@ AS $$
         'chart', min(ev.chart::text),
         'events', jsonb_agg(jsonb_build_object(
             'id', ev.id, 'type', ev.type, 'at', ev.at, 'ended', ev.recording_ended,
-            'fresh', ev.fresh, 'begins', ev.begins, 'adds', ev.adds, 'wrote', ev.wrote,
-            'signed', ev.signed, 'others', ev.others)
+            'given', ev.given_at, 'completes', ev.completes, 'fresh', ev.fresh,
+            'begins', ev.begins, 'adds', ev.adds, 'wrote', ev.wrote, 'signed', ev.signed,
+            'others', ev.others)
             ORDER BY ev.at, ev.id),
         'placed_at', COALESCE(min(ev.recording_started) FILTER (WHERE ev.begins),
                               min(ev.at) FILTER (WHERE ev.begins), min(ev.at)),
@@ -159,8 +166,9 @@ REVOKE EXECUTE ON FUNCTION cairn_reattribution_sheet_statement(uuid[], boolean, 
 --
 --    Keys: `now` (this node's clock), `statements` (section 3, each with `named`), `gone` (every
 --    time this person worked here in the window on what reads on another chart now, a note's start
---    and last keystroke included: times and nothing else, because a reader of this chart must not
---    learn what moved where), `unread`
+--    and last keystroke included, and when they signed it, but not when the timer committed it:
+--    times and nothing else, because a reader of this chart must not learn what moved where),
+--    `unread`
 --    (the allergy and medication events on these charts this node cannot read, so part of a moved
 --    statement may stay behind).
 --
@@ -239,7 +247,11 @@ BEGIN
       FROM event_log el
      CROSS JOIN LATERAL cairn_reattribution_sheet_hands(el, v_keys) h
       LEFT JOIN clinical_note n ON n.event_id = el.event_id
-     CROSS JOIN LATERAL unnest(ARRAY[n.recording_started, n.recording_ended, el.recorded_at]) AS t(at)
+     -- Not the quarantine timer's commit of their words: that is no time they worked here
+     -- (section 3's `ended`; the window leaves it out by the same rule, sheet_view.rs).
+     CROSS JOIN LATERAL unnest(ARRAY[n.recording_started, n.recording_ended,
+                                     CASE WHEN h.signed OR n.recording_ended IS NULL
+                                          THEN el.recorded_at END]) AS t(at)
      WHERE el.patient_id = ANY (p_charts) AND cairn_reattribution_sheet_kind(el.event_type)
        AND el.recorded_at >= v_since AND el.node_origin = p_node AND (h.wrote OR h.signed)
        AND NOT cairn_chart_of(el.event_id, el.patient_id) = ANY (p_charts)

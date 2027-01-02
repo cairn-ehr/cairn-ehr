@@ -203,7 +203,11 @@ function outcomeLines(report, ticked, destination) {
   return lines;
 }
 
-/** What the check of the right chart (Rust's `CheckView`) says: a moved line skips a new line's. */
+/**
+ * What the check of the right chart (Rust's `CheckView`) says. A newly written medication line is
+ * checked against the allergies before it is signed; a moved one skips that check, so it is made
+ * after the move and said here.
+ */
 function checkLines(check, name) {
   const lines = [];
   const list = (lead, items) => {
@@ -227,8 +231,15 @@ function checkLines(check, name) {
   return lines.concat(check.notes.map((note) => cell("p", note)));
 }
 
+/** "Open {name}", offered once a move has taken effect: `openDestination` says how it opens. */
+function openOffer(destination) {
+  const button = cell("button", "Open " + destination.name, { type: "button" });
+  button.addEventListener("click", () => openDestination(destination));
+  return button;
+}
+
 /**
- * "Open {name}" after a move took effect: the destination, opened as any shown chart is (it was
+ * Open the destination after a move took effect, as any shown chart is opened (it was
  * admitted to the list on screen by the sheet that offered it). Not through `closeChart`, whose
  * `close_chart` forgets that list. So the open is itself ONE act in flight (`chartAct`): no other
  * act can start on this chart while it runs (its answer would land under the next chart's header,
@@ -240,12 +251,6 @@ function checkLines(check, name) {
  * deadlock both, so the open gives way and the close goes ahead. The person menu's count is read
  * again after, as a close reads it.
  */
-function openOffer(destination) {
-  const button = cell("button", "Open " + destination.name, { type: "button" });
-  button.addEventListener("click", () => openDestination(destination));
-  return button;
-}
-
 function openDestination(destination) {
   const patient = displayedPatient;
   if (noteDraft !== null) return say(OPEN_WAITS_FOR_DRAFT);

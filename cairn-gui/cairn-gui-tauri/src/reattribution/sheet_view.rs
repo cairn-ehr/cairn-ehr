@@ -6,23 +6,27 @@
 //!
 //! - **Offered** is a statement the person BEGAN in the last 24 h at this node
 //!   (`Statement::begun_by_them`), and the one entry *Move* was pressed on, whoever began it.
-//! - **Ticked** are the entries of ONE opening of the chart: the latest in which they did anything
-//!   here, whether or not it left something that can move. They may only have stopped what somebody
-//!   else began, or signed it, or what they wrote may be unsigned or moved already. Were any of
-//!   those skipped, *Wrong chart?* would tick the correct note written before the mistake. An
-//!   entry pressed by name is ticked alone.
+//! - **Ticked** are the entries of ONE opening of the chart: the one in which they LAST did
+//!   anything here, whether or not it left something that can move. They may only have stopped
+//!   what somebody else began, or signed it, or what they wrote may be unsigned or moved already.
+//!   Were any of those skipped, *Wrong chart?* would tick the correct note written before the
+//!   mistake. For the same reason nothing is ticked when what they last did here was done in no
+//!   opening this window knows (at another terminal, say): the mistake is then likelier there
+//!   than in the opening before it. An entry pressed by name is ticked alone.
 //! - **Stays** is everything else of theirs, each with its reason: nothing is left behind without
 //!   a word.
 //!
 //! A person's text (a note, an allergy, a drug) is always a string of its own in `lines`.
-use super::sheet_words::{cannot_words, kind_words, not_theirs, others, what, you_did};
+use super::sheet_words::{
+    cannot_words, completed_by_a_dose, kind_words, not_theirs, others, what, you_did,
+};
 use crate::allergy_pane::AllergyPane;
 use crate::openings::{Span, Spans};
 use cairn_gui_tab_medications::view::MedListRowView;
 use cairn_node::note::read::NoteRow;
 use cairn_node::note::view::instant;
 use cairn_node::reattribution_marks::{statement_kind, StatementKind};
-use cairn_node::reattribution_sheet::{Sheet, Statement};
+use cairn_node::reattribution_sheet::{Held, Sheet, Statement};
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use uuid::Uuid;
 
@@ -114,8 +118,10 @@ pub const NOBODY: &str = "Nobody is named at this terminal, so what you entered 
 pub const NOT_ON_IT: &str = "The entry you chose is not on this chart now.";
 pub const CHOSEN_STAYS: &str = "The entry you chose cannot move now: why is below.";
 pub const NOTHING: &str = "Nothing you entered on this chart in the last 24 hours can move.";
+/// True on the first drawing, when nothing is ticked, and on a later one, when the clinician's own
+/// ticks stand (`move_sheet.js`): it says what the sheet cannot do, not what is ticked.
 pub const UNTIMED: &str = "This workstation slept, or its clock was changed, since this chart was \
-     opened, so nothing is ticked for you.";
+     opened, so this sheet cannot tell which entries to tick for you.";
 pub const UNREAD: &str = "Some entries on this chart cannot be read on this node, so part of what \
      you move may stay behind.";
 /// Each answer's own "why not", after db/096's refusals.
@@ -168,7 +174,8 @@ where
     }
 }
 
-/// What each event of `st` is called, so nothing else need look.
+/// What kind of statement `st` is (a note, an allergy line, a medication line), from the types of
+/// the events it holds.
 fn kind_of(st: &Statement) -> StatementKind {
     let types: Vec<String> = st.events.iter().map(|e| e.event_type.clone()).collect();
     statement_kind(&types)
@@ -232,24 +239,40 @@ where
     }
 }
 
-/// What others put into it, one line each: "a dose recorded as given 14:10, Nurse B".
+/// When `e` happened, as the chart's own lists say it: a dose's time GIVEN, which the medication
+/// list shows and which may be hours before it was charted; anything else's time recorded.
+fn said_at(e: &Held) -> DateTime<Utc> {
+    e.given.unwrap_or(e.at)
+}
+
+/// What others put into it, one line each: "a dose recorded as given 14:10, Nurse B". The stop
+/// that a given stat dose signs with it is not a line of its own: nobody pressed *Stop*.
 fn also<Tz: TimeZone>(st: &Statement, clock: &Clock<'_, Tz>) -> Vec<String>
 where
     Tz::Offset: std::fmt::Display,
 {
-    let theirs = st.events.iter().map(|e| (e, others(e)));
+    let acts = st
+        .events
+        .iter()
+        .filter(|e| !completed_by_a_dose(e, &st.events));
+    let theirs = acts.map(|e| (e, others(e)));
     theirs
         .filter(|(_, who)| !who.is_empty())
-        .map(|(e, who)| format!("{} {}, {}", what(e), clock.at(e.at), who.join(" and ")))
+        .map(|(e, who)| {
+            let at = clock.at(said_at(e));
+            format!("{} {at}, {}", what(e), who.join(" and "))
+        })
         .collect()
 }
 
+/// The question a line's standing given doses ask (`Statement::doses`), each named by the time it
+/// was given so the clinician can find it on the medication list; `None` when it has none.
 fn doses<Tz: TimeZone>(st: &Statement, clock: &Clock<'_, Tz>) -> Option<DoseView>
 where
     Tz::Offset: std::fmt::Display,
 {
     let given = st.events.iter().filter(|e| st.doses.contains(&e.id));
-    let times: Vec<String> = given.map(|e| clock.at(e.at)).collect();
+    let times: Vec<String> = given.map(|e| clock.at(said_at(e))).collect();
     let question = match times.as_slice() {
         [] => return None,
         [one] => format!("Who received the dose recorded as given {one}?"),
@@ -265,31 +288,53 @@ where
     })
 }
 
+/// Every id a pane may hold `st` by (its events, and a medication row's threads): what *Go to it*
+/// looks for.
 fn known_by(st: &Statement) -> Vec<String> {
     let ids = st.events.iter().map(|e| &e.id).chain(&st.threads);
     ids.map(Uuid::to_string).collect()
 }
 
-/// The opening whose entries are ticked: the latest in which they did anything here (module doc).
-/// `None` when they did nothing in any opening known here.
+/// When the person last did anything on these charts, by the node's clock; `None` when the sheet
+/// holds nothing of theirs.
 ///
 /// A note they started counts when it was started (`placed_at`), when it was last typed in and when
-/// it was signed: on the later visit they were at work here too, and nothing of that visit is
-/// theirs to take, so nothing is ticked. Opening a chart puts this terminal's draft back in the
-/// editor, so the later visit may hold nothing but a few more words in it.
-fn latest_used(read: &SheetRead) -> Option<&Span> {
+/// they signed it: on the later visit they were at work here too. Opening a chart puts this
+/// terminal's draft back in the editor, so the later visit may hold nothing but a few more words
+/// in it. The quarantine timer's commit of their words is NOT a time they worked here: it may land
+/// hours later, in an opening in which they only read the chart, or in none (db/099 leaves it out
+/// of `gone` by the same rule).
+fn last_act(read: &SheetRead) -> Option<DateTime<Utc>> {
     let statements = &read.sheet.statements;
     let begun = statements.iter().filter(|s| s.begun_by_them());
     let acts = statements.iter().flat_map(|s| &s.events);
     let acts = acts.filter(|e| e.fresh && (e.wrote || e.signed));
-    let times: Vec<DateTime<Utc>> = begun
+    let pressed = |e: &Held| (e.signed || e.ended.is_none()).then_some(e.at);
+    begun
         .map(|s| s.placed_at)
-        .chain(acts.flat_map(|e| [Some(e.at), e.ended]).flatten())
+        .chain(acts.flat_map(|e| [pressed(e), e.ended]).flatten())
         .chain(read.sheet.gone.iter().copied())
         .chain(read.unsigned.iter().map(|u| u.at))
-        .collect();
-    let holds_any = |s: &&Span| times.iter().any(|t| s.holds(*t));
-    read.spans.known.iter().find(holds_any)
+        .max()
+}
+
+/// The opening whose entries are ticked: the one that holds what they last did here (module doc).
+///
+/// `None` when that was done in no opening known here: at another terminal, in an earlier sitting,
+/// or in an opening this machine cannot time. An older opening they also worked in is then NOT
+/// taken in its place: a correct note written at 09:05 at this terminal must not be ticked for a
+/// mistake made at 09:10 at the next one.
+fn latest_used(read: &SheetRead) -> Option<&Span> {
+    let last = last_act(read)?;
+    read.spans.known.iter().find(|s| s.holds(last))
+}
+
+/// Nothing is ticked, and the sleep (or the set clock) may be why: what they last did is older
+/// than every opening this machine can still time, so it may lie in one it cannot. Never said when
+/// it was done after a known opening began: the sleep is then not the reason.
+fn untimed_is_why(read: &SheetRead) -> bool {
+    let older = |last: DateTime<Utc>| read.spans.known.iter().all(|s| last < s.from);
+    read.spans.some_untimed && last_act(read).is_some_and(older)
 }
 
 /// The sheet as the window draws it, in zone `tz`. Pure.
@@ -324,11 +369,12 @@ where
     let mut groups: Vec<GroupView> = vec![];
     let (named, mut rest): (Vec<&Statement>, Vec<&Statement>) =
         offered.into_iter().partition(|s| s.named);
-    if let Some(st) = named.first() {
+    // db/099 names one statement at most; were it ever two, neither is dropped without a word.
+    if !named.is_empty() {
         groups.push(GroupView {
             heading: "The entry you chose".into(),
             tick_these: false,
-            entries: vec![entry(st, true)],
+            entries: named.into_iter().map(|st| entry(st, true)).collect(),
         });
     }
     for span in &read.spans.known {
@@ -380,16 +426,13 @@ where
     });
     let stays: Vec<StayView> = stays.chain(unsigned).collect();
 
-    let ticked_any = groups.iter().flat_map(|g| &g.entries).any(|e| e.ticked);
+    let offers_by_time = !read.one_entry && !groups.is_empty();
     let notices = [
         (read.one_entry && chosen.is_none(), NOT_ON_IT),
         (chosen.is_some_and(|s| s.cannot.is_some()), CHOSEN_STAYS),
         (read.person.is_none(), NOBODY),
         (read.person.is_some() && groups.is_empty(), NOTHING),
-        (
-            !ticked_any && !groups.is_empty() && read.spans.some_untimed,
-            UNTIMED,
-        ),
+        (offers_by_time && untimed_is_why(read), UNTIMED),
         (read.sheet.unread > 0, UNREAD),
     ];
     SheetView {

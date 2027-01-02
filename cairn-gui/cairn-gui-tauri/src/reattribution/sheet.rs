@@ -39,11 +39,12 @@ fn unsigned_notes(drafts: &[NoteDraft], staff: &str) -> Vec<Unsigned> {
         .collect()
 }
 
-/// A time as the database wrote it. One this cannot read counts as now: the line then belongs to
-/// the chart's present opening, and nothing older is ticked. Pure.
-fn saved(at: &str) -> DateTime<Utc> {
-    DateTime::parse_from_str(at, "%Y-%m-%d %H:%M:%S%.f%#z")
-        .map_or_else(|_| Utc::now(), |t| t.with_timezone(&Utc))
+/// A time as the database wrote it (`timestamptz::text`, ISO `DateStyle`); `None` for one this
+/// cannot read, which the caller counts as the NODE's now. Never this machine's clock: openings
+/// are told on the node's (`crate::openings`), and the two may differ by hours. Pure.
+fn saved(at: &str) -> Option<DateTime<Utc>> {
+    let read = DateTime::parse_from_str(at, "%Y-%m-%d %H:%M:%S%.f%#z");
+    read.ok().map(|t| t.with_timezone(&Utc))
 }
 
 /// The sheet for the chart on screen; `entry` is the event or the medication thread whose *Move*
@@ -81,15 +82,10 @@ pub async fn move_sheet_impl(
         let notes = list_patient_notes(tx, patient).await?;
         let (set, allergies, groups) = read_list_in(tx, patient).await?;
         let medications = list_patient_medications(tx, patient).await?;
-        let mut unsigned = vec![];
+        let (mut unsigned, mut lines) = (vec![], vec![]);
         if let Some(staff) = staff {
             unsigned = unsigned_notes(&notes.drafts, staff);
-            let lines = read_draft_lines(tx, patient, Some(staff)).await?;
-            unsigned.extend(lines.into_iter().map(|l| Unsigned {
-                what: "Medication line",
-                at: saved(&l.saved_at),
-                text: l.line_text,
-            }));
+            lines = read_draft_lines(tx, patient, Some(staff)).await?;
         }
         // The question that grows with the node's moves (db/099's shortcut note) gets a limit below
         // the watchdog's 15 s (`NodeConnection::ANSWER_WITHIN`, which times this whole hold), so
@@ -100,6 +96,14 @@ pub async fn move_sheet_impl(
             .map_err(|e| LocalDbFault::new("limiting the read of what can move", e))?;
         let read_at = Now::read();
         let mut sheet = sheet(tx, &charts, staff, &state.node_origin, entry).await?;
+        // A saved time that cannot be read counts as the node's now: the line then belongs to the
+        // chart's present opening, and nothing older is ticked.
+        let now = sheet.now;
+        unsigned.extend(lines.into_iter().map(|l| Unsigned {
+            what: "Medication line",
+            at: saved(&l.saved_at).unwrap_or(now),
+            text: l.line_text,
+        }));
         let hidden = notes.unshown.unknown_format + notes.unshown.unreadable;
         sheet.unread += hidden as i64;
         let read = SheetRead {

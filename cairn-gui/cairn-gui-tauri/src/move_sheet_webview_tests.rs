@@ -8,6 +8,7 @@
 //! WebKit: see the slice's PR.
 use crate::commands::tests::fields_read_in;
 use crate::frame_webview_tests::tag_at;
+use crate::move_sheet_to_webview_tests::code_of;
 use crate::source_guard::{js_const, js_fn, position};
 
 const SHEET_JS: &str = include_str!("../src-ui/move_sheet.js");
@@ -143,15 +144,28 @@ fn every_kind_of_entry_can_be_moved() {
 }
 
 /// The sheet lists what the person here entered, so who's here is asked first, and the sheet opens
-/// once it is answered. Nothing opens over an act in flight, and the press says so.
+/// once it is answered. Nothing opens over an act in flight, and the press says so: ADDED to the
+/// bottom line, never in its place, because that act may have said its report there already (a
+/// partial sign-off's must never be replaced, #808), and taken down once the act is done.
 #[test]
 fn who_is_here_is_asked_first() {
+    in_order(
+        SHEET_JS,
+        "sayActInFlight",
+        &[
+            "\n  const line = el(\"outcome\").textContent;",
+            "\n  if (!line.endsWith(ACT_IN_FLIGHT)) say(sentences(line, ACT_IN_FLIGHT));",
+            "\n  void signsSettled().then(() => {",
+            "if (now.endsWith(ACT_IN_FLIGHT)) say(now.slice(0, -ACT_IN_FLIGHT.length).trimEnd());",
+        ],
+    );
+    assert!(!code_of(SHEET_JS).contains("say(ACT_IN_FLIGHT)"));
     in_order(
         SHEET_JS,
         "openMoveSheet",
         &[
             "\n  if (displayedPatient === null) return;",
-            "\n  if (signInFlight()) return say(ACT_IN_FLIGHT);",
+            "\n  if (signInFlight()) return sayActInFlight();",
             "\n  if (!claimAsked()) {",
             "\n    askWhosHere(() => openMoveSheet(entry, opener));",
             "\n    return;",
@@ -283,33 +297,21 @@ fn a_reread_ticks_nothing_for_the_clinician() {
         "\n  li.dataset.events = entry.events.join(\" \");",
         "\n  li.dataset.arrived = String(standing.arrived);",
         "\n  tick.checked = standing.ticked;",
-        "doseQuestion(entry.doses, tick, standing.dose)",
+        "doseQuestion(entry.doses, tick, standing.dose, label)",
     ] {
         assert!(item.contains(line), "{line} in {item}");
     }
-}
-
-/// ADR-0122: nobody but the clinician knows who received a dose, so no answer is chosen for them.
-/// A radio is checked in one place only, for the answer they gave before. Any answer but the
-/// patient on the other chart takes the line off the move, and says why.
-#[test]
-fn no_answer_to_a_dose_is_given_for_the_clinician() {
-    let dose = js_fn(SHEET_JS, "doseQuestion");
-    assert_eq!(SHEET_JS.matches("radio.checked = ").count(), 1);
-    in_order(
-        SHEET_JS,
-        "doseQuestion",
-        &[
-            "\n    tick.disabled = choice.stays !== null;",
-            "\n    setMessage(why, choice.stays);",
-            "radio.addEventListener(\"change\", () => {",
-            "\n      show(choice);",
-            "\n      tick.checked = !tick.disabled;",
-            "\n    if (choice.value === answered) {",
-            "\n      radio.checked = true;",
-        ],
-    );
-    assert!(!dose.contains("defaultChecked") && !dose.contains("setAttribute(\"checked\""));
+    // And nothing ELSE does: the server's tick is read in one place, and what the clinician last
+    // had is started once and never emptied. A second read of `entry.ticked`, or the memory set
+    // back to null after a failed read, would bring the server's ticks back.
+    let code = code_of(SHEET_JS);
+    for (once, what) in [
+        ("entry.ticked", "the server's tick"),
+        ("moveSheet.seen = ", "the memory"),
+        ("seen: null", "a sheet not yet read"),
+    ] {
+        assert_eq!(code.matches(once).count(), 1, "{what} ({once})");
+    }
 }
 
 /// The press waits, in the sheet's order, for a destination, a tick, every ticked line's dose and
@@ -345,6 +347,22 @@ fn the_press_says_what_it_waits_for() {
     assert!(
         button.contains("aria-describedby=\"move-new move-waits\" disabled"),
         "{button}"
+    );
+    // A button that is down takes no focus, so its description is never read out. The lines that
+    // say why, and the sheet's own notices, are live regions: a screen reader hears each change.
+    for id in ["move-notices", "move-new", "move-waits"] {
+        let tag = tag_at(INDEX_HTML, &format!("id=\"{id}\""));
+        assert!(tag.contains("role=\"status\""), "#{id}: {tag}");
+    }
+    // The question about doses is described by its entry's own words: two lines with a dose given
+    // in the same minute ask in the same words, and the answers must say which medicine.
+    in_order(
+        SHEET_JS,
+        "doseQuestion",
+        &[
+            "\n  words.id = name + \"-of\";",
+            "\n  set.setAttribute(\"aria-describedby\", words.id);",
+        ],
     );
     assert!(SHEET_JS.contains("\nel(\"move-reason\").addEventListener(\"input\", syncMoveSheet);"));
     // Asked after every tick, answer and pick, and with the status light's own buttons: when the

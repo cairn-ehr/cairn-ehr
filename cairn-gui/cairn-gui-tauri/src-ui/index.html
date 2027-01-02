@@ -132,7 +132,7 @@
                 <p id="kind-band" role="status" hidden></p>
                 <h1 id="patient-heading">Medications</h1>
                 <!-- Beside the name it questions (reattribution slice 5c-2): opens the move sheet
-                     (#move-sheet) with what was entered here this sitting ticked. move_sheet.js. -->
+                     (#move-sheet) with one opening's entries ticked. move_sheet.js. -->
                 <button id="wrong-chart" type="button">Wrong chart?</button>
               </div>
               <div class="dash-body">
@@ -296,7 +296,7 @@
               <ul id="move-found"></ul>
               <p id="move-search-status" role="status" hidden></p>
             </fieldset>
-            <div id="move-notices"></div>
+            <div id="move-notices" role="status"></div>
             <div id="move-groups"></div>
             <h3 id="move-stays-heading">Stays on this chart: put right here</h3>
             <ul id="move-stays" aria-labelledby="move-stays-heading"></ul>
@@ -305,8 +305,8 @@
             <input id="move-reason" type="text" autocomplete="off" aria-describedby="move-reason-hint" />
             <p id="move-reason-hint">This reason is shown on both charts. Do not name the patient.</p>
             <p>Everyone who can read the other chart will be able to read these.</p>
-            <p id="move-new" hidden></p>
-            <p id="move-waits" hidden></p>
+            <p id="move-new" role="status" hidden></p>
+            <p id="move-waits" role="status" hidden></p>
             <button id="move-sign" type="button" aria-describedby="move-new move-waits" disabled>Sign and move</button>
           </section>
           <div id="tabs" role="tablist" aria-label="Sections">

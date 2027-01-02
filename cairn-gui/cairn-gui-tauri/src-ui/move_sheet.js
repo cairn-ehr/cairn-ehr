@@ -1,7 +1,7 @@
 // The move sheet (reattribution slice 5c-2, #1302): what was entered on the wrong chart, and what
 // of it goes to the right one with a single signature. "Wrong chart?" beside the patient's name
-// opens it with this sitting's entries ticked; "Move to the correct patient" on an entry opens it
-// with that entry ticked.
+// opens it with the entries of ONE opening of the chart ticked (the one the person last worked in,
+// `sheet_view.rs`); "Move to the correct patient" on an entry opens it with that entry ticked.
 //
 // On paper: one's own sheets are taken out of the wrong folder, filed in the right one, and a
 // signed line is left where they were. Three acts, however many sheets; here one.
@@ -19,13 +19,15 @@
 //  - A person's text (an entry's words, a name) is drawn as text in an element of its own.
 //
 // Classic script, loaded right after notes_discard.js, sharing main.js's `el`, `cell`,
-// `setMessage`, `invoke` and `displayedPatient`; notes.js's `noteDraft` and `signInFlight`; the save
-// queues' waits (notes_save.js, med_list.js); dashboard.js's `focusInTab`; funnel.js's `failureText`;
+// `setMessage`, `invoke`, `say` and `displayedPatient`; notes.js's `noteDraft`, `signInFlight` and
+// `signsSettled`; chart_stale.js's `sentences`; the save queues' waits (notes_save.js,
+// med_list.js); dashboard.js's `focusInTab`; funnel.js's `failureText`;
 // whos_here.js's `claimAsked` and `askWhosHere`; record_status.js's `rowHolding`,
 // `syncStatusButtons` and `closeRecordStatus`: all read only when a chart is read or a button
 // pressed, long after every script has loaded. notes_compound.js, allergy_overlays.js and main.js
-// draw a `moveButton`; record_status.js's `readRecordStatus` calls `readMoveSheet`, and its
-// `syncStatusButtons` calls `syncMoveSheet`; notes.js's `clearNotes` calls `closeMoveSheet`.
+// draw a `moveButton`; record_status.js's `readRecordStatus` calls `readMoveSheet` (and is called
+// after every note, allergy or medication act that is signed), and its `syncStatusButtons` calls
+// `syncMoveSheet`; notes.js's `clearNotes` calls `closeMoveSheet`.
 "use strict";
 
 /** What the reason starts as. The clinician may change it; both charts show it. */
@@ -62,10 +64,27 @@ let moveDoseCount = 0;
 function moveButton(entry, name) {
   const button = cell("button", "Move to the correct patient", {
     type: "button",
+    class: "move-open", // style.css: drawn as its siblings on an allergy line
     "aria-label": "Move to the correct patient: " + name,
   });
   button.addEventListener("click", () => openMoveSheet(entry, button));
   return button;
+}
+
+/**
+ * Say that nothing opened because an act is in flight. ADDED to the bottom line, never put in its
+ * place: that act may already have said its report there while its re-read is still out, and a
+ * partial sign-off's report must never be replaced (#808, ADR-0060; dash_meds.js does the same).
+ * Taken down again once the act is done, if the line still ends with it: "still being signed"
+ * would then be untrue.
+ */
+function sayActInFlight() {
+  const line = el("outcome").textContent;
+  if (!line.endsWith(ACT_IN_FLIGHT)) say(sentences(line, ACT_IN_FLIGHT));
+  void signsSettled().then(() => {
+    const now = el("outcome").textContent;
+    if (now.endsWith(ACT_IN_FLIGHT)) say(now.slice(0, -ACT_IN_FLIGHT.length).trimEnd());
+  });
 }
 
 /**
@@ -76,7 +95,7 @@ function moveButton(entry, name) {
  */
 function openMoveSheet(entry, opener) {
   if (displayedPatient === null) return;
-  if (signInFlight()) return say(ACT_IN_FLIGHT);
+  if (signInFlight()) return sayActInFlight();
   if (!claimAsked()) {
     askWhosHere(() => openMoveSheet(entry, opener));
     return;
@@ -228,7 +247,7 @@ function entryItem(entry) {
     line.append(cell("span", "Also holds: "), cell("span", text));
     li.append(line);
   }
-  if (entry.doses !== null) li.append(doseQuestion(entry.doses, tick, standing.dose));
+  if (entry.doses !== null) li.append(doseQuestion(entry.doses, tick, standing.dose, label));
   return li;
 }
 
@@ -236,9 +255,11 @@ function entryItem(entry) {
  * "Who received the dose…?", with nothing chosen (ADR-0122): only the clinician knows, and a guess
  * would file a dose with a patient who never had it. Any answer but the patient on the other chart
  * takes the line off the move and says why; that one puts it on. `answered`: what the clinician had
- * answered on this same entry before the sheet was read again.
+ * answered on this same entry before the sheet was read again. `words`: the entry's own label (what
+ * it is, and the drug), which the question is described by: two lines with a dose given in the same
+ * minute ask in the same words, and someone tabbing into the answers must hear which medicine.
  */
-function doseQuestion(doses, tick, answered) {
+function doseQuestion(doses, tick, answered, words) {
   const set = document.createElement("fieldset");
   const why = cell("p", "", { class: "move-dose-stays", role: "status", hidden: "" });
   const show = (choice) => {
@@ -246,6 +267,8 @@ function doseQuestion(doses, tick, answered) {
     setMessage(why, choice.stays);
   };
   const name = "move-dose-" + ++moveDoseCount;
+  words.id = name + "-of";
+  set.setAttribute("aria-describedby", words.id);
   set.append(cell("legend", doses.question));
   for (const choice of doses.answers) {
     const radio = cell("input", "", { type: "radio", name, value: choice.value, class: "move-dose" });

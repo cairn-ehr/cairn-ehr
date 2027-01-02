@@ -139,7 +139,7 @@ fn a_lost_commit_is_not_known() {
             "Whether these 3 entries were moved is NOT known: no ordinary answer came back while \
              saving it (event {}: connection closed). The chart shows whether the moves were \
              filed, all of them or none: each entry has then left this chart, or waits for a \
-             second signature.",
+             second signature. {UNCHECKED_IF_MOVED}",
             id(9)
         )
     );
@@ -149,7 +149,11 @@ fn a_lost_commit_is_not_known() {
     assert!(one.starts_with("Whether this entry was moved is NOT known"));
     let after = "The chart shows whether the move was filed: the entry has then left this chart, \
                  or waits for a second signature.";
-    assert!(one.ends_with(after), "{one}");
+    // The check of the right chart was not made, and the outcome says so.
+    assert!(
+        one.ends_with(&format!("{after} {UNCHECKED_IF_MOVED}")),
+        "{one}"
+    );
 }
 
 /// A refusal reaches the clinician in the floor's own words, led by what it means for the move,

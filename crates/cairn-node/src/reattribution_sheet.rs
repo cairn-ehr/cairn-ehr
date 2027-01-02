@@ -64,6 +64,14 @@ pub struct Held {
     /// When a note was last typed in, `None` for anything else: the timer may commit it much later.
     #[serde(deserialize_with = "time_or_none")]
     pub ended: Option<DateTime<Utc>>,
+    /// When a dose recorded as given was GIVEN, `None` for anything else. `at` is when it was
+    /// charted, which may be hours later: the medication list shows this time, so the sheet must.
+    #[serde(deserialize_with = "time_or_none")]
+    pub given: Option<DateTime<Utc>>,
+    /// The stop this dose completes, `None` for anything else. Giving a stat order signs that stop
+    /// with the dose (db/082): it is part of the give, and nobody pressed *Stop*.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub completes: Option<Uuid>,
     /// Recorded in the last 24 h, and made at this node.
     pub fresh: bool,
     /// It begins a statement: it adds to, corrects and restores nothing.
@@ -72,7 +80,8 @@ pub struct Held {
     pub adds: bool,
     /// The person wrote it (whoever signed it).
     pub wrote: bool,
-    /// The person has another part in it: they signed or vouched for it.
+    /// The person's key signed it, or they vouched for it: true of their own words too, when they
+    /// signed those themselves, and false of words the quarantine timer committed for them.
     pub signed: bool,
     /// Everybody else in it, `None` for one this node cannot name.
     pub others: Vec<Option<String>>,
@@ -120,8 +129,9 @@ fn parsed(s: &str) -> Result<DateTime<Utc>, chrono::ParseError> {
 }
 
 impl Statement {
-    /// The person began it: its beginning is held here, and they wrote all of it in the last 24 h
-    /// at this node. What they only signed, or added to somebody else's entry, is not theirs; nor
+    /// The person began it: its beginning is held here, and they wrote every beginning in it in the
+    /// last 24 h at this node. What somebody else put into it since (a nurse's dose) does not
+    /// change that. What they only signed, or added to somebody else's entry, is not theirs; nor
     /// is a statement with no beginning here, whose first event left may be their own stop of
     /// somebody else's medicine.
     pub fn begun_by_them(&self) -> bool {

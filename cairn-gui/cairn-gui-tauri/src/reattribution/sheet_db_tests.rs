@@ -36,7 +36,12 @@ async fn the_sheet_ticks_what_was_entered_in_the_last_opening() {
     open(&state, a).await;
     let allergy = bea_records(&owner, &state, a, None).await;
     let (order, ordered) = bea_orders(&owner, &state, a).await;
-    give(&state, a, &[a], order.medication_id, None)
+    // Given three hours before it is charted: the sheet must name the dose by the time GIVEN,
+    // which is the one the medication list shows.
+    let gave = (chrono::Local::now() - chrono::Duration::hours(3))
+        .format("%Y-%m-%dT%H:%M")
+        .to_string();
+    give(&state, a, &[a], order.medication_id, Some(gave.clone()))
         .await
         .unwrap();
     let draft = cairn_node::note::draft::save_part(
@@ -74,7 +79,15 @@ async fn the_sheet_ticks_what_was_entered_in_the_last_opening() {
         .as_ref()
         .expect("its dose is asked about")
         .question;
-    assert!(asked.starts_with("Who received the dose recorded as given "));
+    let gave = crate::med_stat::given_time(Some(&gave), Utc::now()).unwrap();
+    let today = chrono::Local::now().date_naive();
+    let said = cairn_node::note::view::instant(gave, &chrono::Local, today);
+    assert_eq!(
+        asked,
+        &format!("Who received the dose recorded as given {said}?")
+    );
+    // One press of Given: her stop of the stat order is not a second thing she did to it.
+    assert!(drug.also.is_empty(), "{drug:?}");
 
     let earlier = &v.groups[1];
     assert_eq!(heads(&earlier.entries), ["Note"]);
@@ -181,10 +194,12 @@ fn an_unsigned_note_counts_when_it_was_last_typed_in() {
     assert_eq!(read, [(typed, "chest")]);
 }
 
-/// The database writes a draft line's time in its own words; a zone with minutes reads too.
+/// The database writes a draft line's time in its own words; a zone with minutes reads too. One
+/// that cannot be read is said to be unread, so the caller takes the node's now and never this
+/// machine's clock.
 #[test]
 fn a_saved_time_is_read() {
-    let t = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+    let t = |s: &str| s.parse::<DateTime<Utc>>().ok();
     assert_eq!(
         saved("2027-01-01 10:00:00.25+10"),
         t("2027-01-01T00:00:00.250Z")
@@ -193,5 +208,6 @@ fn a_saved_time_is_read() {
         saved("2027-01-01 09:30:00+09:30"),
         t("2027-01-01T00:00:00Z")
     );
-    assert!((Utc::now() - saved("yesterday")).num_seconds() < 5);
+    assert_eq!(saved("yesterday"), None);
+    assert_eq!(saved("01/01/2027 10:00:00 AEST"), None); // a DateStyle that is not ISO
 }

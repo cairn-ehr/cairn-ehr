@@ -5,6 +5,9 @@ use cairn_node::note::view::{NoteGrade, PartWriter};
 use cairn_node::reattribution_sheet::{Cannot, Held};
 use chrono::Duration;
 
+#[path = "sheet_view_dose_tests.rs"]
+mod dose;
+
 /// Minutes after 09:00 on the day the sheet is read (at 12:00), UTC.
 fn at(minutes: i64) -> DateTime<Utc> {
     let nine = "2026-12-31T09:00:00Z".parse::<DateTime<Utc>>().unwrap();
@@ -18,6 +21,8 @@ fn held(event_type: &str, minutes: i64, begins: bool) -> Held {
         event_type: format!("clinical.{event_type}.asserted"),
         at: at(minutes),
         ended: None,
+        given: None,
+        completes: None,
         fresh: true,
         begins,
         adds: false,
@@ -128,23 +133,53 @@ const HIDDEN: &str = ", not shown on this chart's lists";
 /// The design's own day: a correct note at 09:05, the chart opened again by mistake at 09:30.
 #[test]
 fn only_the_latest_opening_is_ticked() {
-    let r = read(
-        vec![note(5), note(32), note(100)],
-        vec![span(30, Some(40)), span(0, Some(10))],
+    let spans = || vec![span(30, Some(40)), span(0, Some(10))];
+    let first = format!(
+        "Entered by Dr Sue when this chart was open from 09:00 [tick these]: Note 09:05{HIDDEN}"
     );
-    let v = sheet_view(&r, &Utc);
+    let v = sheet_view(&read(vec![note(5), note(32)], spans()), &Utc);
     assert_eq!(
         drawn(&v),
         [
             format!("Entered by Dr Sue when this chart was open from 09:30: *Note 09:32{HIDDEN}*"),
+            first.clone(),
+        ]
+    );
+    assert!(v.notices.is_empty() && v.stays.is_empty());
+
+    // What they LAST did here was done in no opening this window knows (at the next terminal,
+    // say, at 10:40). The mistake is likelier that than the 09:32 note, so nothing is ticked: the
+    // opening before it is never taken in its place.
+    let v = sheet_view(&read(vec![note(5), note(32), note(100)], spans()), &Utc);
+    assert_eq!(
+        drawn(&v),
+        [
             format!(
-                "Entered by Dr Sue when this chart was open from 09:00 [tick these]: \
-                 Note 09:05{HIDDEN}"
+                "Entered by Dr Sue when this chart was open from 09:30 [tick these]: \
+                 Note 09:32{HIDDEN}"
             ),
+            first,
             format!("Entered by Dr Sue at other times in the last 24 hours: Note 10:40{HIDDEN}"),
         ]
     );
     assert!(v.notices.is_empty() && v.stays.is_empty());
+}
+
+/// The quarantine timer's commit of their words is not a time they worked here. A note typed at
+/// 09:32 and committed at 10:40, while the chart was open again only to be read, is still ticked:
+/// the 10:35 opening holds nothing they did.
+#[test]
+fn the_timers_commit_marks_no_opening() {
+    let mut typed = note(100);
+    typed.placed_at = at(32);
+    typed.events[0].ended = Some(at(33));
+    let spans = vec![span(95, None), span(30, Some(40))];
+    let v = sheet_view(&read(vec![typed.clone()], spans.clone()), &Utc);
+    assert!(v.groups[0].entries[0].ticked && !v.groups[0].tick_these);
+    // Signed by their own hand at 10:40, it is: they were at work in that opening.
+    typed.events[0].signed = true;
+    let v = sheet_view(&read(vec![typed], spans), &Utc);
+    assert!(!v.groups[0].entries[0].ticked && v.groups[0].tick_these);
 }
 
 /// The latest opening holds the mistake even when nothing of it can move from here: it was moved
@@ -312,6 +347,15 @@ fn a_chosen_entry_is_ticked_alone() {
     // It left the chart since the list was drawn.
     r.sheet.statements.clear();
     assert_eq!(sheet_view(&r, &Utc).notices, [NOT_ON_IT, NOTHING]);
+
+    // Db/099 names one statement at most. Were it ever two, both are offered: none is dropped.
+    let named = || Statement {
+        named: true,
+        ..note(4)
+    };
+    r.sheet.statements = vec![named(), named()];
+    let v = sheet_view(&r, &Utc);
+    assert_eq!((v.groups.len(), v.groups[0].entries.len()), (1, 2));
 }
 
 /// A statement the person only changed is never offered, and says what they did.
@@ -383,32 +427,6 @@ fn another_persons_part_is_named() {
     assert_eq!(d.question, "Who received the dose recorded as given 09:50?");
 }
 
-/// Two doses are one question, and each answer says what it does.
-#[test]
-fn the_dose_question() {
-    let mut st = statement(vec![
-        held("medication", 31, true),
-        held("medication-given", 40, false),
-        held("medication-given", 50, false),
-    ]);
-    st.doses = vec![st.events[1].id, st.events[2].id];
-    let v = sheet_view(&read(vec![st], vec![span(30, None)]), &Utc);
-    let d = v.groups[0].entries[0].doses.as_ref().unwrap();
-    assert_eq!(
-        d.question,
-        "Who received the doses recorded as given 09:40, 09:50? Answer for all of them \
-         together: if they were not all given to one patient, choose “not known”."
-    );
-    // The values are the wire's own words, in this order.
-    use cairn_event::reattribution::DoseReceivedBy as By;
-    let wire = [By::Destination, By::Source, By::Unknown].map(|b| b.wire());
-    assert_eq!(d.answers.each_ref().map(|a| a.value), wire);
-    assert_eq!(
-        d.answers.each_ref().map(|a| a.stays.is_some()),
-        [false, true, true]
-    );
-}
-
 /// A note's words: every part, oldest first, one line each and cut short.
 #[test]
 fn a_note_shows_its_parts() {
@@ -430,7 +448,8 @@ fn a_note_shows_its_parts() {
     );
 }
 
-/// The sleep and the unreadable entries are said; the sleep only when nothing is ticked.
+/// The sleep and the unreadable entries are said; the sleep only when it may be why nothing is
+/// ticked.
 #[test]
 fn the_notices() {
     let mut r = read(vec![note(5)], vec![]);
@@ -439,6 +458,26 @@ fn the_notices() {
     assert_eq!(sheet_view(&r, &Utc).notices, [UNTIMED, UNREAD]);
     r.spans.known = vec![span(0, None)];
     assert_eq!(sheet_view(&r, &Utc).notices, [UNREAD]);
+    r.sheet.unread = 0;
+
+    // Opened again after the sleep, and on that visit they only stopped a nurse's medicine.
+    // Nothing is ticked because nothing of that visit can move: the sleep is not why.
+    let stopped = statement(vec![
+        by_nurse("medication", 1, true),
+        held("medication-cessation", 32, false),
+    ]);
+    r.sheet.statements.push(stopped);
+    r.spans.known = vec![span(30, None)];
+    let v = sheet_view(&r, &Utc);
+    assert!(!v.groups[0].entries[0].ticked && v.notices.is_empty());
+
+    // *Move* on one entry ticks by name, never by time, so the sleep is not said either.
+    r.sheet.statements.truncate(1);
+    r.sheet.statements[0].named = true;
+    r.spans.known = vec![];
+    r.one_entry = true;
+    let v = sheet_view(&r, &Utc);
+    assert!(v.groups[0].entries[0].ticked && v.notices.is_empty());
 }
 
 /// Yesterday's times carry their day, in the terminal's zone.

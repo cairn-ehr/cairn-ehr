@@ -88,11 +88,19 @@ pub(crate) fn what(e: &Held) -> &'static str {
     act(e).0
 }
 
+/// `e` is the stop that giving a stat order signed with the dose (`Held::completes`, db/082): one
+/// press of *Given*, and nobody pressed *Stop*. It is not said as an act of its own, and it stays
+/// unsaid after the dose is struck out, when that stop no longer stands. Pure.
+pub(crate) fn completed_by_a_dose(e: &Held, events: &[Held]) -> bool {
+    events.iter().any(|dose| dose.completes == Some(e.id))
+}
+
 /// "You stopped it and signed it.", from the events the person has a hand in; `None` when they
 /// have none. Somebody else's words they signed say so, not that they wrote them. Pure.
 pub(crate) fn you_did(events: &[Held]) -> Option<String> {
     let mut did: Vec<&str> = vec![];
-    for e in events.iter().filter(|e| e.wrote || e.signed) {
+    let acts = events.iter().filter(|e| !completed_by_a_dose(e, events));
+    for e in acts.filter(|e| e.wrote || e.signed) {
         let verb = if e.wrote { act(e).1 } else { "signed it" };
         if !did.contains(&verb) {
             did.push(verb);

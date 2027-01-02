@@ -12,6 +12,8 @@ const NOTES_JS: &str = include_str!("../src-ui/notes.js");
 const DASHBOARD_JS: &str = include_str!("../src-ui/dashboard.js");
 const ALLERGIES_JS: &str = include_str!("../src-ui/allergies.js");
 const OVERLAYS_JS: &str = include_str!("../src-ui/allergy_overlays.js");
+const MAIN_JS: &str = include_str!("../src-ui/main.js");
+const MED_SIGN_JS: &str = include_str!("../src-ui/med_list_sign.js");
 
 /// Where a tag goes on its row: a table row holds only cells.
 const PUT_ON: &str = "\n    (row.cells ? row.cells[0] : row).prepend(button);";
@@ -86,9 +88,13 @@ fn a_row_that_holds_a_tagged_event_carries_one_tag_which_opens_its_item() {
     let ids =
         "\n  return (row.dataset.parts || row.dataset.shown || row.dataset.threads).split(\" \");";
     let back = "\n  const back = li && li.querySelector(\"button:not(.move-tag)\");";
+    // The one line that gives a medication row its threads: without it `entryRows` finds no such
+    // row, and no medication carries the tag or a "Go to it", with nothing else failing.
+    let threads = "\n  tr.dataset.threads = row.threads.join(\" \");";
     for (script, name, needle) in [
         (STATUS_JS, "entryRows", rows),
         (STATUS_JS, "idsOf", ids),
+        (MAIN_JS, "renderRow", threads),
         // Cancel gives focus back to the line's own first button, never to the tag before it.
         (OVERLAYS_JS, "closeOverlayRow", back),
     ] {
@@ -269,4 +275,16 @@ fn an_alert_outside_the_tabs_is_said() {
     let fresh =
         "\n    say.replaceChildren(cell(\"span\", fresh.map((line) => line.text).join(\" \")));";
     assert!(say.contains(fresh), "{say}");
+}
+
+/// A medication act that signed reads the status again, and the open move sheet with it
+/// (`an_open_sheet_is_read_again_with_the_chart`). Every one of them (Sign, a stat dose given or
+/// struck, a version settled) draws its table through this one function. Skipped, the sheet goes on
+/// saying "Not signed yet" of a line that can now move, and the line stays on the wrong chart
+/// without a word.
+#[test]
+fn a_signed_medication_line_reads_the_status_again() {
+    let signed = js_fn(MED_SIGN_JS, "drawSignedTable");
+    let first = signed.lines().nth(1).expect("a first statement");
+    assert_eq!(first, "  void readRecordStatus(patient);", "{signed}");
 }

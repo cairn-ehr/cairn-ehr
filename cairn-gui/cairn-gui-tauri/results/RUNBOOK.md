@@ -5920,12 +5920,25 @@ opening of *A*: stop that medicine, write a note and sign it.
 - [ ] Start a note and leave it unsigned in the editor. *Wrong chart?* names it under *Stays* as *Not signed yet, so it
       stays here. Sign it, then tick it here, and it can move too.* Sign it with the sheet open: it comes onto the list
       unticked, and the line beside *Sign and move* names it. Say whether you would have missed it.
+- [ ] The same with a medication line: chart one and leave it unsigned. *Wrong chart?* names it under *Stays* as *Not
+      signed yet…*. Sign it in *Medications* with the sheet open: the sheet is read again, the line comes onto the list
+      unticked, and the line beside *Sign and move* names it. **A line still said to be unsigned after it was signed is
+      the finding:** it would stay on the wrong chart without a word.
+- [ ] Another terminal. As `dr-b` write a correct note on *A* here, sign it and close the chart. At a second terminal,
+      as `dr-b`, record an allergy on *A*. Back here, open *A* and press *Wrong chart?*: NOTHING is ticked. The note has
+      its group with *Tick these*; the allergy is under *at other times in the last 24 hours*. Say whether it was clear
+      what to tick.
+- [ ] Press *Wrong chart?* in the moment after pressing a medication Sign or a sign-off, before its outcome has
+      settled: the bottom line keeps what that act said and ADDS *Something on this chart is still being signed or
+      saved…*, and that sentence goes once the act is done.
 
-**Measurement 3 — a dose, and a second signature.** As `dr-b` chart a stat order on *A* (section 35), as `nurse-a`
-record it as given, and as `dr-b` write a note.
+**Measurement 3 — a dose, and a second signature.** As `dr-b` chart a stat order on *A* (section 36), as `nurse-a`
+record it as given with a *Time given* an hour before now, and as `dr-b` write a note.
 
-- [ ] *Wrong chart?*: the medicine names the nurse's dose and asks who received it, with no answer chosen. *Sign and
-      move* stays down until it is answered. Answer *this patient*: the line loses its tick and says why.
+- [ ] *Wrong chart?*: the medicine names the nurse's dose and asks who received it, with no answer chosen. The dose is
+      named by the time it was GIVEN, the time its row in *Medications* shows, not by the time it was charted. Under
+      *Also holds* there is one line for the dose and none for a stop. *Sign and move* stays down until it is answered.
+      Answer *this patient*: the line loses its tick and says why.
 - [ ] Answer *the patient on the other chart*, and move both. The outcome says *Moved 1 entry. 1 waits for a second
       person's signature:* with the medicine and the reasons. The medicine is still on *A* with the tag *may be another
       patient's* on its row in *Medications*, and the light lists it.
@@ -5954,7 +5967,9 @@ on *A* and move it to *B*.
       reads the second as "Move to the correct patient: {the entry}".
 - [ ] The sheet opens with the focus on its heading. Tab walks the destinations, *Another patient*, each tick, the dose
       answers, the reason and *Sign and move*. Each tick is read with its entry's words.
-- [ ] *Sign and move*, while it is down, is read with what it waits for.
+- [ ] *Sign and move*, while it is down, is read with what it waits for. What it waits for is also heard by itself each
+      time it changes (after a tick, an answer, a pick), as are the sheet's notices when it has been read.
+- [ ] With two medicines that each hold a dose, each question about doses is read with its own medicine's words.
 - [ ] Escape closes the sheet, and the focus is on the button that opened it.
 - [ ] After a move the outcome is heard. Record whether it is read twice (#1299).
 - [ ] No dialog appears at any point.
@@ -5963,4 +5978,7 @@ on *A* and move it to *B*.
 move and the check after it were run against throwaway databases by DB-gated tests, as the window's own login. The page
 was walked headlessly in Chromium and WebKit against a stubbed `invoke`, fourteen walks, all passing in both (scratch,
 not committed): what is ticked, what is sent, ticks after a re-read and after a failed one, a blank reason, refusals, an
-unknown outcome, focus, Escape and late answers. `TEMPLATE.md` carries a matching block (*The move sheet*).
+unknown outcome, focus, Escape and late answers. **Those walks were made before the final review's changes to the page
+and were not made again:** the re-read after a medication is signed, the sentence added to the bottom line, the live
+regions and the dose question's description rest on tests that read the page's source, and on the boxes above.
+`TEMPLATE.md` carries a matching block (*The move sheet*).

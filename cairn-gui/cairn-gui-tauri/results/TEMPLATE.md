@@ -1359,7 +1359,11 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | A correct earlier note: not ticked, nor after the later one has moved, nor after a visit that only stopped something | | |
 | An entry unticked, then added to: still unticked | | |
 | An unsigned note named under *Stays*; signed with the sheet open, it is named beside the press, unticked | | |
+| The same with an unsigned medication line, signed in *Medications* with the sheet open | | |
+| A correct note here, then an allergy at a second terminal: nothing ticked; clear what to tick? | | |
+| *Wrong chart?* pressed over an act still settling: its report kept, the sentence added, then gone | | |
 | A dose given: asked about, no answer chosen; *this patient* unticks the line and says why | | |
+| The dose named by its time GIVEN, as its row shows; one line under *Also holds*, none for a stop | | |
 | One moves, one waits: the outcome says which and why; the tag on the medication row | | |
 | The waiting medicine countersigned at the command line: time taken; should the outcome have said so? | | |
 | The check after the move, both ways; readable at 1000 × 720 with *Open {name}* | | |
@@ -1367,4 +1371,5 @@ Node generation: ___ · window built from: ___ · engine: WebKit (Tauri) / other
 | A wrong passphrase: nothing moved, the sheet kept | | |
 | After a sleep: listed, none ticked, and why | | |
 | Keyboard order; each tick read with its entry; Escape returns to the opener | | |
+| What the press waits for heard when it changes; each dose question read with its medicine | | |
 | The outcome heard once / twice | | |

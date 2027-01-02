@@ -13,14 +13,19 @@
 >   medication line, which today can be countersigned only at the command line) and **5c-4** (unsigned work moves too),
 >   each needing the maintainer's approval before it is built; then slice 6 (the wrong-mark repair, with #1282).
 > - **The maintainer should read "Calls made" in ADR-0126 and ADR-0127.** Above all: the order of the alerts; that the
->   sheet never ticks an earlier visit, and so ticks nothing after a visit that only changed or signed something; that a
->   note open in the editor no longer holds a move up.
+>   sheet never ticks an earlier visit, and so ticks nothing after a visit that only changed or signed something, nor
+>   when they last worked on the chart at another terminal; that a dose is named by the time it was given; that a note
+>   open in the editor no longer holds a move up.
 > - **A human owes RUNBOOK §47** (≤ 5 s to say what is outstanding) **and §48** (≤ 15 s from *Wrong chart?* to three
 >   entries moved), with VoiceOver, a typed passphrase and plain Tab.
 > - **#1490 is open and matters:** withdrawing a move can leave a dose given since on the other chart, so the order
 >   reads as still to be given. The window's *Withdraw* refuses what it can see. **The tray's *Decline* makes none of
 >   those checks, and the panel now sends people there**; nor does the command line. The fix belongs in the database
 >   door, which still cannot see what another node has not sent yet.
+> - **#1495 to #1500 hold what the final review of #1494 left.** #1495: unsigned work on a LINKED chart is neither
+>   named nor counted by the sheet. #1496: the check after a move is silent about a medicine that was already marked.
+>   #1497: a set holds the node's clock row across every re-fold (not measured). #1498: an entry on a chart not
+>   registered here may be offered. #1499: a timer's re-read clears the move's outcome. #1500: test gaps and types.
 > - **#1491** holds what slice 5c-1's reviews left: *Withdraw* can look live and do nothing, an older waiting allergy
 >   is announced again once the newest is settled, and several older test files are over the size cap.
 
@@ -383,6 +388,11 @@ session since 10-16 found HANDOVER stale on arrival** — house rule 8's check i
   under the clinician's hands must not decide again for them.** **Have the FIXES reviewed too:** one was incomplete (a
   few words typed into an older draft) and another had made the sheet's own advice a trap. Have the branch reviewed
   BEFORE the documents are written: the findings changed five of them.
+- **⇒ The final review found six more, all past green tests:** a signed medication line did not read the open sheet
+  again (a new way to sign must call `readRecordStatus`); "the latest opening with any act in it" ticked an old visit
+  when the last act was at another terminal; the timer's filing of a note counted as the person's act; a dose was
+  named by when it was charted. **A time shown twice must be the same time in both places. The headless walks were
+  not made again after these fixes:** RUNBOOK §48 has the boxes.
 
 ### 2026-12-31 → 2027-01-01 — reattribution slice 5c-1 (PR #1488)
 - **⇒ A citation in a design is a claim** (the design and the plan gave ADR-0118 for a rule no ADR held; ADR-0126 now

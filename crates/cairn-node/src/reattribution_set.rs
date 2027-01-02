@@ -11,7 +11,7 @@
 //! ([`charts_now`]) is not moved: the person would be signing for something they did not see.
 
 use crate::chart_link::Reviewer;
-use crate::db_diagnosis::{commit_failure, LocalDbFault};
+use crate::db_diagnosis::{commit_failure, floor_refusal_message, LocalDbFault};
 use crate::reattribution::{submit_move, StatementMove};
 use cairn_event::reattribution::{Basis, DoseReceivedBy};
 use cairn_medication_view::ChartSet;
@@ -43,11 +43,23 @@ pub struct SetMoved {
 pub enum SetFailure {
     /// The entry at this index is not what was drawn: it grew, left the record, or cannot be read.
     Changed(usize),
-    /// The floor refused the entry at this index, or the database failed on it.
+    /// The floor refused the entry at this index (its own sentence, SQLSTATE `P0001`): that entry
+    /// is the reason, and the set can be pressed again without it.
     Refused(usize, anyhow::Error),
-    /// The failure names no entry. Carries the unknown-commit marker when the commit got no
-    /// ordinary answer (#814): the set may then have been filed, whole.
+    /// The failure names no entry: a lost connection, a deadlock or a time limit is about the set,
+    /// whichever entry it struck, and naming that one would have a sound entry unticked and left on
+    /// the wrong chart. Carries the unknown-commit marker when the commit got no ordinary answer
+    /// (#814): the set may then have been filed, whole.
     Failed(anyhow::Error),
+}
+
+/// What a failure of the move of entry `i` is: the entry's own only when the floor refused it
+/// (`SetFailure`'s variants say why). Pure.
+fn failure_at(i: usize, e: anyhow::Error) -> SetFailure {
+    match floor_refusal_message(&e) {
+        Some(_) => SetFailure::Refused(i, e),
+        None => SetFailure::Failed(e),
+    }
 }
 
 /// The chart each entry reads on now, in the entries' order; or the index of the first entry that
@@ -94,11 +106,17 @@ pub async fn charts_now(
 /// Sign and file one `misfiled` move to `to` per entry, for the one `reason`, in one transaction.
 /// The results are in the entries' order.
 ///
-/// The moves are submitted in the order of the chart they leave, so two such sets take the charts'
-/// locks in the same order.
-/// shortcut: two sets that leave different charts for each other's can still meet head on; the
-/// database then stops one, which files nothing and says so. Take every chart's lock first if that
-/// is ever seen.
+/// The moves are submitted in the order of the chart they leave: one order for whatever else takes
+/// several charts' locks.
+///
+/// Two such sets never meet head on. Each move ticks the node's clock first (`db::next_hlc`), which
+/// holds the one `hlc_state` row to the commit, so a second set waits there before it holds any
+/// chart's lock.
+/// shortcut: a set can still deadlock with a PEER's event. The sync door takes a chart's lock
+/// first and merges into `hlc_state` last (db/020), so it can hold the lock of a chart this set
+/// wants next while waiting for the row this set holds. The database then stops one side (40P01),
+/// which files nothing and says so, naming no entry. Take every chart's lock before the first tick
+/// if that is ever seen (db/005's note on callers that put several events in one transaction).
 pub async fn move_set(
     client: &mut tokio_postgres::Client,
     mover: &Reviewer<'_>,
@@ -131,7 +149,7 @@ pub async fn move_set(
         };
         let (move_id, needs) = submit_move(&tx, mover, node_origin, from[i], to, &m, &events)
             .await
-            .map_err(|e| SetFailure::Refused(i, e))?;
+            .map_err(|e| failure_at(i, e))?;
         moved[i] = Some(SetMoved {
             move_id,
             needs: needs.needs,
@@ -150,4 +168,18 @@ pub async fn move_set(
         SetFailure::Failed(commit_failure(one, fault))
     })?;
     Ok(moved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fault that is not the floor's verdict names no entry: the clinician must not untick a
+    /// sound one for it. (A floor refusal naming its entry needs a database:
+    /// `tests/reattribution_set.rs`, `one_refused_leaves_all_where_they_were`.)
+    #[test]
+    fn a_fault_that_is_not_a_refusal_names_no_entry() {
+        let lost = anyhow::anyhow!("connection closed").context("submitting the move");
+        assert!(matches!(failure_at(2, lost), SetFailure::Failed(_)));
+    }
 }

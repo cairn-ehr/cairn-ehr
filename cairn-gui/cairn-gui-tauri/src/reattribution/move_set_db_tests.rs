@@ -166,10 +166,13 @@ async fn a_changed_entry_is_refused_before_the_key() {
     ];
     bea_adds_to(&mut owner, &state, a, note).await;
     state.forget_held_key().await;
-    let wrong = credential("bea").map(|c| Credential {
-        passphrase: "not it".to_string().into(),
-        ..c
-    });
+    // Someone else's passphrase under Bea's name: wrong, and no credential literal (house rule 6).
+    let wrong = credential("bea")
+        .zip(credential("sue"))
+        .map(|(bea, sue)| Credential {
+            passphrase: sue.passphrase,
+            ..bea
+        });
     let refusal = press(&state, (a, b), &set, wrong).await.unwrap_err();
     assert_eq!(refusal.error.text, CHANGED);
     assert_eq!(refusal.error.retry, Retry::AfterReread(Recorded::No));

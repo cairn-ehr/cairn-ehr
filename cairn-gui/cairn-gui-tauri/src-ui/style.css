@@ -618,7 +618,8 @@ h1:focus-visible {
   font-weight: normal;
 }
 
-li > button.allergy-write {
+li > button.allergy-write,
+#allergy-details li > button.move-open {
   font-weight: normal;
   margin-left: 0.3rem;
 }

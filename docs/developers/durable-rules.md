@@ -19,15 +19,29 @@ in `cairn-gui-tauri/src`.
   `crates/cairn-node/tests/reattribution_sheet.rs`, `a_medicine_they_only_stopped_is_not_theirs`,
   `a_correction_of_an_unreadable_entry_is_not_theirs`, `what_they_wrote_is_theirs_and_what_they_signed_is_not`;
   `reattribution/sheet_view_tests.rs::somebody_elses_statement_stays`.
-- **The sheet never falls back to an earlier opening.** The one ticked is the latest in which they did ANYTHING to the
-  chart's notes, allergies or medications: what cannot move, is unsigned or has already moved counts, and so does a mere
-  stop, addition or signature on what was there before, or a word typed into an older draft. **Tempting wrong fix:** skip
-  an opening with nothing to tick "so the button does something", count only what they began, or time a draft by its
-  start: the correct entries of the visit before are then ticked. Pins:
-  `reattribution/sheet_view_tests.rs::only_the_latest_opening_is_ticked`, `what_cannot_move_still_marks_the_opening`,
-  `a_visit_that_only_changed_something_ticks_nothing_older`;
+- **The sheet never falls back to an earlier opening.** The one ticked is the opening that holds the LAST thing they did
+  to the chart's notes, allergies or medications: what cannot move, is unsigned or has already moved counts, and so does
+  a mere stop, addition or signature on what was there before, or a word typed into an older draft. If the last thing
+  was done outside every opening this window knows (at another terminal), nothing is ticked. The timer filing a note
+  they left unsigned is not something they did. **Tempting wrong fix:** skip an opening with nothing to tick "so the
+  button does something", count only what they began, time a draft by its start, take the latest opening that holds
+  any act at all, or count the moment the timer filed a note: the correct entries of an earlier visit are then ticked.
+  Pins: `reattribution/sheet_view_tests.rs::only_the_latest_opening_is_ticked`, `the_timers_commit_marks_no_opening`,
+  `what_cannot_move_still_marks_the_opening`, `a_visit_that_only_changed_something_ticks_nothing_older`;
   `reattribution/sheet_db_tests.rs::an_unsigned_note_counts_when_it_was_last_typed_in`;
   `crates/cairn-node/tests/reattribution_sheet_more.rs::what_left_marks_every_time_they_worked_on_it`.
+- **A dose is named by the time it was GIVEN, and a press of Given is one act** (`sheet_view.rs`, `said_at`;
+  `sheet_words.rs`, `completed_by_a_dose`). The medication list shows the time given, and the question "who received
+  this dose?" must name the same one. A stat dose also files the stop that completes the order. **Tempting wrong fix:**
+  use the event's recorded time "because every other line does", or list the completing stop: a back-dated dose is
+  then asked about under a time no row shows, and the person reads "you stopped it" for a medicine they never stopped.
+  Pins: `reattribution/sheet_view_dose_tests.rs::a_dose_is_named_by_when_it_was_given`,
+  `a_dose_given_is_not_also_a_stop`;
+  `reattribution/sheet_db_tests.rs::the_sheet_ticks_what_was_entered_in_the_last_opening`.
+- **Every act that can change what the sheet lists reads it again** (`record_status.js`, `readRecordStatus`, which
+  reads the open sheet). A signed medication line does so from `drawSignedTable`. **Tempting wrong fix:** a new way to
+  sign or file that redraws its own table only: the sheet goes on saying the entry is unsigned and stays, and it is
+  left on the wrong chart. Pin: `record_status_tags_webview_tests.rs::a_signed_medication_line_reads_the_status_again`.
 - **After its first drawing the sheet ticks nothing for the clinician** (`move_sheet.js`, `standingChoice`). It is read
   again under their hands. **Tempting wrong fix:** keep a tick only for an entry that is unchanged, or read the ticks
   off the page: an entry they unticked comes back ticked once it has grown or a read has failed, and a note written here

@@ -209,6 +209,13 @@ db_test!(
             .statements
             .is_empty());
 
+        // Just inside the window: 23 h ago is still theirs to take. (Without this a window of one
+        // hour would pass everything above.)
+        let recent = signed(&mut owner, &w, w.a, None).await;
+        aged(&owner, recent, 23).await;
+        let s = read(&window, &[w.a], NOTES, None).await;
+        assert!(holding(&s, recent).begun_by_them(), "{s:#?}");
+
         // Something of theirs from today on an entry of theirs from yesterday: listed, and not
         // theirs to take.
         let today = signed(&mut owner, &w, w.a, Some(old)).await;

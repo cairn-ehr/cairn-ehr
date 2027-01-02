@@ -152,6 +152,25 @@ db_test!(only_standing_doses_are_named, |owner, window| {
     assert!(st.begun_by_them(), "the nurse's dose does not make it hers");
     let dose = st.events.iter().find(|e| e.id == stands).unwrap();
     assert_eq!(dose.others, vec![Some("Nurse Nia".into())]);
+    // Only a dose says when it was given, and an ordinary one completes no stop.
+    let with_a_time: Vec<_> = st.events.iter().filter(|e| e.given.is_some()).collect();
+    assert_eq!(with_a_time.len(), 2, "the struck dose and the standing one");
+    assert!(st.events.iter().all(|e| e.completes.is_none()), "{st:#?}");
+
+    // The time given is the dose's own, not when it was charted: charted two hours "earlier",
+    // it was still given when it was given.
+    let given_at = dose.given;
+    aged(&owner, stands, 2).await;
+    let s = read(&window, &[w.a], MEDS, None).await;
+    let dose = holding(&s, l.statement)
+        .events
+        .iter()
+        .find(|e| e.id == stands);
+    let dose = dose.unwrap();
+    assert_eq!(dose.given, given_at);
+    // Two hours, give or take the moment between the clock's tick and the row's insert.
+    let apart = (given_at.unwrap() - dose.at).num_seconds();
+    assert!((7190..=7210).contains(&apart), "{apart} s: {dose:#?}");
 });
 
 // Pressed on the row: whoever made it, whenever. A medication row names its thread, no event.
@@ -221,7 +240,9 @@ db_test!(what_has_left_is_a_time_and_nothing_else, |owner, window| {
 });
 
 // Every time they were at work here is remembered, or the sheet would tick an earlier, correct
-// entry: when each note was started, last typed in and committed, and when they signed one.
+// entry: when each note was started and last typed in, and when they signed one. NOT when the
+// quarantine timer committed their words: they were not at work here then, and that time would
+// mark an opening in which they only read the chart (or none, and then nothing would be ticked).
 db_test!(
     what_left_marks_every_time_they_worked_on_it,
     |owner, window| {
@@ -230,12 +251,29 @@ db_test!(
         let (root, ..) = compound(&mut owner, &w, w.a).await;
         let sheet = read(&window, &[w.a], NOTES, None).await;
         let st = holding(&sheet, root);
-        let worked: Vec<_> = st.events.iter().map(|e| e.at).collect();
+        assert_eq!(st.events.len(), 3, "{st:#?}");
+        // What the window counts as a time they worked here (`sheet_view.rs`, `last_act`).
+        let pressed = |e: &cairn_node::reattribution_sheet::Held| {
+            (e.signed || e.ended.is_none()).then_some(e.at)
+        };
+        let worked = st.events.iter().flat_map(|e| [pressed(e), e.ended]);
+        let worked: Vec<_> = worked.flatten().chain([st.placed_at]).collect();
+        let by_timer: Vec<_> = st.events.iter().filter(|e| pressed(e).is_none()).collect();
+        assert!(
+            !by_timer.is_empty(),
+            "the timer committed the root: {st:#?}"
+        );
+
         mv(&mut owner, &w, root, w.b).await.unwrap();
         let gone = read(&window, &[w.a], NOTES, None).await.gone;
-        assert_eq!((worked.len(), gone.len()), (3, 7), "{gone:?}");
+        // Each of those times is remembered once the note has gone, by the same rule.
         assert!(worked.iter().all(|at| gone.contains(at)), "{gone:?}");
-        assert!(gone.contains(&st.placed_at), "{gone:?}");
+        for e in &by_timer {
+            assert!(
+                !gone.contains(&e.at),
+                "the timer's commit is no work: {gone:?}"
+            );
+        }
     }
 );
 

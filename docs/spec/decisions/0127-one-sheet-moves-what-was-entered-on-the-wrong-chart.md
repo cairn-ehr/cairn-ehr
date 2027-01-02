@@ -57,43 +57,56 @@ which a chart was open at this terminal.
    So a medicine somebody else began, and this person stopped, is never offered by *Wrong chart?*. Neither is one
    whose beginning this node cannot read, or whose beginning is on another chart.
 
-3. **One opening is ticked: the latest in which the person did anything to this chart's notes, allergies or
+3. **One opening is ticked: the one in which the person LAST did anything to this chart's notes, allergies or
    medications.** What they did need not be anything that can move. They may only have stopped, corrected, added to or
    signed what was there before, or typed a few words more into a note started on an earlier visit; what they wrote may
    not be signed yet, or may already have been moved away. Were any of those skipped, *Wrong chart?* would tick the
-   correct entries of an earlier visit. So when nothing of the latest visit can move, nothing is ticked. Each other opening is a group of its own with *Tick these*. A note is listed
+   correct entries of an earlier visit. So when nothing of that visit can move, nothing is ticked. And when what they
+   last did was done in no opening this window knows (at another terminal, or in an earlier sitting), nothing is ticked
+   either: an older opening is never taken in its place. The quarantine timer's commit of a note is not something its
+   writer did, so it marks no opening. Each other opening is a group of its own with *Tick these*. A note is listed
    under the opening it was STARTED in, everything else under the one it was recorded in.
 
 4. **How long ago a chart was opened is measured, never read from a clock.** An entry's time is the node's, and the
-   workstation's clock may be wrong. The window keeps each opening as two readings of its own steady clock and turns
-   them into the node's time from the node's own "now", which the sheet's read returns. When the workstation slept or
-   its clock was set since, that opening and every older one are left out, nothing is ticked by time, and the sheet
-   says why. Openings live in window memory with the sitting (ADR-0123 decision 4) and end with it.
+   workstation's clock may be wrong. The window keeps the start and the end of each opening as a reading of the
+   workstation's steady clock, which measures, beside one of its wall clock, which shows a sleep or a set clock. It
+   turns them into the node's time from the node's own "now", which the sheet's read returns. When the workstation
+   slept or its clock was set since, that opening and every older one are left out. When what the person last did is
+   older than every opening still known, so that it may lie in one left out, nothing is ticked and the sheet says why.
+   Openings live in window memory with the sitting (ADR-0123 decision 4) and end with it.
 
 5. **Nothing is left behind without a word.** *Stays on this chart: put right here* lists every other statement holding
-   something of the person's from the last 24 h, with what they did to it (*You stopped it.*), why it stays, and *Go to
-   it* while a row on screen holds it. It also lists what cannot move and why: it waits to move already; it arrived with
-   no second signature that counts; it is reconciled with another line; somebody is adding to it; part of it cannot be
-   read here. The person's unsigned notes and medication lines are named there too. Two fixed sentences stand on the
-   sheet: *Anything you changed under Identity stays too.* and *Everyone who can read the other chart will be able to
-   read these.* When this node holds allergy, medication or note events of the chart that it cannot read, the sheet
-   says that part of what is moved may stay behind.
+   something the person wrote or signed at this node in the last 24 h, with what they did to it (*You stopped it.*), why
+   it stays, and *Go to it* while a row on screen holds it. It also lists what cannot move and why: it waits to move
+   already; it arrived with no second signature that counts; it is reconciled with another line; somebody is adding to
+   it; part of it cannot be read here. The person's unsigned notes and medication lines on the open chart are named
+   there too. Two fixed sentences stand on the sheet: *Anything you changed under Identity stays too.* and *Everyone who
+   can read the other chart will be able to read these.* When this node holds allergy, medication or note events of the
+   chart that it cannot read, the sheet says that part of what is moved may stay behind.
 
-6. **What somebody else put into an entry is named under it, and moves with it.** The floor then asks for a
-   countersignature, as it did before. A line with doses recorded as given asks who received them, with no answer
-   chosen (ADR-0122). Any answer but *the patient on the other chart* unticks the line and says what to do instead.
+6. **What somebody else put into an entry is named under it, and moves with it.** Whether the move then needs a
+   countersignature is the floor's own question, as before (db/094: who signed or vouched for each event, which is not
+   who is named here; a part a nurse drafted and the mover signed is named and needs none). A line with doses recorded
+   as given asks who received them, with no answer chosen (ADR-0122). Each dose is named by the time it was GIVEN, the
+   time the medication list shows, not by when it was charted. Any answer but *the patient on the other chart* unticks
+   the line and says what to do instead. The stop that giving a stat order signs with the dose is not said as a stop:
+   nobody pressed *Stop*.
 
 7. **Nothing is chosen that could file an entry in a chart nobody picked.** No destination is preselected, no dialog
-   asks for confirmation (principle 3), and *Sign and move* stays down, saying what it waits for, until a destination is
-   picked, something is ticked, every ticked line's doses are answered and a reason stands.
+   asks for confirmation (principle 3), and *Sign and move* stays down, saying what it waits for, until no addition to
+   a note is open in the editor, a destination is picked, something is ticked, every ticked line's doses are answered
+   and a reason stands.
 
 8. **All of it is filed, or none.** One press signs one move per ticked statement and submits them in one transaction
    (`reattribution_set::move_set`) through the door that exists. Before the key is asked for, and again inside the
    transaction, each entry must still hold exactly the events it was drawn with, on a chart the panes show: the person
    signs for what they saw. If one has changed, or the floor refuses one, nothing is filed and the refusal names that
-   entry. What needs no countersignature moves at once, so an allergy is not held up by a dose that must wait. A
-   commit with no ordinary answer is *NOT known* for the whole set (#814). What was all or none is the filing: an entry
-   that was filed has left the chart or waits, and the words say so.
+   entry. A failure that is not the floor's verdict (a lost connection, a deadlock, a time limit) files nothing either
+   and names no entry: it is about the set, and naming the entry it struck would have a sound one unticked and left
+   behind. What needs no countersignature moves at once, so an allergy is not held up by a dose that must wait. A
+   commit with no ordinary answer is *NOT known* for the whole set (#814), and the outcome says that nothing was checked
+   on the other chart. What was all or none is the filing: an entry that was filed has left the chart or waits, and the
+   words say so.
 
 9. **After the move, the window checks the medicines on the right chart.** A newly written medication line meets an
    allergy check before it is signed; a moved one does not, and neither does an allergy that arrives beside a medicine
@@ -112,7 +125,8 @@ which a chart was open at this terminal.
 
 11. **The sheet stands in the page, above the tabs, not in a dialog.** The passphrase is typed in the signer strip,
     which a dialog would put out of reach. It closes with its chart, and a late answer draws nothing. While it is open
-    it is read again whenever the record status is. After the first drawing nothing more is ticked for the clinician: an
+    it is read again whenever the record status is: with every read of the chart, and after every note, allergy or
+    medication act that signed. After the first drawing nothing more is ticked for the clinician: an
     entry keeps the tick they left it with even if it has grown, was off the list for a while, or a read in between
     failed. An entry that was not there before comes unticked, and a line beside *Sign and move* names it until it is
     ticked. An answer about doses holds for the very same events only.
@@ -120,8 +134,8 @@ which a chart was open at this terminal.
 12. **A medication line that may be another patient's carries the tag of ADR-0126,** and its item offers *Go to the
     entry*. The medication list knows its rows by their threads, so the status read adds the thread of each named event.
 
-13. **Generation 99, window floor 99.** The ledger's `old_window_misses` is that an older window cannot list what was
-    entered on the wrong chart, so the allergies and medicines stay behind when the note is moved.
+13. **Generation 99, window floor 99.** The ledger's `old_window_misses` reads *moving allergies and medications
+    entered on the wrong chart, and moving several entries with one signature*.
 
 ## Calls made, for the maintainer to check
 
@@ -136,8 +150,11 @@ which a chart was open at this terminal.
 5. The sheet is in the page (decision 11).
 6. An entry no pane shows (an allergy whose words this node cannot read, for one) is named by its kind and time, with
    *not shown on this chart's lists*, never left out.
-7. Two sheets moving between the same linked charts at the same moment can make the database stop one. That one files
-   nothing and says so.
+7. A set can make the database stop it, or the other side. The plan said this of two sheets at once; the final review
+   found that those queue on the node's clock row and never meet, and that the other side is a PEER's event: the sync
+   door takes a chart's lock first and that row last, while a set holds the row and takes each chart's lock in turn.
+   The side that is stopped files nothing and says so, naming no entry
+   ([#1497](https://github.com/cairn-ehr/cairn-ehr/issues/1497)).
 
 **During the build:**
 
@@ -163,6 +180,25 @@ which a chart was open at this terminal.
     for this patient. So the approved sentence *Sign it first and it can move too* became *Sign it, then tick it here,
     and it can move too*, and what came unticked is named beside the press.
 
+**In the final review of PR #1494:**
+
+1. Nothing is ticked when what the person last did on the chart was done in no opening this window knows (decision 3).
+   Before, the newest known opening they had worked in was ticked, whatever they did later elsewhere: a correct note
+   written here at 09:05 was ticked for a mistake made at the next terminal at 09:10. The price is the one press of
+   build call 1.
+2. The timer's commit of a note is no time its writer worked on the chart (decision 3), on the sheet and among the
+   times of what has left (`gone`). It used to mark the opening it fell in, though the person only read the chart then.
+3. The read gained two keys before its release: `given` (when a dose was given) and `completes` (the stop a stat dose
+   signs with it). Decision 6 uses both.
+4. The sleep is said only when it may be why nothing is ticked (decision 4), and never for an entry pressed by its own
+   *Move*. Its sentence ends *so this sheet cannot tell which entries to tick for you*: the clinician's own ticks may
+   stand by then.
+5. A fault that is not the floor's refusal names no entry (decision 8).
+6. Signing a medication line reads the open sheet again (decision 11); before, only a note or an allergy did, and a
+   line the sheet had asked to be signed first stayed behind unsaid.
+7. *Something on this chart is still being signed or saved* is added to the bottom line and taken down when that act
+   is done. It used to replace what the act had just reported there.
+
 ## Paper parity (§1.2)
 
 The paper counterpart is taking one's sheets out of the wrong folder, putting them in the right one, and leaving a
@@ -186,9 +222,12 @@ A human measures it in RUNBOOK §48.
     they worked in,** because the read carries neither time. *Wrong chart?* then ticks the visit before it. Of a note
     typed in on several visits only the first and the last keystroke are known.
   - **Nothing is ticked when the sitting does not know the chart:** it was opened at launch with `--patient`, the
-    window was restarted, the idle re-lock ended the sitting, or a different person was named. The entries are listed
-    under *at other times in the last 24 hours*, and the sheet does not say why none is ticked, except after a sleep or
-    a clock change.
+    window was restarted, the idle re-lock ended the sitting, or a different person was named. Nor when the person last
+    worked on it at another terminal. The entries are listed under their opening, or under *at other times in the last
+    24 hours*, and the sheet does not say why none is ticked, except after a sleep or a clock change.
+  - **Unsigned work on a LINKED chart is neither named nor counted**
+    ([#1495](https://github.com/cairn-ehr/cairn-ehr/issues/1495)): only the open chart's drafts are read. A visit to
+    the linked chart that left only a draft is not seen as one the person worked in.
   - **Older than 24 h, or made at another node:** not offered, but for the one entry whose own *Move* is pressed.
   - **Demographic entries and what a registration wrote stay**
     ([#1211](https://github.com/cairn-ehr/cairn-ehr/issues/1211)), as do reconciled medication lines
@@ -196,7 +235,10 @@ A human measures it in RUNBOOK §48.
     each must be put right by hand.
   - **The check after a move looks at allergies against medicines only.** A "none known" statement on the other chart
     that a moved allergy contradicts, and a medicine now charted there twice, are left to that chart's own panes. It
-    reads the chart as this node holds it.
+    reads the chart as this node holds it. Of a medicine there that already carries an allergy mark it cannot say that
+    a moved allergy went uncompared ([#1496](https://github.com/cairn-ehr/cairn-ehr/issues/1496)). The outcome
+    outlives the move's own re-read of the chart and goes at the next, a timer's included
+    ([#1499](https://github.com/cairn-ehr/cairn-ehr/issues/1499)).
   - **A sensitivity grade on a medication line does not move with it**
     ([#1492](https://github.com/cairn-ehr/cairn-ehr/issues/1492)).
   - **Each waiting entry needs its own countersignature** until 5c-3, and unsigned work does not move until 5c-4. A
@@ -209,7 +251,9 @@ A human measures it in RUNBOOK §48.
   - **The dashboard's medication summary carries no tag.**
   - **The read grows with the node's moves:** it looks through every move on the node once for each statement it lists
     ([#1298](https://github.com/cairn-ehr/cairn-ehr/issues/1298)). It is given 8 s of the 15 s the whole sheet may take,
-    and a slower one is an error, not a shorter list. A Raspberry Pi was not measured.
+    and a slower one is an error, not a shorter list. A Raspberry Pi was not measured. Nor was the move: a set re-folds
+    both charts once for each entry, in one transaction that holds the node's clock row
+    ([#1497](https://github.com/cairn-ehr/cairn-ehr/issues/1497)).
   - **Nobody has used the real window.** The page was walked in headless Chromium and WebKit against a stubbed node.
     The stopwatch, a screen reader and the system's own Tab order are RUNBOOK §48.
 - **Next:** 5c-3 (one countersignature for the set) and 5c-4 (unsigned work moves too), each to be designed first

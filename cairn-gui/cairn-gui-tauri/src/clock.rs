@@ -15,13 +15,20 @@ const CLOCKS_AGREE: Duration = Duration::from_secs(5);
 /// - `Instant` is monotonic and immune to a clock step, but on macOS (and every other
 ///   `CLOCK_UPTIME_RAW`-backed platform) it does **not advance while the machine sleeps**.
 ///   A laptop closed at 17:00 and opened at 08:00 has an `Instant` that barely moved — and
-///   a lid-closed laptop in a ward corridor is exactly the scenario the timeout is for.
+///   a lid-closed laptop in a ward corridor is exactly the scenario the signer key's idle
+///   timeout is for (`crate::state`, `IDLE_TIMEOUT`).
 /// - `SystemTime` counts that sleep, but can be stepped by NTP or by hand.
 ///
-/// So expiry is the OR of the two, and a wall clock that has gone BACKWARDS expires the key
-/// rather than extending it. The bias is deliberate and one-directional: this pair can make
-/// a key re-lock earlier than 15 minutes, and can never make it fail to re-lock. An early
-/// re-lock costs one passphrase entry; a missed one costs a signed medication chart.
+/// It has two users, and each takes the safe side of a disagreement:
+///
+/// - **The held signing key** (`crate::state`): expiry is the OR of the two, and a wall clock
+///   that has gone BACKWARDS expires the key rather than extending it. The bias is deliberate
+///   and one-directional: this pair can make a key re-lock earlier than `IDLE_TIMEOUT`, and can
+///   never make it fail to re-lock. An early re-lock costs one passphrase entry; a missed one
+///   costs a signed medication chart.
+/// - **The move sheet's openings** (`crate::openings`, [`Now::since`]): where the two clocks
+///   disagree, how long ago something was is not said at all, and the sheet ticks nothing for
+///   it. A guess could tick an earlier visit's entries.
 #[derive(Debug, Clone, Copy)]
 pub struct Now {
     pub(crate) monotonic: Instant,
