@@ -98,8 +98,8 @@ The identity/John-Doe/medication build-out and the review course's Priority-1 sl
   rotate-key/`supersede`, actor-event sync apply — must mirror BOTH enroll collision checks; ADR-0054
   makes this live work). #79 (B2 Minors) is matcher-side.
 - **Identity C5+: `reattribute` (§5.5).** A misfiled statement moves whole to the right chart. Each slice's ADR has the
-  detail; this keeps the order and the numbers. **Next: 5c-3** (#1302: one countersignature for the set; designed
-  2027-01-02 on draft PR #1502, waiting for the maintainer's approval; #1501 filed), 5c-4 (unsigned work moves too),
+  detail; this keeps the order and the numbers. **Next: 5c-3** (#1302: one countersignature for the set; designed,
+  approved and planned 2027-01-02 on draft PR #1502, not built; #1501 filed), 5c-4 (unsigned work moves too),
   then **6** (the wrong-mark repair, with #1282). **Open defect: #1490** (a withdrawn uncounted move can part a given
   dose from its order). **Ruled 2026-12-06 and not built:** a slice that ends the uncounted state instead of marking it
   (#1265, #1267, #1309; needs an ADR), and #1311's rulings 4, 5 and 6.

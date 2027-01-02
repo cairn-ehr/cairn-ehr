@@ -12,8 +12,9 @@
   [`plans/2026-12-31-reattribution-slice-5c1-status-light.md`](../plans/2026-12-31-reattribution-slice-5c1-status-light.md).
   5c-1 BUILT (PR #1488, ADR-0126). Plan for 5c-2:
   [`plans/2027-01-01-reattribution-slice-5c2-move-sheet.md`](../plans/2027-01-01-reattribution-slice-5c2-move-sheet.md).
-  5c-2 BUILT (PR #1494, ADR-0127). **Section "Design — 5c-3"** (2027-01-02): DRAFT, waiting for the maintainer's
-  approval; nothing of it is built.
+  5c-2 BUILT (PR #1494, ADR-0127). **Section "Design — 5c-3"** APPROVED by the maintainer
+  2027-01-02 (PR #1502); nothing of it is built. Plan for 5c-3:
+  [`plans/2027-01-02-reattribution-slice-5c3-set-countersign.md`](../plans/2027-01-02-reattribution-slice-5c3-set-countersign.md).
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -1222,8 +1223,8 @@ commands. Every string reaches the screen through `textContent`; every new comma
 
 ## Design — 5c-3: one countersignature for the set (2027-01-02; issue #1302)
 
-- **Status:** DRAFT, for the maintainer's approval (draft PR #1502). Nothing of it is built. A fresh reviewer's
-  builder check and fact check are folded in.
+- **Status:** APPROVED by the maintainer 2027-01-02 (PR #1502). Nothing of it is built. A fresh reviewer's builder
+  check and fact check are folded in.
 - **The maintainer's choice (2027-01-02):** the tray shows a medication line as the move sheet shows it to the
   mover, and then names every event in the move by what it is, who made it and when, without its content. The
   window shows a line's earlier doses on no screen today; that is #1501 and is not built here.
