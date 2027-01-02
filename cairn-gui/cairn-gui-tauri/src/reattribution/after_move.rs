@@ -7,7 +7,9 @@
 //! chart, and what it marks because of this move is named where the mover is looking.
 //!
 //! It holds nothing up and changes nothing: the move is in the record before it starts, and a
-//! check that cannot be made is a sentence ([`COULD_NOT`]), never a failed move.
+//! check that cannot be made is a sentence, never a failed move. The front door's tray runs the
+//! same check after a countersignature (`countersign_tray/act.rs`), with a sentence of its own:
+//! "the other chart" could be either there.
 use crate::allergy_check::check_list;
 use crate::allergy_pane::read_list_in;
 use crate::countersign_tray::event_types;
@@ -30,18 +32,19 @@ pub const WAITS_OUT: &str = "What waits has not been checked against the allergi
      on the other chart.";
 
 /// What the check found on the right chart; absent when it has nothing to say.
-#[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct CheckView {
     /// The medicines it marks because of this move, each with the medication list's own words.
     pub found: Vec<FoundView>,
     /// The medicines it could not check.
     pub unchecked: Vec<String>,
-    /// [`COULD_NOT`], [`WAITS_OUT`].
+    /// The caller's "could not be checked" sentence ([`COULD_NOT`] on the move sheet),
+    /// [`WAITS_OUT`].
     pub notes: Vec<&'static str>,
 }
 
 /// A person's text: drawn in elements of its own.
-#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct FoundView {
     pub drug: String,
     pub warnings: Vec<String>,
@@ -119,14 +122,16 @@ pub(crate) async fn threads_of(
 
 /// Check `to` after `moved` arrived there, `waiting` being the events of the moves that have not.
 /// `None` when neither holds an allergy or a medicine, or nothing is found and nothing is left out.
+/// `could_not` is what is said when the check cannot be made.
 ///
 /// It takes the connection again, in a hold of its own: a slow check must not be cut off as part
 /// of a move that is already in the record (`NodeConnection::ANSWER_WITHIN` times a whole hold).
-pub(super) async fn check_after(
+pub(crate) async fn check_after(
     state: &AppState,
     to: Uuid,
     moved: &[Uuid],
     waiting: &[Uuid],
+    could_not: &'static str,
 ) -> Option<CheckView> {
     let read = async {
         let mut db = state
@@ -169,7 +174,7 @@ pub(super) async fn check_after(
         );
         let mut view = CheckView::default();
         if !moved.is_empty() {
-            view.notes.push(COULD_NOT); // else nothing has arrived there to be looked at
+            view.notes.push(could_not); // else nothing has arrived there to be looked at
         }
         (view, !waiting.is_empty()) // what it is was not read either
     });
