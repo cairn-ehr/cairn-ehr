@@ -27,6 +27,12 @@ section "Design — 5c-3" (approved 2027-01-02), facts M1–M14, and "Not guaran
 - No chart id is added to the light's payload.
 - Every sentence is Rust's; the page words only its labels and button counts.
 - Every source file stays under 500 lines. Every new command is registered in `main.rs` and invoked by the page.
+- **Commands change hands in Task 7 only.** `command_registry_tests.rs` fails a command that is registered and not
+  called by the page, or called and not registered, and the window is a binary crate, so an uncalled `pub fn` is a
+  dead-code warning. So Tasks 4 and 5 write the new `_impl` functions and their `#[tauri::command]` forwarders
+  under `#[allow(dead_code)] // registered with the page in Task 7`, register nothing, and keep the three old
+  commands working as thin calls into the new code. Task 7 registers the new ones and deletes the old ones, their
+  shims and every such `allow`.
 - Pinned counts: a new `LocalDbFault`-wrapped read adds one to `db_errors_stay_legible.rs`'s per-file count; a new
   `pub fn` in `tests/common/mod.rs` is added to `identity_scaffolding_shared.rs`. New files under `cairn-gui/*/src`
   are read by the ROOT source guards: run those too.
@@ -218,6 +224,8 @@ types, `statement_now` and `openable`; the notes, allergy and medication reads o
 entry needs it; and last, under `SET LOCAL statement_timeout = '8s'`, `reattribution_sheet::sheet(tx, {from}, None,
 node, Some(first event))` per medication entry, taking its `named` statement.
 
+Until Task 7, `countersign_move_detail_impl` stays, as `drawn_group` of that one move.
+
 An entry's verdict, first that holds: in effect → `IN_EFFECT`, drawn as that alone; `shares_an_entry` →
 `SAME_ENTRY`; a medication line → Task 3's; else `detail::drawable`.
 
@@ -276,6 +284,9 @@ Order, pinned by `the_order_of_steps` (a source guard, as today):
   `signer_for_act(` → `follow_up_set(`. It never calls `drawn_group(`.
 - **Decline of one:** `is_mock()` → one snapshot: it waits; if in effect, `grown(` then `being_written(` on *To* →
   `signer_for_act(` → `withdraw_move(`. A move that only waits is asked neither.
+
+Until Task 7, `countersign_waiting_move_impl` stays: it draws the group of that one move and calls the set's
+code with what it has just drawn.
 
 Fixed words (a set of one uses today's; these are for two or more; KIND is `StatementKind::words()` with a small
 first letter, WHEN is the move's `filed`):
@@ -342,6 +353,10 @@ item already carries `move_id`. The sentences that say who may settle an item st
   own re-read; open the tray and await its newest list read; open the group holding the move and focus its summary.
   When no group holds it, ask `countersign_group_detail` for that one id and say its refusal on the outcome line
   (Review Focus 5).
+
+- `main.rs` registers `countersign_group_detail`, `countersign_waiting_moves` and `decline_waiting_moves`;
+  `countersign_move_detail`, `countersign_waiting_move`, their shims and every `allow(dead_code)` of Tasks 4 and 5
+  go.
 
 - [ ] Port the tray's webview guards to groups; add one per rule above; red, implement, green.
 - [ ] Walk it headlessly in Chromium and WebKit by computed visibility: design test groups 9 and 10, and Review
