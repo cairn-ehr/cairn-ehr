@@ -2,7 +2,7 @@
 //! the window's own login (CI's `test` job runs these, #905; locally, run them with `--nocapture`
 //! and read that no `skipped:` line shows).
 //!
-//! The DB fixture is 5a's (`reattribution/move_note_db_tests.rs`'s `world`): Dr Bea's signed note
+//! The DB fixture is 5a's (`reattribution/move_entries_db_tests.rs`'s `world`): Dr Bea's signed note
 //! on chart A, John Doe chart B, who's here naming Dr Sue. A move Sue files of Bea's note waits for
 //! a second signature; one Bea files of her own takes effect at once.
 use super::*;
@@ -10,8 +10,7 @@ use crate::funnel::commands::open_chart_impl;
 use crate::funnel::view::tests::sample_candidate;
 use crate::notes::review::db_tests::{credential, fixture_node_key};
 use crate::reattribution::marks_view::mover_words;
-use crate::reattribution::move_note::db_tests::{world, REASON};
-use crate::reattribution::move_note::move_note_impl;
+use crate::reattribution::move_entries::db_tests::{move_one, world, REASON};
 use crate::reattribution::withdraw::withdraw_impl;
 use cairn_patient_search::{CandidateList, SearchQuery};
 use uuid::Uuid;
@@ -113,7 +112,7 @@ async fn registered(
 
 /// Sue files a move of Bea's note from `a` to `to`: it waits.
 pub(super) async fn sue_files(state: &AppState, a: Uuid, note: Uuid, to: Uuid) {
-    let report = move_note_impl(
+    let report = move_one(
         state,
         &a.to_string(),
         &note.to_string(),
@@ -123,7 +122,7 @@ pub(super) async fn sue_files(state: &AppState, a: Uuid, note: Uuid, to: Uuid) {
     )
     .await
     .unwrap();
-    assert!(report.waits, "{}", report.text);
+    assert!(!report.waits.is_empty(), "{}", report.text);
 }
 
 /// The tray is hidden and its list empty: nothing waits.
@@ -191,7 +190,7 @@ async fn a_move_needing_no_second_signature_does_not_list() {
         eprintln!("skipped: set CAIRN_TEST_PG");
         return;
     };
-    let report = move_note_impl(
+    let report = move_one(
         &state,
         &a.to_string(),
         &note.to_string(),
@@ -201,7 +200,7 @@ async fn a_move_needing_no_second_signature_does_not_list() {
     )
     .await
     .unwrap();
-    assert!(!report.waits, "{}", report.text);
+    assert!(report.waits.is_empty(), "{}", report.text);
     nothing_waits(&state).await;
 }
 

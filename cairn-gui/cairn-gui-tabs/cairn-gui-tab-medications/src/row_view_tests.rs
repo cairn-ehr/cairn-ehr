@@ -174,7 +174,16 @@ fn a_doubted_link_line_names_the_doubted_link_not_another_patient() {
         vec![member(1, VouchState::Absent)],
     );
     r.wrong_chart.doubted_link = true;
-    let flags = &build_view(&chart(vec![r])).rows[0].flags;
+    let ordinary = row(
+        2,
+        MedicationStatus::Active,
+        vec![member(2, VouchState::Absent)],
+    );
+    let rows = build_view(&chart(vec![r, ordinary])).rows;
+    // The move sheet reads the opened chart alone while a link is in doubt (`notes_pane_charts`),
+    // so a Move here would only open a sheet saying the line is not on this chart.
+    assert!(!rows[0].can_move && rows[1].can_move);
+    let flags = &rows[0].flags;
     assert!(flags.iter().any(|f| f.contains("in doubt")), "{flags:?}");
     assert!(
         flags.iter().any(|f| f.contains("cannot yet vouch")

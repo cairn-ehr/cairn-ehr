@@ -10,7 +10,9 @@
   5b-2 BUILT (PR #1308, ADR-0125). **Section "Design — 5c"** (revised 2026-12-31, #1302, PR #1488): 5c-1 and
   5c-2 APPROVED by the maintainer 2026-12-31; 5c-3 and 5c-4 are outlines. Plan for 5c-1:
   [`plans/2026-12-31-reattribution-slice-5c1-status-light.md`](../plans/2026-12-31-reattribution-slice-5c1-status-light.md).
-  5c-1 BUILT (PR #1488, ADR-0126).
+  5c-1 BUILT (PR #1488, ADR-0126). Plan for 5c-2:
+  [`plans/2027-01-01-reattribution-slice-5c2-move-sheet.md`](../plans/2027-01-01-reattribution-slice-5c2-move-sheet.md).
+  5c-2 BUILT (PR #1494, ADR-0127).
 - **Issues:** #1219 (reattribution), #1226 (wrong-chart entry, the whole-project review's Critical finding),
   #1284 (the tray must show who the mover says received a given dose), #1270 (a late withdraw undoes a
   countersigned move silently).
@@ -1019,6 +1021,12 @@ The front-door tray's *filed WHEN* becomes *recorded here WHEN* too (#1311 rulin
 ---
 
 ### 5c-2: the move sheet
+
+**BUILT 2027-01-02 (PR #1494), recorded in ADR-0127,** whose "Calls made" say what the build decided beyond this page.
+The build differs from it in four things: the sheet also names unsigned work among what *stays*; a note is placed in
+the opening it was started in; an opening in which the author did anything at all keeps an earlier one from being
+ticked, though it holds nothing to tick; and a sheet read again ticks nothing new, names what came unticked, and says
+*Sign it, then tick it here, and it can move too*.
 
 **Goals.** (1) One press of **Sign and move** moves everything the author entered while they had this chart open.
 (2) The same sheet moves a single entry of any kind. (3) Nothing that was on the chart before them is taken along by

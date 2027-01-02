@@ -378,7 +378,7 @@ pub async fn open_chart_impl(
         None => here.shown_offer(patient).cloned().ok_or_else(refusal)?,
     };
     // The named person's bookmark: offered back to them at their next pick, and this sitting's
-    // charts, which a misfiled note may be moved to (`crate::whos_here`).
+    // charts, which misfiled entries may be moved to (`crate::whos_here`).
     here.remember_chart(&chart);
     here.opened(patient, chrono::Utc::now());
     drop(here);
@@ -390,7 +390,7 @@ pub async fn open_chart_impl(
 pub async fn close_chart_impl(state: &AppState) {
     *state.chart.lock().await = None;
     state.shown.lock().await.clear();
-    state.whos_here.lock().await.hide_offer();
+    state.whos_here.lock().await.closed();
     state.funnel.lock().await.discard();
 }
 

@@ -131,6 +131,9 @@
                      so a long line is never cut. -->
                 <p id="kind-band" role="status" hidden></p>
                 <h1 id="patient-heading">Medications</h1>
+                <!-- Beside the name it questions (reattribution slice 5c-2): opens the move sheet
+                     (#move-sheet) with one opening's entries ticked. move_sheet.js. -->
+                <button id="wrong-chart" type="button">Wrong chart?</button>
               </div>
               <div class="dash-body">
                 <p id="identity-born"></p>
@@ -271,6 +274,41 @@
         <!-- The tabs (design §5.4, WAI-ARIA tabs): the content read beside the note. Inactive panels
              are hidden with `hidden` and stay in the document; frame.js selects them. -->
         <div id="tab-pane">
+          <!-- The move sheet (reattribution slice 5c-2, #1302): what was entered on the wrong chart,
+               and where it goes, moved with one signature. It stands in the page above the tabs, so
+               an entry it names can be looked at below it, and never in a dialog: the passphrase is
+               typed in the signer strip. move_sheet.js draws the entries, in Rust's words;
+               move_sheet_to.js the destination, the press and, in #move-outcome, what it did. -->
+          <div id="move-outcome" class="chart-only" role="group" aria-label="What the move did" tabindex="-1" hidden></div>
+          <section id="move-sheet" class="chart-only" aria-labelledby="move-sheet-heading" hidden>
+            <button id="move-cancel" type="button">Cancel</button>
+            <h2 id="move-sheet-heading" tabindex="-1">Move to the correct patient</h2>
+            <!-- A refusal, and the entry it is about: first and focused, so Tab from it walks the
+                 sheet in order, whatever it asks to change. -->
+            <div id="move-said" tabindex="-1" hidden></div>
+            <fieldset id="move-to">
+              <legend>To:</legend>
+              <ul id="move-sitting"></ul>
+              <p id="move-sitting-status" hidden></p>
+              <label for="move-search">Another patient:</label>
+              <input id="move-search" type="text" autocomplete="off" />
+              <button id="move-search-go" type="button">Search</button>
+              <ul id="move-found"></ul>
+              <p id="move-search-status" role="status" hidden></p>
+            </fieldset>
+            <div id="move-notices" role="status"></div>
+            <div id="move-groups"></div>
+            <h3 id="move-stays-heading">Stays on this chart: put right here</h3>
+            <ul id="move-stays" aria-labelledby="move-stays-heading"></ul>
+            <p>Anything you changed under Identity stays too.</p>
+            <label for="move-reason">Why:</label>
+            <input id="move-reason" type="text" autocomplete="off" aria-describedby="move-reason-hint" />
+            <p id="move-reason-hint">This reason is shown on both charts. Do not name the patient.</p>
+            <p>Everyone who can read the other chart will be able to read these.</p>
+            <p id="move-new" role="status" hidden></p>
+            <p id="move-waits" role="status" hidden></p>
+            <button id="move-sign" type="button" aria-describedby="move-new move-waits" disabled>Sign and move</button>
+          </section>
           <div id="tabs" role="tablist" aria-label="Sections">
             <button role="tab" id="tab-open-chart" data-tab="open-chart" aria-controls="panel-open-chart"
                     aria-selected="true" class="door-only" type="button">Open chart for patient…</button>
@@ -468,7 +506,7 @@
                   <th scope="col">Dose</th>
                   <th scope="col">Status</th>
                   <th scope="col">Signature</th>
-                  <th scope="col">Stop or withhold</th>
+                  <th scope="col">Stop, withhold or move</th>
                 </tr>
               </thead>
               <tbody id="med-rows"></tbody>
@@ -482,9 +520,6 @@
           <div id="panel-past-notes" role="tabpanel" aria-labelledby="tab-past-notes" class="chart-only" hidden>
             <p id="notes-withheld" hidden></p>
             <ol id="note-list"></ol>
-            <!-- What the last Move pressed here did, with "Open …" once a note moved (notes_move.js).
-                 What moves left on this chart is in the record's status (record_status.js). -->
-            <div id="note-move-outcome" hidden></div>
             <!-- Discarded drafts (slice 3b-2b): one closed line each, never a note (notes_discard.js). -->
             <ul id="note-discards" aria-label="Discarded drafts"></ul>
           </div>
@@ -866,7 +901,8 @@
     <script src="notes_compound.js"></script>
     <script src="notes.js"></script>
     <script src="notes_discard.js"></script>
-    <script src="notes_move.js"></script>
+    <script src="move_sheet.js"></script>
+    <script src="move_sheet_to.js"></script>
     <script src="record_status.js"></script>
     <script src="delabel_pick.js"></script>
     <script src="allergy_overlays.js"></script>

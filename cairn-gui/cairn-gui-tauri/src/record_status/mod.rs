@@ -5,6 +5,7 @@
 //! This file reads the record; `view.rs` grades and words what the read gave, and is pure.
 use crate::funnel::view::ErrorView;
 use crate::link::judgement_view::refused;
+use crate::reattribution::after_move::threads_of;
 use crate::state::AppState;
 use crate::whos_here::Claim;
 use crate::write_failure::chart_read_failed;
@@ -50,13 +51,18 @@ pub async fn record_status_impl(
     };
     let mut db = db.lock().await?;
     let read = in_snapshot(&mut db, async |tx| {
+        let marks = marks(tx, patient).await?;
         let exceptions = exception_marks(tx, patient).await?;
+        let held = marks.iter().map(|m| &m.events);
+        let held = held.chain(exceptions.iter().map(|m| &m.events));
+        let held: Vec<Uuid> = held.flatten().copied().collect();
         let claims_moves = match &claim {
             Claim::Named { staff_id, .. } => moves_made_by(tx, staff_id, &exceptions).await?,
             Claim::NotAsked | Claim::Unknown => HashSet::new(),
         };
         Ok(StatusRead {
-            marks: marks(tx, patient).await?,
+            threads: threads_of(tx, &held).await?,
+            marks,
             exceptions,
             notes: list_patient_notes(tx, patient).await?,
             in_doubt: record_is_doubted(tx, &person_charts(tx, patient).await?).await?,

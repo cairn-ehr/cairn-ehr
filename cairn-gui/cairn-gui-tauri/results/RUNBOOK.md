@@ -5068,6 +5068,13 @@ commit.
 panel behind the small light at the right-hand corner of the patient's name (**the light** below; section 47 measures
 it). Only the tag *may be another patient's* is left on a note.
 
+**What replaced the row.** Since slice 5c-2 (ADR-0127) the row that opened under a note is the **move sheet**, above the
+tabs. This section's Measurement 1 to 3 still hold for one note, read with these differences: the button under the note
+opens the sheet with that note ticked; *Sign and move 1* takes the place of *Move*, and is down until a patient is picked;
+*Another patient* is unchanged; the sentence on readers is *Everyone who can read the other chart will be able to read
+these.*; the outcome reads *Moved 1 entry.* or *Not moved yet: 1 entry waits for a second person's signature:* and stands
+above the tabs. Section 48 measures the sheet with several entries.
+
 **What this section is for.** A note signed into the wrong patient's chart is moved to the right one from the
 window, in one act, and both charts say so. This is the measurement the slice's paper-parity benchmark owes. Paper
 counterpart: the sheet is taken out of the wrong folder, filed in the right one, and a slip is left where it was
@@ -5861,3 +5868,117 @@ steps, all passing in both (the walk is scratch, not committed): every state in 
 at four window sizes, the passphrase typed while the panel is open, a chart left during a read, focus and Escape, the
 tags and the alerts. The walk did not draw the front door's tray. `TEMPLATE.md` carries a matching block (*The status
 light*).
+
+## 48. The move sheet: everything entered on the wrong chart, with one signature (reattribution slice 5c-2, ADR-0127)
+
+**What this section is for.** A clinician who has written a note, recorded an allergy and charted a medicine on the
+wrong patient moves all of it with one signature. This is the measurement the slice's paper-parity benchmark owes. Paper
+counterpart: taking one's sheets out of the wrong folder, putting them in the right one, and leaving a signed line where
+they were. Paper *N* = 3, however many sheets → forced *M* = 1 (one signature) → window *K* = 1 (*Wrong chart?*: pick,
+sign, press). Each line with doses recorded as given adds one answer, which paper needs too. **Live only**: a `--mock`
+window refuses ("fixture mode…"). **Not yet run by a human; every box below is open.**
+
+**Budgets (the slice plan's §1.2).**
+
+| Gesture | Start | Stop | Budget |
+|---|---|---|---|
+| Move three entries, destination in the list, nothing typed but the passphrase | the press on *Wrong chart?* | *Moved 3 entries.* | **≤ 15 s** |
+| The same, destination found by *Another patient* | the same press | the same | stated |
+| Move one note by its own *Move to the correct patient* | that press | the note seen on the right chart (after *Open {name}*) | **≤ 10 s** (section 43's) |
+
+**A figure outside its budget, an entry ticked that should not be, or one left behind without a word, is the finding:
+file an issue; never adjust the budget.**
+
+**Setup.** Section 47's setup (`nurse-a`, `dr-b`, `cs-d`; patients *A* and *B* with different names), on a node at
+generation 99 with a window built from this commit, launched **without** `--key-hold-seconds`, so that the passphrase is
+typed for each act. Name `dr-b` under *Who's here?*.
+
+**Measurement 1 — three entries (≤ 15 s).** Five runs. Before each: open *B*, go back, open *A*; as `dr-b` sign a short
+note, record a drug allergy and chart one medication line on *A*. Then find the mistake.
+
+- [ ] *Wrong chart?* stands beside the patient's name and is seen without looking for it. Press it: the sheet opens above
+      the tabs with all three entries ticked under *Entered by {dr-b's name} when this chart was open from HH:MM*, *B*
+      offered and NOT picked, and *Sign and move* down, saying that a patient must be picked.
+- [ ] Pick *B*, type the passphrase, press *Sign and move 3*. Record the time from the press on *Wrong chart?* to
+      *Moved 3 entries.*: ____ s ×5.
+- [ ] *Open {B's name}*: the note, the allergy and the medicine are there, and none of them is left on *A*.
+
+**Measurement 2 — what must stay.** On *A*, as `nurse-a`, chart a medicine (*the patient's own*). As `dr-b`, in a new
+opening of *A*: stop that medicine, write a note and sign it.
+
+- [ ] *Wrong chart?*: the note is ticked. The medicine is under *Stays on this chart: put right here* with *You stopped
+      it. Somebody else began it.* and has no tick. Its *Go to it* leads to the row, and the sheet is still open.
+- [ ] Say whether you understood, without being told, that the stop has to be put right on *A* by hand.
+- [ ] Cancel. As `dr-b` write a correct note on *A*, sign it, close the chart, open *B*, then open *A* again and write a
+      wrong one. *Wrong chart?*: only the later note is ticked; the earlier one is in a group of its own with *Tick
+      these*.
+- [ ] Move the later note, then press *Wrong chart?* again: the earlier, correct note is NOT ticked.
+- [ ] Open *B*, open *A* again and only stop one of its medicines. *Wrong chart?*: nothing is ticked, and the earlier
+      note has its *Tick these*. Say whether it was clear why.
+- [ ] With the sheet open, untick an entry, then add to it and sign. The sheet is read again: the entry is still
+      unticked, and its new part is on it.
+- [ ] Start a note and leave it unsigned in the editor. *Wrong chart?* names it under *Stays* as *Not signed yet, so it
+      stays here. Sign it, then tick it here, and it can move too.* Sign it with the sheet open: it comes onto the list
+      unticked, and the line beside *Sign and move* names it. Say whether you would have missed it.
+- [ ] The same with a medication line: chart one and leave it unsigned. *Wrong chart?* names it under *Stays* as *Not
+      signed yet…*. Sign it in *Medications* with the sheet open: the sheet is read again, the line comes onto the list
+      unticked, and the line beside *Sign and move* names it. **A line still said to be unsigned after it was signed is
+      the finding:** it would stay on the wrong chart without a word.
+- [ ] Another terminal. As `dr-b` write a correct note on *A* here, sign it and close the chart. At a second terminal,
+      as `dr-b`, record an allergy on *A*. Back here, open *A* and press *Wrong chart?*: NOTHING is ticked. The note has
+      its group with *Tick these*; the allergy is under *at other times in the last 24 hours*. Say whether it was clear
+      what to tick.
+- [ ] Press *Wrong chart?* in the moment after pressing a medication Sign or a sign-off, before its outcome has
+      settled: the bottom line keeps what that act said and ADDS *Something on this chart is still being signed or
+      saved…*, and that sentence goes once the act is done.
+
+**Measurement 3 — a dose, and a second signature.** As `dr-b` chart a stat order on *A* (section 36), as `nurse-a`
+record it as given with a *Time given* an hour before now, and as `dr-b` write a note.
+
+- [ ] *Wrong chart?*: the medicine names the nurse's dose and asks who received it, with no answer chosen. The dose is
+      named by the time it was GIVEN, the time its row in *Medications* shows, not by the time it was charted. Under
+      *Also holds* there is one line for the dose and none for a stop. *Sign and move* stays down until it is answered.
+      Answer *this patient*: the line loses its tick and says why.
+- [ ] Answer *the patient on the other chart*, and move both. The outcome says *Moved 1 entry. 1 waits for a second
+      person's signature:* with the medicine and the reasons. The medicine is still on *A* with the tag *may be another
+      patient's* on its row in *Medications*, and the light lists it.
+- [ ] The front door's tray lists the waiting medicine and sends the countersigner to the node's command line. Write down
+      how long that took, and whether the outcome on *A* should have said so.
+
+**Measurement 4 — the check after the move.** Give *B* a recorded allergy to a drug (section 29), then chart that drug
+on *A* and move it to *B*.
+
+- [ ] The outcome says *Check these medicines on the chart of {B's name}*, with the drug and the warning. All of it, and
+      *Open {B's name}*, can be read at 1000 × 720 without scrolling the page: yes / no.
+- [ ] The other way round: chart the drug on *B*, record the allergy on *A*, move the allergy. The same warning.
+
+**Measurement 5 — refusals.**
+
+- [ ] With the sheet open, add to one of its notes at a second terminal and sign. Press *Sign and move*: *Not moved: this
+      entry has changed, or is not on this chart now. The sheet has been read again.*, with that note named, before the
+      passphrase is looked at (type a wrong one). The destination, the reason and the other ticks are kept.
+- [ ] A wrong passphrase: refused, nothing moved, the sheet still open with every choice kept.
+- [ ] Put the workstation to sleep with *A* open, wake it and press *Wrong chart?*: the entries are listed, none is
+      ticked, and the sheet says why.
+
+**Keyboard and screen reader** (VoiceOver on macOS, keyboard only):
+
+- [ ] *Wrong chart?* and each *Move to the correct patient* are reached by the keys that reach the other buttons. VoiceOver
+      reads the second as "Move to the correct patient: {the entry}".
+- [ ] The sheet opens with the focus on its heading. Tab walks the destinations, *Another patient*, each tick, the dose
+      answers, the reason and *Sign and move*. Each tick is read with its entry's words.
+- [ ] *Sign and move*, while it is down, is read with what it waits for. What it waits for is also heard by itself each
+      time it changes (after a tick, an answer, a pick), as are the sheet's notices when it has been read.
+- [ ] With two medicines that each hold a dose, each question about doses is read with its own medicine's words.
+- [ ] Escape closes the sheet, and the focus is on the button that opened it.
+- [ ] After a move the outcome is heard. Record whether it is read twice (#1299).
+- [ ] No dialog appears at any point.
+
+**What could not be run here.** Every stopwatch figure, VoiceOver and the real window need a human. The read, the set
+move and the check after it were run against throwaway databases by DB-gated tests, as the window's own login. The page
+was walked headlessly in Chromium and WebKit against a stubbed `invoke`, fourteen walks, all passing in both (scratch,
+not committed): what is ticked, what is sent, ticks after a re-read and after a failed one, a blank reason, refusals, an
+unknown outcome, focus, Escape and late answers. **Those walks were made before the final review's changes to the page
+and were not made again:** the re-read after a medication is signed, the sentence added to the bottom line, the live
+regions and the dose question's description rest on tests that read the page's source, and on the boxes above.
+`TEMPLATE.md` carries a matching block (*The move sheet*).

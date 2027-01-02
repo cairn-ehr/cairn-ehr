@@ -2,7 +2,7 @@
 //! job runs these, #905; locally, run them with `--nocapture` and read that no `skipped:` line
 //! shows).
 //!
-//! The fixture is `move_note_db_tests.rs`'s `world`: Dr Bea's signed note on chart A, and chart B.
+//! The fixture is `move_entries_db_tests.rs`'s `world`: Dr Bea's signed note on chart A, and chart B.
 //! Dr Sue moves Bea's entries, so each move waits for a second signature, or is made to have
 //! arrived without one (`uncounted_arrival`).
 //!
@@ -15,8 +15,9 @@ use crate::countersign_tray::detail::db_tests::{bea_adds_to, bea_records, sue_mo
 use crate::funnel::view::{Recorded, Retry};
 use crate::med_list::stat_db_tests::give;
 use crate::notes::review::db_tests::credential;
-use crate::reattribution::move_note::db_tests::{bea_note, count, john_doe, open, world, REASON};
-use crate::reattribution::move_note::move_note_impl;
+use crate::reattribution::move_entries::db_tests::{
+    bea_note, count, john_doe, move_one, open, world, REASON,
+};
 use crate::record_status::db_tests::{bea_orders, uncounted_arrival};
 use cairn_node::allergy::read::list_patient_allergies;
 use cairn_node::medication::stat_read::read_stat_orders;
@@ -243,7 +244,7 @@ async fn a_declined_an_arriving_and_another_charts_move_are_refused_before_the_k
     // Bea's own note, moved by Bea: it needs no second signature, and is on B.
     let own_note = bea_note(&mut owner, &state, a).await;
     let (a_s, b_s, own) = (a.to_string(), b.to_string(), own_note.to_string());
-    move_note_impl(&state, &a_s, &own, &b_s, REASON, credential("bea"))
+    move_one(&state, &a_s, &own, &b_s, REASON, credential("bea"))
         .await
         .unwrap();
     let counted = marks(&owner, b).await.unwrap().remove(0);

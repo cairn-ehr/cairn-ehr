@@ -24,7 +24,7 @@ use cairn_node::reattribution_exception_marks::{ExceptionKind, ExceptionMark};
 use cairn_node::reattribution_marks::{statement_kind, Mark, MarkKind, StatementKind};
 use chrono::{DateTime, NaiveDate, TimeDelta, TimeZone, Utc};
 use std::cmp::Reverse;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
 
 /// What one snapshot read of a record.
@@ -36,6 +36,8 @@ pub struct StatusRead {
     pub in_doubt: bool,
     /// The moves whose mover is the person named in who's here.
     pub claims_moves: HashSet<Uuid>,
+    /// Which medication line each marked event is on, for those that are on one.
+    pub threads: HashMap<Uuid, Uuid>,
     /// The node's clock, which the 7 days are counted by.
     pub now: DateTime<Utc>,
 }
@@ -56,6 +58,7 @@ impl StatusRead {
             },
             in_doubt: false,
             claims_moves: HashSet::new(),
+            threads: HashMap::new(),
             now,
         }
     }
@@ -98,15 +101,17 @@ pub struct ItemView {
     /// The move, shown and what Withdraw names.
     pub move_id: Option<String>,
     pub can_withdraw: bool,
-    /// The event ids of the entry on THIS chart; empty when it is not here.
+    /// What the panes may know the entry on THIS chart by: its events, and its medication line
+    /// (`StatusRead::threads`). Empty when it is not here.
     pub go_to: Vec<String>,
     pub go_to_label: &'static str,
 }
 
-/// An event on this chart that may be another patient's, and the item that says why.
+/// An entry on this chart that may be another patient's, and the item that says why.
 #[derive(Debug, serde::Serialize)]
 pub struct TagView {
-    pub event_id: String,
+    /// One of its events, or its medication line: what the panes may know it by.
+    pub id: String,
     /// That item's `key`.
     pub item: String,
 }
@@ -147,8 +152,11 @@ fn exception_key(m: &ExceptionMark) -> String {
     format!("{}:{word}", m.move_id)
 }
 
-fn ids(events: &[Uuid]) -> Vec<String> {
-    events.iter().map(Uuid::to_string).collect()
+/// What the panes may know an entry holding `events` by: the events themselves, and the medication
+/// lines they are on, which is all the medication list shows of them. Pure.
+fn ids(events: &[Uuid], threads: &HashMap<Uuid, Uuid>) -> Vec<String> {
+    let lines: BTreeSet<&Uuid> = events.iter().filter_map(|e| threads.get(e)).collect();
+    events.iter().chain(lines).map(Uuid::to_string).collect()
 }
 
 /// The marks that say an entry HERE may be another patient's, as (their item's key, the entry's
@@ -179,7 +187,12 @@ pub(crate) fn held_by_moves(marks: &[Mark], exceptions: &[ExceptionMark]) -> Has
 
 /// Mark `m` as an item. What waits to arrive is red when it may change treatment: an allergy line,
 /// or something whose kind this node cannot tell. Pure.
-fn mark_item<Tz: TimeZone>(m: &Mark, tz: &Tz, today: NaiveDate) -> ItemView
+fn mark_item<Tz: TimeZone>(
+    m: &Mark,
+    threads: &HashMap<Uuid, Uuid>,
+    tz: &Tz,
+    today: NaiveDate,
+) -> ItemView
 where
     Tz::Offset: std::fmt::Display,
 {
@@ -208,7 +221,11 @@ where
         reason: (m.kind != MarkKind::WaitingToArrive).then(|| m.reason.clone()),
         move_id: Some(m.move_id.to_string()),
         can_withdraw: m.kind == MarkKind::WaitingHere,
-        go_to: if here { ids(&m.events) } else { vec![] },
+        go_to: if here {
+            ids(&m.events, threads)
+        } else {
+            vec![]
+        },
         go_to_label: "Go to the entry",
     }
 }
@@ -243,6 +260,7 @@ fn uncounted_settle(mover: Option<&str>) -> String {
 /// Pure.
 fn exception_item<Tz: TimeZone>(
     m: &ExceptionMark,
+    threads: &HashMap<Uuid, Uuid>,
     is_mover: bool,
     now: DateTime<Utc>,
     tz: &Tz,
@@ -283,7 +301,7 @@ where
         move_id: Some(m.move_id.to_string()),
         can_withdraw,
         go_to: if m.kind.names_events() {
-            ids(&m.events)
+            ids(&m.events, threads)
         } else {
             vec![]
         },
@@ -337,10 +355,11 @@ where
     let marks = read
         .marks
         .iter()
-        .map(|m| (mark_at(m), mark_item(m, tz, today)));
+        .map(|m| (mark_at(m), mark_item(m, &read.threads, tz, today)));
     let exceptions = read.exceptions.iter().map(|m| {
         let is_mover = read.claims_moves.contains(&m.move_id);
-        (exception_at(m), exception_item(m, is_mover, read.now, tz))
+        let item = exception_item(m, &read.threads, is_mover, read.now, tz);
+        (exception_at(m), item)
     });
     let grouped = compounds(read.notes.notes.clone());
     let notes = grouped.iter().filter_map(|c| note_item(c, tz));
@@ -383,10 +402,11 @@ where
         moved,
         tags: holding(&read.marks, &read.exceptions)
             .flat_map(|(item, events)| {
-                events.iter().map(move |e| TagView {
-                    event_id: e.to_string(),
+                let tag = move |id| TagView {
+                    id,
                     item: item.clone(),
-                })
+                };
+                ids(events, &read.threads).into_iter().map(tag)
             })
             .collect(),
         // Of several, the newest: the first of them in the panel.

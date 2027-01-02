@@ -625,6 +625,13 @@ pub const SCHEMA: &[(&str, &str)] = &[
         "098_reattribution_exception_marks",
         include_str!("../../../db/098_reattribution_exception_marks.sql"),
     ),
+    // db/099 (#1302; a new file for the same reason as db/098): the window's read of what a person
+    // entered on a record's charts in the last 24 h, whole statement by whole statement, and why
+    // each can or cannot move.
+    (
+        "099_reattribution_sheet",
+        include_str!("../../../db/099_reattribution_sheet.sql"),
+    ),
 ];
 
 /// Name a database connection for a log line, without ever echoing the connection string.

@@ -80,11 +80,10 @@ async function readNotes(patient) {
 }
 
 /**
- * Draw a `note_list` answer (Rust's `NotePane`). A draft started at this terminal reopens into
- * the editor when the editor is free and somebody has said who is writing; the draft the editor
- * already holds is not listed again (and its text on screen, possibly newer than the node's, is
- * left alone). Every other draft is listed read-only, with "Continue here" while the editor is
- * free.
+ * Draw a `note_list` answer (Rust's `NotePane`). A draft started at this terminal reopens into the
+ * editor when the editor is free and somebody has said who is writing; the draft the editor already
+ * holds is not listed again (and its text on screen, possibly newer than the node's, is left alone).
+ * Every other draft is listed read-only, with "Continue here" while the editor is free.
  */
 function renderNotes(pane) {
   setMessage(el("notes-error"), "");
@@ -100,7 +99,7 @@ function renderNotes(pane) {
   const listed = pane.drafts.filter((draft) => !(noteDraft && noteDraft.draftId === draft.draft_id));
   el("note-drafts").replaceChildren(...listed.map(draftItem));
   renderDiscards(pane); // notes_discard.js: their own list, never among the notes
-  if (moveOutcomeRead !== null && notesRevision > moveOutcomeRead) clearMoveOutcome(); // notes_move.js
+  if (moveOutcomeRead !== null && notesRevision > moveOutcomeRead) clearMoveOutcome(); // move_sheet_to.js
   focusMenuTarget(takeMenuFocus()); // person_menu.js: the note a menu row opened this chart for
   tagRows(); // record_status.js
 }
@@ -373,8 +372,8 @@ async function signNote() {
 
 /**
  * The act in flight, done, as its outcome: a note's Sign, Discard or sign-off as `noteSigning`'s
- * values; the medication list's Sign, stat or settle, or a `chartAct`, as `{ words }` or null.
- * idle.js's re-lock, whos_here.js's switch, the person menu and leave_chart.js wait for it.
+ * values; the medication list's Sign, stat or settle, or a `chartAct`, as `{ words }` or null. What
+ * closes or locks a chart waits for it.
  */
 function signsSettled() {
   // A chart act in flight (leave_chart.js's `chartAct`) answers with its words: `{ words }` or
@@ -456,7 +455,8 @@ function clearNotes() {
   el("note-list").replaceChildren();
   el("note-drafts").replaceChildren();
   el("note-discards").replaceChildren();
-  clearMoveOutcome(); // notes_move.js: another chart's move must never be said under this one
+  closeMoveSheet(false); // move_sheet.js
+  clearMoveOutcome(); // another chart's move must never be said under this one
   setMessage(el("notes-withheld"), "");
   setMessage(el("notes-error"), "");
   setMessage(el("notes-terminal"), "");

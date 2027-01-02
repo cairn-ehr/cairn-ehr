@@ -106,8 +106,11 @@ function ownsTheList(writer) {
 }
 
 /** The medication table after a Sign, from the Sign's own answer (as main.js's `readMedList`
- *  draws one), under a fresh revision — or read again, marked behind, without it. */
+ *  draws one), under a fresh revision — or read again, marked behind, without it. The light and an
+ *  open move sheet are read again too (record_status.js), as after a note or an allergy is signed:
+ *  a line the sheet listed as "not signed yet" can move now, and must not stay behind unsaid. */
 function drawSignedTable(answer, patient) {
+  void readRecordStatus(patient);
   say(answer.outcome);
   if (!answer.pane) {
     void readMedList(answer.outcome, "no");

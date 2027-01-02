@@ -10,6 +10,74 @@ here, newest first, and leave a one-line pointer in HANDOVER.
 
 ## Per-slice rules (the repair path, the funnel)
 
+**⇒ #1302 / #1226 — REATTRIBUTION SLICE 5c-2: THE MOVE SHEET (ADR-0127) — do not undo.** Names without a path are
+in `cairn-gui-tauri/src`.
+- **The sheet offers what the person BEGAN, never what they touched.** A clinician may have stopped this patient's own
+  medicine believing it was the other patient's; taking it along would move it out of the right chart. **Tempting wrong
+  fixes:** offer "everything I signed here", or reuse the floor's "signed or vouched for" (db/094), which answers
+  whether a second person must sign; or treat a beginning this node cannot read as theirs. Pins: in
+  `crates/cairn-node/tests/reattribution_sheet.rs`, `a_medicine_they_only_stopped_is_not_theirs`,
+  `a_correction_of_an_unreadable_entry_is_not_theirs`, `what_they_wrote_is_theirs_and_what_they_signed_is_not`;
+  `reattribution/sheet_view_tests.rs::somebody_elses_statement_stays`.
+- **The sheet never falls back to an earlier opening.** The one ticked is the opening that holds the LAST thing they did
+  to the chart's notes, allergies or medications: what cannot move, is unsigned or has already moved counts, and so does
+  a mere stop, addition or signature on what was there before, or a word typed into an older draft. If the last thing
+  was done outside every opening this window knows (at another terminal), nothing is ticked. The timer filing a note
+  they left unsigned is not something they did. **Tempting wrong fix:** skip an opening with nothing to tick "so the
+  button does something", count only what they began, time a draft by its start, take the latest opening that holds
+  any act at all, or count the moment the timer filed a note: the correct entries of an earlier visit are then ticked.
+  Pins: `reattribution/sheet_view_tests.rs::only_the_latest_opening_is_ticked`, `the_timers_commit_marks_no_opening`,
+  `what_cannot_move_still_marks_the_opening`, `a_visit_that_only_changed_something_ticks_nothing_older`;
+  `reattribution/sheet_db_tests.rs::an_unsigned_note_counts_when_it_was_last_typed_in`;
+  `crates/cairn-node/tests/reattribution_sheet_more.rs::what_left_marks_every_time_they_worked_on_it`.
+- **A dose is named by the time it was GIVEN, and a press of Given is one act** (`sheet_view.rs`, `said_at`;
+  `sheet_words.rs`, `completed_by_a_dose`). The medication list shows the time given, and the question "who received
+  this dose?" must name the same one. A stat dose also files the stop that completes the order. **Tempting wrong fix:**
+  use the event's recorded time "because every other line does", or list the completing stop: a back-dated dose is
+  then asked about under a time no row shows, and the person reads "you stopped it" for a medicine they never stopped.
+  Pins: `reattribution/sheet_view_dose_tests.rs::a_dose_is_named_by_when_it_was_given`,
+  `a_dose_given_is_not_also_a_stop`;
+  `reattribution/sheet_db_tests.rs::the_sheet_ticks_what_was_entered_in_the_last_opening`.
+- **Every act that can change what the sheet lists reads it again** (`record_status.js`, `readRecordStatus`, which
+  reads the open sheet). A signed medication line does so from `drawSignedTable`. **Tempting wrong fix:** a new way to
+  sign or file that redraws its own table only: the sheet goes on saying the entry is unsigned and stays, and it is
+  left on the wrong chart. Pin: `record_status_tags_webview_tests.rs::a_signed_medication_line_reads_the_status_again`.
+- **After its first drawing the sheet ticks nothing for the clinician** (`move_sheet.js`, `standingChoice`). It is read
+  again under their hands. **Tempting wrong fix:** keep a tick only for an entry that is unchanged, or read the ticks
+  off the page: an entry they unticked comes back ticked once it has grown or a read has failed, and a note written here
+  for this patient meanwhile goes along. What came unticked is named beside the press, or it stays behind unseen. Pin:
+  `move_sheet_webview_tests.rs::a_reread_ticks_nothing_for_the_clinician`.
+- **An opening is measured on a steady clock and placed by the node's own "now"** (`openings.rs`). **Tempting wrong
+  fix:** `Utc::now()` when a chart opens: the workstation's clock may be hours off, and the wrong entries are then
+  ticked. An opening that cannot be timed hides every older one too. Pins:
+  `openings.rs::each_opening_is_told_apart_on_the_nodes_clock`,
+  `an_opening_across_a_sleep_or_a_set_clock_is_left_out`.
+- **Each entry is sent with the events it was drawn from, checked before the key and again inside the transaction**
+  (`charts_now`). The person signs for what they saw. **Tempting wrong fix:** send the root id and let the move read the
+  statement afresh, as slice 5a did: a dose given since the sheet was drawn would go along unseen. Pins:
+  `reattribution/move_entries_tests.rs::the_order_of_steps`,
+  `reattribution/move_set_db_tests.rs::a_changed_entry_is_refused_before_the_key`,
+  `crates/cairn-node/tests/reattribution_set.rs::a_changed_entry_files_nothing`.
+- **One transaction for the set.** **Tempting wrong fix:** commit each move, "so that one refusal does not hold up the
+  rest": the clinician is then left with a half-moved visit. Pin:
+  `crates/cairn-node/tests/reattribution_set.rs::one_refused_leaves_all_where_they_were`.
+- **`gone` carries times only, and no answer is given about a chart that was not asked for** (db/099). **Tempting wrong
+  fix:** add the destination or an event id "for the message". Pins, in `crates/cairn-node/tests`:
+  `reattribution_sheet_more.rs::what_has_left_is_a_time_and_nothing_else`,
+  `reattribution_sheet.rs::only_the_charts_asked_for_are_answered`.
+- **The check after the move can fail nothing.** It runs once the move is in the record, in its own hold of the
+  connection, with a limit; a failure is a sentence. **Tempting wrong fixes:** put it inside the move, or let its error
+  be the command's: a move that is in the record would read as failed. Pin:
+  `reattribution/move_set_db_tests.rs::the_right_chart_is_checked_after`.
+- **The label of *Sign and move* is written only when it changes, and a region's text is never rewritten under a pressed
+  button.** WebKit drops a click whose button had its text replaced between mouse down and mouse up, and leaving the
+  reason's field redraws it in between. Pin: `move_sheet_webview_tests.rs::the_press_says_what_it_waits_for`.
+- **The observer on the medication rows watches the rows only, not what is inside them** (`record_status.js`). The tag is
+  put inside a row: with `subtree` it would call itself for ever. Pin:
+  `record_status_webview_tests.rs::each_button_names_its_item_and_leads_somewhere`.
+- **A test that ends connections names its own database** (`datname = current_database()`). `pg_stat_activity` lists the
+  whole server, and a suite running beside it on another database loses its connection.
+
 **⇒ #1302 / #1311 / #1293 / #1402 — REATTRIBUTION SLICE 5c-1: THE STATUS LIGHT (ADR-0126) — do not undo.** Names
 without a path are in `cairn-gui-tauri/src`.
 - **What was not read is never green.** A failed read, a doubted link, an unreadable note and a move waiting to arrive
@@ -37,7 +105,7 @@ without a path are in `cairn-gui-tauri/src`.
   transaction every later read fails too; or dropping the time limit in `held_events`: the window's watchdog then cuts
   the connection under a slow read, and the notes go with it. Pins:
   `record_status/db_tests.rs::a_slow_marks_read_is_given_up_and_the_snapshot_still_ends_well`,
-  `move_note_tests.rs::what_moves_hold_is_read_last_in_the_notes_snapshot`,
+  `move_entries_tests.rs::what_moves_hold_is_read_last_in_the_notes_snapshot`,
   `exception_db_tests.rs::notes_whose_marks_cannot_be_read_are_drawn_and_offer_no_move`.
 - **`shown_ids` is the one list of the events an allergy row's words show.** The tags and the countersigner's tray
   both read it. **Tempting wrong fix:** tag by the row's own event id: a move names every version of the line, and the
@@ -159,7 +227,7 @@ db/093, db/097 in place; ADR-0125) — do not undo.**
   else breaks. **Tempting wrong fix:** read something after them: a refused statement ends the transaction, and
   the whole pane would fail with it. Pins: `cairn-gui-tauri`
   `reattribution/exception_db_tests.rs::notes_whose_marks_cannot_be_read_are_drawn_and_offer_no_move`,
-  `move_note_tests.rs::what_moves_hold_is_read_last_in_the_notes_snapshot`.
+  `move_entries_tests.rs::what_moves_hold_is_read_last_in_the_notes_snapshot`.
 - **No exception mark carries a chart id; `taken-back` and `left-uncounted` carry no id of an event of the
   statement** (each carries `move`, the move's own id); and db/098 sends `taken-back` no `reason` and no `basis`, so
   no window on the door can show the reader of a chart a statement was taken back from the mover's reason (a
@@ -243,11 +311,11 @@ ADR-0123) — do not undo.**
   window can say which note left". Chart A's readers would then hold the ids of events that read on B, and the
   window's login can ask where they are. Pins: `reattribution_marks.rs::a_slip_carries_no_event_and_no_chart`;
   `cairn-gui-tauri` `record_status/view_tests.rs::what_left_or_waits_to_arrive_carries_no_event_id`.
-- **`move_note` and `withdraw_reattribution` say every verdict before they ask for the key, in a pinned order,** and
-  the note check reads `cairn_reattribution_statement` first so the floor's "reads under chart X, not Y" (a chart id)
+- **`move_entries` and `withdraw_reattribution` say every verdict before they ask for the key, in a pinned order,** and
+  the entry check reads `cairn_reattribution_statement` first so the floor's "reads under chart X, not Y" (a chart id)
   is never the common refusal. A withdraw first requires the move to be a `waiting-here` mark of the pane's
   charts, or one that arrived there uncounted: no move id from the webview is resolved against another chart. Pins:
-  `move_note_tests.rs::the_order_of_steps`, `withdraw_tests.rs::the_order_of_steps`. **"The pane's charts" has two
+  `move_entries_tests.rs::the_order_of_steps`, `withdraw_tests.rs::the_order_of_steps`. **"The pane's charts" has two
   homes** (ADR-0123 ruling 12): `notes_pane_charts` and `list_patient_notes`' own two reads. Change the
   doubted-link rule in both.
 - **A note someone is still adding to is refused at this node's move door AND its countersign door** (db/070:

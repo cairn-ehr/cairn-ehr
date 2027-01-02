@@ -352,7 +352,7 @@ async fn a_held_key_whose_currency_cannot_be_checked_does_not_sign() {
     owner
         .execute(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
-              WHERE usename = 'cairn_window_probe'",
+              WHERE usename = 'cairn_window_probe' AND datname = current_database()",
             &[],
         )
         .await

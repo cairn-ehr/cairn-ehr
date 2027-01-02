@@ -104,8 +104,8 @@ fn a_withheld_line_that_will_be_signed_keeps_both_bars() {
 }
 
 /// main.js draws the status cell through `statusCell`, marks a withheld line in the DOM (not by
-/// colour alone) and appends the hold controls beside Stop; index.html loads holds.js before the
-/// first chart can be drawn (funnel.js's boot) and names the column for both acts.
+/// colour alone) and appends the hold controls and Move beside Stop; index.html loads holds.js before the
+/// first chart can be drawn (funnel.js's boot) and names the column for every act.
 #[test]
 fn the_row_draws_the_w_and_its_controls() {
     let row = js_fn(MAIN_JS, "renderRow");
@@ -138,7 +138,7 @@ fn the_row_draws_the_w_and_its_controls() {
     let holds = position(INDEX_HTML, "<script src=\"holds.js\"></script>");
     let boot = position(INDEX_HTML, "<script src=\"funnel.js\"></script>");
     assert!(stops < holds && holds < boot, "{INDEX_HTML}");
-    assert!(INDEX_HTML.contains("<th scope=\"col\">Stop or withhold</th>"));
+    assert!(INDEX_HTML.contains("<th scope=\"col\">Stop, withhold or move</th>"));
 }
 
 /// A release ends exactly the holds this line DREW — the ids the clinician was shown (ADR-0081

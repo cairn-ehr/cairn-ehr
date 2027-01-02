@@ -12,15 +12,15 @@
 //  - The panel is not a dialog, and a press elsewhere does not close it: the passphrase for
 //    "Withdraw the move" is typed in the signer strip, outside it. The light again, Escape in it,
 //    a "Go to" and leaving the chart close it.
-//  - A peer's text (the mover's reason) is drawn as text in an element of its own (`whyLine`).
+//  - A person's text (the mover's reason) is drawn as text in an element of its own (`whyLine`).
 //  - The panes keep ONE short tag of a move (`tagRows`): an entry that may be another patient's must
 //    say so where it is read. Everything more is in the panel, which the tag opens.
 //  - What affects treatment is among the dashboard's alerts too (`recordAlertLines`), so that it is
 //    seen without a press: an allergy line waiting to arrive, and a status that could not be read.
 //
-// Classic script, loaded right after notes_move.js, sharing main.js's `el`, `cell`, `setMessage`,
-// `invoke`, `refresh`, `say` and `displayedPatient`; notes_move.js's `whyLine` and `moveIdLine`;
-// notes.js's `noteDraft`, `signInFlight` and `signsSettled`; signer.js's credential helpers;
+// Classic script, loaded right after move_sheet_to.js, sharing main.js's `el`, `cell`, `setMessage`,
+// `invoke`, `refresh`, `say` and `displayedPatient`; move_sheet.js's `readMoveSheet` and
+// `syncMoveSheet`; notes.js's `noteDraft`, `signInFlight` and `signsSettled`; signer.js's credential helpers;
 // dashboard.js's `focusInTab` and `queueDashRedraw`; funnel.js's `failureText`; chart_stale.js's
 // `behindTheRecord` and leave_chart.js's `chartAct`: all read only when a chart is read or a key
 // pressed, long after every script has loaded. notes.js's `readNotes` and allergies.js's
@@ -62,11 +62,13 @@ let statusRevision = 0;
  * It gives way first. The window has one connection to its node, which answers in the order it was
  * asked, and the notes, allergies and medications must not wait for the light. What calls this
  * sends those reads in the same turn, so giving up one turn puts this read after them; it does not
- * wait for their answers.
+ * wait for their answers. An open move sheet is read again with it: what may have changed the
+ * status may have changed what can move (move_sheet.js).
  */
 async function readRecordStatus(patient) {
   await null;
   if (patient !== displayedPatient) return;
+  void readMoveSheet();
   const revision = ++statusRevision;
   try {
     const view = await invoke("record_status", { patientId: patient });
@@ -158,6 +160,20 @@ function drawPanel() {
   if (from !== null) focusItem(from.dataset.item, active.dataset.act);
 }
 
+/** "Why: " and a person's text (the mover's reason, the floor's), set as text in an element of its own. */
+function whyLine(text) {
+  const line = cell("p", "", { class: "move-why" });
+  line.append(cell("span", "Why: "), cell("span", text, { class: "note-text" }));
+  return line;
+}
+
+/** "Move: " and the move's own id (how a clerk finds the move at the CLI), set as text. */
+function moveIdLine(id) {
+  const line = cell("p", "", { class: "move-why" });
+  line.append(cell("span", "Move: "), cell("span", id, { class: "move-id" }));
+  return line;
+}
+
 /** Draw one of the two lists, `group` ("attention" or "moved"); an empty one has no heading. */
 function drawItems(group, items) {
   el("record-status-" + group).replaceChildren(...items.map(statusItem));
@@ -196,20 +212,22 @@ function itemButton(item, act, text, press) {
 }
 
 /**
- * Which of the panel's buttons lead anywhere now. Withdraw is down while the editor holds a draft
- * or an act is in flight (one strip credential serves one act), and "Go to" is not offered while
- * no row on screen holds the entry. Asked on every draw, when the editor opens or closes
+ * Which of the panel's buttons, and of the move sheet's, lead anywhere now. Withdraw is down while
+ * the editor holds a draft or an act is in flight (one strip credential serves one act), "Go to" is
+ * not offered while no row on screen holds the entry, and "Sign and move" says what it waits for
+ * (move_sheet.js's `syncMoveSheet`). Asked on every draw, when the editor opens or closes
  * (notes.js's `showEditor`), when the lists are drawn again, and once the act in flight settles:
  * that act's own re-read is drawn before it does, and would leave Withdraw down.
  */
 function syncStatusButtons() {
-  for (const button of el("record-status-panel").querySelectorAll("[data-act]")) {
+  for (const button of document.querySelectorAll("#record-status-panel [data-act], #move-sheet [data-act]")) {
     const focused = document.activeElement === button;
     if (button.dataset.act === "withdraw") button.disabled = noteDraft !== null || signInFlight();
     else button.hidden = rowHolding(button.dataset.ids.split(" ")) === null;
     // Never lost to the page: Escape must still close the panel.
     if (focused && (button.disabled || button.hidden)) button.closest("li").focus();
   }
+  syncMoveSheet();
   if (signInFlight()) void signsSettled().then(syncStatusButtons);
 }
 
@@ -274,38 +292,42 @@ function placePanel() {
   panel.tabIndex = panel.scrollHeight > panel.clientHeight ? 0 : -1;
 }
 
-/** Every row on screen that shows events of this chart: the notes, then the allergy lines. */
+/** Every row on screen that shows entries of this chart: the notes, the allergies, the medications. */
 function entryRows() {
-  return [...document.querySelectorAll("#note-list > li[data-parts], #allergy-details li[data-shown]")];
+  const rows = "#note-list > li[data-parts], #allergy-details li[data-shown], #med-rows > tr[data-threads]";
+  return [...document.querySelectorAll(rows)];
 }
 
-/** The ids of every event `row` shows, as Rust sent them (`shown_parts`, `shown_ids`). */
+/**
+ * The ids of what `row` shows, as Rust sent them: its events (`shown_parts`, `shown_ids`), or a
+ * medication line's threads, which is what that list knows its lines by.
+ */
 function idsOf(row) {
-  return (row.dataset.parts || row.dataset.shown).split(" ");
+  return (row.dataset.parts || row.dataset.shown || row.dataset.threads).split(" ");
 }
 
-/** The row that shows one of the events `ids`, or null. Rust's `go_to` holds only this chart's own. */
+/** The row that shows one of `ids`, or null. Rust's `go_to` holds only this chart's own. */
 function rowHolding(ids) {
   return entryRows().find((row) => idsOf(row).some((id) => ids.includes(id))) || null;
 }
 
 /**
- * Put the tag on every row that shows an event which may be another patient's, and take every other
- * one off; a row gets one, whatever it shows. Called after each draw of the notes, the allergies
- * and the status: they are read on their own, and whichever is drawn last must leave the tags
+ * Put the tag on every row that shows an entry which may be another patient's, and take every other
+ * one off; a row gets one, whatever it shows. Called after each draw of the notes, the allergies, the
+ * medications and the status: they are read on their own, and whichever is drawn last must leave the tags
  * right. A status that failed or was not read tags nothing; the light says "?" then. A tag that had
  * keyboard focus hands it to the new one on its row: most answers come without the rows being
  * drawn again, and must not throw a keyboard user to the top of the page, nor scroll it.
  */
 function tagRows() {
   const active = document.activeElement;
-  const focusedRow = active && active.classList.contains("move-tag") ? active.parentElement : null;
+  const focusedRow = active && active.classList.contains("move-tag") ? active.closest("li, tr") : null;
   for (const old of document.querySelectorAll(".move-tag")) old.remove();
   const view = statusRead();
   if (view === null) return;
   for (const row of entryRows()) {
     const ids = idsOf(row);
-    const tag = view.tags.find((other) => ids.includes(other.event_id));
+    const tag = view.tags.find((other) => ids.includes(other.id));
     if (!tag) continue;
     const button = cell("button", MAYBE_ANOTHERS, {
       type: "button",
@@ -313,7 +335,7 @@ function tagRows() {
       "aria-label": "May be another patient's: see the record status",
     });
     button.addEventListener("click", () => openRecordStatus(tag.item));
-    row.prepend(button);
+    (row.cells ? row.cells[0] : row).prepend(button); // a table row holds only cells
     if (row === focusedRow) button.focus({ preventScroll: true });
   }
 }
@@ -331,8 +353,8 @@ function goToEntry(item) {
 }
 
 /**
- * A press of "Withdraw the move" (the slip torn up), as notes_move.js's `pressMove`: one act in
- * flight, the strip's credential, the strip cleared both ways, Rust's words said, and the chart
+ * A press of "Withdraw the move" (the slip torn up), as move_sheet_to.js's `signAndMove`: one
+ * act in flight, the strip's credential, the strip cleared both ways, Rust's words said, and the chart
  * read again on every path, so the light and the lists show what the record now holds.
  */
 function withdrawMoveOf(item) {
@@ -395,5 +417,11 @@ for (const id of ["title-bar", "workspace"]) statusPlace.observe(el(id));
 const goToRows = new MutationObserver(syncStatusButtons);
 goToRows.observe(el("note-list"), { childList: true });
 goToRows.observe(el("allergy-details"), { childList: true, subtree: true });
+// Main.js draws the medications without the tags. Only the rows themselves are watched: a tag is put
+// inside one, and must not call this again.
+new MutationObserver(() => {
+  tagRows();
+  syncStatusButtons();
+}).observe(el("med-rows"), { childList: true });
 
 drawLight();

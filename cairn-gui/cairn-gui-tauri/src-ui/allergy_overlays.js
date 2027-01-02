@@ -63,7 +63,8 @@ function actionButton(act, line, onPress) {
  * The buttons on one line of a drug, other, adverse-effect or historical list (allergies.js's
  * `lineItem`). A line from a doubted chart carries none. A historical line rests on a de-label
  * (`line.challenge`): it is withdrawn through it, or the line itself is struck. A live line is
- * corrected (when its recorded words came with it), de-labelled, or struck.
+ * corrected (when its recorded words came with it), de-labelled, or struck. Either is moved to the
+ * correct patient with everything recorded about it (move_sheet.js).
  */
 function lineActions(line) {
   if (line.doubted_chart) return [];
@@ -71,19 +72,22 @@ function lineActions(line) {
     return [
       actionButton("withdraw", line, (li, opener) => openRetraction(line.challenge, li, opener)),
       actionButton("error", line, (li, opener) => openRetraction(line.event_id, li, opener, line)),
+      moveButton(line.event_id, line.text),
     ];
   }
   const buttons = [];
   if (line.words) buttons.push(actionButton("correct", line, () => startCorrection(line)));
   buttons.push(actionButton("delabel", line, (li, opener) => openDelabel(line, li, opener)));
   buttons.push(actionButton("error", line, (li, opener) => openRetraction(line.event_id, li, opener, line)));
+  buttons.push(moveButton(line.event_id, line.text));
   return buttons;
 }
 
-/** The button on a standing or previous "none known" line (none from a doubted chart). */
+/** The buttons on a standing or previous "none known" line (none from a doubted chart). */
 function noneActions(none) {
   if (none.doubted_chart) return [];
-  return [actionButton("error", none, (li, opener) => openRetraction(none.event_id, li, opener))];
+  const error = actionButton("error", none, (li, opener) => openRetraction(none.event_id, li, opener));
+  return [error, moveButton(none.event_id, none.text)];
 }
 
 /**

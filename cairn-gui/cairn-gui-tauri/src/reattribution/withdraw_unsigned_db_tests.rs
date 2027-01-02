@@ -15,7 +15,7 @@ use crate::med_list::versions_db_tests::METOPROLOL;
 use crate::notes::discard::note_discard_impl;
 use crate::notes::review::db_tests::{credential, here_as};
 use crate::notes::terminal_of;
-use crate::reattribution::move_note::db_tests::{john_doe, open, world};
+use crate::reattribution::move_entries::db_tests::{john_doe, open, world};
 use crate::record_status::db_tests::{bea_orders, uncounted_arrival};
 use cairn_node::chart_link::{link_charts, unlink_charts, JudgedFrom};
 use cairn_node::medication::stat_read::read_stat_orders;

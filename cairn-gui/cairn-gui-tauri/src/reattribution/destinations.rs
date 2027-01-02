@@ -1,15 +1,15 @@
-//! Where a misfiled note may be moved to: the charts opened at this terminal in this sitting
-//! (reattribution slice 5a, #1219).
+//! Where misfiled entries may be moved to: the charts opened at this terminal in this sitting
+//! (reattribution slices 5a, 5c-2; #1219, #1302).
 //!
 //! # Why the sitting, and why a person row
 //!
-//! In the commonest misfile both charts were opened here minutes apart: the note went into the
+//! In the commonest misfile both charts were opened here minutes apart: the entries went into the
 //! one still open. So the list is `crate::whos_here::Here::sitting` (newest first, at most five),
 //! without the open record's own charts (a linked chart is the same record, never a destination).
 //! Each row is drawn as the front door draws a person: `candidate_view` (name with its kind, age,
 //! identity trust), read afresh from the node, plus when it was opened here. Nothing more: chart
 //! A's screen names chart B only because the clinician opened B here and is now asking where to
-//! move the note.
+//! move what was entered.
 //!
 //! # Why the rows go into `AppState::shown`
 //!
@@ -139,7 +139,7 @@ pub async fn move_destinations_impl(
     Ok(destinations_view(&sitting, &found, &chrono::Local))
 }
 
-/// The move's destinations, for the webview (`notes_move.js`): forwards to
+/// The move's destinations, for the webview (`move_sheet_to.js`): forwards to
 /// [`move_destinations_impl`].
 #[tauri::command]
 pub async fn move_destinations(

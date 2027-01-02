@@ -1,4 +1,4 @@
-# generation 98
+# generation 99
 col actor_current.actor_id
 col actor_current.kind
 col actor_current.pinned
@@ -844,6 +844,7 @@ fn cairn_reattribution_exception_marks(uuid[]) -> SETOF jsonb
 fn cairn_reattribution_marks(uuid[]) -> SETOF jsonb
 fn cairn_reattribution_needs(jsonb,uuid,uuid,uuid[]) -> jsonb
 fn cairn_reattribution_pending(uuid) -> TABLE(move uuid, from_chart uuid, to_chart uuid, mover_key text, recorded_at timestamp with time zone, basis text, reason text, events uuid[], tier3 boolean)
+fn cairn_reattribution_sheet(uuid[],text,text,uuid) -> jsonb
 fn cairn_reattribution_statement(uuid) -> TABLE(chart uuid, events uuid[], event_type text)
 fn cairn_reattribution_tier3(uuid,uuid,text) -> boolean
 fn cairn_reattribution_tier3_reasons(uuid,uuid,text) -> text[]

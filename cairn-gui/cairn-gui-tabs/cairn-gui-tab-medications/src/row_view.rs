@@ -28,6 +28,10 @@ use uuid::Uuid;
 pub struct MedListRowView {
     /// Stable id for the DOM and for the cease, withhold and release commands.
     pub group_id: String,
+    /// The medication threads this line stands for, first the one a command that takes one thread
+    /// may name: several on a reconciled line. What ties the row to the statements the record
+    /// moves (reattribution slice 5c-2).
+    pub threads: Vec<String>,
     /// The drug's coded name when it has one, else the term exactly as asserted.
     pub primary: String,
     /// Dose as "500 mg", or an explicit statement that none was recorded.
@@ -58,6 +62,10 @@ pub struct MedListRowView {
     /// hazard line with no thread on the opened chart there is nothing Stop could write, and
     /// only the Tauri `chart_pane`, which knows the opened chart, can tell.
     pub can_cease: bool,
+    /// False while the record's links are in doubt and the line is not recorded only on the opened
+    /// chart: what can be moved is then read from that chart alone (cairn-node's
+    /// `notes_pane_charts`).
+    pub can_move: bool,
     /// Advisory worklist labels (duplicate suspicion, anchor conflict, wrong-chart hazard).
     pub flags: Vec<String>,
     /// Which chart(s) this drug was recorded on — "chart B", "charts A, B" — and `Some` ONLY
@@ -181,6 +189,11 @@ pub(crate) fn build_row(
     };
     MedListRowView {
         group_id: row.group_id.to_string(),
+        threads: row
+            .members
+            .iter()
+            .map(|m| m.medication_id.to_string())
+            .collect(),
         // Generic first, the signed term in brackets when it is another word (#1073).
         primary: row.shown_name(),
         dose_cell: dose_cell(dose.as_deref(), row.sig.as_deref().unwrap_or_default()),
@@ -200,6 +213,7 @@ pub(crate) fn build_row(
             .iter()
             .any(|m| targets.contains(&m.medication_id)),
         can_cease: row.status == MedicationStatus::Active,
+        can_move: !row.wrong_chart.doubted_link,
         flags: flags(row),
         source: charts
             .is_linked()

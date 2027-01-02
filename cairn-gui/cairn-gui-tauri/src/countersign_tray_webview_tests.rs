@@ -3,7 +3,7 @@
 //! Decline; the order of steps inside their Rust commands is pinned by `countersign_tray/act_tests.rs`).
 //!
 //! The window's scripts have no test rig (no npm or bundler, by design), so, like
-//! `notes_move_webview_tests.rs`, each guard reads the script's source (`crate::source_guard`)
+//! `move_sheet_webview_tests.rs`, each guard reads the script's source (`crate::source_guard`)
 //! and pins the ORDER or the CHOICE a property is.
 use crate::source_guard::{js_fn, position};
 

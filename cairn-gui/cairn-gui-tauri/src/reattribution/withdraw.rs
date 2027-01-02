@@ -39,7 +39,7 @@
 //! The steps, every verdict before the key is asked for (pinned by `the_order_of_steps`): the chart
 //! on screen, fixture mode, a readable id, [`withdrawable`], the key, the act. WHO may withdraw is
 //! the database door's decision (db/094), not this file's.
-use super::move_note::{led, not_known, read_failed, FIXTURE};
+use super::move_entries::{led, not_known, read_failed, FIXTURE};
 use crate::countersign_tray::event_types;
 use crate::funnel::view::{ErrorView, Recorded};
 use crate::link::judgement_view::{refused, stale};

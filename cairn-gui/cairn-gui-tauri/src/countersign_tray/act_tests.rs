@@ -1,6 +1,6 @@
 //! Tests for `act.rs` with no database: each outcome's sentence (an unknown commit is never "not
 //! countersigned"; a refusal is the floor's words with nothing prefixed), fixture mode, and the
-//! order of steps, read from the source (`source_guard`) as 5a pins `move_note`'s. The walks on
+//! order of steps, read from the source (`source_guard`) as 5a pins `move_entries`'s. The walks on
 //! a real node are `act_db_tests.rs`.
 use super::*;
 use crate::funnel::view::{Recorded, Retry};

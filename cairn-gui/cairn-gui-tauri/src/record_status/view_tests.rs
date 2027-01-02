@@ -317,6 +317,20 @@ fn what_left_or_waits_to_arrive_carries_no_event_id() {
     }
 }
 
+/// The medication list knows its rows by their lines, not by their events (slice 5c-2): a
+/// medication's tags and its "Go to" carry the line as well, once however many events it has.
+#[test]
+fn a_medication_is_tagged_by_its_line_too() {
+    let (_, types) = statements()[3].clone();
+    let mut read = one_mark(MarkKind::WaitingHere, types);
+    read.threads = [(id(1), id(70)), (id(2), id(70))].into();
+    let v = view(&read);
+    let shown = [1, 2, 70].map(|n| id(n).to_string());
+    let tags: Vec<&String> = v.tags.iter().map(|t| &t.id).collect();
+    assert_eq!(tags, shown.each_ref());
+    assert_eq!(only(v).go_to, shown);
+}
+
 /// Only what may be another patient's is tagged: each named event, with the item that says why.
 #[test]
 fn two_moves_naming_two_parts_of_one_note_give_two_items_and_a_tag_each() {
@@ -335,7 +349,7 @@ fn two_moves_naming_two_parts_of_one_note_give_two_items_and_a_tag_each() {
     let tags: Vec<(&str, &str)> = v
         .tags
         .iter()
-        .map(|t| (t.event_id.as_str(), t.item.as_str()))
+        .map(|t| (t.id.as_str(), t.item.as_str()))
         .collect();
     let (one, two) = (id(1).to_string(), id(2).to_string());
     assert_eq!(tags, [(&*one, &*waiting), (&*two, &*uncounted)]);

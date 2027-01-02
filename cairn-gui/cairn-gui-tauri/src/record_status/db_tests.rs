@@ -3,7 +3,7 @@
 //! line shows). What each item says and how it is graded is `view_tests.rs`'s; these show that the
 //! read brings the view what the node holds, and that a read which fails is never green.
 //!
-//! The fixture is `move_note_db_tests.rs`'s `world`: Dr Bea's signed note on chart A, who's here
+//! The fixture is `move_entries_db_tests.rs`'s `world`: Dr Bea's signed note on chart A, who's here
 //! naming Dr Sue, and chart B. A move Sue files of Bea's entry waits for a second signature.
 use super::view::{ItemView, RecordStatusView};
 use super::*;
@@ -12,8 +12,9 @@ use crate::countersign_tray::detail::db_tests::{bea_adds_to, bea_records, sue_mo
 use crate::funnel::view::Retry;
 use crate::med_list::stat_db_tests::stat_line;
 use crate::notes::review::db_tests::{credential, here_as};
-use crate::reattribution::move_note::db_tests::{bea_note, john_doe, open, world, REASON};
-use crate::reattribution::move_note::move_note_impl;
+use crate::reattribution::move_entries::db_tests::{
+    bea_note, john_doe, move_one, open, world, REASON,
+};
 use crate::signer::Credential;
 use crate::source_guard::rust_fn;
 use crate::state::Now;
@@ -102,7 +103,7 @@ fn strings(ids: &[Uuid]) -> Vec<String> {
 
 /// The entries `v` tags as maybe another patient's, sorted.
 fn tagged(v: &RecordStatusView) -> Vec<String> {
-    let mut ids: Vec<String> = v.tags.iter().map(|t| t.event_id.clone()).collect();
+    let mut ids: Vec<String> = v.tags.iter().map(|t| t.id.clone()).collect();
     ids.sort();
     ids
 }
@@ -158,7 +159,7 @@ async fn the_chart_a_note_left_is_told_nothing_of_where_it_went() {
     };
     let (a_s, b_s) = (a.to_string(), b.to_string());
     let other = bea_note(&mut owner, &state, a).await;
-    move_note_impl(
+    move_one(
         &state,
         &a_s,
         &note.to_string(),
@@ -201,14 +202,15 @@ async fn a_waiting_allergy_line_and_a_waiting_medication_line_are_items_here() {
         return;
     };
     let allergy = bea_records(&owner, &state, a, None).await;
-    let (_, order) = bea_orders(&owner, &state, a).await;
-    let mut events = Vec::new();
-    for line in [allergy, order] {
-        let moved = sue_moves(&mut owner, &state, line, b, None).await;
-        assert!(moved.events.contains(&line));
-        events.extend(strings(&moved.events));
+    let (line, order) = bea_orders(&owner, &state, a).await;
+    // The medication list knows its row by the line, which is tagged beside the events.
+    let mut shown = strings(&[line.medication_id]);
+    for entry in [allergy, order] {
+        let moved = sue_moves(&mut owner, &state, entry, b, None).await;
+        assert!(moved.events.contains(&entry));
+        shown.extend(strings(&moved.events));
     }
-    events.sort();
+    shown.sort();
 
     let v = status_of(&state, a).await;
     assert_eq!((v.state, v.count), ("red", 2), "{v:?}");
@@ -221,7 +223,7 @@ async fn a_waiting_allergy_line_and_a_waiting_medication_line_are_items_here() {
         words[1].starts_with("An allergy line is waiting for a second signature"),
         "{words:?}"
     );
-    assert_eq!(tagged(&v), events, "each on its own row");
+    assert_eq!(tagged(&v), shown, "each on its own row");
     assert_eq!(v.allergy_alert, None, "it is still here");
 
     let v = status_of(&state, b).await;

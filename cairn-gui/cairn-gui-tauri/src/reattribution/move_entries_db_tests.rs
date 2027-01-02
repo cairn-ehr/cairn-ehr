@@ -1,4 +1,4 @@
-//! DB-gated walks of `move_note.rs` on `CAIRN_TEST_PG`, under the window's own login (CI's `test`
+//! DB-gated walks of `move_entries.rs` on `CAIRN_TEST_PG`, under the window's own login (CI's `test`
 //! job runs these, #905; locally, run them with `--nocapture` and read that no `skipped:` line
 //! shows).
 //!
@@ -7,7 +7,7 @@
 //! John Doe the clinician opened in this sitting, and admits it to `shown` as the move's
 //! destinations list does.
 //!
-//! These are the refusals. The walks where a move is filed are `move_note_filed_db_tests.rs`'s,
+//! These are the refusals. The walks where a move is filed are `move_entries_filed_db_tests.rs`'s,
 //! which share this file's fixture and helpers.
 use super::*;
 use crate::funnel::commands::open_chart_impl;
@@ -42,7 +42,7 @@ pub(crate) async fn john_doe(
 }
 
 /// `chart` in a list on screen, as the destinations list (or a search) admits it.
-async fn admit(state: &AppState, chart: Uuid) {
+pub(super) async fn admit(state: &AppState, chart: Uuid) {
     let row = cairn_patient_search::Candidate {
         patient_id: chart,
         ..sample_candidate()
@@ -54,6 +54,45 @@ async fn admit(state: &AppState, chart: Uuid) {
 pub(crate) async fn open(state: &AppState, chart: Uuid) {
     admit(state, chart).await;
     open_chart_impl(state, &chart.to_string()).await.unwrap();
+}
+
+/// The entry `event` belongs to as the sheet draws it now; the event alone when nothing holds it.
+pub(crate) async fn entry_of(
+    state: &AppState,
+    event: &str,
+    dose_received_by: Option<&str>,
+) -> EntryArg {
+    let db = state.db.as_ref().unwrap().lock().await.unwrap();
+    let row = db
+        .query_opt(
+            "SELECT array(SELECT x::text FROM unnest(events) x) \
+               FROM cairn_reattribution_statement($1::text::uuid)",
+            &[&event],
+        )
+        .await
+        .unwrap();
+    let mut events: Vec<String> = row.map(|r| r.get(0)).unwrap_or_default();
+    if events.is_empty() {
+        events.push(event.into());
+    }
+    EntryArg {
+        events,
+        dose_received_by: dose_received_by.map(str::to_string),
+    }
+}
+
+/// A sheet with one entry ticked, the one `event` belongs to, signed and moved.
+pub(crate) async fn move_one(
+    state: &AppState,
+    patient: &str,
+    event: &str,
+    to: &str,
+    reason: &str,
+    credential: Option<Credential>,
+) -> Result<SetReport, ErrorView> {
+    let entry = entry_of(state, event, None).await;
+    let moved = move_entries_impl(state, patient, to, reason, &[entry], credential).await;
+    moved.map_err(|refused| refused.error)
 }
 
 /// How many events of `event_type` the node holds (read as the owner).
@@ -117,7 +156,7 @@ async fn a_note_with_an_open_addition_is_refused_in_the_floors_words() {
     )
     .await
     .unwrap();
-    let refusal = move_note_impl(
+    let refusal = move_one(
         &state,
         &a.to_string(),
         &note.to_string(),
@@ -162,13 +201,13 @@ async fn the_open_records_own_chart_is_refused() {
     let (a_s, note_s) = (a.to_string(), note.to_string());
     for own in [linked, a] {
         admit(&state, own).await;
-        let refusal = move_note_impl(&state, &a_s, &note_s, &own.to_string(), REASON, None)
+        let refusal = move_one(&state, &a_s, &note_s, &own.to_string(), REASON, None)
             .await
             .unwrap_err();
         assert_eq!(refusal.text, "That is this patient's own chart.");
     }
     let unlisted = john_doe(&mut owner, &state, "brought by police").await;
-    let refusal = move_note_impl(&state, &a_s, &note_s, &unlisted.to_string(), REASON, None)
+    let refusal = move_one(&state, &a_s, &note_s, &unlisted.to_string(), REASON, None)
         .await
         .unwrap_err();
     assert_eq!(
@@ -193,7 +232,7 @@ async fn a_chart_not_registered_here_is_refused_before_the_key() {
         ..sample_candidate()
     };
     state.shown.lock().await.insert(b, row);
-    let refusal = move_note_impl(
+    let refusal = move_one(
         &state,
         &a.to_string(),
         &note.to_string(),
@@ -227,19 +266,19 @@ async fn a_note_moved_at_another_terminal_is_not_on_this_chart() {
         human_sk: &bea_sk,
         human_kid: &bea_kid,
     };
-    let elsewhere = StatementMove {
+    let elsewhere = cairn_node::reattribution::StatementMove {
         event: note,
         to: c,
         reason: REASON,
-        basis: Basis::Misfiled,
+        basis: cairn_event::reattribution::Basis::Misfiled,
         dose_received_by: None,
     };
-    move_statement(&mut owner, &bea, &state.node_origin, &elsewhere)
+    cairn_node::reattribution::move_statement(&mut owner, &bea, &state.node_origin, &elsewhere)
         .await
         .unwrap();
     let a_s = a.to_string();
     for gone in [note, Uuid::now_v7()] {
-        let refusal = move_note_impl(
+        let refusal = move_one(
             &state,
             &a_s,
             &gone.to_string(),
@@ -249,10 +288,7 @@ async fn a_note_moved_at_another_terminal_is_not_on_this_chart() {
         )
         .await
         .unwrap_err();
-        assert_eq!(
-            refusal.text,
-            "This note is not on this chart now. The list has been read again."
-        );
+        assert_eq!(refusal.text, CHANGED);
         assert_eq!(refusal.retry, Retry::AfterReread(Recorded::No));
         assert!(uuids_in(&refusal.text).is_empty());
     }
@@ -268,7 +304,7 @@ async fn a_blank_reason_is_refused_before_the_key() {
         return;
     };
     for blank in ["", "   "] {
-        let refusal = move_note_impl(
+        let refusal = move_one(
             &state,
             &a.to_string(),
             &note.to_string(),
@@ -316,56 +352,6 @@ pub(crate) async fn bea_note(
         .event_id
 }
 
-/// The backend does not trust the webview about the kind: an allergy statement's id on the open
-/// chart is not a note on this chart, and nothing moves.
-#[tokio::test]
-async fn an_allergy_entry_is_not_a_note_on_this_chart() {
-    let Some((_guard, mut owner, state, a, _note, b)) = world().await else {
-        eprintln!("skipped: set CAIRN_TEST_PG");
-        return;
-    };
-    let (bea_sk, bea_kid) = state
-        .signer_for_act(credential("bea"), Now::read())
-        .await
-        .unwrap();
-    let author = cairn_node::medication::AuthorParams {
-        human_sk: &bea_sk,
-        human_kid: &bea_kid,
-    };
-    let node_sk = fixture_node_key();
-    let node_kid = hex::encode(node_sk.verifying_key().to_bytes());
-    let none = cairn_node::allergy::sign::sign_allergy_none(
-        &mut owner,
-        NodeKey::Full(&node_sk),
-        &node_kid,
-        &state.node_origin,
-        a,
-        cairn_event::allergy::NoneScope::All,
-        &author,
-    )
-    .await
-    .unwrap();
-    let refusal = move_note_impl(
-        &state,
-        &a.to_string(),
-        &none.to_string(),
-        &b.to_string(),
-        REASON,
-        credential("bea"),
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(
-        refusal.text,
-        "This note is not on this chart now. The list has been read again."
-    );
-    assert_eq!(moves(&owner).await, 0);
-    let allergies = cairn_node::allergy::read::list_patient_allergies(&owner, a)
-        .await
-        .unwrap();
-    assert_eq!(allergies.none.len(), 1, "the statement still reads under A");
-}
-
 /// The pane shows only the open chart while a link in its set is doubted; a linked chart's note
 /// drawn before the doubt is not on this chart now, and nothing moves.
 #[tokio::test]
@@ -402,7 +388,7 @@ async fn a_note_on_a_chart_joined_by_a_doubted_link_is_not_on_this_chart() {
     )
     .await
     .unwrap();
-    let refusal = move_note_impl(
+    let refusal = move_one(
         &state,
         &a.to_string(),
         &c_note.to_string(),
@@ -412,16 +398,12 @@ async fn a_note_on_a_chart_joined_by_a_doubted_link_is_not_on_this_chart() {
     )
     .await
     .unwrap_err();
-    assert_eq!(
-        refusal.text,
-        "This note is not on this chart now. The list has been read again."
-    );
+    assert_eq!(refusal.text, CHANGED);
     assert_eq!(moves(&owner).await, 0);
 }
 
-/// A note this node cannot read as a statement (its projection row is gone here) is on this
-/// chart, so "not on this chart now" would be false: the window says it cannot move it, offers no
-/// retry, and files nothing.
+/// A note this node can no longer read as a statement (its projection row is gone here) is not what
+/// the sheet drew: nothing is filed, and the sheet, read again, lists it with that reason.
 #[tokio::test]
 async fn a_note_with_an_unreadable_part_cannot_be_moved() {
     let Some((_guard, owner, state, a, note, b)) = world().await else {
@@ -435,7 +417,7 @@ async fn a_note_with_an_unreadable_part_cannot_be_moved() {
         )
         .await
         .unwrap();
-    let refusal = move_note_impl(
+    let refusal = move_one(
         &state,
         &a.to_string(),
         &note.to_string(),
@@ -445,10 +427,7 @@ async fn a_note_with_an_unreadable_part_cannot_be_moved() {
     )
     .await
     .unwrap_err();
-    assert_eq!(
-        refusal.text,
-        "This note cannot be moved: part of it cannot be read on this node yet."
-    );
-    assert_eq!(refusal.retry, Retry::Never);
+    assert_eq!(refusal.text, CHANGED);
+    assert_eq!(refusal.retry, Retry::AfterReread(Recorded::No));
     assert_eq!(moves(&owner).await, 0);
 }

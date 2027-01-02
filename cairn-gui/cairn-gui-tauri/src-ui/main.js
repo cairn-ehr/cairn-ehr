@@ -164,6 +164,7 @@ function renderRow(row) {
   if (row.status_label === "ceased" || row.status_label === "given") tr.setAttribute("data-ceased", "true");
   if (row.status_label === "withheld") tr.setAttribute("data-withheld", "true");
   tr.dataset.medGroup = row.group_id; // the dashboard's "warning" finds its line (dashboard.js)
+  tr.dataset.threads = row.threads.join(" "); // record_status.js finds it by any of these
 
   tr.append(
     // On a combined list the source chart is part of the drug's name, so a screen reader hears
@@ -182,10 +183,9 @@ function renderRow(row) {
 
   const action = document.createElement("td");
   if (row.can_cease) {
-    // Stopping a drug takes a reason, because a cancellation needs an owner AND a rationale
-    // (ADR-0060). The field is inline rather than behind a dialog: a confirmation box is
-    // explicitly not an acceptable safety mechanism in this project, and typing why is the
-    // same act as writing it on the paper chart.
+    // Stopping a drug takes a reason: a cancellation needs an owner AND a rationale (ADR-0060). The
+    // field is inline, never behind a dialog: a confirmation box is not an acceptable safety
+    // mechanism in this project, and typing why is the same act as writing it on the paper chart.
     const reason = document.createElement("input");
     reason.type = "text";
     reason.id = "reason-" + row.group_id;
@@ -203,7 +203,8 @@ function renderRow(row) {
 
     action.append(reason, stop);
   }
-  action.append(...holdControls(row)); // Withhold and Release, beside Stop (holds.js)
+  action.append(...holdControls(row)); // holds.js
+  if (row.can_move) action.append(moveButton(row.threads[0], row.primary)); // move_sheet.js
   tr.append(action);
 
   const rows = [tr];

@@ -18,17 +18,19 @@
 //! chart opened at launch by `--patient` can be anyone's, since nobody is named at launch.
 //!
 //! **This sitting's charts** (reattribution slice 5a) are the TERMINAL's, not a person's: where
-//! a misfiled note may be moved to. A chart joins when it is opened, named or not — in the
+//! misfiled entries may be moved to. A chart joins when it is opened, named or not — in the
 //! commonest misfile both charts were opened before anyone was named. The list is emptied when a
 //! different person is named, by "Don't know" after somebody, and by the idle re-lock; it must
 //! never outlive the sitting it came from.
 //!
 //! The split is `notes.rs`'s: each `#[tauri::command]` forwards to a plain `*_impl(&AppState, …)`
 //! tested against `AppState::mock`, and every word the clinician reads comes from a pure function.
+use crate::clock::Now;
 use crate::commands::{lock_state_impl, LockState};
 use crate::funnel::view::{ChartHeaderView, ErrorView};
 use crate::funnel::window::OpenChart;
 use crate::link::judgement_view::refused;
+use crate::openings::Openings;
 use crate::state::AppState;
 use crate::write_failure::chart_read_failed;
 use cairn_node::note::whos_here::StaffEntry;
@@ -109,6 +111,8 @@ pub struct Here {
     /// Whose sitting it is: the staff id last named, or `None`. Its own field, not read from the
     /// claim, because `whos_here_pick_impl` forgets the claim before every pick.
     sitting_owner: Option<String>,
+    /// When each of them was open, for the move sheet; kept and forgotten with the sitting.
+    openings: Openings,
     pub idle_lock: Duration,
 }
 
@@ -122,6 +126,7 @@ impl Here {
             offer_on_screen: false,
             sitting: Vec::new(),
             sitting_owner: None,
+            openings: Openings::default(),
             idle_lock,
         }
     }
@@ -145,6 +150,7 @@ impl Here {
         };
         if self.sitting_owner.is_some() && self.sitting_owner != owner {
             self.sitting.clear();
+            self.openings.clear();
         }
         self.sitting_owner = owner;
         if let Claim::Named {
@@ -211,10 +217,22 @@ impl Here {
     /// Whoever is named or not — the sitting is the terminal's. A chart opening also takes the
     /// offer off the screen.
     pub fn opened(&mut self, chart: Uuid, at: DateTime<Utc>) {
+        self.openings.open(chart, Now::read());
         self.offer_on_screen = false;
         self.sitting.retain(|(c, _)| *c != chart);
         self.sitting.insert(0, (chart, at));
         self.sitting.truncate(SITTING_CAP);
+    }
+
+    /// The chart on screen was closed (every switch closes one before its picker).
+    pub fn closed(&mut self) {
+        self.openings.close(Now::read());
+        self.hide_offer();
+    }
+
+    /// When each chart was open here this sitting.
+    pub fn openings(&self) -> &Openings {
+        &self.openings
     }
 
     /// This sitting's charts, newest first, each with when it was opened here.
@@ -225,6 +243,7 @@ impl Here {
     /// End the sitting (the idle re-lock only): its charts and its owner are forgotten.
     pub fn end_sitting(&mut self) {
         self.sitting.clear();
+        self.openings.clear();
         self.sitting_owner = None;
     }
 }

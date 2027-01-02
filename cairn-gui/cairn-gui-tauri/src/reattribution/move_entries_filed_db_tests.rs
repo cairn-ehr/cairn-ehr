@@ -1,9 +1,9 @@
-//! DB-gated walks of `move_note.rs` where a move is FILED: it takes effect, waits for a second
+//! DB-gated walks of `move_entries.rs` where a move is FILED: it takes effect, waits for a second
 //! signature (and is withdrawn), moves a note that grew, or its commit is lost. Split from
-//! `move_note_db_tests.rs` (the refusals), whose fixture and helpers it shares. Same rule (CI's
+//! `move_entries_db_tests.rs` (the refusals), whose fixture and helpers it shares. Same rule (CI's
 //! `test` job runs these, #905; locally, run them with `--nocapture` and read that no `skipped:`
 //! line shows).
-use super::db_tests::{count, moves, open, uuids_in, world, REASON};
+use super::db_tests::{count, move_one, moves, open, uuids_in, world, REASON};
 use super::*;
 use crate::funnel::view::Retry;
 use crate::notes::note_list_impl;
@@ -21,11 +21,12 @@ async fn a_move_by_its_author_takes_effect() {
         return;
     };
     let (a_s, note_s, b_s) = (a.to_string(), note.to_string(), b.to_string());
-    let report = move_note_impl(&state, &a_s, &note_s, &b_s, REASON, credential("bea"))
+    let report = move_one(&state, &a_s, &note_s, &b_s, REASON, credential("bea"))
         .await
         .unwrap();
-    assert_eq!(report.text, "Moved.");
-    assert!(!report.waits && report.behind_the_record.is_none());
+    assert_eq!(report.text, "Moved 1 entry.");
+    assert!(report.moved && report.waits.is_empty() && report.behind_the_record.is_none());
+    assert_eq!(report.check, None, "a note warns of nothing");
 
     let pane = note_list_impl(&state, &a_s).await.unwrap();
     assert!(pane.notes.is_empty(), "the note left A");
@@ -64,7 +65,7 @@ async fn a_move_of_anothers_note_waits() {
         return;
     };
     let (a_s, b_s) = (a.to_string(), b.to_string());
-    let report = move_note_impl(
+    let report = move_one(
         &state,
         &a_s,
         &note.to_string(),
@@ -76,10 +77,11 @@ async fn a_move_of_anothers_note_waits() {
     .unwrap();
     assert_eq!(
         report.text,
-        "Not moved yet: it needs a second person's signature."
+        "Not moved yet: 1 entry waits for a second person's signature:"
     );
-    assert!(report.waits);
-    assert!(!report.reasons.is_empty());
+    assert!(!report.moved);
+    assert_eq!(report.waits.len(), 1);
+    assert!(!report.waits[0].reasons.is_empty());
     assert_eq!(moves(&owner).await, 1);
 
     let pane = note_list_impl(&state, &a_s).await.unwrap();
@@ -110,7 +112,7 @@ async fn the_filer_withdraws_a_waiting_move() {
         return;
     };
     let a_s = a.to_string();
-    move_note_impl(
+    move_one(
         &state,
         &a_s,
         &note.to_string(),
@@ -186,7 +188,7 @@ async fn a_note_that_grew_moves_whole() {
         .await
         .unwrap()
         .expect("the addition signs");
-    let report = move_note_impl(
+    let report = move_one(
         &state,
         &a.to_string(),
         &note.to_string(),
@@ -196,7 +198,7 @@ async fn a_note_that_grew_moves_whole() {
     )
     .await
     .unwrap();
-    assert_eq!(report.text, "Moved.");
+    assert_eq!(report.text, "Moved 1 entry.");
     let pane = note_list_impl(&state, &a.to_string()).await.unwrap();
     assert!(pane.notes.is_empty(), "the note and its addition both left");
     open(&state, b).await;
@@ -233,7 +235,7 @@ async fn a_lost_commit_is_not_known() {
         )
         .await
         .unwrap();
-    let report = move_note_impl(
+    let report = move_one(
         &state,
         &a.to_string(),
         &note.to_string(),
@@ -247,11 +249,13 @@ async fn a_lost_commit_is_not_known() {
     assert!(
         report
             .text
-            .starts_with("Whether this note was moved is NOT known: no ordinary answer came back"),
+            .starts_with("Whether this entry was moved is NOT known: no ordinary answer came back"),
         "{}",
         report.text
     );
-    assert!(report.text.ends_with("The chart shows whether it moved."));
+    assert!(report
+        .text
+        .contains("whether the move was filed: the entry has then left this chart, or waits"));
     assert_eq!(report.behind_the_record, Some(Recorded::Unknown));
     assert!(!report.text.contains("Not moved"));
 }

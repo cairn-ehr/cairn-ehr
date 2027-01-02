@@ -63,13 +63,13 @@ Registrations created during a partition are tagged and go to the **head of the 
 > [!NOTE]
 > **Refined by [ADR-0118](decisions/0118-reattribution-moves-whole-statements-by-overlay.md)** (built: notes in
 > slices 2 and 3; allergy lines, "no known allergies" statements and demographic entries in slice 4a; medication
-> lines in slice 4b; the window's gesture for notes in slice 5a). The unit that moves is a whole statement (a
-> medication line, a note with its addenda and vouches, an allergy line with its corrections, de-labels and
-> retractions, one demographic assertion), not any single event. Which events make one statement has one
-> definition, scoped to the chart the named event is on now, so a part left behind can be sent after its
-> statement; a demographic move always needs a countersignature, because this build signs demographic entries
-> with a device or node key, never a clinician's; a John Doe's callsign and a name struck as false on its chart
-> do not move through this node's door
+> lines in slice 4b; the window's gesture for notes in slice 5a, and for allergies and medications in slice
+> 5c-2). The unit that moves is a whole statement (a medication line, a note with its addenda and vouches, an
+> allergy line with its corrections, de-labels and retractions, one demographic assertion), not any single
+> event. Which events make one statement has one definition, scoped to the chart the named event is on now, so a
+> part left behind can be sent after its statement; a demographic move always needs a countersignature, because
+> this build signs demographic entries with a device or node key, never a clinician's; a John Doe's callsign and
+> a name struck as false on its chart do not move through this node's door
 > ([ADR-0121](decisions/0121-a-statement-is-one-definition-and-one-chart.md)). A medication line is every thread
 > joined by a restore, with its set-aside versions; a line reconciled with another is separated before it moves;
 > a line holding a dose recorded as given moves only when the mover states that the destination's patient
@@ -100,13 +100,19 @@ Registrations created during a partition are tagged and go to the **head of the 
 > ([ADR-0125](decisions/0125-the-marks-say-who-countersigned-and-what-was-undone.md)). The window shows these
 > marks behind one small light per chart, never among the notes: the light says whether anything is outstanding
 > (a move, or a note whose signatures are not all well) and a press lists each thing with what settles it. Two
-> things stay visible without a press: a short tag, *may be another patient's*, on a note or an allergy line
-> that may be, and an alert while an allergy line waits to arrive, which does not name the allergen. A status
-> that could not be read never looks like a clear one
-> ([ADR-0126](decisions/0126-one-light-per-chart-says-what-is-outstanding.md)). The "everyone who viewed or
-> acted on it" notification and the disclosure-scope query below are **not delivered** (nothing records viewing,
-> and no inbox exists); Tier 1's care-context condition is dropped until an encounter record exists; a move
-> across the synthetic line (ADR-0115) is always Tier 3.
+> things stay visible without a press: a short tag, *may be another patient's*, on an entry that may be, and an
+> alert while an allergy line waits to arrive, which does not name the allergen. A status that could not be read
+> never looks like a clear one ([ADR-0126](decisions/0126-one-light-per-chart-says-what-is-outstanding.md)).
+> Everything a person entered on the wrong chart moves with one signature, all of it or none: *Wrong chart?*,
+> beside the patient's name, lists the notes, allergies and medications that person began there in the last 24
+> hours, ticks those of the visit at this window in which they last did anything to the chart's notes, allergies or
+> medications (none, if they last did so at another window), and says what stays and why. A medicine they only
+> stopped or changed is not theirs to take and stays. After the move the window checks the medicines and allergies
+> on the chart they arrived on against each other
+> ([ADR-0127](decisions/0127-one-sheet-moves-what-was-entered-on-the-wrong-chart.md)). The "everyone who viewed
+> or acted on it" notification and the disclosure-scope query below are **not delivered** (nothing records
+> viewing, and no inbox exists); Tier 1's care-context condition is dropped until an encounter record exists; a
+> move across the synthetic line (ADR-0115) is always Tier 3.
 
 The **reattribution event** — "event set E belongs to UUID-B, not UUID-A" — is an immutable overlay all projections respect (digital strike-through: originals stay in place, excluded from the source chart's projection, visible in its chart-history view). It is **event-granular** (a single note, observation set, or order can move). Granularity lives in the primitive; *risk control lives in the workflow tier*:
 

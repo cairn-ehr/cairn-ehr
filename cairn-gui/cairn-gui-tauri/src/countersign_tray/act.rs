@@ -31,7 +31,7 @@ use super::view::{
 };
 use crate::funnel::view::ErrorView;
 use crate::link::judgement_view::refused;
-use crate::reattribution::move_note::{led, FIXTURE};
+use crate::reattribution::move_entries::{led, FIXTURE};
 use crate::signer::Credential;
 use crate::state::{AppState, Now};
 use crate::write_failure::{chart_read_failed, key_locked, node_cannot_write};

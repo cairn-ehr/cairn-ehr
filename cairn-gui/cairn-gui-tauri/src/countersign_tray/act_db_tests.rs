@@ -2,7 +2,7 @@
 //! (CI's `test` job runs these, #905; locally, run them with `--nocapture` and read that no
 //! `skipped:` line shows).
 //!
-//! The fixture is 5a's (`move_note_db_tests.rs`'s `world`): Dr Bea's signed note on chart A, a
+//! The fixture is 5a's (`move_entries_db_tests.rs`'s `world`): Dr Bea's signed note on chart A, a
 //! John Doe chart B, and Dr Sue, who supervises Bea, files a move of it to B, which waits for a
 //! second signature. Dr Zed is a clinician; a walk that needs a countersigner grants him the right
 //! through the owner's console door, as a site with no window would.
@@ -12,7 +12,7 @@ use crate::countersign_tray::view::{CHANGED, NOT_WAITING};
 use crate::funnel::view::{Recorded, Retry};
 use crate::med_list::stat_db_tests::release_mark;
 use crate::notes::review::db_tests::{credential, fixture_node_key};
-use crate::reattribution::move_note::db_tests::{count, world};
+use crate::reattribution::move_entries::db_tests::{count, world};
 use cairn_node::node_key::NodeKey;
 use cairn_node::note::read::list_patient_notes;
 use cairn_node::reattribution_followup::pending;
