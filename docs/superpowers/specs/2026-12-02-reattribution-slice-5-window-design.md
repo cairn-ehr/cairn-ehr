@@ -1403,11 +1403,15 @@ at an index, or a fault that names no entry (which carries the unknown-commit ma
 
 **Locks.** Two local sets never meet: each waits at the node's clock row before it holds any lock (M3). After its
 first follow-up a set holds both charts' locks while it asks for the next move's lock, which is the order ruling R7
-forbade for a single follow-up. It opens no new pair of transactions that stop each other: a peer's follow-up of the
-same move, being applied, already stops a single local follow-up through the clock row (db/093's cycle (iii)), and a
-peer's follow-up of a move the set does not hold only waits. The database stops one side (40P01); nothing is filed,
-and the outcome says so. The two comments that say every path takes the move's lock before the charts' (db/093 near
-its cycle list, db/094 section 2) are corrected to say this.
+forbade for a single follow-up. **Corrected 2027-01-02, after approval, by the review of the first task:** this
+section said that a set "opens no new pair of transactions that stop each other". That was wrong. A peer's
+follow-up of one of the set's later moves, being applied, holds that move's lock and asks for the charts the set
+holds, while the set asks for that move's lock. The moves of a group share both charts, so this is the cycle R7
+closed, open again across a set. The database detects it and stops one side (40P01), which writes nothing. If it is
+the set, none of it is filed and the outcome says so, naming no entry. If it is the peer's event, the sync applies it
+again. Closing it needs every move's lock taken before the first follow-up, which the window may not do without a
+database change: #1503. The two comments that say every path takes the move's lock before the charts' (db/093 near
+its cycle list, db/094 section 2) say this.
 
 **The outcome** stands outside the tray, as today. *Countersigned 3 entries. They now read on the "To" chart.*, or
 for each entry that does not, its kind and time with ADR-0124 decision 8's line (*It still reads on the "From"
@@ -1527,8 +1531,8 @@ is the window's to call. Generation and window floor stay 99.
   set test alone: an event's body never changes, and a new event changes the set.
 - **The checks before a decline of a move in effect are the window's.** The command line and the database door make
   none, and `withdraw.rs`'s known gaps stand (#1490).
-- **A set can deadlock with a peer's event being applied.** The database then stops one side; nothing is filed, and
-  the outcome says so, naming no entry.
+- **A set can deadlock with a peer's follow-up of one of its moves being applied** (#1503). The database then stops
+  one side. If it is the set, nothing is filed, and the outcome says so, naming no entry.
 - **The allergy check after a countersign informs the countersigner,** who may not be the one treating. The
   medication list on *To* marks the same line for whoever opens that chart.
 - **A move in effect inside one linked record** (its two charts linked since) is marked by the tray, which asks *To*
