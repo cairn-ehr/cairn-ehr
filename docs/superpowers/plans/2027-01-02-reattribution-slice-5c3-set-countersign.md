@@ -22,8 +22,9 @@ section "Design — 5c-3" (approved 2027-01-02), facts M1–M14, and "Not guaran
   (Task 1).
 - Every verdict the window can judge is said before the key is asked for. No confirmation dialog anywhere.
 - All the ticked entries are filed, or none is. A commit with no answer is *NOT known* for the whole set (#814).
-- A peer's text (an entry's words, a name, a reason, a floor refusal) is set with `textContent` in an element of its
-  own, never joined into a window sentence and never parsed.
+- A peer's text (an entry's words, a name, a reason) is set with `textContent` in an element of its own, never
+  joined into a window sentence and never parsed. A floor refusal is this node's own sentence: it follows its lead
+  in one text, as `led` does everywhere (ruling R5, made while building).
 - No chart id is added to the light's payload.
 - Every sentence is Rust's; the page words only its labels and button counts.
 - Every source file stays under 500 lines. Every new command is registered in `main.rs` and invoked by the page.
@@ -291,7 +292,7 @@ code with what it has just drawn.
 Fixed words (a set of one uses today's; these are for two or more; KIND is `StatementKind::words()` with a small
 first letter, WHEN is the move's `filed`):
 
-- before the key, naming the entry: *KIND, recorded here WHEN:* then the reason in an element of its own;
+- before the key, naming the entry: *KIND, recorded here WHEN:* then the reason, in the same text;
 - `NOT_AS_SHOWN`: *This is not what was shown when the group was opened. It has been read again.*
 - `IN_EFFECT_ALONE`: *This move is already in effect here, so it is declined on its own. The group has been read
   again.*
