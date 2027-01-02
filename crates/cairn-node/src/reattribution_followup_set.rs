@@ -48,7 +48,11 @@ fn submit_order(moves: &[Uuid]) -> Option<Vec<usize>> {
 /// events' ids in the order of `moves`, which is also what `Refused`'s index counts in.
 ///
 /// Locks: db/094's door takes each move's lock and then its two charts, and holds them to the
-/// commit (its LOCKS note says why two such sets do not stop each other).
+/// commit. Two sets never stop each other: each follow-up ticks the node's clock first
+/// (`db::next_hlc`), so a second set waits there before it holds any lock.
+/// shortcut: a set can deadlock with a PEER's follow-up being applied (db/093's DEADLOCKS
+/// note), and the database stops either side (40P01); take every move's lock, in id order,
+/// before the first follow-up (#1503) if that is ever seen.
 pub async fn follow_up_set(
     client: &mut tokio_postgres::Client,
     signer: &Reviewer<'_>,
@@ -76,4 +80,24 @@ pub async fn follow_up_set(
         FollowUpSetFailure::Failed(commit_failure(done[0], fault))
     })?;
     Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fault that is not the floor's verdict names no move. (A floor refusal naming its move
+    /// needs a database: `tests/reattribution_followup_set.rs`, `one_refused_countersigns_none`.)
+    #[test]
+    fn a_fault_that_is_not_a_refusal_names_no_move() {
+        let lost = anyhow::anyhow!("connection closed").context("submitting the follow-up");
+        assert!(matches!(failure_at(2, lost), FollowUpSetFailure::Failed(_)));
+    }
+
+    #[test]
+    fn the_submit_order_is_every_index_once_ascending_by_move_id() {
+        let id = Uuid::from_u128;
+        let moves = [id(3), id(1), id(4), id(2)];
+        assert_eq!(submit_order(&moves), Some(vec![1, 3, 0, 2]));
+    }
 }
