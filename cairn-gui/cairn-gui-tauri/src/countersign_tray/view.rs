@@ -49,6 +49,17 @@ pub const CHANGED: &str = "This has changed since the move was filed, so it cann
 /// The move is not in the node's list of waiting moves now.
 pub const NOT_WAITING: &str = "This move no longer waits for a second signature.";
 
+/// The move is already in effect here without a countersignature that counts
+/// (`decline::in_effect`): said alone, in place of the entry's words.
+pub const IN_EFFECT: &str = "This move is already in effect here without a countersignature that counts. Declining withdraws it, and the entry goes back unless another move holds it too.";
+/// Two waiting moves name one event (`group::shares_an_entry`): countersigning either would be
+/// countersigning an entry the other also claims.
+pub const SAME_ENTRY: &str = "Another waiting move names this same entry. Decline one of them, and the other can be countersigned.";
+/// The moves asked for are not of one group: the page is behind the list.
+pub const NOT_ONE_GROUP: &str = "These moves are not one group. The list has been read again.";
+/// A group's read failed: the page's box says this, then the database's explanation.
+pub const GROUP_UNREAD: &str =
+    "What is named here could not be read, so nothing of it can be countersigned now:";
 /// The countersign took effect: the statement reads on the move's `to` chart now.
 pub const COUNTERSIGNED: &str = "Countersigned. It now reads on the \"To\" chart.";
 /// The countersign was recorded, but the statement does not read on `to` here; the reasons follow,

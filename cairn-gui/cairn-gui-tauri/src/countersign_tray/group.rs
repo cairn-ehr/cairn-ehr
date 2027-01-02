@@ -72,7 +72,6 @@ pub fn same_group(moves: &[&PendingMove]) -> bool {
 }
 
 /// Whether another waiting move, by anyone, names one of `m`'s events. **Pure.**
-#[allow(dead_code)] // used by the group's detail (5c-3 Task 4)
 pub fn shares_an_entry(m: &PendingMove, all: &[PendingMove]) -> bool {
     all.iter()
         .filter(|other| other.move_id != m.move_id)

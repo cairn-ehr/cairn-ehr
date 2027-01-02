@@ -269,7 +269,7 @@ pub(crate) fn set_outcome(
 
 /// A pre-check read that failed, led so it says nothing was filed (`lead`); its own cause and
 /// retry class are kept.
-pub(super) fn read_failed(lead: &str, e: anyhow::Error) -> ErrorView {
+pub(crate) fn read_failed(lead: &str, e: anyhow::Error) -> ErrorView {
     let failure = chart_read_failed(e);
     ErrorView {
         text: format!("{lead}{}", failure.text),

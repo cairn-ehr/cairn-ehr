@@ -23,8 +23,10 @@
 //! Then, with the lock released and only once every group was built, every group's two charts are
 //! admitted to `AppState::shown`, so **Open** works through the ordinary `open_chart`.
 pub mod act;
+pub mod decline;
 pub mod detail;
 pub mod group;
+pub mod group_detail;
 pub mod medication;
 pub mod view;
 

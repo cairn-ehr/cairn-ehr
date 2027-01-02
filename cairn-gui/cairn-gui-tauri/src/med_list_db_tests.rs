@@ -95,7 +95,7 @@ pub(crate) async fn save_as(
 }
 
 /// Save one finished line for whoever is named; its id.
-pub(super) async fn save(
+pub(crate) async fn save(
     state: &AppState,
     chart: Uuid,
     typed: (&str, &str),

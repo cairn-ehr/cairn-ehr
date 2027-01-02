@@ -22,7 +22,6 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 /// Above the named lines.
-#[allow(dead_code)] // worded by the group's read in Task 4
 pub const NAMED_LEAD: &str = "In this move, named here and not shown in full:";
 /// An event may have no attester, so this is not "someone not enrolled at this node".
 pub const NOBODY_NAMED: &str = "nobody this node can name";
@@ -37,7 +36,6 @@ pub const NOBODY_NAMED: &str = "nobody this node can name";
 ///    event: nothing is signed for unseen, or as "another entry";
 /// 4. no row that stands for it carries another line's thread: such a row is two lines recorded
 ///    as one drug, and its words may be the other line's.
-#[allow(dead_code)] // called by the group's read in Task 4
 pub fn medication_verdict(
     move_events: &[Uuid],
     statement_now: &[Uuid],
@@ -82,7 +80,6 @@ fn who(e: &Held) -> String {
 /// The line drawn: the rows' words, then one line per event of the move, oldest first, the
 /// beginning included. The stop a given stat dose signed has none (`completed_by_a_dose`): it
 /// is named through its dose. **Pure.**
-#[allow(dead_code)] // called by the group's read in Task 4
 pub fn medication_drawing<Tz: TimeZone>(
     line: &Statement,
     rows: &[MedListRowView],
